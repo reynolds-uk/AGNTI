@@ -155,7 +155,7 @@ export const entries = allStates.map((state) => ({
     const pageTitle = SYSTEM_SECTION_TITLES[state.section ?? "overview"];
     const section = state.section ?? "overview";
     return (
-      <Page title={pageTitle} wide={section === "ais"}>
+      <Page title={pageTitle} wide={section === "ais" ? "full" : false}>
         <PreparedSystem state={state}>
           <SystemPage reply={props.reply} loading={props.loading} error={props.error}
             onRetry={() => {}} previewEdit={previewFor(state)}

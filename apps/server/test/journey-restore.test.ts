@@ -232,7 +232,6 @@ test("a record backed up and restored into an empty folder is found whole", asyn
     }
     assert.ok(before.items.some((item) => item.supersededBy !== null && item.validUntil !== null), "one item is superseded");
     assert.ok(before.items.some((item) => item.lastChecked !== null), "one item was checked");
-    assert.ok(before.packs.packs.some((pack: { name: string }) => pack.name === "Sample garden project with measurements, supplier quotes and joinery notes"));
     assert.equal(before.feedback.open.length, 1);
     assert.equal(before.schedules.schedules.length, 1);
     assert.equal(before.schedules.schedules[0].rule, "every 2h");

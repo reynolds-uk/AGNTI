@@ -42,9 +42,9 @@ export function AiMark({ ai }: { ai: Pick<Ai, "kind" | "name"> }) {
 const DOT: Record<AiTone, string> = { good: "bg-ok-dot", attention: "bg-attention", off: "bg-text-disabled" };
 
 export function AiStateWords({ ai, answers }: { ai: Ai; answers: boolean }) {
-  // The one thing here that is live, so it is the one thing in blue.
-  if (answers) return <span className="inline-flex h-5 items-center whitespace-nowrap rounded-pill bg-accent-bg px-2 text-xs text-accent">Answers Chat</span>;
   const { words, tone } = aiState(ai);
+  // The one thing here that is live, so it is the one thing in blue. At its limit it answers nobody.
+  if (answers && !(ai.resting !== undefined && tone === "attention")) return <span className="inline-flex h-5 items-center whitespace-nowrap rounded-pill bg-accent-bg px-2 text-xs text-accent">Answers Chat</span>;
   return (
     <span className="flex items-center gap-2 whitespace-nowrap text-sm text-text-secondary">
       <span aria-hidden className={cx("size-2 shrink-0 rounded-pill", DOT[tone])} />{words}

@@ -19,7 +19,7 @@ export function ChatSources({ rows, selectedId, onSelect, onClose, panelRef }: {
 }) {
   return (
     <aside ref={panelRef} tabIndex={-1} aria-label={CHAT_SOURCES_TITLE}
-      className="sticky top-top-bar flex max-h-[calc(100dvh-var(--spacing-top-bar))] w-detail-pane shrink-0 flex-col self-start border-l border-border bg-surface focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">
+      className="sticky top-top-bar flex sources-beside w-detail-pane shrink-0 flex-col self-start border-l border-border bg-surface focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">
       <div className="flex h-top-bar shrink-0 items-center justify-between gap-2 pl-4 pr-1">
         <div className="flex min-w-0 items-center gap-2">
           <h2 className="text-lg truncate">{CHAT_SOURCES_TITLE}</h2>

@@ -22,3 +22,10 @@ test("a plan, a key, a tool that does not say, one that is signed out and one th
   assert.doesNotMatch(untoldWords("Strong AI"), /is signed in with a key/);
   assert.match(paidWords("Strong AI"), /is signed in with a key/);
 });
+
+test("a tool is asked by its name, and not by the list, which may be an hour old", async () => {
+  const asked: unknown[] = [];
+  const of = { look: async (name: string | null = null) => { asked.push(name); return { state: "open", tools: [{ id: plain, signedIn: true, billed: name === null ? "plan" : "use" }] }; } } as unknown as DoorClient;
+  assert.equal(await howPaid(of, `tool:${plain}`), "by use");
+  assert.deepEqual(asked, [plain]);
+});

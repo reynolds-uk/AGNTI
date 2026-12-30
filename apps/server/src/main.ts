@@ -352,6 +352,7 @@ async function run(): Promise<void> {
         allowedOrigins: (process.env.AGNTI_ORIGINS ?? "").split(",").map((o) => o.trim()).filter(Boolean),
         rpId: process.env.AGNTI_RP_ID?.trim() || undefined,
         link,
+        lookAhead: true,
         factsFrom: process.env.AGNTI_PLAN_FACTS === "off" ? undefined : FACTS_FROM,
         rulesFile: process.env.AGNTI_MODEL_RULES ?? null,
         workersDir: process.env.AGNTI_WORKERS ?? null,

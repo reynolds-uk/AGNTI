@@ -499,3 +499,22 @@ test("the monthly limit is one figure the owner sets", async () => {
     assert.equal((await s.call("POST", "/api/jobs", { title: "Cheap", lane: "build", ask: "Do it", budgetPence: 0 })).status, 201);
   } finally { await s.done(); }
 });
+
+test("an AI at its limit says so in the list until AGNTI tries it again, and was not broken", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "agnti-tools-"));
+  const d = await door(dir, [{ id: "first", print: JSON.stringify({ type: "turn.failed", error: { message: "Weekly usage limit reached" } }) }]);
+  const s = await start(d.env);
+  const first = async () => (await s.view()).ais.find((a) => a.id === "tool:first")!;
+  try {
+    assert.equal((await first()).resting, undefined);
+    const { tried } = (await s.call("POST", "/api/ais/tool:first/try")).body;
+    assert.deepEqual([tried.ok, tried.limit], [false, true]);
+    const at = await first();
+    assert.equal(at.state, "untried");
+    assert.ok(Date.parse(at.resting!.until) > Date.parse(at.resting!.since));
+    writeFileSync(join(dir, "first"), `#!/bin/sh\ncat > /dev/null\ncat <<'X'\n${SAID}\nX\n`, { mode: 0o755 });
+    assert.equal((await s.call("POST", "/api/ais/tool:first/try")).body.tried.ok, true);
+    const back = await first();
+    assert.deepEqual([back.state, back.resting], ["ready", undefined]);
+  } finally { await s.done(); await d.close(); rmSync(dir, { recursive: true, force: true }); }
+});

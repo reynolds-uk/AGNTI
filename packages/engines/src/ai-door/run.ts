@@ -5,7 +5,7 @@ import type { ChildProcess } from "node:child_process";
 import { accessSync, constants, lstatSync, mkdtempSync, readdirSync, readlinkSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir, userInfo } from "node:os";
 import { delimiter, isAbsolute, join } from "node:path";
-import { failureOf, lineReader, plain, readStatus, saidBy } from "./readers.ts";
+import { failureOf, lineReader, plain, readStatus, saidBy, toolName } from "./readers.ts";
 import type { AskFailure, SignedIn } from "./readers.ts";
 import type { ToolSpec } from "./tools.ts";
 import { worth } from "../../../shared/src/ai-use.ts";
@@ -305,9 +305,9 @@ export function ask(o: AskOptions): Promise<AskResult> {
           if (!ends && taken > (o.most ?? Infinity)) { settle({ ok: false, why: "too-much" }); return; }
         } else if (h.kind === "searched") {
           // It was told not to. What it looked for may hold what it was given.
-          if (o.web !== true) { settle({ ok: false, why: "used-a-tool" }); return; }
+          if (o.web !== true) { settle({ ok: false, why: "used-a-tool", said: toolName(h.tool ?? "web_search") }); return; }
         } else if (h.kind === "reached") {
-          if (o.build === undefined || (o.tool.build!.never.includes(h.tool) && h.refused !== true)) { settle({ ok: false, why: "used-a-tool" }); return; }
+          if (o.build === undefined || (o.tool.build!.never.includes(h.tool) && h.refused !== true)) { settle({ ok: false, why: "used-a-tool", said: toolName(h.tool) }); return; }
           o.build.onTool(h.tool);
         }
         else if (h.kind === "failed") { settle(failure(h.words)); return; }

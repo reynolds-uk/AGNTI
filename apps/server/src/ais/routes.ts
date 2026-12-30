@@ -1,4 +1,6 @@
 // The AIs screen's requests: what is connected, add one, change it, try it, take it away, and choose who answers in Chat.
+import { atLimit } from "./use.ts";
+import type { UseBook } from "./use.ts";
 import type { ModelSettings } from "../model/client.ts";
 import { ModelError } from "../model/client.ts";
 import type { ChatSettings } from "../chat/settings.ts";
@@ -43,6 +45,8 @@ export interface AiView {
   facts?: PlanView;
   /** When its maker ends the model that is chosen. */
   ends?: Ending;
+  /** Its company says that its limit is reached: since when, and until when AGNTI leaves it alone. */
+  resting?: { since: string; until: string };
 }
 export interface ProofView {
   state: "none" | "testing" | "proven" | "failed" | "allowed"; at: string | null; /** Questions answered so far in a test that runs. */ did: number; of: number;
@@ -58,6 +62,8 @@ export interface AiDeps {
   proof?: ProofBook; named?: (id: string) => Chosen;
   /** What the companies say of their plans. */
   facts?: PlanFactBook;
+  /** What was asked, and who has said that its limit is reached. */
+  use?: UseBook;
   /** The model server on this computer. */
   onThis?: LocalModels;
   now: () => string; fetchFn?: typeof fetch; log?: (line: string) => void;
@@ -70,7 +76,8 @@ const TRY_MS = OUTSIDE_TIMEOUT_MS;
 const NOT_CHAT = /embed|whisper|tts|dall-e|moderation|transcri|realtime|audio|image|sora|veo|imagen|lyria|rerank|-ocr/i;
 const bad = (error: string, status = 400): Answer => ({ status, body: { error } });
 
-function stateOf(tried: Tried | null): AiState { return tried === null ? "untried" : tried.ok ? "ready" : "failing"; }
+// One that had reached its limit was not broken: when that is over, nobody has tried it since.
+function stateOf(tried: Tried | null): AiState { return tried === null || tried.limit === true ? "untried" : tried.ok ? "ready" : "failing"; }
 
 function keyedView(k: Keyed): AiView {
   const here = isHere(k.root), plan = onPlan(k);
@@ -121,6 +128,7 @@ export async function aisView(d: AiDeps): Promise<AisReply> {
   }
   list.push(...ais.keyed.map(keyedView));
   if (d.proof !== undefined) for (const ai of list) if (ai.only === undefined) ai.proof = proofView(d.proof, ai);
+  if (d.use !== undefined) for (const ai of list) { const r = ai.outside && (ai.state === "ready" || ai.state === "untried" || ai.state === "failing") ? d.use.rest(ai.id) : null; if (r !== null) ai.resting = r; }
   if (d.facts !== undefined) for (const ai of list) {
     if (ai.kind === "local" || ai.only !== undefined) continue;
     const f = d.facts.of(ai.kind === "key" ? ai.company : ai.id), ends = d.facts.ends(ai.model);
@@ -342,8 +350,11 @@ async function tryIt(d: AiDeps, id: string): Promise<Answer> {
     for await (const p of pieces) said += p;
     const ms = Math.round(performance.now() - start);
     tried = said.trim() === "" ? { at: d.now(), ok: false, ms, words: signal.aborted ? `${name} took too long to answer.` : `${name} gave no answer.` } : { at: d.now(), ok: true, ms, words: "" };
+    if (tried.ok) d.use?.answered(id);
   } catch (e) {
-    tried = { at: d.now(), ok: false, ms: null, words: signal.aborted ? `${name} took too long to answer.` : failureWords(e, name) };
+    const limit = signal.aborted ? null : atLimit(e);
+    if (limit !== null) d.use?.limit(id, limit);
+    tried = { at: d.now(), ok: false, ms: null, words: signal.aborted ? `${name} took too long to answer.` : failureWords(e, name), ...(limit === null ? {} : { limit: true }) };
   }
   keep(tried);
   return { status: 200, body: { tried } };

@@ -40,6 +40,9 @@ export interface ChatSourcesModel {
   answers: Map<number, ChatNumberedAnswer>;
 }
 
+/** A file of a long-named folder by its own name: with the folder first, every row would begin alike and none would say more. */
+export const shortPlace = (title: string): string => (title.length > 40 && title.includes("/") ? title.slice(title.lastIndexOf("/") + 1) || title : title);
+
 /** The plain word for a source's kind. */
 export function sourceKindLabel(kind: string): string {
   return KIND_WORDS[kind] ?? "Source";
@@ -120,7 +123,7 @@ export function chatSources(turns: readonly Said[] | null | undefined): ChatSour
           kind: source.kind,
           kindLabel: sourceKindLabel(source.kind),
           words: source.text ?? "",
-          name: source.source?.title ?? "",
+          name: shortPlace(source.source?.title ?? ""),
           date: shortDay(new Date(source.at)),
         });
       }

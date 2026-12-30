@@ -98,3 +98,8 @@ test("a model the owner chose meanwhile is not replaced by one that arrives", as
   await settled(local);
   assert.deepEqual(chosen, []);
 });
+
+test("a model that is there under a longer name is not offered again", async () => {
+  const v = await server({ models: ["qwen3.5:4b-q4_K_M", "qwen3.5:9bx"] }).local.view();
+  assert.deepEqual(v.offers.map((o) => o.model), ["qwen3.5:9b"]);
+});

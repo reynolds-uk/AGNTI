@@ -76,7 +76,7 @@ export const states: AisState[] = [
   { surface: "Your AIs", state: "Adding one, the key", first: { what: "add", company: "saltmarsh" }, replies: with_(MANY) },
   { surface: "Your AIs", state: "Not proven yet", first: { what: "ai", id: "tool:northlight" }, replies: with_(one({ proof: proof({}) }, NORTHLIGHT)) },
   { surface: "Your AIs", state: "Did not pass the test", first: { what: "ai", id: "tool:northlight" }, replies: with_(one({ proof: FAILED }, NORTHLIGHT)) },
-  { surface: "Your AIs", state: "At its limit", replies: with_(MANY, { "GET /api/use": ok({ ...USE, ais: USE.ais.map((a, i) => (i === 0 ? { ...a, rest: { since: today(9, 0), until: today(23, 0) } } : a)) }) }) },
+  { surface: "Your AIs", state: "At its limit", replies: with_(one({ resting: { since: today(9, 0), until: today(23, 0) } }, NORTHLIGHT), { "GET /api/use": ok({ ...USE, ais: USE.ais.map((a, i) => (i === 0 ? { ...a, rest: { since: today(9, 0), until: today(23, 0) } } : a)) }) }) },
   { surface: "Your AIs", state: "Nothing used yet", replies: with_(MANY, { "GET /api/use": ok({ ...USE, advice: [], ais: [], jobs: [] }) }) },
   { surface: "Your AIs", state: "Adding a plan", first: { what: "add", company: "tidewater" }, replies: with_(MANY) },
   { surface: "Your AIs", state: "A plan that can't be used", first: { what: "add", company: "quayplan" }, replies: with_(MANY) },

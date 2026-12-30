@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { askFirst, countWords, doWords, elapsed, ended, endedWords, groups, mainDo, metaWords, moved, openWords, todayWork } from "../src/work-list-model.ts";
+import { askFirst, countWords, doWords, elapsed, ended, endedWords, groups, isOnce, mainDo, metaWords, moved, openWords, todayWork, workLine } from "../src/work-list-model.ts";
 import { parseWork } from "../../../packages/shared/src/work-item.ts";
 import type { WorkItem } from "../../../packages/shared/src/work-item.ts";
 
@@ -62,4 +62,12 @@ test("a list that cannot be read is not a list, and a row that leads out of AGNT
   assert.equal(parseWork({}), null);
   const v = parseWork({ held: null, items: [{ ...item(), opens: "//elsewhere.example/x" }, { ...item(), opens: "javascript:1" }, { ...item(), state: "odd" }, { ...item(), can: ["stop", "burn"] }, 5] })!;
   assert.deepEqual(v.items.map((i) => [i.opens, i.can]), [[null, []], [null, []], ["/build/a", ["stop"]]]);
+});
+
+test("what a check wrote for the log is put in a reader's words, and what a person is told is left as it is", () => {
+  const raw = "needs you: source 3 is not cited by any claim; needs you: source 4 is not cited by any claim";
+  assert.equal(workLine(item({ kind: "job", state: "failed", line: raw })), "It lists source 3 and never uses it. It lists source 4 and never uses it.");
+  assert.equal(workLine(item({ kind: "change", state: "failed", line: raw })), raw);
+  assert.equal(workLine(item({ kind: "job", state: "you", line: "Waits for your yes." })), "Waits for your yes.");
+  assert.deepEqual([isOnce(item({ line: "Once, at 18:49." })), isOnce(item({ line: "Every day at 07:00." }))], [true, false]);
 });

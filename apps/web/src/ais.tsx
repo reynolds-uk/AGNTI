@@ -84,12 +84,12 @@ export function AisView({ ais, onChanged, first = null, stale = null }: {
         <SectionHeader title="On your own computer" />
         <ListGroup label="On your own computer">{[...of("local"), ...tools(true)].map(row)}</ListGroup>
       </section>
+      </div>
       <section className="flex min-w-0 flex-col">
         <SectionHeader title={AIS_PLANS} />
         <ListGroup label={AIS_PLANS}>{tools(false).map(row)}</ListGroup>
         {ais.door !== "open" && <p className="mt-2 text-sm text-text-secondary">{AIS_DOOR[ais.door]}</p>}
       </section>
-      </div>
       <div className="flex min-w-0 flex-col gap-8">
       <section className="flex min-w-0 flex-col">
         <SectionHeader title={AIS_KEYS} />

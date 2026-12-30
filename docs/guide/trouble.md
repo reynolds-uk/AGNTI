@@ -20,6 +20,7 @@ It says what is running. **System** in the app says the same in more detail, wit
 | It asks for a code you don't have | `~/agnti/setup code` puts it on the clipboard, or says which file it is in |
 | It opens on the computer and not on the phone | Is Tailscale on, on both? Run `~/agnti/setup phone` again |
 | Chat says that an AI can't be reached | Open it under **Your AIs** and press **Try it**. The words there come from the company's own program |
+| "tried to do something on the computer" | A company's program reached for a tool while it should only answer, and AGNTI stopped it. The message names the tool. Ask again, and if it goes on, [open an issue](https://github.com/reynolds-uk/AGNTI/issues) with that name |
 | "says a limit has been reached" | Your plan's own limit. Wait, or press the AI's name in Chat and choose another |
 | "could pass your monthly limit" | Raise it on **Work**, or choose a plan or a local AI. See [Your monthly limit](limit.md) |
 | An answer knows nothing of your work | Look under your question. "Without your notes" means that the AI [may not read them](privacy.md) |

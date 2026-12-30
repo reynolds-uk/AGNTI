@@ -33,6 +33,8 @@ const SIGN_IN_MS = 15 * 60_000;
 /** How long a tool has to take the pasted code. */
 const TAKE_MS = 45_000;
 const STATUS_KEEP_MS = 20_000;
+/** How long the list may go by what a tool last said. */
+const LIST_KEEP_MS = 60 * 60_000;
 export const MODEL_NAME = /^[A-Za-z0-9][A-Za-z0-9._:/@-]{0,99}$/;
 
 export interface DoorTool {
@@ -177,6 +179,17 @@ export function startDoor(o: DoorOptions): Promise<{ server: Server; port: numbe
   };
 
   /** Whether it can build is known a little later than the rest. */
+  const lookingBehind = new Set<string>();
+  /** For the list: a tool that was signed in a while ago is shown so at once, and is asked again behind it. Each start of its program takes a second or more. */
+  const listed = (tool: ToolSpec): Promise<DoorTool> => {
+    const kept = seen.get(tool.id);
+    if (kept === undefined || !kept.tool.installed || kept.tool.signedIn !== true || Date.now() - kept.at > LIST_KEEP_MS || findProgram(tool, o.folders) === null) return look(tool);
+    if (Date.now() - kept.at >= STATUS_KEEP_MS && !lookingBehind.has(tool.id)) {
+      lookingBehind.add(tool.id);
+      void look(tool).catch(() => {}).finally(() => { lookingBehind.delete(tool.id); });
+    }
+    return Promise.resolve(kept.tool);
+  };
   const asItIs = (t: DoorTool): DoorTool => {
     const spec = byId(t.id)!;
     return { ...t, builds: cannotBuild(spec) === null, buildsNot: cannotBuild(spec), installer: spec.install?.from ?? null, installing: installing.has(t.id), installWrong: t.installed ? null : installWrong.get(t.id) ?? null };
@@ -232,7 +245,7 @@ export function startDoor(o: DoorOptions): Promise<{ server: Server; port: numbe
         if (result.why === "signed-out") seen.delete(tool.id);
         line({ error: result.why, ...(result.said === undefined ? {} : { said: result.said }) });
       }
-      log(`asked ${tool.id}: ${result.ok ? "answered" : result.why}`);
+      log(`asked ${tool.id}: ${result.ok ? "answered" : result.why}${!result.ok && result.why === "used-a-tool" && result.said !== undefined ? ` (${result.said})` : ""}`);
       res.end();
     } finally {
       clearInterval(alive);
@@ -436,7 +449,7 @@ export function startDoor(o: DoorOptions): Promise<{ server: Server; port: numbe
         send(res, 401, { error: "not allowed" });
         return;
       }
-      if (req.method === "GET" && path === "/v1/tools") { send(res, 200, { tools: (await Promise.all(o.tools.map((t) => look(byId(t.id)!)))).map(asItIs) }); return; }
+      if (req.method === "GET" && path === "/v1/tools") { send(res, 200, { tools: (await Promise.all(o.tools.map((t) => listed(byId(t.id)!)))).map(asItIs) }); return; }
       const one = req.method === "GET" && path.startsWith("/v1/tools/") ? byId(path.slice("/v1/tools/".length)) : undefined;
       if (one !== undefined) { send(res, 200, { tools: [asItIs(await look(one))] }); return; }
       if (req.method === "POST" && path === "/v1/ask") { await askRoute(readBody(text), res); return; }

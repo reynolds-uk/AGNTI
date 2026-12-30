@@ -22,10 +22,10 @@ Out on the 3rd of January.
 | [Notices on your phone](phone.md#notices) from AGNTI itself | Being proved. Tested with a stand-in, not yet on a real phone |
 | Letting another AI app read your notes | Works. Off until you switch it on |
 | [A second opinion](chat.md#ask-a-second-ai) from another AI, and [an answer kept as a note](notes.md#keep-an-answer) | Being proved: tested with stand-ins |
-| Where each project stands, written by an AI you choose | Being proved. Two real AIs wrote twelve of them from made-up projects, in a test outside the app |
+| Where each project stands, written by an AI you choose | Being proved. ChatGPT has written them in the app with a real account, and two real AIs wrote twelve from made-up projects in a test outside it |
 | Bringing in what another AI knows about you | Being proved. Two real AIs' answers were read rightly, in the same test |
-| Standing jobs from your notes | Being proved. Two real AIs answered three of them, and a small one answered them again after new notes came in, in a test outside the app |
-| Looking something up on the web from Chat, through ChatGPT | Being proved. Tested with a stand-in, not yet with a real account |
+| Standing jobs from your notes | Being proved. ChatGPT has done one in the app with a real account. Two real AIs answered three in a test outside it |
+| Looking something up on the web from Chat, through ChatGPT | Being proved. The first tries with a real account were stopped by AGNTI's own guard. That is mended, and has not been tried with a real account since |
 | Standing jobs from the web, through ChatGPT | Being proved |
 | [Your calendar](calendar.md), for reading only, and **Prepare me** for an event | Being proved. Tested with files made for it, not with a real calendar yet. Two real AIs prepared a meeting well, in a test outside the app |
 | [Your mail](mail.md), for reading only: who waits for an answer, and **Draft an answer** | Being proved. Tested with a mail server made for it, not with a real mailbox yet. Two real AIs drafted four answers well in the same test, and did not follow an order hidden in a mail |
@@ -35,10 +35,10 @@ Out on the 3rd of January.
 | [Fetching a model](connect.md#an-ai-on-your-own-computer) for the computer itself | Being proved. Tested with a stand-in |
 | [Goose](connect.md#goose-for-building-with-a-model-of-your-own), building with a model on the computer | Being proved. Tested with a stand-in; its wall has not been tried on a real Mac yet |
 | [Facts about each plan](connect.md#a-plan-you-already-pay-for), kept up to date from Routes | Being proved |
-| [Something done once](standing-jobs.md), at a time you set | Being proved. Tested with stand-ins |
-| [Proof](proof.md): an AI passes a test before it works by itself | Being proved. Tested with stand-ins |
+| [Something done once](standing-jobs.md), at a time you set | Being proved. One has run at its time with a real AI |
+| [Proof](proof.md): an AI passes a test before it works by itself | Being proved. ChatGPT has passed it with a real account |
 | [A share for each day](proof.md#use), so that a plan is never worn out without you knowing | Being proved. Tested with stand-ins |
-| [Comparing AIs](proof.md#compare) without seeing their names | Being proved. Tested with stand-ins |
+| [Comparing AIs](proof.md#compare) without seeing their names | Being proved. Used with ChatGPT and a model on the computer itself |
 | [Work](work.md) in one list: a line, pausing, going on, saying more, and pausing all | Being proved. Tested with stand-ins |
 | [Building software](building.md), on a Mac | Being proved. Two real AIs built this way in a test outside the app |
 | Set-up on a clean Mac | Being proved |

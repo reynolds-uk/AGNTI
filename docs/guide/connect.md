@@ -11,7 +11,7 @@ This costs nothing more. AGNTI runs the company's own program, unchanged, on you
 | ChatGPT | [Codex](https://learn.chatgpt.com/docs) | AGNTI shows a code. You type it on OpenAI's page |
 | Claude | [Claude Code](https://code.claude.com/docs) | Anthropic's page shows a code. You paste it in AGNTI |
 | Google AI | [Antigravity](https://antigravity.google/docs) | Google's page shows a code. You paste it in AGNTI |
-| OpenCode Go | [OpenCode](https://opencode.ai/docs) | You make a key on OpenCode's page, and paste it in AGNTI. Turn **Use balance** off there first |
+| OpenCode Go | [OpenCode](https://opencode.ai/docs) | You make a key on OpenCode's page, and paste it in AGNTI. Turn **Use balance** off there first. Its program calls it Extra Usage |
 
 1. In **Your AIs**, open the one you have.
 2. If its program is not on the computer AGNTI runs on, press **Install it**. AGNTI runs the company's own installer, and shows its address first. If you already use the program there, AGNTI finds it.

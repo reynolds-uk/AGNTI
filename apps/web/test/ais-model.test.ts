@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readAis } from "../src/ais-api.ts";
-import { aiUsable, aloneWords, chatLine, costSentence, endsWords, factLines, matchModels, notesSentence, offersSignIn, triedWords } from "../src/ais-model.ts";
+import { aiState, aiUsable, aloneWords, chatLine, costSentence, endsWords, factLines, matchModels, notesSentence, offersSignIn, triedWords } from "../src/ais-model.ts";
 import { FIRST_DAY, LOCAL, MANY, states } from "../src/gallery/ais-data.ts";
 import { fetchChatStatus } from "../src/chat-status.ts";
 import { takeEvents } from "../src/chat-stream.ts";
@@ -74,4 +74,11 @@ test("a model that ends says when, and what its maker names instead", () => {
   const now = new Date(2026, 11, 30);
   assert.match(endsWords("steady", { on: "2027-01-23", instead: ["northlight/deep"], page: null }, now), /^steady ends on .*23rd.* Its maker names deep instead\.$/);
   assert.match(endsWords("steady", { on: "2026-10-23", instead: [], page: null }, now), /^steady ended on .* Choose another model\.$/);
+});
+
+test("an AI at its limit is not called ready, and says when it is tried again", () => {
+  const now = new Date(2026, 11, 30, 18, 50), until = (d: Date) => ({ ...MANY.ais[1], state: "ready" as const, resting: { since: now.toISOString(), until: d.toISOString() } });
+  assert.deepEqual(aiState(until(new Date(2026, 11, 30, 19, 45)), now), { words: "At its limit. Next try 19:45", tone: "attention" });
+  assert.equal(aiState(until(new Date(2027, 0, 4, 0, 5)), now).words, "At its limit. Next try 4th January");
+  assert.equal(aiState(until(new Date(2026, 11, 30, 18, 0)), now).words, "Ready");
 });

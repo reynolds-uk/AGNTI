@@ -11,7 +11,7 @@ const MAX_FILE = 256 * 1024;
 const ID = /^[a-z0-9-]{1,40}$/;
 const KEYED_ID = /^key-[a-z0-9]{10}$/;
 
-export interface Tried { at: string; ok: boolean; ms: number | null; words: string }
+export interface Tried { at: string; ok: boolean; ms: number | null; words: string; /** It works, and its limit was reached. */ limit?: true }
 /** How this AI wants the answer's length said: found out by trying it. */
 export type LimitWord = "max_tokens" | "max_completion_tokens";
 
@@ -38,7 +38,7 @@ function readTried(v: unknown): Tried | null {
   if (!isObj(v) || typeof v.ok !== "boolean") return null;
   const at = text(v.at, 40);
   const words = typeof v.words === "string" ? v.words.slice(0, 400) : null;
-  return at === null || words === null ? null : { at, ok: v.ok, ms: typeof v.ms === "number" && Number.isFinite(v.ms) ? v.ms : null, words };
+  return at === null || words === null ? null : { at, ok: v.ok, ms: typeof v.ms === "number" && Number.isFinite(v.ms) ? v.ms : null, words, ...(v.limit === true ? { limit: true as const } : {}) };
 }
 
 function readKeyed(v: unknown): Keyed | null {

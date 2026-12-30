@@ -1,6 +1,6 @@
 // The words of the AIs screen: which AI answers, what each one costs, and what each may see. No React here.
 import type { Ai, AiCompany, AiFacts, AiPrice, AiProof, AiRule, Ais, AiTried } from "./ais-api.ts";
-import { theDay } from "./dates.ts";
+import { clock, dayMonth, theDay } from "./dates.ts";
 import { guide } from "./guide.ts";
 
 export const AIS_TITLE = "Your AIs";
@@ -34,7 +34,10 @@ export const signOutBody = (ai: Pick<Ai, "by" | "name" | "signIn">): string => (
   : `${ai.by}'s program is signed out for everything that uses it on the computer AGNTI runs on. You can sign in again at any time.`);
 
 export type AiTone = "good" | "attention" | "off";
-export function aiState(ai: Ai): { words: string; tone: AiTone } {
+/** "19:45", or its day when that is not today. */
+const untilWords = (at: string, now: Date): string => { const d = new Date(at); return d.toDateString() === now.toDateString() ? clock(d) : dayMonth(d); };
+export function aiState(ai: Ai, now = new Date()): { words: string; tone: AiTone } {
+  if (ai.resting !== undefined && Date.parse(ai.resting.until) > now.getTime()) return { words: `At its limit. Next try ${untilWords(ai.resting.until, now)}`, tone: "attention" };
   switch (ai.state) {
     case "ready": return { words: "Ready", tone: "good" };
     case "untried": return { words: "Not tried yet", tone: "off" };

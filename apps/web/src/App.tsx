@@ -3,6 +3,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { FolderPlus, Search, Plus, User } from "lucide-react";
 import { api } from "./api.ts";
 import { openAddress, pushAddress, replaceAddress } from "./address.ts";
+import { takeSearchLink } from "./search-link.ts";
 import { onNoticePressed } from "./phone-notices-here.ts";
 import { SignIn } from "./screens/SignIn.tsx";
 import { offerPasskey } from "./passkey-offer.ts";
@@ -125,6 +126,8 @@ const readProjectHere = (pathname: string): number | null =>
     : readProjectPageLink(pathname, window.location.search);
 
 export function App() {
+  // Before anything reads the address.
+  const [searchFirst] = useState(takeSearchLink);
   const installHint = useInstallHint();
   // Inside one of the gallery's own frames there is no address: the frame's name says it is the gallery.
   const startPath = () =>
@@ -144,7 +147,7 @@ export function App() {
     galleryAddress: path,
   });
   if (frame.kind === "gallery") return <GalleryScreen />;
-  return <MainApp path={path} installHint={installHint} />;
+  return <MainApp path={path} installHint={installHint} searchFirst={searchFirst} />;
 }
 
 function GalleryScreen() {
@@ -152,7 +155,7 @@ function GalleryScreen() {
   return <Gallery />;
 }
 
-function MainApp({ path, installHint }: { path: string; installHint: InstallHintControl }) {
+function MainApp({ path, installHint, searchFirst }: { path: string; installHint: InstallHintControl; /** Words that the address asked Search for. */ searchFirst: string | null }) {
   const [signedIn, setSignedIn] = useState<boolean | null>(null);
   const [projectId, setProjectId] = useState<number | null>(() => readProjectHere(path));
   const [tab, setTab] = useState<Tab>(() =>
@@ -293,6 +296,8 @@ function MainApp({ path, installHint }: { path: string; installHint: InstallHint
     setSearching(true);
     frontPanel("Find in your record");
   };
+
+  useEffect(() => { if (signedIn === true && searchFirst !== null) openSearch(null, searchFirst === "" ? null : searchFirst); }, [signedIn, searchFirst]);
 
   /** AGNTI was not there when the app opened, so nobody has said yet whether this device is signed in. */
   const unanswered = useRef(false);
@@ -735,7 +740,7 @@ function MainApp({ path, installHint }: { path: string; installHint: InstallHint
   const openAccountControl = () => { setAccount(true); frontPanel("Account"); };
 
   return (
-    <div className="min-h-full overflow-x-clip lg:flex">
+    <div className="app-frame min-h-full overflow-x-clip lg:flex">
       <a href={frame.skip.href}
         className={cx("sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-[env(safe-area-inset-top)] focus:z-(--z-toast)",
           "min-h-tap focus:mt-4 focus:inline-flex focus:items-center focus:rounded-control focus:border focus:border-border-control",

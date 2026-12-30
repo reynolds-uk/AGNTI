@@ -93,7 +93,7 @@ test("a run is stopped with everything it started: when told to, when it goes qu
     // Each starts a second program that would write a file a moment later, if it were left alive.
     const late = (n: string) => `(sleep 1; touch ${dir}/late-${n}) &\n`;
     const reached = await run(dir, script(dir, "reaches", `${late("a")}echo '{"type":"item.started","item":{"type":"command_execution"}}'; sleep 20`));
-    assert.deepEqual(reached.r, { ok: false, why: "used-a-tool" });
+    assert.deepEqual(reached.r, { ok: false, why: "used-a-tool", said: "command_execution" });
     const quiet = await run(dir, script(dir, "quiet", `${late("b")}sleep 20`), { quietMs: 200 });
     assert.deepEqual(quiet.r, { ok: false, why: "timeout" });
     const control = new AbortController();
@@ -153,7 +153,7 @@ test("a helper that leaves its group is stopped too, and one that holds the pipe
   try {
     writeFileSync(join(dir, "away.mjs"), `import { spawn } from "node:child_process"; const c = spawn("sh", ["-c", "echo $$ > ${dir}/pid; sleep 30"], { detached: true, stdio: ["ignore", "inherit", "inherit"] }); c.unref();`);
     const tool = script(dir, "leaves", `"${process.execPath}" ${dir}/away.mjs\nsleep 2\necho '{"type":"item.started","item":{"type":"command_execution"}}'; sleep 30`);
-    assert.deepEqual((await run(dir, tool)).r, { ok: false, why: "used-a-tool" });
+    assert.deepEqual((await run(dir, tool)).r, { ok: false, why: "used-a-tool", said: "command_execution" });
     const pid = Number(readFileSync(join(dir, "pid"), "utf8"));
     const alive = (): boolean => { try { process.kill(pid, 0); return true; } catch { return false; } };
     for (let i = 0; i < 50 && alive(); i++) await new Promise((ok) => setTimeout(ok, 100));
@@ -194,7 +194,7 @@ test("a helper whose environment nobody can see is found by the folder it works 
     // As on a Mac, where the system's own programs show their environment to nobody: this helper has none to show.
     writeFileSync(join(dir, "away.mjs"), `import { spawn } from "node:child_process"; const c = spawn("sh", ["-c", "echo $$ > ${dir}/pid; exec sleep 30"], { detached: true, stdio: "ignore", env: { PATH: process.env.PATH } }); c.unref();`);
     const tool = script(dir, "hides", `"${process.execPath}" ${dir}/away.mjs\nwhile [ ! -s ${dir}/pid ]; do sleep 0.1; done\necho '{"type":"item.started","item":{"type":"command_execution"}}'; sleep 30`);
-    assert.deepEqual((await run(dir, tool)).r, { ok: false, why: "used-a-tool" });
+    assert.deepEqual((await run(dir, tool)).r, { ok: false, why: "used-a-tool", said: "command_execution" });
     const pid = Number(readFileSync(join(dir, "pid"), "utf8"));
     const alive = (): boolean => { try { process.kill(pid, 0); return true; } catch { return false; } };
     for (let i = 0; i < 50 && alive(); i++) await new Promise((ok) => setTimeout(ok, 100));
@@ -469,5 +469,48 @@ test("the app sees that an installer is running, and then what came of it", asyn
     finish("it went wrong");
     await new Promise((ok) => setTimeout(ok, 20));
     assert.deepEqual([(await first()).installing, (await first()).installWrong], [false, "it went wrong"]);
+  } finally { await door.close(); rmSync(dir, { recursive: true, force: true }); }
+});
+
+test("a look-up that is called from a few lines of code counts as one only where it was asked for, and what else it reached for is named", async () => {
+  const dir = here();
+  const step = (item: object): string => `echo '${JSON.stringify({ type: "item.started", item })}'\n`;
+  const said = `echo '{"type":"item.completed","item":{"type":"agent_message","text":"Found."}}'\necho '{"type":"turn.completed","usage":{}}'`;
+  const steps = step({ type: "tool_call", tool: "exec" }) + step({ type: "web_search", query: "q" }) + step({ type: "tool_call", tool: "wait" }) + step({ type: "function_call_output", name: "webrun" });
+  try {
+    const looks = script(dir, "looks", steps + said);
+    assert.deepEqual(await run(dir, looks, { web: true }), { r: { ok: true }, text: "Found." });
+    assert.deepEqual((await run(dir, looks)).r, { ok: false, why: "used-a-tool", said: "exec" }, "nobody asked for the web");
+    for (const [item, said] of [[{ type: "command_execution", command: "ls" }, "command_execution"], [{ type: "tool_call", tool: "view_image" }, "view_image"], [{ type: "tool_call", tool: "exec_command" }, "exec_command"], [{ type: "tool_call", tool: "rm -rf 'x'".replace(/'/g, "") }, "something without a name"], [{}, "unknown"]] as const) {
+      const r = await run(dir, script(dir, "more", step({ type: "tool_call", tool: "exec" }) + step(item) + "sleep 5"), { web: true });
+      assert.deepEqual(r.r, { ok: false, why: "used-a-tool", said });
+    }
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test("the list shows a tool that was signed in at once, and asks it again behind that", async (t) => {
+  const dir = here();
+  const tool: ToolSpec = { ...script(dir, "slow", `echo x >> ${dir}/starts; cat ${dir}/says >&2`), status: { argv: ["login", "status"], reader: "codex" } };
+  const door = await startDoor({ token: words, tools: [tool], folders: ["/usr/bin", "/bin"] });
+  const starts = (): number => readFileSync(join(dir, "starts"), "utf8").trim().split("\n").length;
+  const list = async (): Promise<boolean | null> => (await (await call(door.port, "GET", "/v1/tools")).res.json() as { tools: { signedIn: boolean | null }[] }).tools[0]!.signedIn;
+  let now = Date.now();
+  t.mock.method(Date, "now", () => now);
+  try {
+    writeFileSync(join(dir, "says"), "Logged in using ChatGPT\n");
+    assert.equal(await list(), true);
+    const first = starts();
+    writeFileSync(join(dir, "says"), "Not logged in\n");
+    now += 60_000;
+    assert.equal(await list(), true, "what was known is shown while it is asked");
+    for (let i = 0; i < 500 && starts() === first; i++) await new Promise((ok) => setTimeout(ok, 10));
+    assert.ok(starts() > first, "it was asked again");
+    let said: boolean | null = true;
+    for (let i = 0; i < 500 && said === true; i++) { said = await list(); await new Promise((ok) => setTimeout(ok, 10)); }
+    assert.equal(said, false);
+    // One that is signed out is always asked: a sign-in shows at once.
+    writeFileSync(join(dir, "says"), "Logged in using ChatGPT\n");
+    now += 60_000;
+    assert.equal(await list(), true);
   } finally { await door.close(); rmSync(dir, { recursive: true, force: true }); }
 });

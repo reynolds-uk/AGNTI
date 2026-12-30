@@ -15,7 +15,7 @@ export type Heard =
   /** What it took since it last said so. */
   | { kind: "took"; took: Took }
   /** It looked something up through its own company. */
-  | { kind: "searched" }
+  | { kind: "searched"; tool?: string }
   | { kind: "failed"; words: string }
   | { kind: "reached"; tool: string; /** It was not allowed to. */ refused?: true };
 
@@ -34,6 +34,13 @@ function parse(line: string): Obj | null {
 
 /** What a tool may do by itself while answering: think and plan. */
 const QUIET_ITEMS = new Set(["agent_message", "reasoning", "todo_list", "error"]);
+
+/**
+ * How ChatGPT's newer tool looks something up: it calls its search from a few lines of JavaScript, run by `exec` in a place
+ * with no files and no network, and `wait` waits for them. What those lines call is told as a step of its own, so a command
+ * or a change to a file is still seen as one. These stand for a look-up and nothing else, and only where one was asked for.
+ */
+const LOOKS_UP = new Set(["exec", "wait", "webrun", "web.run", "web_search"]);
 
 export type LineReader = (line: string) => Heard[];
 
@@ -54,7 +61,10 @@ function codex(): LineReader {
     const item = obj(e.item);
     const what = str(item.type);
     if (what === "web_search") return [{ kind: "searched" }];
-    if (!QUIET_ITEMS.has(what)) return [{ kind: "reached", tool: what || "unknown" }];
+    // Which tool it was. The older lines name only the kind of step.
+    const named = what === "tool_call" ? str(item.tool) : what === "function_call_output" ? str(item.name) : "";
+    if (LOOKS_UP.has(named)) return [{ kind: "searched", tool: named }];
+    if (!QUIET_ITEMS.has(what)) return [{ kind: "reached", tool: named || what || "unknown" }];
     if (type !== "item.completed" || what !== "agent_message" || str(item.text) === "") return [];
     const text = (any ? "\n\n" : "") + str(item.text);
     any = true;
@@ -227,6 +237,9 @@ export function saidBy(words: string): string | null {
     .replace(/[A-Za-z0-9_\-+/=]{24,}/g, "(left out)");
   return said === "" ? null : [...said].slice(0, 200).join("");
 }
+
+/** The name of what it reached for, fit to be shown and written down. */
+export const toolName = (name: string): string => (/^[\w.:-]{1,60}$/.test(name) ? name : "something without a name");
 
 /** What went wrong, from the tool's own words. */
 export function failureOf(words: string): AskFailure {

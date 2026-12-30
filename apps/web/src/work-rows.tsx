@@ -3,20 +3,20 @@
 // Design: the one or two things done most stand on the row. The rest is behind its menu, always in the same order.
 import { useId, useRef, useState } from "react";
 import type { DragEvent } from "react";
-import { ArrowDown, ArrowUp, Check, CircleAlert, CirclePlay, Eye, GripVertical, MessageSquarePlus, Pause, Pencil, Repeat, RotateCcw, Square, Trash2, X } from "lucide-react";
+import { ArrowDown, ArrowUp, Check, CircleAlert, CirclePlay, Clock, Eye, GripVertical, MessageSquarePlus, Pause, Pencil, Repeat, RotateCcw, Square, Trash2, X } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import type { WorkDo, WorkItem } from "../../../packages/shared/src/work-item.ts";
 import { Dialog, Sheet } from "./overlays.tsx";
 import { MoreMenu } from "./more-menu.tsx";
 import type { MoreItem } from "./more-menu.tsx";
 import { Button, ListGroup, cx, fieldBase, useDesk } from "./ui.tsx";
-import { askFirst, doWords, elapsed, mainDo, metaWords, moved, openWords } from "./work-list-model.ts";
+import { askFirst, doWords, elapsed, isOnce, mainDo, metaWords, moved, openWords, workLine } from "./work-list-model.ts";
 import { doWork, moveWork, useSince, useWork } from "./work-live.ts";
 
 const ICONS: Record<WorkDo, LucideIcon> = { stop: Square, pause: Pause, go: CirclePlay, more: MessageSquarePlus, now: CirclePlay, again: RotateCcw, away: Trash2, end: X, change: Pencil };
 const said = (e: unknown): string => (e instanceof Error && e.message !== "" ? e.message : "That did not work. Try again.");
 
-export function WorkMark({ item }: { item: Pick<WorkItem, "state" | "bad" | "can"> }) {
+export function WorkMark({ item }: { item: Pick<WorkItem, "state" | "bad" | "can" | "line"> }) {
   const box = "flex size-5 shrink-0 items-center justify-center";
   const icon = (Icon: LucideIcon, tone: string) => <span aria-hidden className={box}><Icon className={cx("size-4", tone)} strokeWidth={2} /></span>;
   switch (item.state) {
@@ -24,7 +24,7 @@ export function WorkMark({ item }: { item: Pick<WorkItem, "state" | "bad" | "can
     case "you": return item.bad ? icon(CircleAlert, "text-danger") : <span aria-hidden className={box}><span className="size-2.5 rounded-pill bg-mark" /></span>;
     case "next": return <span aria-hidden className={box}><span className="size-2.5 rounded-pill border-2 border-text-tertiary" /></span>;
     case "paused": return icon(Pause, item.bad ? "text-danger" : "text-text-secondary");
-    case "repeat": return item.bad ? icon(CircleAlert, "text-danger") : icon(item.can.includes("go") ? Pause : Repeat, "text-text-tertiary");
+    case "repeat": return item.bad ? icon(CircleAlert, "text-danger") : icon(item.can.includes("go") ? Pause : isOnce(item) ? Clock : Repeat, "text-text-tertiary");
     case "failed": return icon(CircleAlert, "text-danger");
     case "stopped": return icon(Square, "text-text-tertiary");
     case "done": return icon(Check, "text-text-tertiary");
@@ -106,7 +106,7 @@ export function WorkRow({ item, now, onOpen, onDo, order, selected = false, smal
   const text = (
     <>
       <span className={cx("break-words text-md text-text", small ? "line-clamp-1" : "line-clamp-2", item.state === "you" || item.state === "working" ? "font-semibold" : "font-medium")}>{item.title}</span>
-      <span className={cx("break-words text-sm", small ? "line-clamp-1" : "line-clamp-2", item.bad ? "text-danger" : "text-text-secondary")}>{item.line}</span>
+      <span className={cx("break-words text-sm", small ? "line-clamp-1" : "line-clamp-2", item.bad ? "text-danger" : "text-text-secondary")}>{workLine(item)}</span>
       {!small && meta !== "" && <span className="break-words text-sm text-text-tertiary">{meta}</span>}
     </>
   );

@@ -15,6 +15,7 @@ import {
   sampleState,
   takeOutSample,
 } from "../src/packs/sample.ts";
+import { listPacks } from "../src/packs/list.ts";
 import { startServer } from "../src/index.ts";
 
 const H = { "Content-Type": "application/json", "X-AGNTI": "1" };
@@ -125,7 +126,8 @@ test("a sample that was taken out can be loaded again, once", async (t) => {
   assert.equal(loadSample(store).status, 201);
   assert.equal(loadSample(store).status, 200);
   assert.equal(rows(store), ITEMS * 2);
-  assert.deepEqual(packsInUse(store).map(({ files, items }) => ({ files, items })), [{ files: 4, items: ITEMS }]);
+  assert.deepEqual(packsInUse(store), [], "it is a project, and is not named a second time");
+  assert.deepEqual(listPacks(store).map(({ files, items }) => ({ files, items })), [{ files: 4, items: ITEMS }]);
 });
 
 test("a corrected item stays as the person's own when the sample goes", async (t) => {

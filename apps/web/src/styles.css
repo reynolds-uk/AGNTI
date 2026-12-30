@@ -142,7 +142,10 @@
   .toast-place { bottom: calc(var(--tab-bar) + env(safe-area-inset-bottom) + 8px); }
   html[data-typing] .toast-place { bottom: 8px; }
   @media (min-width: 64rem) { .toast-place { bottom: 24px; left: var(--spacing-side-bar-rail); } }
-  @media (min-width: 80rem) { .toast-place { left: var(--spacing-side-bar); } }
+  @media (min-width: 80rem) { .toast-place { left: calc(var(--spacing-side-bar) + var(--frame-side)); } }
+  /* On a very wide screen the app stands in the middle, with its side bar, and not against one edge. */
+  :root { --frame-side: 0px; }
+  @media (min-width: 125rem) { :root { --frame-side: calc((100vw - 125rem) / 2); } .app-frame { max-width: 125rem; margin-inline: auto; } }
   .toast { animation: rise var(--motion-base) var(--ease-out); }
   .toast-countdown { background: color-mix(in srgb, var(--action-text) 30%, transparent); animation-name: countdown; animation-timing-function: linear; animation-fill-mode: forwards; }
   @keyframes countdown { from { transform: scaleX(1); } to { transform: scaleX(0); } }
@@ -212,6 +215,8 @@
   .in-columns > .list-group { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 34rem), 1fr)); column-gap: 32px; }
   .in-columns > .list-group > .list-row::after { content: ''; position: absolute; z-index: 1; top: 0; left: 16px; right: 16px; height: 1px; background: var(--border); pointer-events: none; }
   /* The conversations beside the one that is open, as tall as the window. Only a hover shows what can be done to one. */
+  /* As tall as the page leaves room for. Taller, and its own title would go under the bar at the top. */
+  .sources-beside { max-height: calc(100dvh - var(--spacing-top-bar) - 24px); }
   .chats-beside { max-height: calc(100dvh - var(--spacing-top-bar)); scrollbar-width: thin; padding-inline: 16px; margin-inline: -16px; }
   .drop-before::before, .drop-after::before { content: ''; position: absolute; z-index: 2; inset-inline: 16px; height: 2px; background: var(--text); }
   .drop-before::before { top: -1px; }

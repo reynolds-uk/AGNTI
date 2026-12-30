@@ -168,7 +168,8 @@ export async function howPaid(door: DoorClient, id: string, store?: AiStore): Pr
   if (id === LOCAL_ID || store?.get().keyed.some((k) => k.id === id && onPlan(k)) === true) return "nothing more";
   if (!id.startsWith(TOOL_PREFIX)) return "limited";
   const name = id.slice(TOOL_PREFIX.length);
-  const state = await door.look();
+  // Asked by its name it is asked afresh: the list of all of them may be an hour old, and it may be signed in with a key since.
+  const state = await door.look(name);
   const tool = state.state === "open" ? state.tools.find((t) => t.id === name) : undefined;
   if (tool === undefined) return "away";
   if (tool.signedIn === false) return "signed out";

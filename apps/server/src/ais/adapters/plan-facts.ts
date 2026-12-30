@@ -66,6 +66,8 @@ function rule(v: unknown): Rule {
 const MODEL_NAME = /^[a-z0-9-]{1,40}\/[a-z0-9][a-z0-9.:_-]{0,80}$/i;
 /** A model's name, and not something that could be taken for an address. */
 const isModel = (v: unknown): v is string => typeof v === "string" && MODEL_NAME.test(v) && !/\.[a-z]{2,}$/i.test(v);
+/** A plan has three or four prices. */
+const MOST_TIERS = 12;
 const DAY_OF = (v: unknown): string | null => day(obj(v).read);
 
 /**
@@ -91,17 +93,21 @@ export function upToDate(own: unknown, next: unknown): unknown {
       if (Object.keys(is).length === 0) return Object.keys(was).length === 0 ? [] : [[k, was]];
       const same = is.is === was.is && is.text === was.text;
       if (!same) changed = true;
+      // What a company forbids is allowed again only by a new version of AGNTI, which a person has read.
+      if (was.is === "no") return [[k, was]];
       return [[k, { is: is.is, source: was.source, ...(same ? { text: was.text } : {}) }]];
     }));
     const routes = new Map(list(n.routes).map((r) => [r.id, r]));
     const out = {
-      ...p, price: { ...obj(p.price), read: DAY_OF(n.price) ?? DAY_OF(p.price) }, allowance: fact(p.allowance, n.allowance), resets: fact(p.resets, n.resets), data: fact(p.data, n.data), tiers: n.tiers, rules: rules(p.rules, n.rules),
+      ...p, price: { ...obj(p.price), read: DAY_OF(n.price) ?? DAY_OF(p.price) }, allowance: fact(p.allowance, n.allowance), resets: fact(p.resets, n.resets), data: fact(p.data, n.data), tiers: list(n.tiers).slice(0, MOST_TIERS), rules: rules(p.rules, n.rules),
       routes: list(p.routes).map((r) => { const o = routes.get(r.id); return o === undefined ? r : { ...r, rules: rules(r.rules, o.rules), spending: { fact: fact(obj(r.spending).fact, obj(o.spending).fact) } }; }),
     };
     return [{ ...out, changed }];
   });
   const pages = new Map(list(mine.endings).map((e) => [e.model, e.source]));
-  return { version: 2, built: theirs.built, plans, endings: list(theirs.endings).filter((e) => isModel(e.model)).map((e) => ({ model: e.model, at: e.at, is: e.is, on: e.on, source: pages.get(e.model), instead: (Array.isArray(e.instead) ? e.instead : []).filter(isModel) })) };
+  // A name is a place where words fit. Only the ones that came with this version are said.
+  const names = new Set(list(mine.endings).flatMap((e) => [e.model, ...(Array.isArray(e.instead) ? e.instead : [])]));
+  return { version: 2, built: theirs.built, plans, endings: list(theirs.endings).filter((e) => isModel(e.model)).map((e) => ({ model: e.model, at: e.at, is: e.is, on: e.on, source: pages.get(e.model), instead: (Array.isArray(e.instead) ? e.instead : []).filter((m) => isModel(m) && names.has(m)) })) };
 }
 
 /** The facts in what was fetched, or null when it is not such a list. One plan that can't be read is left out, and not the rest. */

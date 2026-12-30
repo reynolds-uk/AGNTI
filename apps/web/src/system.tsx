@@ -402,7 +402,7 @@ export function System() {
     window.scrollTo(0, 0);
   };
   return (
-    <Page title={pageTitle} wide={section === "ais"} over={section === "overview" ? undefined : <SystemBack onBack={() => open("overview")} />}>
+    <Page title={pageTitle} wide={section === "ais" ? "full" : false} over={section === "overview" ? undefined : <SystemBack onBack={() => open("overview")} />}>
       <SystemPage reply={reply} loading={loading} error={error} section={section} onOpen={open}
         settingName={settingName} firstDayFacts={firstDayFacts} answers={answers}
         onRetry={() => { void reload(); }} lastCheckedAt={lastCheckedAt} changedKeys={changedKeys} />

@@ -191,6 +191,8 @@ export interface ServerOptions {
   mailNet?: MailNet;
   /** Where newer facts about the companies' plans are looked for once a day. Without it, nowhere. */
   factsFrom?: string;
+  /** The companies' programs are asked how they stand as AGNTI starts, so that Your AIs opens at once. */
+  lookAhead?: boolean;
   /** The two settings of the AI door, for tests. Optional: unset comes from the environment. */
   aiEnv?: Record<string, string | undefined>;
   /** Release name shown in the account sheet. Optional: unset or a wrong form leaves it unknown. */
@@ -356,7 +358,7 @@ export function startServer(opts: ServerOptions): Promise<Running> {
   // Keys go by the company whose plan they are of.
   proof.rules = (id) => facts.forbids(aiStore.get().keyed.find((k) => k.id === id)?.company ?? id);
   const aiDeps: AiDeps = {
-    facts, store: aiStore, meter, door: new DoorClient(opts.aiEnv ?? process.env), now, proof, named: (id) => namedAi(id), log: (line) => console.log(line),
+    facts, use, store: aiStore, meter, door: new DoorClient(opts.aiEnv ?? process.env), now, proof, named: (id) => namedAi(id), log: (line) => console.log(line),
     ownModel: () => ({ settings: chat.settings, offReason: chat.offReason }),
     onThis: new LocalModels({
       chosen: () => chat.settings?.model ?? null,
@@ -2005,6 +2007,7 @@ export function startServer(opts: ServerOptions): Promise<Running> {
       calendarReader.tick();
       calendarTimer = setInterval(safely("The calendars could not be looked at", () => calendarReader.tick()), opts.scheduleEveryMs ?? 60_000);
       calendarTimer.unref();
+      if (opts.lookAhead === true && aiDeps.door.setUp) void aiDeps.door.look();
       if (opts.factsFrom !== undefined) {
         const look = (): void => { void facts.refresh(fetch, opts.factsFrom).then((newer) => { if (newer) console.log(`newer facts about the companies' plans: ${facts.built}`); }); };
         look();

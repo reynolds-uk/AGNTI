@@ -56,7 +56,7 @@ export function waitIn(words: string): number | null {
   return ms > 0 ? Math.min(ms, 7 * 24 * HOUR) : null;
 }
 
-const atLimit = (e: unknown): string | null => (e instanceof DoorError && e.why === "limit" ? e.said ?? "" : usedUp(e) ? e.detail : null);
+export const atLimit = (e: unknown): string | null => (e instanceof DoorError && e.why === "limit" ? e.said ?? "" : usedUp(e) ? e.detail : null);
 /** Stopped by the owner, or never reached. That says nothing about how good it is. */
 const noFault = (e: unknown): boolean => (e instanceof DoorError && ["busy", "stopped", "closed", "not-set-up"].includes(e.why)) || (e instanceof ModelError && e.notSent) || (e instanceof Error && e.name === "AbortError");
 
@@ -108,7 +108,7 @@ export class UseBook {
     this.kept.rests[ai] = { since: now.toISOString(), until: new Date(now.getTime() + (told ?? hours * HOUR)).toISOString(), hours };
     this.write();
   }
-  private answered(ai: string): void { if (this.kept.rests[ai] !== undefined) { delete this.kept.rests[ai]; this.write(); } }
+  answered(ai: string): void { if (this.kept.rests[ai] !== undefined) { delete this.kept.rests[ai]; this.write(); } }
 
   /** Until when it is left alone. */
   rest(ai: string): { since: string; until: string } | null {

@@ -1,6 +1,7 @@
 // The one list of all work: how it is divided, what each row says, and what its buttons are called. Pure functions.
 import type { WorkDo, WorkItem, WorkState } from "../../../packages/shared/src/work-item.ts";
 import { whenWords } from "./standing-model.ts";
+import { plainVerdict } from "./verdict-words.ts";
 
 export type GroupId = "you" | "working" | "next" | "paused" | "repeat" | "over";
 export interface Group { id: GroupId; title: string; items: WorkItem[] }
@@ -12,6 +13,12 @@ export function groups(items: readonly WorkItem[]): { going: Group[]; standing: 
   const of = (ids: GroupId[]): Group[] => ids.map((id) => ({ id, title: TITLES[id], items: items.filter((i) => groupOf(i.state) === id) })).filter((g) => g.items.length > 0);
   return { going: of(["you", "working", "next", "paused"]), standing: of(["repeat", "over"]) };
 }
+
+/** Set to be done one time, and not again and again. */
+export const isOnce = (i: Pick<WorkItem, "line">): boolean => i.line.startsWith("Once");
+
+/** What a row says. A check writes its reasons for the log, and here they are put another way. */
+export const workLine = (i: Pick<WorkItem, "kind" | "line" | "state">): string => (i.kind === "job" && (i.state === "failed" || i.state === "stopped") ? plainVerdict(i.line) || i.line : i.line);
 
 const n = (count: number, one: string, many: string): string | null => (count === 0 ? null : count === 1 ? one : many.replace("#", String(count)));
 /** The whole list in a sentence, for the top of the page. */
@@ -72,7 +79,7 @@ export function elapsed(seconds: number): string {
 
 /** Who and when, in one quiet line under what it says. */
 export function metaWords(i: WorkItem, now: Date): string {
-  const when = i.at === null ? null : i.state === "repeat" ? (i.can.includes("go") ? null : `${i.line.startsWith("Once") ? "" : "next "}${whenWords(i.at, now)}`) : whenWords(i.at, now);
+  const when = i.at === null ? null : i.state === "repeat" ? (i.can.includes("go") ? null : `${isOnce(i) ? "" : "next "}${whenWords(i.at, now)}`) : whenWords(i.at, now);
   return [i.project?.name, i.by, when].filter((x) => x !== undefined && x !== null && x !== "").join(", ").replace(/^./, (c) => c.toUpperCase());
 }
 

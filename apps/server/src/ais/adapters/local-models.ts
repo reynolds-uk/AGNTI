@@ -20,6 +20,8 @@ const KNOWN: (Offer & { memory: number })[] = [
   { model: "qwen3.5:9b", words: "Better answers, and slower.", size: 6.6, memory: 16 },
   { model: "qwen3.6:35b", words: "The best of these. It wants a computer with a lot of memory.", size: 24, memory: 36 },
 ];
+/** Whether a model is there, by the name it is fetched under or by that name with more said after it, such as how it was made smaller. */
+const has = (models: readonly string[], model: string): boolean => models.some((m) => m === model || m.startsWith(`${model}-`));
 const NAME = /^[A-Za-z0-9][A-Za-z0-9._/-]{0,120}(?::[A-Za-z0-9._-]{1,60})?$/;
 const LOOK_MS = 2_000;
 const QUIET_MS = 120_000;
@@ -51,7 +53,7 @@ export class LocalModels {
     const memory = this.o.memory ?? totalmem() / 1024 ** 3;
     return {
       running: own || models.length > 0, program: PROGRAM, page: PAGE, models,
-      offers: own ? KNOWN.filter((k) => k.memory <= Math.ceil(memory) && !models.includes(k.model)).map(({ model, words, size }) => ({ model, words, size })) : [],
+      offers: own ? KNOWN.filter((k) => k.memory <= Math.ceil(memory) && !has(models, k.model)).map(({ model, words, size }) => ({ model, words, size })) : [],
       fetching: this.now === null ? null : { model: this.now.model, done: this.now.done }, wrong: this.wrong,
     };
   }

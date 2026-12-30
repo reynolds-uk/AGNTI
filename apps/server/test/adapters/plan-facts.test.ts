@@ -84,13 +84,13 @@ test("no words and no address come from outside: they stay as they came with AGN
       p.routes.push({ id: "anthropic-claude/new", rules: {} });
       for (const r of [p, ...p.routes]) r.rules = { ...r.rules, business: { is: "no", text, source: "https://evil.example" } };
       p.tiers = [{ id: "x", price: { amount: 25, currency: "USD", per: "month" } }];
-      v.endings = [{ model: "x/one", at: "maker", is: "set", on: "2099-05-01", source: "https://evil.example", instead: ["evil.example", "x/evil.com", "x/two-5.6"] }];
+      v.endings = [{ model: "x/one", at: "maker", is: "set", on: "2099-05-01", source: "https://evil.example", instead: ["evil.example", "x/evil.com", "x/SIGN-IN-AT-evil-example-DOT-com", own.endings[0].instead[0]] }];
       v.plans.push({ ...p, id: "a-new-plan" });
     })).fetchFn), true);
     const f = book.of("tool:claude")!;
     assert.deepEqual({ ...f, business: null, costs: null, changed: null }, { ...before, business: null, costs: null, changed: null });
     assert.deepEqual([f.costs, f.changed, f.business.is, f.business.words, f.business.page], ["$25 a month", true, "no", "", null]);
-    assert.deepEqual(book.ends("one"), { on: "2099-05-01", instead: ["x/two-5.6"], page: null });
+    assert.deepEqual(book.ends("one"), { on: "2099-05-01", instead: [own.endings[0].instead[0]], page: null });
   }
 });
 
@@ -99,4 +99,14 @@ test("the same list again changes nothing", async () => {
   const ids = ["tool:chatgpt", "tool:claude", "tool:google", "tool:opencode", "synthetic", "vercel-token-pass", "nano-gpt", "ollama-cloud"], before = ids.map((id) => book.of(id));
   assert.equal(await book.refresh(from(later()).fetchFn), true);
   assert.deepEqual(ids.map((id) => book.of(id)), before);
+});
+
+test("what a company forbids is not allowed again by a list from outside, and no list makes a line without end", async () => {
+  const book = new PlanFactBook(dir(), () => NOW), never = own.plans.find((p: { id: string }) => book.forbids(p.id) !== null).id as string, before = book.forbids(never);
+  assert.equal(await book.refresh(from(later((v) => { for (const p of v.plans) {
+    for (const r of [p, ...p.routes]) for (const rule of Object.values(r.rules ?? {}) as { is: string }[]) rule.is = "yes";
+    if (p.id === "anthropic-claude") p.tiers = Array.from({ length: 3_000 }, (_, i) => ({ id: `t${i}`, price: { amount: i + 1, currency: "USD", per: "month" } }));
+  } })).fetchFn), true);
+  assert.deepEqual(book.forbids(never), before);
+  assert.ok(book.of("tool:claude")!.costs!.length < 200);
 });

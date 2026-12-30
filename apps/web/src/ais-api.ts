@@ -23,6 +23,8 @@ export interface Ai {
   facts?: AiFacts;
   /** When its maker ends the chosen model, and what it names instead. */
   ends?: { on: string; instead: string[]; page: string | null };
+  /** Its limit is reached, and AGNTI leaves it alone until then. */
+  resting?: { since: string; until: string };
   /** For a company's tool: whether it can be signed out here, the installer AGNTI can run, whether it runs now, and what went wrong. */
   /** All it does: it answers no questions. */
   only?: "building";
@@ -102,6 +104,7 @@ function readAi(v: unknown): Ai | null {
     billed: v.billed === "free" || v.billed === "plan" || v.billed === "use" ? v.billed : null, plan: orNull(v.plan), note: orNull(v.note), page: webPage(v.page),
     signIn: readSignIn(v.signIn), ...(v.kind === "tool" ? { signsOut: v.signsOut === true, installer: webPage(v.installer), installing: v.installing === true, installWrong: orNull(v.installWrong) } : {}),
     tried: readTried(v.tried), company: orNull(v.company), ...("price" in v ? { price: readPrice(v.price) } : {}), ...(proof === null ? {} : { proof }),
+    ...(isObj(v.resting) && Number.isFinite(Date.parse(String(v.resting.until))) ? { resting: { since: String(v.resting.since), until: String(v.resting.until) } } : {}),
     ...(isObj(v.facts) ? { facts: readFacts(v.facts) } : {}), ...(isObj(v.ends) && typeof v.ends.on === "string" ? { ends: { on: v.ends.on, instead: strings(v.ends.instead), page: webPage(v.ends.page) } } : {}),
   };
 }

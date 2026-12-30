@@ -14,6 +14,7 @@ import {
   citationFromMarkLabel,
   citedIn,
   readSourcesClosed,
+  shortPlace,
   sourceIdFor,
   sourceKindLabel,
   writeSourcesClosed,
@@ -213,4 +214,9 @@ test("the panel words and kind names are plain and in sentence case", () => {
 test("an answer that was stopped keeps the notes that its words name", () => {
   assert.deepEqual(citedIn("The window [3] waits [1], [3]. Nothing on [9] or [ 2 ].", [{ n: 1 }, { n: 2 }, { n: 3 }]), [1, 3]);
   assert.deepEqual(citedIn("No numbers.", [{ n: 1 }]), []);
+});
+
+test("a file in a folder with a long name goes by its own name", () => {
+  assert.equal(shortPlace("Sample garden project with measurements, supplier quotes and joinery notes/promises.md"), "promises.md");
+  for (const as of ["cafe-plan.md", "notes/plan.md", "A long title of a page that has no folder in it at all, only words", ""]) assert.equal(shortPlace(as), as);
 });

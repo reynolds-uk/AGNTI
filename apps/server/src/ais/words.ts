@@ -35,6 +35,8 @@ export function usedUp(e: unknown): e is ModelError {
 export function failureWords(e: unknown, name: string): string {
   if (e instanceof DoorError) {
     const words = (DOOR[e.why] ?? ((n: string) => `${n} could not answer.`))(name);
+    // Without its name nobody could say what has to change.
+    if (e.why === "used-a-tool" && e.said !== null) return `${words} It reached for "${e.said.replace(/"/g, "'")}".`;
     return e.said !== null && (e.why === "limit" || e.why === "failed" || e.why === "model") ? `${words} It said: "${e.said.replace(/"/g, "'")}"` : words;
   }
   if (e instanceof OverLimit) return e.words;

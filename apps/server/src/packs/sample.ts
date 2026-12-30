@@ -65,9 +65,9 @@ export function emptiedBySample(db: DatabaseSync): Set<number> {
   `).all(PREFIX) as Row[]).map((row) => Number(row.id)));
 }
 
-/** The packs in the record, without the sample once it is taken out. */
+/** The packs in the record, without the sample: it is a project, and the list of projects says all of it. */
 export function packsInUse(store: RecordStore): PackSummary[] {
-  return listPacks(store).filter((pack) => pack.name !== SAMPLE_NAME || pack.items > 0);
+  return listPacks(store).filter((pack) => pack.name !== SAMPLE_NAME);
 }
 
 /** Loads the sample. When it is already in, nothing is added and the same project is named. */
