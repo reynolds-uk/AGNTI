@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { ChevronRight, MessageSquare } from "lucide-react";
 import { api } from "./api.ts";
+import { AisWords } from "./ais-parts.tsx";
 import { ACROSS_AGAIN, ACROSS_ASK, ACROSS_OFFER, ACROSS_WRITE, acrossWords, leftWords, needWords, readerWords, toRead } from "./across-model.ts";
 import type { AcrossView, StandView } from "./across-model.ts";
 import { itemCountWords, lastChangedWords } from "./projects-model.ts";
@@ -64,10 +65,10 @@ export function AcrossHead({ across, onAskAll, why }: { across: Across; onAskAll
       {words !== "" ? <p className="text-lg font-medium text-text">{words}</p> : none && !busy && <p className="text-md text-text-secondary">{ACROSS_OFFER}</p>}
       <div className="flex flex-wrap gap-2">
         {first && <Button waiting={asking} onClick={readAll} disabled={why !== undefined} why={why}>{ACROSS_WRITE}</Button>}
-        {all.length > 1 && onAskAll && <Button look={first ? "secondary" : "primary"} icon={MessageSquare} onClick={onAskAll} disabled={why !== undefined} why={why}>{ACROSS_ASK}</Button>}
+        {all.length > 1 && onAskAll && view.writer !== null && <Button look={first ? "secondary" : "primary"} icon={MessageSquare} onClick={onAskAll} disabled={why !== undefined} why={why}>{ACROSS_ASK}</Button>}
         {!first && !busy && canRead && <Button look="secondary" waiting={asking} onClick={readAll} disabled={why !== undefined} why={why}>{ACROSS_AGAIN}</Button>}
       </div>
-      <p role="status" className="text-sm text-text-secondary">{busy ? leftWords(view.left) : readerWords(view)}</p>
+      <p role="status" className="text-sm text-text-secondary">{busy ? leftWords(view.left) : <AisWords words={readerWords(view)} />}</p>
       {failed !== null && <p role="alert" className="text-md text-danger break-words">{failed}</p>}
     </section>
   );

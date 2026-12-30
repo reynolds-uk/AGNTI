@@ -1,6 +1,7 @@
 // The next two weeks, day by day. A list and not a grid: on a phone a grid has room for dots, and a list has room for words.
 import { useEffect, useRef, useState } from "react";
 import { CalendarDays, ChevronLeft, CloudOff } from "lucide-react";
+import { beginAt } from "./begin.ts";
 import { api } from "./api.ts";
 import { openAddress } from "./address.ts";
 import { CALENDARS_ADD, CALENDARS_OFFER, TWO_WEEKS, dayHeading, daysFrom, parseDays } from "./calendar-model.ts";
@@ -11,7 +12,6 @@ import { frontPanel } from "./panel-room.ts";
 import { CalendarNotes, DayEvents, useNow } from "./calendar-day.tsx";
 import { readLastGood } from "./last-good.ts";
 import { staleWords } from "./last-good-model.ts";
-import { systemSectionHref } from "./system-hub-model.ts";
 import { Button, Empty, ErrorState, Page, SkeletonRows, useOnline, useShowSkeleton } from "./ui.tsx";
 
 const DAYS = 14;
@@ -53,7 +53,7 @@ export function CalendarPage() {
           : !online ? <Empty icon={CloudOff} title="You're offline">Your calendar is shown when this device reaches AGNTI again.</Empty>
             : skeleton && <SkeletonRows rows={6} label="Loading your calendar" />
       ) : shown.calendars.length === 0 ? (
-        <Empty icon={CalendarDays} title="No calendar yet" action={<Button onClick={() => openAddress(systemSectionHref("calendars"))}>{CALENDARS_ADD}</Button>}>{CALENDARS_OFFER}</Empty>
+        <Empty icon={CalendarDays} title="No calendar yet" action={<Button onClick={() => beginAt("calendars")}>{CALENDARS_ADD}</Button>}>{CALENDARS_OFFER}</Empty>
       ) : (
         <div className="flex max-w-reading flex-col gap-8">
           {stale !== null && <p role="status" className="text-md text-text-secondary">{stale}</p>}

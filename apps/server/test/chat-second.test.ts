@@ -172,11 +172,14 @@ test("one that fails says so and is tried again in its own place, and the first 
   assert.equal(k.turns().filter((t) => t.asked === "A question that fails").length, 1);
 });
 
-test("an answer that is gone, not finished or not there can't get a second opinion, and nothing is sent", async () => {
+test("a question one AI could not answer can go to another, and one that is gone can't", async () => {
   const k = kit(); k.box.fail = "tool:one";
   const failed = await k.ask("Which oven?");
   const n = k.asked.length;
-  for (const also of [failed, 999]) assert.deepEqual([(await k.post({ also, to: "tool:two" })).status, k.asked.length], [409, n]);
+  assert.deepEqual([(await k.post({ also: 999, to: "tool:two" })).status, k.asked.length], [409, n]);
+  const instead = await k.post({ also: failed, to: "tool:two" });
+  assert.deepEqual([instead.status, k.last().id, k.turns().at(-1)!.answer], [200, "tool:two", "ANSWER-OF-TWO says so."]);
+  const kept = k.turns().filter((t) => t.state === "writing"); assert.equal(kept.length, 0);
   k.box.fail = null; const good = await k.ask("Which oven, then?"); const m = k.asked.length;
   assert.equal((await k.post({ also: good, to: "tool:gone" })).status, 409);
   assert.equal((await k.post({ also: good, to: "tool:two", conversationId: "c2" })).status, 409);

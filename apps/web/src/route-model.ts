@@ -87,3 +87,13 @@ export function routeTab(route: Route): Tab {
   if (route.kind === "project") return "projects";
   return "today";
 }
+
+/** Where a link goes inside the app, or null when the browser has to open it: another place, a new tab, a file, a mark on this page. */
+export function linkWithin(link: { href: string; target: string; download: boolean }, here: string): string | null {
+  if (link.download || (link.target !== "" && link.target !== "_self")) return null;
+  let to: URL, from: URL;
+  try { to = new URL(link.href); from = new URL(here); } catch { return null; }
+  if (to.origin !== from.origin || (to.hash !== "" && to.pathname === from.pathname && to.search === from.search)) return null;
+  const kind = routeFromPath(to.pathname).kind;
+  return kind === "not-found" || kind === "gallery" ? null : `${to.pathname}${to.search}${to.hash}`;
+}

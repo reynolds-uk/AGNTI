@@ -174,7 +174,8 @@ test("a project's page opens Chat inside that project and no longer puts the Abo
   assert.match(page, /onClick=\{\(\) => onAsk\?\.\(project\)\}/);
   assert.doesNotMatch(page, /askAboutProjectPrompt/);
   assert.doesNotMatch(model, /askAboutProjectPrompt|projectAskPrompt|About \$\{/);
-  assert.match(app, /chatStore\.set\(\(snap\) => \(\{[\s\S]*?project: \{ id: project\.id, name: project\.name \}/);
+  assert.match(app, /onAsk=\{\(project\) => askAnew\(\{ id: project\.id, name: project\.name \}\)\}/);
+  assert.match(app, /chatStore\.newConversation\(\);\s*chatStore\.set\(\(snap\) => \(\{ \.\.\.snap, project \}\)\)/);
   assert.match(app, /setChatFocus\(true\)/);
   assert.match(app, /moveToTab\("chat", true\)/);
   assert.match(app, /box\.focus\(\)/);

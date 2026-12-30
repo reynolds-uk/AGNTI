@@ -87,7 +87,7 @@ function keptWork(value: unknown): WorkKept | null {
 type Panel = "code" | "schedules" | null;
 const said = (e: unknown): string => failWords(e, "That did not work. Try again.");
 
-export function Work({ focus = null, now = new Date() }: { focus?: WorkFocus | null; now?: Date } = {}) {
+export function Work({ focus = null, now = new Date(), onAsk }: { focus?: WorkFocus | null; now?: Date; /** Opens Chat for a new question. */ onAsk?: () => void } = {}) {
   const targetCardRef = useRef<HTMLElement | null>(null);
   const shownFocus = useRef<string | null>(null);
   const [newJobOpen, setNewJobOpen] = useState(false);
@@ -303,7 +303,7 @@ export function Work({ focus = null, now = new Date() }: { focus?: WorkFocus | n
   const never = view !== null && items.length === 0 && waiting.length === 0;
 
   const news = [
-    { label: "Ask for something now", line: "It is answered in Chat, and goes on when you leave", icon: MessageSquare, onPress: () => openAddress("/chat") },
+    { label: "Ask for something now", line: "It is answered in Chat, and goes on when you leave", icon: MessageSquare, onPress: () => (onAsk ?? (() => openAddress("/chat")))() },
     { label: "Something on repeat", line: "Done again at the time you set", icon: Repeat, onPress: () => beginStanding({}) },
     { label: "A change to your code", line: "Made on a copy, checked, and put in by you", icon: Hammer, onPress: beginChange },
     { label: "Compare AIs", line: "The same work for several, and you choose", icon: Columns3, onPress: () => openAddress(COMPARE_PATH) },

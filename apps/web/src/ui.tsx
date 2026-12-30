@@ -20,13 +20,13 @@ export function useDesk(): boolean {
   return desk;
 }
 
-/** True where a list has room beside the page itself. */
-export function useWide(): boolean {
-  const [wide, setWide] = useState(() => window.matchMedia(WIDE).matches);
-  useEffect(() => { const m = window.matchMedia(WIDE), on = () => setWide(m.matches); m.addEventListener("change", on); return () => m.removeEventListener("change", on); }, []);
+/** True where a list has room beside the page itself; with `two`, where one has room on either side of it. */
+export function useWide(two = false): boolean {
+  const query = two ? "(min-width: 112rem)" : "(min-width: 90rem)";
+  const [wide, setWide] = useState(() => window.matchMedia(query).matches);
+  useEffect(() => { const m = window.matchMedia(query), on = () => setWide(m.matches); m.addEventListener("change", on); return () => m.removeEventListener("change", on); }, [query]);
   return wide;
 }
-const WIDE = "(min-width: 90rem)";
 
 // ---------------------------------------------------------------- B0 / page
 

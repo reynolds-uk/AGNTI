@@ -131,6 +131,35 @@ test("more can be said while it works, and it goes on at once with both", async 
   } finally { await k.close(); }
 });
 
+test("an update of AGNTI does not stop a change: it goes on by itself, before the one that waits", async () => {
+  const k = await kit();
+  try {
+    const a = await k.ask("Make two files."), b = await k.ask("Make the second thing.");
+    await k.asked(1);
+    await k.again();
+    await k.asked(2);
+    assert.deepEqual([(await k.it(a)).state, (await k.it(b)).state], ["working", "next"]);
+    assert.match(k.told(1), /This was begun before and paused/);
+    assert.match(k.told(1), /one\.txt/, "what was done is there");
+    k.letGo();
+    await k.until(async () => (await k.items()).every((i) => i.state === "you"));
+    assert.deepEqual((await k.change(a)).diff.files.map((f: any) => f.path), ["one.txt", "two.txt"]);
+  } finally { await k.close(); }
+});
+
+test("one the owner stopped stays stopped, also when AGNTI is started again right after", async () => {
+  const k = await kit();
+  try {
+    const id = await k.ask("Make two files.");
+    await k.asked(1);
+    await k.act(id, "stop");
+    await k.again();
+    await k.until(async () => (await k.it(id)).state !== "working");
+    assert.equal((await k.it(id)).state, "stopped");
+    k.letGo();
+  } finally { await k.close(); }
+});
+
 test("pausing everything rests what is being made and starts nothing, and letting go takes it all up again", async () => {
   const k = await kit();
   try {
@@ -252,6 +281,24 @@ test("one that waits is not lost when the part that builds is away for a while",
     k.letGo();
     await k.until(async () => (await k.it(id)).state === "you");
     assert.equal((await k.change(id)).state, "ready");
+  } finally { await k.close(); }
+});
+
+test("one that is being made when the part that builds is started again is made anew, once by itself", async () => {
+  const k = await kit();
+  try {
+    const id = await k.ask("Make two files.");
+    await k.asked(1);
+    await k.doorAgain.stop();
+    await k.until(async () => (await k.it(id)).state !== "working");
+    assert.equal((await k.it(id)).state, "next", (await k.it(id)).line);
+    await k.doorAgain.start();
+    await k.until(async () => (await k.it(id)).state === "working");
+    await k.asked(2);
+    await k.doorAgain.stop();
+    await k.until(async () => (await k.it(id)).state !== "working");
+    assert.deepEqual([(await k.it(id)).state, (await k.it(id)).can.includes("again")], ["you", true], "it may be the change itself that brings that part down");
+    await k.doorAgain.start();
   } finally { await k.close(); }
 });
 

@@ -20,7 +20,7 @@ import { putInRows } from "../src/first-day-model.ts";
 import { states } from "../src/gallery/chat-data.ts";
 
 const ON: ChatStatus = { on: true, model: "a model" };
-const OFF: ChatStatus = { on: false, reason: "Chat needs a model server running on this machine, with one of its models chosen. AGNTI looks for it at http://127.0.0.1:11434." };
+const OFF: ChatStatus = { on: false, reason: "No AI answers yet. Choose one under Your AIs." };
 
 function source(name: string): string {
   return readFileSync(fileURLToPath(new URL(`../src/${name}`, import.meta.url)), "utf8");

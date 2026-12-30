@@ -83,12 +83,14 @@ export function moved(next: readonly WorkItem[], key: string, by: -1 | 1): { bef
   return { before: by === -1 ? next[to]!.key : next[to + 1]?.key ?? null };
 }
 
-/** What Today shows of it: at most four that move, rest or are stuck. What is ready is told there already. */
-export function todayWork(view: { held: string | null; items: WorkItem[] } | null): { rows: WorkItem[]; more: string } {
-  if (view === null) return { rows: [], more: "" };
-  const all = [...view.items.filter((i) => i.state === "you" && i.kind === "job" && i.bad), ...view.items.filter((i) => i.state === "working"), ...view.items.filter((i) => i.state === "paused")];
-  const next = view.items.filter((i) => i.state === "next").length, left = Math.max(0, all.length - 4) + next;
-  return { rows: all.slice(0, 4), more: view.held !== null ? "Everything is paused" : left > 0 ? `${left} more on Work` : "" };
+/** What Today shows of it: at most five, those for the owner first. They stay there until the owner has done something with them. */
+export function todayWork(view: { held: string | null; items: WorkItem[] } | null): { rows: WorkItem[]; more: string; /** Those for the owner. */ yours: WorkItem[] } {
+  if (view === null) return { rows: [], more: "", yours: [] };
+  // A job that waits for a yes stands at the top of Today already.
+  const yours = view.items.filter((i) => i.state === "you" && (i.kind !== "job" || i.bad));
+  const all = [...yours, ...view.items.filter((i) => i.state === "working"), ...view.items.filter((i) => i.state === "paused")];
+  const next = view.items.filter((i) => i.state === "next").length, left = Math.max(0, all.length - 5) + next;
+  return { rows: all.slice(0, 5), more: view.held !== null ? "Everything is paused" : left > 0 ? `${left} more on Work` : "", yours };
 }
 
 /** What ended between two readings, to be told wherever the owner is. Nothing that was stopped by hand. */

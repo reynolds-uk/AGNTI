@@ -19,7 +19,7 @@ Work has three filters with counts: **Running**, **Needs you** and **Finished**.
 Work opens on **Needs you** when anything waits there (a waiting approval or a
 job with status `needs-you`), otherwise on **Running**. The **Needs you** count
 includes the waiting approvals. The lists read again by themselves as described
-under [Keeping screens fresh](/use/today/): at once, then every 30 seconds while
+under [Keeping screens fresh](/use/today/): at once, then every 10 seconds while
 open and visible. While a job runs they read again every 5 seconds. Rows new
 since the previous read carry a **New** tag.
 

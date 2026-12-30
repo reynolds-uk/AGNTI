@@ -140,7 +140,7 @@ test("records, search, projects and packs: the web app's calls agree with the se
     assert.equal(view.sourceTitle, "Said in AGNTI");
     assert.equal(view.dateWords, "today");
     assert.equal(view.saidAt, "17th December, 12:00");
-    assert.equal(view.label, "Note, Imported today, Call the supplier about the oak bench, Said in AGNTI");
+    assert.equal(view.label, "Note, Added today, Call the supplier about the oak bench, Said in AGNTI");
 
     let state: SearchState = searchReducer(initialSearchState(), { type: "query", value: "oak bench" });
     state = searchReducer(state, { type: "start" });

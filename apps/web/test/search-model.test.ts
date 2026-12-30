@@ -58,7 +58,7 @@ test("a result shows its kind, words, source title and when it was said", () => 
   assert.equal(view.kindWords, "Decision");
   assert.equal(view.text, "Use the cheaper roof quote.");
   assert.equal(view.sourceTitle, "Roof conversation");
-  assert.equal(view.dateLine, "Imported the 15th");
+  assert.equal(view.dateLine, "Added the 15th");
   assert.equal(view.saidAt, "15th December, 14:32");
 });
 
@@ -68,24 +68,24 @@ test("a result's quiet line joins its source and date only when both are shown",
     source: { title: "Kitchen refit", locator: null, kind: "conversation" },
     importedAt: new Date(2026, 11, 20, 9, 0).toISOString(),
   }), now);
-  assert.equal(both.quietLine, "Kitchen refit · Imported today");
+  assert.equal(both.quietLine, "Kitchen refit · Added today");
   assert.equal(
     both.label,
-    "Note, Imported today, The roof budget is two thousand pounds., Kitchen refit",
+    "Note, Added today, The roof budget is two thousand pounds., Kitchen refit",
   );
 
   const dateOnly = resultView(hit({
     source: { title: "", locator: null, kind: "conversation" },
     importedAt: new Date(2026, 11, 20, 9, 0).toISOString(),
   }), now);
-  assert.equal(dateOnly.quietLine, "Imported today");
+  assert.equal(dateOnly.quietLine, "Added today");
   assert.equal(dateOnly.quietLine.includes("·"), false);
 
   const blankSource = resultView(hit({
     source: { title: "   ", locator: null, kind: "conversation" },
     importedAt: new Date(2026, 11, 20, 9, 0).toISOString(),
   }), now);
-  assert.equal(blankSource.quietLine, "Imported today");
+  assert.equal(blankSource.quietLine, "Added today");
 
   const sourceOnly = resultView(hit({
     source: { title: "Kitchen refit", locator: null, kind: "conversation" },

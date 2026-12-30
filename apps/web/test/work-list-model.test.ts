@@ -53,8 +53,9 @@ test("what ended is told, and what the owner stopped or asked in Chat is not", (
 
 test("Today shows what is stuck first, then what moves, and says how much more there is", () => {
   const t = todayWork({ held: null, items: [item({ key: "1" }), item({ key: "2", state: "next" }), item({ key: "3", kind: "job", state: "you", bad: true }), item({ key: "4", state: "you" })] });
-  assert.deepEqual([t.rows.map((i) => i.key), t.more], [["3", "1"], "1 more on Work"]);
-  assert.deepEqual(todayWork(null), { rows: [], more: "" });
+  assert.deepEqual([t.rows.map((i) => i.key), t.more, t.yours.length], [["3", "4", "1"], "1 more on Work", 2]);
+  assert.deepEqual(todayWork({ held: null, items: [item({ kind: "job", state: "you" })] }).rows, [], "a yes stands at the top of Today already");
+  assert.deepEqual(todayWork(null), { rows: [], more: "", yours: [] });
 });
 
 test("a list that cannot be read is not a list, and a row that leads out of AGNTI leads nowhere", () => {

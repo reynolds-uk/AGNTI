@@ -1,7 +1,7 @@
 // Find in your record: a sheet on a phone, a side panel on desk. Opened from the top bar (B9, B20).
 // Design: results are grouped by kind under headings that count the rows below them, with the total found above.
 // Design: the words that matched the search are marked in result words and source titles.
-// Design: result titles and source titles wrap to two lines, and each time says what it measures ("Imported today").
+// Design: result titles and source titles wrap to two lines, and each time says what it measures ("Added today").
 // Design: Find is the one primary button; Ask in Chat and Try again are secondary.
 // Design: the empty and offline states are one quiet row in a list, not a large card.
 // Design: the first result is reachable with one key press (ArrowDown in the form).
@@ -248,13 +248,16 @@ export function SearchPanel({ open, onClose, project = null, ask = null, onOpenP
     };
   }, [searched]);
 
-  const runSearch = async (raw: string, narrow = filters) => {
+  /** `typing`: it was not asked for with a press. What is on the screen stays until the answer is there, and it is no recent search. */
+  const runSearch = async (raw: string, narrow = filters, typing = false) => {
     if (!online) return;
     const query = raw.trim();
     if (!query) return;
     setProjectOpen(false);
-    dispatch({ type: "query", value: raw });
-    dispatch({ type: "start" });
+    if (!typing) {
+      dispatch({ type: "query", value: raw });
+      dispatch({ type: "start" });
+    }
     const mine = ++turn.current;
     const projectId = scopedProject.current;
     try {
@@ -266,14 +269,22 @@ export function SearchPanel({ open, onClose, project = null, ask = null, onOpenP
       if (again) found = await api.search(query, narrow.projects[0] ?? null, narrow.kinds);
       if (mine !== turn.current) return;
       setNarrowed(again || projectId !== null);
-      dispatch({ type: "found", hits: found.hits, more: found.more });
-      setRecent(recentSearchStore.add(query));
+      dispatch({ type: "found", hits: found.hits, more: found.more, asked: query });
+      if (!typing) setRecent(recentSearchStore.add(query));
     } catch (err) {
+      if (typing) return;
       if (mine === turn.current) dispatch({ type: "failed", error: (err as Error).message });
     }
   };
 
   useEffect(() => { if (ask !== null) void runSearch(ask); }, []);
+  // It is found while it is typed.
+  useEffect(() => {
+    const words = state.query.trim();
+    if (!open || !online || words.length < 3 || words === state.asked) return;
+    const timer = setTimeout(() => { void runSearch(state.query, filters, true); }, 250);
+    return () => clearTimeout(timer);
+  }, [state.query, open, online]);
 
   const narrowTo = (next: SearchFilterSelection) => {
     setFilters(next);
@@ -291,6 +302,7 @@ export function SearchPanel({ open, onClose, project = null, ask = null, onOpenP
   };
 
   const openResult = (id: number) => {
+    if (state.asked) recentSearchStore.add(state.asked);
     onClose();
     openItem(id);
   };

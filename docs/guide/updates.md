@@ -9,7 +9,7 @@
 | Get your sign-in code | `~/agnti/setup code` |
 | See every command | `~/agnti/setup help` |
 
-An update that can't be built goes back to the version you had. When a new version keeps your notes in a new way, AGNTI first makes a copy in the same folder, with a name that starts `record-before-update`.
+An update that can't be built goes back to the version you had. A page of AGNTI that was open loads the new version by itself, and waits while you have something typed. When a new version keeps your notes in a new way, AGNTI first makes a copy in the same folder, with a name that starts `record-before-update`.
 
 ## Settings
 

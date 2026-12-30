@@ -1,4 +1,4 @@
-// What is being done for the owner, on Today: what works now, what rests, and what is stuck. The rest is on Work.
+// What is being done for the owner, on Today: what is ready or stuck, what works now, and what rests. The rest is on Work.
 import { useState } from "react";
 import { openAddress } from "./address.ts";
 import { Toast } from "./overlays.tsx";
@@ -18,7 +18,7 @@ export function WorkOnToday({ now }: { now: Date }) {
     <section aria-label="Work" className="min-w-0">
       <SectionHeader title="Work" />
       <ListGroup label="Work">
-        {rows.map((i) => <li key={i.key} className="list-row"><WorkRow small item={i} now={now} onOpen={(x) => { if (x.opens !== null) openAddress(x.opens); }} onDo={doing.press} /></li>)}
+        {rows.map((i) => <li key={i.key} className="list-row"><WorkRow small item={i} now={now} onOpen={(x) => openAddress(x.opens ?? "/work")} onDo={doing.press} /></li>)}
       </ListGroup>
       <div className="-ml-5 mt-1 flex lg:-ml-4"><Button look="quiet" onClick={() => openAddress("/work")}>{more === "" ? "See all work" : more}</Button></div>
       {doing.drawn}

@@ -1,4 +1,5 @@
 // The start on Today: a welcome on a new record, then a short list that ticks itself, then one line, then nothing.
+import { beginAt } from "./begin.ts";
 import { useEffect, useRef, useState } from "react";
 import { openAddress } from "./address.ts";
 import { getFirstDay } from "./first-day-api.ts";
@@ -127,7 +128,7 @@ export function FirstDaySection({ start, onStart }: { start: FirstDay; onStart?:
       <StartRows label={title} rows={start.rows} sample={sample} onGo={(go) => {
         if (go === "chat") openAddress("/chat");
         else if (go === "system") openAddress(systemSectionHref("ais"));
-        else if (go === "calendar") openAddress(systemSectionHref("calendars"));
+        else if (go === "calendar") beginAt("calendars");
         else onStart?.(go);
       }} />
       <div className="-ml-5 mt-1 lg:-ml-4">{hide}</div>

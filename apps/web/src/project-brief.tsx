@@ -4,6 +4,7 @@
 import { useEffect, useRef, useState } from "react";
 import { ChevronRight } from "lucide-react";
 import { api } from "./api.ts";
+import { AisWords } from "./ais-parts.tsx";
 import { BRIEF_AGAIN, BRIEF_GROUPS, BRIEF_OFFER, BRIEF_TITLE, BRIEF_WRITE, BRIEF_WRITING, madeWords, writerWords } from "./project-brief-model.ts";
 import type { BriefLineView, BriefView } from "./project-brief-model.ts";
 import { Button, ListGroup, ListRow, SectionHeader, SkeletonRows } from "./ui.tsx";
@@ -93,7 +94,7 @@ export function ProjectBrief({ projectId, brief: given, why, onOpenItem }: {
           {writing ? `${BRIEF_WRITING}. It can take a minute or two, and goes on if you leave this page.` : empty ? "" : madeWords(brief)}
         </p>
         {wrong !== null && !writing && <p role="alert" className="text-md text-danger break-words">{wrong}</p>}
-        {!writing && writerWords(brief) !== "" && <p className="text-sm text-text-secondary">{writerWords(brief)}</p>}
+        {!writing && writerWords(brief) !== "" && <p className="text-sm text-text-secondary"><AisWords words={writerWords(brief)} /></p>}
         {!writing && canWrite && (
           <Button look={empty ? "primary" : "secondary"} waiting={asking} onClick={() => { void write(); }} disabled={why !== undefined} why={why}>{empty ? BRIEF_WRITE : BRIEF_AGAIN}</Button>
         )}

@@ -127,6 +127,10 @@ export function scrubLastGoodData(value: unknown): unknown {
   return scrubValue(value, new WeakSet<object>(), new WeakMap<object, unknown>());
 }
 
+/** This device has a line, and AGNTI does not answer: it may be starting again. */
+export const LAST_GOOD_AWAY_WORDS = "AGNTI can't be reached.";
+const why = (): string => (typeof navigator !== "undefined" && navigator.onLine === true ? LAST_GOOD_AWAY_WORDS : LAST_GOOD_OFFLINE_WORDS);
+
 /** The quiet line under a kept answer: "As of 14:20. You are offline." */
 export function staleWords(savedAt: unknown): string {
   const at = typeof savedAt === "number"
@@ -137,7 +141,7 @@ export function staleWords(savedAt: unknown): string {
         ? savedAt
         : null;
   const time = at !== null && Number.isFinite(at.getTime()) ? clock(at) : "";
-  return time === "" ? LAST_GOOD_OFFLINE_WORDS : `As of ${time}. ${LAST_GOOD_OFFLINE_WORDS}`;
+  return time === "" ? why() : `As of ${time}. ${why()}`;
 }
 
 export const lastGoodLine = staleWords;

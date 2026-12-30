@@ -463,13 +463,14 @@ export function ProjectPage({ id, onBack, onAsk, onNewJob, onAddNote, onBringIn,
         )} />
     );
   };
+  const two = brief !== null && brief.readable;
   const needsRecentServer = (group: ProjectPageGroup) =>
     !canAct && group.key === "recent" && allRecent === null && group.count > group.lines.length;
 
   return (
     // On a desk an open job stands beside the page, not under it.
     <div className="lg:flex [&>main]:min-w-0">
-    <Page title={state.header.name} line={[state.header.countsLine, state.header.lastChangedLine].map((line) => line.replace(/\.$/, "")).join(". ") + "."} over={topLine(true)}>
+    <Page title={state.header.name} wide={two} line={[state.header.countsLine, state.header.lastChangedLine].map((line) => line.replace(/\.$/, "")).join(". ") + "."} over={topLine(true)}>
       <p role="status" className="sr-only">{projectPageAnnouncement(state)}</p>
       {renamedNotice !== "" && (
         <p role="status" className="sr-only">{renamedNotice}</p>
@@ -493,9 +494,12 @@ export function ProjectPage({ id, onBack, onAsk, onNewJob, onAddNote, onBringIn,
             trailing={<ChevronRight aria-hidden className="size-4 text-text-tertiary" strokeWidth={1.75} />} />
         </ListGroup>
       )}
-      {brief !== null && brief.readable && (
+      {/* Where it stands, and beside it, where there is room, what is in it. */}
+      <div className={two ? "columns-that-fit items-start gap-x-16" : "max-w-reading"}>
+      {two && (
         <ProjectBrief key={id} projectId={id} brief={brief} why={canAct ? undefined : PROJECT_PAGE_OFFLINE_WHY} onOpenItem={onOpenItem} />
       )}
+      <div className="min-w-0">
       <ProjectCalendar key={`calendar-${id}`} projectId={id} name={state.project.name} />
       {(state.kind === "one" || state.kind === "many") && (
         <div className="flex flex-col gap-10">
@@ -525,6 +529,8 @@ export function ProjectPage({ id, onBack, onAsk, onNewJob, onAddNote, onBringIn,
           ))}
         </div>
       )}
+      </div>
+      </div>
     </Page>
     <ProjectRenameSheet
       open={renameOpen}

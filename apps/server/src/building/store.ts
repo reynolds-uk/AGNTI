@@ -34,6 +34,8 @@ export interface Change {
   tried?: Tried[];
   /** It was paused once: what was done before that is in `files`, and it goes on from there. */
   begun?: boolean;
+  /** The part that builds ended under it once, and it was made anew by itself. That is not done twice: it may be the cause. */
+  lost?: boolean;
   /** Paused with everything else, so it goes on when everything does. */
   held?: boolean;
   /** The code was changed there since, so it can go on a branch and no longer straight in. */

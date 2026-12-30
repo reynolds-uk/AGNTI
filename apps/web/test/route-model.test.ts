@@ -134,3 +134,10 @@ test("the not-found page says the plain words and App uses the exported routing 
   assert.match(app, /\{unknown \? \(\s*<NotFoundScreen onToday=\{goToday\} \/>/);
   assert.doesNotMatch(app, /tabFromPath/);
 });
+
+test("a link inside the app is followed by the app, and any other by the browser", async () => {
+  const { linkWithin } = await import("../src/route-model.ts");
+  const at = "https://home.example/work", go = (href: string, more = {}) => linkWithin({ href: new URL(href, at).href, target: "", download: false, ...more }, at);
+  assert.deepEqual([go("/system?show=ais"), go("/projects/3"), go("/chat")], ["/system?show=ais", "/projects/3", "/chat"]);
+  assert.deepEqual([go("https://other.example/work"), go("/docs/work"), go("/api/record/export"), go("#main"), go("/chat", { target: "_blank" }), go("/chat", { download: true }), go("mailto:sam@field.example"), linkWithin({ href: "", target: "", download: false }, at)], Array(8).fill(null));
+});

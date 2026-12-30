@@ -4,6 +4,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { api } from "./api.ts";
 import type { Project } from "./api.ts";
 import { openAddress } from "./address.ts";
+import { AisWords } from "./ais-parts.tsx";
 import { NoticesOffer } from "./notices-offer.tsx";
 import { Dialog, Sheet } from "./overlays.tsx";
 import { Button, Field, Segmented, SkeletonRows, cx, fieldBase, useDesk, useShowSkeleton } from "./ui.tsx";
@@ -107,7 +108,7 @@ export function NewSheet({ open, start, view: read, again = null, edit = null, l
           <p className="mb-2 text-sm font-medium text-text">Where it looks</p>
           {edit !== null ? <p className="text-md text-text">{form.web ? "The web" : "Your notes"}</p> : <Segmented label="Where it looks" value={form.web ? "web" : "notes"} onChange={(v) => set({ web: v === "web" })}
             options={[{ value: "notes", label: "My notes" }, { value: "web", label: "The web" }]} />}
-          <p role="status" className={cx("mt-2 text-sm", none === null ? "text-text-secondary" : "text-danger")}>{none ?? [other, M.readsWords(view.ais, ai, form.web)].filter((w) => w !== null).join(" ")}</p>
+          <p role="status" className={cx("mt-2 text-sm", none === null ? "text-text-secondary" : "text-danger")}>{none !== null ? <AisWords words={none} /> : [other, M.readsWords(view.ais, ai, form.web)].filter((w) => w !== null).join(" ")}</p>
         </div>
         <div className="flex flex-col gap-3">
           <div className="flex gap-3">

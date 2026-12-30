@@ -68,6 +68,8 @@ export function AisView({ ais, onChanged, first = null, stale = null }: {
     <div className="flex min-w-0 flex-col gap-8">
       {stale !== null && <Wrong words={`This may be out of date. ${stale}`} />}
       {ais.damaged && <p role="alert" className="rounded-card border border-border bg-attention-bg px-4 py-3 text-md text-text">{AIS_DAMAGED}</p>}
+      <div className="columns-that-fit items-start gap-x-16 gap-y-8">
+      <div className="flex min-w-0 flex-col gap-8">
       <section className="flex min-w-0 flex-col">
         <SectionHeader title={AIS_WHO} />
         <ListGroup label={AIS_WHO}>
@@ -85,6 +87,8 @@ export function AisView({ ais, onChanged, first = null, stale = null }: {
         <ListGroup label={AIS_PLANS}>{of("tool").map(row)}</ListGroup>
         {ais.door !== "open" && <p className="mt-2 text-sm text-text-secondary">{AIS_DOOR[ais.door]}</p>}
       </section>
+      </div>
+      <div className="flex min-w-0 flex-col gap-8">
       <section className="flex min-w-0 flex-col">
         <SectionHeader title={AIS_KEYS} />
         <ListGroup label={AIS_KEYS}>
@@ -95,6 +99,8 @@ export function AisView({ ais, onChanged, first = null, stale = null }: {
       </section>
       <UseSection />
       <TextLink href={AIS_DOCS_HREF} out>{AIS_DOCS_LABEL}</TextLink>
+      </div>
+      </div>
       <ChooseSheet open={open?.what === "choose"} ais={ais} onClose={close} onChanged={onChanged} />
       <AddSheet open={open?.what === "add"} companies={ais.companies} start={open?.what === "add" ? open.company ?? null : null} onClose={close}
         onAdded={(id) => { onChanged(); setOpen({ what: "ai", id }); }} />

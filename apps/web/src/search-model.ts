@@ -143,7 +143,7 @@ export function resultView(hit: Hit, now: Date = new Date(), query = ""): Search
   const sourceTitle = sourceWords(item.source);
   const kindLabel = resultKindWords(item);
   const dateWords = validDate ? recentDay(at, now) : "";
-  const dateLine = dateWords === "" ? "" : `Imported ${dateWords}`;
+  const dateLine = dateWords === "" ? "" : `Added ${dateWords}`;
   const quietLine = [sourceTitle, dateLine].filter((part) => part.trim() !== "").join(" · ");
   return {
     id: item.id,
@@ -264,7 +264,7 @@ export const SEARCH_QUERY_MAX = 200;
 export type SearchAction =
   | { type: "query"; value: string }
   | { type: "start" }
-  | { type: "found"; hits: Hit[]; more?: boolean }
+  | { type: "found"; hits: Hit[]; more?: boolean; asked?: string }
   | { type: "failed"; error: string };
 
 export function initialSearchState(last: LastSearch | null = null): SearchState {
@@ -286,7 +286,7 @@ export function searchReducer(state: SearchState, action: SearchAction): SearchS
     case "start":
       return { ...state, loading: true, error: null, asked: state.query.trim() };
     case "found":
-      return { ...state, hits: action.hits, more: action.more === true, loading: false, error: null };
+      return { ...state, hits: action.hits, more: action.more === true, loading: false, error: null, ...(action.asked === undefined ? {} : { asked: action.asked }) };
     case "failed":
       return { ...state, loading: false, error: action.error };
     default:

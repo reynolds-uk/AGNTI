@@ -21,7 +21,7 @@ Choose text or Markdown files, up to 200 and 5 MB at a time. Notes exported from
 
 - Each paragraph, bullet point and table row becomes a note.
 - An open task with a day that is still to come, such as "- [ ] Answer the landlord by the 5th of January", becomes a promise and comes back on [Today](today.md).
-- Lines under the heading "Decisions" become decisions.
+- Lines under the heading "Decisions", and lines that begin with "Decided:" or "Decision:", become decisions.
 - Headings are kept with the notes under them.
 - Code and pictures are left out, and the sheet says how many lines that was.
 - Bringing the same file in twice adds nothing twice.

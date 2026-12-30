@@ -20,3 +20,11 @@ export function wordsHeld(): boolean {
 export function forgetWords(): void {
   held.clear();
 }
+
+/** What a page holds besides words and would lose if it were loaded anew: the files added to a question. */
+const things = new Set<string>();
+export function holdThing(what: string, there: boolean): void {
+  if (there) things.add(what);
+  else things.delete(what);
+}
+export const pageHolds = (): boolean => held.size > 0 || things.size > 0;

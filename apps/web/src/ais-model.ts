@@ -138,7 +138,7 @@ export const notesQuestion = (ai: Ai): string => `Let ${ai.name} read your notes
 export const notesQuestionBody = (ai: Ai): string =>
   `It is then told where your projects stand, what you did lately and the notes that bear on your question: up to 6,000 words go to ${ai.outside ? ai.by : ai.name} each time, and up to 20,000 words of a project when it writes where that project stands. Notes marked confidential are never sent. You can turn this off, but not take back what was sent.`;
 
-export const modelWords = (ai: Ai): string => ai.model ?? (ai.kind === "tool" ? "Its own choice" : "None yet");
+export const modelWords = (ai: Ai): string => ai.model ?? (ai.kind === "tool" && ai.needsModel !== true ? "Its own choice" : "None yet");
 
 const MOST_SHOWN = 60;
 /** The models that match what was typed, with the one in use on top, and how many more there are. */

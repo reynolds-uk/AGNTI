@@ -123,7 +123,7 @@ test("result dates use the clock given, through midnight, clock-change nights an
 
   const future = resultView(hit({ importedAt: new Date(2099, 0, 5, 9, 0).toISOString() }), now);
   assert.equal(future.dateWords, "5th January 2099");
-  assert.equal(future.dateLine, "Imported 5th January 2099");
+  assert.equal(future.dateLine, "Added 5th January 2099");
   assert.equal(future.saidAt, "5th January, 09:00");
 
   const unknownNow = resultView(

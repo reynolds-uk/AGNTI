@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from "react";
 import { ErrorState, Page, SkeletonRows, useShowSkeleton } from "./ui.tsx";
 import { replaceAddress } from "./address.ts";
+import { partIsGone } from "./newer.ts";
 import { Sheet } from "./overlays.tsx";
 import { BRING_IN_TITLE } from "./start-words.ts";
 import { TWO_WEEKS } from "./calendar-model.ts";
@@ -51,7 +52,8 @@ function useLazyModule<M>(load: () => Promise<M>, active: boolean) {
         if (live) setState({ status: "ready", module });
       })
       .catch(() => {
-        if (live) setState({ status: "error" });
+        // After an update the part has another name. The page is loaded anew then, unless something is typed.
+        void partIsGone().then((loading) => { if (live && !loading) setState({ status: "error" }); });
       });
     return () => {
       live = false;

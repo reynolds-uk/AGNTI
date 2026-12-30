@@ -436,7 +436,7 @@ test("an unreachable model error reply passes through askChat to the answer erro
   const chat = await chatFor(state);
   assert.equal(chat.kind, "one");
   if (chat.kind !== "one") throw new Error("expected one");
-  assert.equal(chat.line, "Chat needs a model server running on this machine, with one of its models chosen. AGNTI looks for it at http://127.0.0.1:11434.");
+  assert.equal(chat.line, "No AI answers yet. Choose one under Your AIs.");
   assert.equal(chat.said.length, 1);
   const chatSource = readFileSync(fileURLToPath(new URL("../src/screens/Chat.tsx", import.meta.url)), "utf8");
   assert.match(chatSource, /<ErrorState title=\{surface\.title\} reason=\{surface\.reason\} onRetry=\{retryStatus\} \/>/);

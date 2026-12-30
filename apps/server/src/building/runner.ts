@@ -14,7 +14,6 @@ import { HostError, hostWords } from "./adapters/code-host.ts";
 import type { CodeHost } from "./adapters/code-host.ts";
 import { packedFiles } from "./packed.ts";
 import { pagesOf } from "./page.ts";
-import { RESTARTED } from "./store.ts";
 import type { BuildStore, Change } from "./store.ts";
 import { PAUSED } from "../../../../packages/engines/src/ai-door/build.ts";
 import type { WorkLine } from "../work/line.ts";
@@ -75,7 +74,7 @@ export function readBack(value: unknown, code: Buffer): Pick<Change, "files" | "
 
 export class BuildRunner {
   private readonly d: BuildDeps;
-  private now: { id: string; control: AbortController; done: Promise<void>; /** The owner wants it to rest, and whether it goes on by itself after that. */ rest: null | "pause" | "held" | "go-on" | "resume" } | null = null;
+  private now: { id: string; control: AbortController; done: Promise<void>; /** The owner wants it to rest, and whether it goes on by itself after that. */ rest: null | "pause" | "held" | "go-on" | "resume"; /** The owner stopped it. That stands, also when AGNTI stops right after. */ halted?: boolean } | null = null;
   private ending = false;
   /** Nothing is begun before this is over: the part that builds was away or still clearing up. */
   private wait: ReturnType<typeof setTimeout> | null = null;
@@ -139,7 +138,7 @@ export class BuildRunner {
   goOn(): void { if (this.now?.rest === "held") this.now.rest = "resume"; }
 
   /** Has it rest, with what is done kept. False when that cannot be asked. */
-  async pause(id: string, then: "pause" | "held" | "go-on" = "pause"): Promise<boolean> {
+  async pause(id: string, then: "pause" | "held" | "go-on" | "resume" = "pause"): Promise<boolean> {
     const now = this.now;
     if (now === null || now.id !== id) return false;
     // It is coming to rest already, for a reason that stands.
@@ -151,13 +150,16 @@ export class BuildRunner {
     return false;
   }
 
-  halt(id: string): void { if (this.now?.id === id) { this.now.rest = null; this.now.control.abort(); } }
-  /** AGNTI is stopping: what is done is kept, where there is time for it. */
+  halt(id: string): void { if (this.now?.id === id) { this.now.rest = null; this.now.halted = true; this.now.control.abort(); } }
+  /** AGNTI is stopping, as it does for an update: what is done is kept, where there is time for it, and it goes on from there by itself after. */
   stop(): void {
     this.ending = true;
     if (this.wait !== null) clearTimeout(this.wait);
     const now = this.now;
-    if (now !== null) void this.pause(now.id).then((ok) => { if (!ok) now.control.abort(); });
+    // One that is coming to rest already does so for a reason that stands.
+    if (now === null || now.rest !== null || now.halted === true) return;
+    // "resume": one that is done just then is done, and is not asked for again.
+    void this.pause(now.id, "resume").then((ok) => { if (!ok) now.control.abort(); });
   }
   async settled(): Promise<void> { await this.now?.done; }
 
@@ -225,7 +227,8 @@ export class BuildRunner {
       if (e instanceof DoorError && e.why === "limit") this.d.use?.limit(c.ai, e.said ?? "");
       // Something is still being cleared up there, or that part is only just starting. Nothing was asked of an AI yet.
       if (!signal.aborted && e instanceof DoorError && c.did === 0 && took === 0 && (e.why === "busy" || e.why === "closed")) { if (mine.rest !== null) rest({}); else this.later(c, "Waits for the part of AGNTI that builds.", SOON_MS); return; }
-      if (signal.aborted) { if (this.ending) rest({ problem: RESTARTED }); else end({ state: "stopped", problem: null }); return; }
+      if (!signal.aborted && e instanceof DoorError && e.why === "lost" && (mine.rest !== null || c.lost !== true)) { if (mine.rest !== null) { rest({}); return; } c.lost = true; this.later(c, "Waits for the part of AGNTI that builds.", SOON_MS); return; }
+      if (signal.aborted) { if (this.ending && mine.halted !== true) { mine.rest ??= "resume"; rest({}); } else end({ state: "stopped", problem: null }); return; }
       if (!(e instanceof HostError) && !(e instanceof DoorError)) console.error("a change to a project's code could not be made:", e instanceof Error ? e.name : "unknown");
       end({ state: "failed", problem: failed(e, c.aiName, c.repo) });
       this.d.tell("failed", c);

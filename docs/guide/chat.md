@@ -38,7 +38,7 @@ What was looked up, and what was said after it in answers that were shown it, is
 
 Press the name at the top. You can change in the middle of a conversation. An AI is shown only what it is allowed to see: another AI's answers that rest on your notes are kept from one that may not read them, and Chat says so.
 
-If the AI you chose can't answer, Chat says why. It never asks another in its place.
+If the AI you chose can't answer, Chat says why. It never asks another in its place by itself: you can press **Ask Claude instead**, or whichever other AI you have connected.
 
 ## Ask a second AI
 
@@ -66,4 +66,4 @@ More in [Notes, decisions and promises](notes.md).
 
 ## Conversations
 
-Press the clock for earlier ones. You can search, name and delete them. A deleted conversation is gone, with its pictures and files. An answer goes on being written if you close the app.
+Earlier ones stand beside the chat on a wide screen, and behind the clock on a smaller one. A question you begin from Today, Work or a project starts a new one. You can search, name and delete them. A deleted conversation is gone, with its pictures and files. An answer goes on being written if you close the app.

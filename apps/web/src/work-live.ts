@@ -6,7 +6,7 @@ import type { WorkDo, WorkItem, WorkView } from "../../../packages/shared/src/wo
 import { ended } from "./work-list-model.ts";
 
 const LOOK_MS = 2_500;
-const REST_MS = 20_000;
+const REST_MS = 8_000;
 interface Snap { view: WorkView | null; /** When it was read, on this device's clock. */ at: number; lost: string | null; busy: ReadonlySet<string> }
 let snap: Snap = { view: null, at: 0, lost: null, busy: new Set() };
 const heard = new Set<() => void>();

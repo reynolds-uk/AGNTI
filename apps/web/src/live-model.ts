@@ -2,7 +2,7 @@
 import { shortDay } from "./dates.ts";
 import { countWords } from "./count-words.ts";
 
-export const LIVE_READ_MS = 30_000;
+export const LIVE_READ_MS = 10_000;
 export const LIVE_BACKOFF_MAX_MS = 5 * 60_000;
 
 export interface LiveState {

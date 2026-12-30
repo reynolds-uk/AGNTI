@@ -1,4 +1,5 @@
 // Everybody who is waiting for an answer, the longest first, in the same lines as on Today.
+import { beginAt } from "./begin.ts";
 import { useState } from "react";
 import { ChevronLeft, CloudOff, Mail } from "lucide-react";
 import { openAddress } from "./address.ts";
@@ -7,7 +8,6 @@ import { CUT, MAIL_ADD, MAIL_OFFER, NOBODY, WAITING_TITLE, oldestFirst, sinceWor
 import type { Waiter } from "./mail-model.ts";
 import { MailNotes, MailSheet, WaiterRow, usePutAway, useWaiting } from "./mail-waiting.tsx";
 import { frontPanel } from "./panel-room.ts";
-import { systemSectionHref } from "./system-hub-model.ts";
 import { Button, Empty, ErrorState, Page, SkeletonRows, useShowSkeleton } from "./ui.tsx";
 
 export function MailPage() {
@@ -22,7 +22,7 @@ export function MailPage() {
           : !online ? <Empty icon={CloudOff} title="You're offline">Your mail is shown when this device reaches AGNTI again.</Empty>
             : skeleton && <SkeletonRows rows={6} label="Loading your mail" />
       ) : view.mailboxes.length === 0 ? (
-        <Empty icon={Mail} title="No mailbox yet" action={<Button onClick={() => openAddress(systemSectionHref("mail"))}>{MAIL_ADD}</Button>}>{MAIL_OFFER}</Empty>
+        <Empty icon={Mail} title="No mailbox yet" action={<Button onClick={() => beginAt("mail")}>{MAIL_ADD}</Button>}>{MAIL_OFFER}</Empty>
       ) : (
         <div className="flex max-w-reading flex-col gap-6">
           {(!online || lost !== null) && <p role="status" className="text-md text-text-secondary">This may be out of date. AGNTI can't be reached now.</p>}

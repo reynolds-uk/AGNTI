@@ -45,6 +45,9 @@ export function anotherLabel(others: readonly OtherAi[], withFiles: boolean): st
   return others.length === 1 && !withFiles ? `Ask ${calledIn(others[0]!)} too` : ANOTHER_TITLE;
 }
 
+/** After an answer that did not come. */
+export const insteadLabel = (others: readonly OtherAi[]): string => (others.length === 1 ? `Ask ${calledIn(others[0]!)} instead` : "Ask another AI instead");
+
 /** In the sheet, under the AIs. */
 export function anotherLine(first: Pick<Said, "files" | "web" | "picked">): string {
   const files = first.files ?? [];

@@ -5,6 +5,7 @@ import type { FormEvent } from "react";
 import { CalendarDays, ChevronRight, CloudOff, Plus } from "lucide-react";
 import { api } from "./api.ts";
 import { ChoiceRow, Choices, Part, Wrong, useWork } from "./ais-parts.tsx";
+import { beginsHere, begun } from "./begin.ts";
 import * as M from "./calendar-model.ts";
 import type { CalendarRow, CalendarsView } from "./calendar-model.ts";
 import { Dialog, Sheet } from "./overlays.tsx";
@@ -105,7 +106,8 @@ export function CalendarsScreen() {
   const online = useOnline();
   const [view, setView] = useState<CalendarsView | null>(null);
   const [lost, setLost] = useState<string | null>(null);
-  const [adding, setAdding] = useState(false);
+  const [adding, setAdding] = useState(() => beginsHere("calendars"));
+  useEffect(begun, []);
   const [chosen, setChosen] = useState<string | null>(null);
   const live = useRef(true);
   useEffect(() => { live.current = true; return () => { live.current = false; }; }, []);

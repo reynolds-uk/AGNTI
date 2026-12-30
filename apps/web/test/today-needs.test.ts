@@ -9,7 +9,7 @@ test("the first words say how things stand", () => {
   assert.deepEqual([todayStatement(null), todayStatement(0), todayStatement(1), todayStatement(2), todayStatement(12)],
     ["Today", "Nothing needs you.", "One thing needs you today.", "Two things need you today.", "12 things need you today."]);
   assert.deepEqual([todayStatement(0, 1), todayStatement(0, 3), todayStatement(1, 3), todayStatement(null, 3)],
-    ["One thing is ready to read.", "Three things are ready to read.", "One thing needs you today.", "Today"]);
+    ["One thing is ready to look at.", "Three things are ready to look at.", "One thing needs you today.", "Today"]);
 });
 
 test("a yes, a stuck job and a promise that is due need the owner; the rest can wait", () => {
@@ -25,6 +25,7 @@ test("a finished job is something to read, newest first and only so many, and no
   assert.deepEqual(read.map((r) => r.title), ["Job 8", "Job 7", "Job 4", "Job 3", "Job 2"]);
   assert.equal(read.length, READ_LIMIT);
   assert.equal(read.length + rest.length, all.length);
+  assert.equal(toRead(all, new Date(), new Set(["/work?job=8"])).read[0]!.title, "Job 7", "what stands under Work is not said twice");
   assert.match(read[0]!.detail, /^Finished .+ at \d\d:\d\d$/);
 });
 

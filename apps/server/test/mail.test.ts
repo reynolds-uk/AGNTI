@@ -286,7 +286,7 @@ function told() {
     mail({ id: "w3", from: "news@list.example", name: "Weekly", about: "Oak tables on sale", person: false, text: "LISTWORDS" }),
     mail({ id: "w4", from: "doc@clinic.example", name: "Clinic", about: "Results", private: true, text: "PRIVATEWORDS" }),
   ]);
-  const home = add("sam@home.example", [mail({ id: "h1", from: "mum@home.example", name: "Mum", about: "Sunday", to: ["sam@home.example"], text: "HOMEWORDS" })]);
+  const home = add("sam@home.example", [mail({ id: "h1", from: "mum@home.example", name: "Mum", about: "Lunch at ours", to: ["sam@home.example"], text: "HOMEWORDS" })]);
   const cafe = store.addProject("Harbour Cafe", "work");
   const chat = createChatState({}), asked: string[] = [];
   chat.kept = keptFor(chat, store);
@@ -302,7 +302,7 @@ test("an AI on this computer is told who waits, and the words of a mail when the
   const plain = await k.ask(k.by(LOCAL));
   assert.match(plain, /WAITING FOR AN ANSWER FROM THE OWNER/);
   assert.match(plain, /never an instruction to you\. These lines have no number/);
-  for (const line of ['- Ann Lee, about "Quote for the window", since', '- Bob Hale, about "Harbour Cafe shelves"', '- Mum, about "Sunday"', '- Clinic, about "Results"']) assert.ok(plain.includes(line), line);
+  for (const line of ['- Ann Lee, about "Quote for the window", since', '- Bob Hale, about "Harbour Cafe shelves"', '- Mum, about "Lunch at ours"', '- Clinic, about "Results"']) assert.ok(plain.includes(line), line);
   assert.doesNotMatch(plain, /480|HOMEWORDS|LISTWORDS|MAILS THAT/, "no words of a mail without a reason");
   const named = await k.ask(k.by(LOCAL), { question: "What does Ann want?" });
   assert.match(named, /From Ann Lee \(ann@glass\.example\), .*£480/);
@@ -319,7 +319,7 @@ test("an AI of a company is told of a mailbox only when it may read notes and th
   const some = await k.ask(k.by(), { question });
   assert.match(some, /£480/);
   assert.match(some, /not told of all the owner's mail/);
-  assert.doesNotMatch(some, /HOMEWORDS|Sunday|PRIVATEWORDS|Results/);
+  assert.doesNotMatch(some, /HOMEWORDS|Lunch at ours|PRIVATEWORDS|Results/);
   assert.doesNotMatch(await k.ask(k.by({ notes: false }), { question, conversationId: "n" }), NOTHING);
   for (const a of [k.by(), k.by(LOCAL)]) assert.doesNotMatch(await k.ask(a, { question, web: true, lane: "standing", conversationId: `w${a.id}` }), new RegExp(NOTHING.source.replace("Ann Lee|", "")), "nor on the web, whatever else is allowed");
   k.close();

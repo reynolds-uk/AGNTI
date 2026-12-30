@@ -13,7 +13,7 @@ Everything AGNTI does for you is in one list, whatever started it: a change to y
 | **On repeat** | Your [standing jobs](standing-jobs.md), the next one first |
 | **Finished** | What is over. **Put away** takes a row out of the list |
 
-What is being done now also stands at the side of every page on a computer, and as a dot beside **Work** on a phone. When something is ready while you are on another page, AGNTI says so there.
+The number beside **Work** says how many wait for you. What is being done now also stands at the side of every page on a computer, and as a dot beside **Work** on a phone. When something is ready while you are on another page, AGNTI says so there.
 
 ## Begin something
 
@@ -40,6 +40,6 @@ A standing job is one question, so it has no half-way: stop it, or let it finish
 
 ## When something is cut off
 
-- **AGNTI was restarted.** A change is paused with what was kept, and **Carry on** goes on with it. What waited still waits, in the same order.
+- **AGNTI was restarted**, as for an update. A change goes on by itself from what was kept, or is made anew when nothing could be. After a power cut or a crash it is paused instead, and **Carry on** goes on with it. What waited still waits, in the same order.
 - **The AI's plan reached its limit**, or it took too long. What it had done is kept, and the change is paused.
 - **The other computer does not answer**, for a job that runs on one. The row says so. **Put away** lets it go.

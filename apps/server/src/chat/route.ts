@@ -400,9 +400,12 @@ export async function answerTurn(chat: ChatState, store: RecordStore, by: Answer
 
     const control = new AbortController();
     const mine = turnId;
+    let cut = false;
+    // Whoever watches is told why it ends here, and does not take it for an empty answer.
+    const over = (used: number[]): void => emit(cut ? { type: "error", kind: "bad-reply", message: CUT_BY_RESTART } : { type: "done", used });
     const running: Running = {
       chatId: conversationId, turnId, text: "", stop: () => control.abort(),
-      cut: () => { kept!.end(mine, "failed", written(), [], CUT_BY_RESTART); control.abort(); },
+      cut: () => { cut = true; kept!.end(mine, "failed", written(), [], CUT_BY_RESTART); control.abort(); },
     };
     chat[o.lane] = running;
     const asked = kept.turns(conversationId).find((t) => t.id === mine)!;
@@ -425,7 +428,7 @@ export async function answerTurn(chat: ChatState, store: RecordStore, by: Answer
       const used = validCitations(answer, offered);
       const state = control.signal.aborted ? "stopped" : "done";
       kept.end(turnId, state, written(), used);
-      emit({ type: "done", used });
+      over(used);
       return { turnId, state, problem: null };
     } catch (e) {
       // The answer was there, and could not be kept.
@@ -433,7 +436,7 @@ export async function answerTurn(chat: ChatState, store: RecordStore, by: Answer
       if (control.signal.aborted) {
         const used = validCitations(answer, offered);
         kept.end(turnId, "stopped", written(), used);
-        emit({ type: "done", used });
+        over(used);
         return { turnId, state: "stopped", problem: null };
       } else {
         const kind = e instanceof ModelError ? e.kind : by.words !== null ? "refused" : "bad-reply";

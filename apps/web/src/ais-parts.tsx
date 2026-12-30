@@ -1,11 +1,12 @@
 // The small pieces the AIs screen, its sheets and Chat share: an AI's mark, its state, one choice in a list, and what was tried.
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import type { ReactNode } from "react";
 import { Check, CircleAlert, Cpu, ExternalLink } from "lucide-react";
 import type { Ai, AiTried } from "./ais-api.ts";
 import { aiState, triedWords } from "./ais-model.ts";
 import type { AiTone } from "./ais-model.ts";
 import { clock, recentDay } from "./dates.ts";
+import { systemSectionHref } from "./system-hub-model.ts";
 import { useCopyButton } from "./copy.ts";
 import { Button, Ring, cx } from "./ui.tsx";
 
@@ -16,6 +17,16 @@ export function TextLink({ href, out, children }: { href: string; out?: boolean;
       className="inline-flex min-h-tap items-center gap-2 self-start text-md font-medium text-link underline underline-offset-2 transition-colors duration-fast ease-out hover:text-text active:text-text-secondary focus-visible:-outline-offset-2 lg:min-h-9 lg:text-sm">
       {children}{out && <ExternalLink aria-hidden className="size-4 shrink-0" strokeWidth={1.75} />}
     </a>
+  );
+}
+
+/** Words that send somebody to Your AIs, with the way there in them. */
+export function AisWords({ words }: { words: string }) {
+  const [before, ...after] = words.split("Your AIs");
+  return (
+    <>{before}{after.map((w, i) => (
+      <Fragment key={i}><a href={systemSectionHref("ais")} className="-my-3 inline-flex min-h-tap items-center rounded-control font-medium underline underline-offset-2">Your AIs</a>{w}</Fragment>
+    ))}</>
   );
 }
 

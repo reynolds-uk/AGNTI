@@ -7,7 +7,7 @@ import type { Project } from "./api.ts";
 import { openAddress } from "./address.ts";
 import { Dialog, Sheet } from "./overlays.tsx";
 import { Button, Field, ListGroup, ListRow, cx, fieldBase } from "./ui.tsx";
-import { TextLink } from "./ais-parts.tsx";
+import { AisWords, TextLink } from "./ais-parts.tsx";
 import * as M from "./building-model.ts";
 import type { BuildingView, ProjectCode, WholeChange } from "./building-model.ts";
 import { heldWords, holdWords } from "./typed-words.ts";
@@ -58,9 +58,9 @@ export function NewChangeSheet({ open, view, start = "", projectId = null, from 
   const place = `change:${from?.id ?? ""}`;
   useEffect(() => {
     if (!open) return;
-    setAsk(start || heldWords(place)); setRepo(""); setKey(""); setFailed(null); setEmpty(false);
+    setAsk(start || heldWords(place)); setRepo(heldWords(`${place}:code`)); setKey(""); setFailed(null); setEmpty(false);
     setProject(from?.project ? String(from.project.id) : projectId !== null ? String(projectId) : view.code.length === 1 ? String(view.code[0]!.project.id) : "");
-    if (from === null) void api.projects().then((r) => setProjects(r.projects)).catch(() => { /* The ones with code are known already. */ });
+    if (from === null) void api.projects().then((r) => { setProjects(r.projects); if (r.projects.length === 0) setProject((p) => (p === "" ? M.NEW_PROJECT : p)); }).catch(() => { /* The ones with code are known already. */ });
     const timer = setTimeout(() => { const b = box.current; if (b) { b.focus(); b.setSelectionRange(b.value.length, b.value.length); } }, 60);
     return () => clearTimeout(timer);
   }, [open, start, from?.id, projectId]);
@@ -73,13 +73,22 @@ export function NewChangeSheet({ open, view, start = "", projectId = null, from 
     if (waiting) return;
     if (ask.trim() === "") { setEmpty(true); box.current?.focus(); return; }
     if (project === "") { setFailed("Choose the project it is for."); return; }
+    if (its === undefined && repo.trim() === "") { setFailed(`Say where its code is on ${view.host.name}.`); return; }
+    if (!view.host.hasKey && key.trim() === "") { setFailed(`Put in a key to ${view.host.name}. The steps are above.`); return; }
     setWaiting(true);
     setFailed(null);
     try {
       if (!view.host.hasKey) onView(await api.buildingKey(key.trim()));
-      if (its === undefined) onView(await api.buildingCode(Number(project), { repo: repo.trim(), branch: null, checks: null }));
-      const made = await api.buildingAsk({ ask: ask.trim(), projectId: Number(project), ai: by?.id ?? "", from: from?.id ?? null });
+      let at = Number(project);
+      if (its === undefined) {
+        const next = await api.buildingCode(project === M.NEW_PROJECT ? M.NEW_PROJECT : at, { repo: repo.trim(), branch: null, checks: null });
+        at = next.project ?? at;
+        onView(next);
+        setProject(String(at));
+      }
+      const made = await api.buildingAsk({ ask: ask.trim(), projectId: at, ai: by?.id ?? "", from: from?.id ?? null });
       holdWords(place, "");
+      holdWords(`${place}:code`, "");
       onView(made);
       onMade(made.made ?? "");
     } catch (e) {
@@ -104,15 +113,15 @@ export function NewChangeSheet({ open, view, start = "", projectId = null, from 
           {empty && <p id={`${askId}-fault`} role="alert" className="mt-1 text-sm text-danger">Say what should change.</p>}
         </div>
         {from === null && (
-          <Pick label="Which project" value={project} onChange={(v) => { setProject(v); setFailed(null); }} options={[{ value: "", label: "Choose one" }, ...[...names].map(([id, name]) => ({ value: String(id), label: name }))]} />
+          <Pick label="Which project" value={project} onChange={(v) => { setProject(v); setFailed(null); }} options={[{ value: "", label: "Choose one" }, ...[...names].map(([id, name]) => ({ value: String(id), label: name })), { value: M.NEW_PROJECT, label: "A new project" }]} />
         )}
         {project !== "" && its === undefined && (
-          <Field label={`Where is its code on ${view.host.name}?`} value={repo} placeholder="you/shop" autoCapitalize="none" autoCorrect="off" spellCheck={false} onChange={(e) => { setRepo(e.target.value); setFailed(null); }} hint="Paste the page's address, or type its name." />
+          <Field label={`Where is its code on ${view.host.name}?`} value={repo} placeholder="you/shop" autoCapitalize="none" autoCorrect="off" spellCheck={false} onChange={(e) => { setRepo(e.target.value); holdWords(`${place}:code`, e.target.value); setFailed(null); }} hint={project === M.NEW_PROJECT ? M.NEW_PROJECT_HINT : "Paste the page's address, or type its name."} />
         )}
         {its !== undefined && <p className="-mt-3 break-words text-sm text-text-secondary">{its.repo}, {its.branch}</p>}
         {!view.host.hasKey && <KeyPart host={view.host} value={key} onChange={(v) => { setKey(v); setFailed(null); }} />}
         {can.length > 1 && <Pick label="Who builds it" value={by?.id ?? ""} options={can.map((a) => ({ value: a.id, label: a.name }))} onChange={setAi} />}
-        <p role="status" className={cx("text-sm", none === null ? "text-text-secondary" : "text-danger")}>{none ?? (by === null ? "" : `${can.length > 1 ? "" : `${by.name} builds it. `}${M.sentWords(by)}`)}</p>
+        <p role="status" className={cx("text-sm", none === null ? "text-text-secondary" : "text-danger")}>{none !== null ? <AisWords words={none} /> : (by === null ? "" : `${can.length > 1 ? "" : `${by.name} builds it. `}${M.sentWords(by)}`)}</p>
       </form>
     </Sheet>
   );

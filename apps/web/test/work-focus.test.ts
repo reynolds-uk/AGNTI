@@ -206,7 +206,7 @@ test("the Work screen opens the job an address names, or goes once to the questi
   assert.match(work, /aria-current=\{target \? "true" : undefined\}/);
   assert.match(work, /role="status" className="mb-4 text-md lg:text-sm text-text-secondary">\{focusState\.line\}/);
   assert.match(app, /parseWorkFocus\(`\$\{window\.location\.pathname\}\$\{window\.location\.search\}`\)/);
-  assert.match(app, /<Work key=\{workVersion\} focus=\{workFocus\} \/>/);
+  assert.match(app, /<Work key=\{workVersion\} focus=\{workFocus\} onAsk=/);
   assert.match(today, /openPath\(line\.address \?\? "\/work"\)/);
 });
 

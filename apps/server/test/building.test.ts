@@ -261,6 +261,24 @@ test("nothing starts before there is a key, a place, an AI on a plan with a mode
     assert.match((await k.call("PUT", `/api/building/code/${k.project}`, { repo: REPO })).body.error, /no code in it/);
     k.host.box.empty = false;
     assert.equal((await k.call("PUT", `/api/building/code/${k.project}`, { repo: REPO, branch: "nowhere" })).status, 409);
+    // A project may come with its code. A slip in the address leaves no project behind, and asking twice makes one.
+    const count = async (): Promise<string[]> => (await k.call("GET", "/api/projects")).body.projects.map((p: any) => p.name).sort();
+    assert.equal((await k.call("PUT", "/api/building/code/new", { repo: "sam/shp" })).status, 409);
+    assert.deepEqual(await count(), ["Corner shop"]);
+    const fresh = await k.call("PUT", "/api/building/code/new", { repo: REPO }), again = await k.call("PUT", "/api/building/code/new", { repo: SPELT[2] });
+    assert.deepEqual([await count(), fresh.body.project, fresh.body.code[0].project.name], [["Corner shop", "Shop"], again.body.project, "Shop"]);
+    assert.equal((await k.call("DELETE", "/api/building/code/new", {})).status, 404);
+    await k.call("PUT", `/api/building/code/${fresh.body.project}`, { repo: REPO, checks: ["node own.js"] });
+    assert.deepEqual((await k.call("PUT", "/api/building/code/new", { repo: REPO })).body.code[0].checks, ["node own.js"], "what the owner set for it stays");
+    await k.call("DELETE", `/api/building/code/${fresh.body.project}`, {});
+    await k.call("PUT", `/api/projects/${fresh.body.project}`, { name: "Old" });
+    await k.call("POST", "/api/projects", { name: "shop", life: "personal" });
+    const other = await k.call("PUT", "/api/building/code/new", { repo: REPO });
+    assert.equal(other.body.code[0].project.name, REPO, "a personal project of the same name is left alone");
+    await k.call("DELETE", `/api/building/code/${other.body.project}`, {});
+    assert.equal((await k.call("PUT", "/api/building/code/new", { repo: REPO })).body.project, other.body.project, "taken away and given again, it is the same project");
+    await k.call("DELETE", `/api/building/code/${other.body.project}`, {});
+    await k.call("DELETE", `/api/building/code/${fresh.body.project}`, {});
     const set = await k.call("PUT", `/api/building/code/${k.project}`, { repo: REPO });
     assert.deepEqual([set.body.code[0].repo, set.body.code[0].branch, set.body.code[0].private, set.body.host.hasKey], [REPO, "main", true, true]);
     assert.equal(JSON.stringify(set.body).includes(KEY), false);

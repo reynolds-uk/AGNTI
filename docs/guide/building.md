@@ -18,7 +18,8 @@ For the first one, choose a small change to words or a colour, in a project that
 
 1. Open **Work**, press **New**, and choose **A change to your code**. After the first one you can also type it in Chat and press **Build this**.
 2. Say what should change, as you would to a person: "Add a discount code to the checkout. SAVE10 takes 10% off the whole basket."
-3. Press **Build it**. You can close the app. Today tells you when it is ready.
+3. Choose the project it is for. **A new project** makes one, named after the code.
+4. Press **Build it**. You can close the app. Today tells you when it is ready.
 
 One change is made at a time. Ask for another, and it waits its turn. While one is being made you can pause it, say more or stop it, and put the ones that wait in another order. [Work](work.md) says how.
 
@@ -28,7 +29,7 @@ The page of a change says:
 
 - **What is different**, in plain words from the AI that made it.
 - **Whether your checks pass.** A check that failed before the change is told apart from one the change broke.
-- **The page itself**, for a site of plain pages (HTML files that need no building). Press **See the page** to look at it as it is now and with the change, on a desk's width and a phone's. It is drawn on your own computer. Its links, forms and scripts don't work there, and nothing from other sites is shown.
+- **The page itself**, for a site of plain pages (HTML files that need no building). When the project has no checks of its own, it is open already; otherwise press **See the page**. You look at it as it is now and with the change, on a desk's width and a phone's. It is drawn on your own computer. Its links, forms and scripts don't work there, and nothing from other sites is shown.
 - **The code**, line by line, if you want to read it.
 
 Then choose:
@@ -37,8 +38,8 @@ Then choose:
 |---|---|
 | **Put it in** | It goes into your main code (the main *branch*), as one change (a *commit*). If your site publishes itself from there, it goes live |
 | **Ask for a change** | The AI goes on from this change |
-| **Put it on a branch** | It goes into a copy of its own beside your main code, for you or somebody else to look at first. To let it in, open it on GitHub and press **Create pull request**, then **Merge pull request** |
-| **Throw it away** | It is gone, and your code was never touched |
+| **Put it on a branch**, behind the three dots | It goes into a copy of its own beside your main code, for you or somebody else to look at first. To let it in, open it on GitHub and press **Create pull request**, then **Merge pull request** |
+| **Throw it away**, behind the three dots | It is gone, and your code was never touched |
 
 If somebody changed the code in the meantime, AGNTI doesn't put yours over it. It says so, and you can use a branch, or press **Ask again on the newest code**.
 

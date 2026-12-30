@@ -18,12 +18,12 @@ export function lastAnswers(turns: Turn[]): Turn[] {
   return last === undefined ? [] : turns.filter((t) => questionOf(t) === questionOf(last));
 }
 
-/** The first answer to the question of this turn, or why no other AI can be asked for its own. */
+/** The first answer to the question of this turn, or why no other AI can be asked for its own. One that failed counts: that is when another AI is wanted most. */
 export function firstAnswer(turns: Turn[], id: number): Turn | string {
   const turn = turns.find((t) => t.id === id);
   const first = turn === undefined ? undefined : turns.find((t) => t.id === questionOf(turn));
   if (first === undefined) return "That answer was changed or deleted on another device. Nothing was sent.";
-  return wasSaid(first) ? first : "That question has no answer yet. Nothing was sent.";
+  return first.state !== "writing" ? first : "That question has no answer yet. Nothing was sent.";
 }
 
 /** Whether this AI has answered that question, or is doing so. */

@@ -16,8 +16,8 @@ import {
   updatedWords,
 } from "../src/live-model.ts";
 
-test("a visible screen reads at once, then every 30 seconds while active", () => {
-  assert.equal(LIVE_READ_MS, 30_000);
+test("a visible screen reads at once, then every 10 seconds while active", () => {
+  assert.equal(LIVE_READ_MS, 10_000);
   let now = 1_000_000;
   let state = initialLive(true, true, true);
   assert.equal(liveDue(state, now), true);
@@ -34,10 +34,10 @@ test("a visible screen reads at once, then every 30 seconds while active", () =>
   state = liveFinish(state, now, true);
   assert.equal(state.inFlight, false);
   assert.equal(state.lastReadAt, now);
-  assert.equal(liveWaitMs(state, now), 30_000);
-  assert.equal(liveDue(state, now + 29_999), false);
-  assert.equal(liveDue(state, now + 30_000), true);
-  assert.equal(liveWaitMs(state, now + 30_000), 0);
+  assert.equal(liveWaitMs(state, now), 10_000);
+  assert.equal(liveDue(state, now + 9_999), false);
+  assert.equal(liveDue(state, now + 10_000), true);
+  assert.equal(liveWaitMs(state, now + 10_000), 0);
 });
 
 test("a hidden screen never reads and re-reads as soon as it is visible again", () => {
@@ -124,12 +124,7 @@ test("only one read is in flight at a time", () => {
 
 test("after a failure the wait grows each time up to five minutes, and a success resets it", () => {
   assert.equal(LIVE_BACKOFF_MAX_MS, 5 * 60_000);
-  assert.equal(liveInterval(0), 30_000);
-  assert.equal(liveInterval(1), 60_000);
-  assert.equal(liveInterval(2), 120_000);
-  assert.equal(liveInterval(3), 240_000);
-  assert.equal(liveInterval(4), 300_000);
-  assert.equal(liveInterval(5), 300_000);
+  assert.deepEqual([0, 1, 2, 3, 4, 5, 6].map(liveInterval), [10_000, 20_000, 40_000, 80_000, 160_000, 300_000, 300_000]);
 
   let now = 100_000;
   let state = initialLive(true, true, true);
@@ -137,29 +132,29 @@ test("after a failure the wait grows each time up to five minutes, and a success
   state = liveFinish(state, now + 1_000, false);
   assert.equal(state.failures, 1);
   assert.equal(state.lastReadAt, null);
-  assert.equal(liveWaitMs(state, now + 1_000), 60_000);
-  assert.equal(liveDue(state, now + 1_000 + 59_999), false);
-  assert.equal(liveDue(state, now + 1_000 + 60_000), true);
+  assert.equal(liveWaitMs(state, now + 1_000), 20_000);
+  assert.equal(liveDue(state, now + 1_000 + 19_999), false);
+  assert.equal(liveDue(state, now + 1_000 + 20_000), true);
 
-  now = now + 1_000 + 60_000;
+  now = now + 1_000 + 20_000;
   state = liveStart(state, now) as typeof state;
   state = liveFinish(state, now + 1_000, false);
   assert.equal(state.failures, 2);
-  assert.equal(liveWaitMs(state, now + 1_000), 120_000);
+  assert.equal(liveWaitMs(state, now + 1_000), 40_000);
 
-  now = now + 1_000 + 120_000;
+  now = now + 1_000 + 40_000;
   state = liveStart(state, now) as typeof state;
   state = liveFinish(state, now + 1_000, false);
   assert.equal(state.failures, 3);
-  assert.equal(liveWaitMs(state, now + 1_000), 240_000);
+  assert.equal(liveWaitMs(state, now + 1_000), 80_000);
 
-  now = now + 1_000 + 240_000;
+  now = now + 1_000 + 80_000;
   state = liveStart(state, now) as typeof state;
   state = liveFinish(state, now + 1_000, false);
   assert.equal(state.failures, 4);
-  assert.equal(liveWaitMs(state, now + 1_000), 300_000);
+  assert.equal(liveWaitMs(state, now + 1_000), 160_000);
 
-  now = now + 1_000 + 300_000;
+  now = now + 1_000 + 160_000;
   state = liveStart(state, now) as typeof state;
   state = liveFinish(state, now + 1_000, false);
   assert.equal(state.failures, 5);
@@ -170,8 +165,8 @@ test("after a failure the wait grows each time up to five minutes, and a success
   state = liveFinish(state, now + 1_000, true);
   assert.equal(state.failures, 0);
   assert.equal(state.lastReadAt, now + 1_000);
-  assert.equal(liveWaitMs(state, now + 1_000), 30_000);
-  assert.equal(liveDue(state, now + 1_000 + 30_000), true);
+  assert.equal(liveWaitMs(state, now + 1_000), 10_000);
+  assert.equal(liveDue(state, now + 1_000 + 10_000), true);
 });
 
 test("updated words say just now, minutes, hours and days through the app's dates", () => {

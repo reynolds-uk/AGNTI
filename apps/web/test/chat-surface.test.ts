@@ -100,12 +100,12 @@ test("no turns is the empty state with one sentence and Start typing as the next
   assert.equal(chatAnnouncement(state), "No turns yet.");
 
   const off = chatSurface(input({
-    status: { on: false, reason: "Chat needs a model server running on this machine, with one of its models chosen. AGNTI looks for it at http://127.0.0.1:11434." },
+    status: { on: false, reason: "No AI answers yet. Choose one under Your AIs." },
   }));
   assert.equal(off.kind, "empty");
   if (off.kind !== "empty") throw new Error("expected empty");
-  assert.equal(off.line, "Chat needs a model server running on this machine, with one of its models chosen. AGNTI looks for it at http://127.0.0.1:11434.");
-  assert.equal(chatAnnouncement(off), "No turns yet. Chat needs a model server running on this machine, with one of its models chosen. AGNTI looks for it at http://127.0.0.1:11434.");
+  assert.equal(off.line, "No AI answers yet. Choose one under Your AIs.");
+  assert.equal(chatAnnouncement(off), "No turns yet. No AI answers yet. Choose one under Your AIs.");
 });
 
 test("one turn is the one-item state and keeps its status line", () => {

@@ -12,7 +12,7 @@ import type { Kind } from "../api.ts";
 import type { CaptureAnswer } from "../capture-model.ts";
 import { AskAgainSheet } from "../ask-again.tsx";
 import { AnotherSheet, WhoWrote } from "../chat-second.tsx";
-import { answersTo, anotherLabel, isLocal, lessLine, othersFor } from "../chat-second-model.ts";
+import { answersTo, anotherLabel, insteadLabel, isLocal, lessLine, othersFor } from "../chat-second-model.ts";
 import type { OtherAi } from "../chat-second-model.ts";
 import { askAnother, askChat } from "../chat-stream.ts";
 import type { ChatEvent } from "../chat-stream.ts";
@@ -61,6 +61,7 @@ import type { StartGo } from "../start-rows.tsx";
 import { useShownLoading } from "../use-shown-loading.ts";
 import { plainReason } from "../went-wrong.ts";
 import { ChatSources } from "../chat-sources.tsx";
+import { holdThing } from "../typed-words.ts";
 import {
   CHAT_SOURCES_OPEN_LABEL,
   chatSources,
@@ -117,6 +118,7 @@ export function Chat({ open = null, onOpened, showSources = false, onStart, onWe
   const [pickedFault, setPickedFault] = useState<string | null>(null);
   useEffect(() => { writeChatBox({ text, kind, picked }); }, [text, kind, picked]);
   const { added, faults, add, remove, clear, putBack } = useAddedFiles();
+  useEffect(() => { holdThing("files", added.length > 0); return () => holdThing("files", false); }, [added.length]);
   const [opened, setOpened] = useState<OpenedFile | null>(null);
   /** The AI that looks on the web for the next question alone, when the one that answers cannot. */
   const [webNamed, setWebNamed] = useState<string | null>(null);
@@ -135,7 +137,7 @@ export function Chat({ open = null, onOpened, showSources = false, onStart, onWe
   const [canBuild, setCanBuild] = useState(false);
   const [building, setBuilding] = useState<string | null>(null);
   const [history, setHistory] = useState(false);
-  const wide = useWide();
+  const wide = useWide(), widest = useWide(true);
   /** The question another AI is being chosen for. */
   const [another, setAnother] = useState<Said | null>(null);
   /** The answer whose question is made a standing job. */
@@ -376,7 +378,8 @@ export function Chat({ open = null, onOpened, showSources = false, onStart, onWe
   const turnsInView = surface.kind === "one" || surface.kind === "many"
     || surface.kind === "offline" || surface.kind === "error" ? surface.said : [];
   const sources = chatSources(turnsInView);
-  const canShowSources = desk && sources.rows.length > 0;
+  // Beside the conversations the sources have room only on the widest screens. Elsewhere they are listed under their answer.
+  const canShowSources = desk && (!wide || widest) && sources.rows.length > 0;
   const sourcesOpen = canShowSources && !sourcesClosed;
 
   // `s` moves focus to the sources on a desk, once the panel is drawn.
@@ -737,7 +740,8 @@ export function Chat({ open = null, onOpened, showSources = false, onStart, onWe
   const composerActions = (
     <>
       {writingTurn && (
-        <Button look="quiet" onClick={() => stop(writingTurn.key)}>Stop</Button>
+        // The box opens up when it takes the focus. A press that gave it that would find the button gone from under it.
+        <span className="inline-flex" onMouseDown={(e) => e.preventDefault()}><Button look="quiet" onClick={() => stop(writingTurn.key)}>Stop</Button></span>
       )}
       <SendButton label={kind ? "Keep" : "Ask"} why={sendWhy} offline={!online} />
     </>
@@ -766,7 +770,10 @@ export function Chat({ open = null, onOpened, showSources = false, onStart, onWe
             {s.web ? webBy(s.web.name, s.askedInProject === true) : answer.by ? writtenBy(answer.by) : LOCAL_AI_NAME}{unseen !== null && `. ${unseen}`}
           </p>
         )}
-        <Answer
+        {answer.error !== null && !answer.writing && all.some((a) => a !== s && a.answer !== undefined && a.answer.error === null && a.answer.text.trim() !== "")
+          ? <p className="break-words text-md text-text-secondary">{answer.error}</p>
+          // The owner stopped it. Nothing went wrong.
+          : answer.error === STOPPED && !answer.writing ? <div className="flex flex-col items-start gap-3"><p role="status" className="text-md text-text-secondary">{STOPPED}</p><Button look="secondary" disabled={!online} onClick={() => void retry(s.key, s.text)}>Ask it again</Button></div> : <Answer
           text={numbered?.text ?? answer.text}
           sources={numbered?.sources ?? answer.sources}
           used={numbered?.used ?? answer.used}
@@ -784,9 +791,12 @@ export function Chat({ open = null, onOpened, showSources = false, onStart, onWe
           by={answer.by?.name ?? s.web?.name ?? "the local AI"}
           web={s.web !== undefined}
           listed={!sourcesOpen}
-        />
+        />}
         {(s.files !== undefined || s.web !== undefined || s.picked !== undefined) && s.also === undefined && answer.error !== null && !answer.writing && (
           <div className="mt-2"><Button look="quiet" onClick={() => backInBox(s)}>{PUT_BACK_LABEL}</Button></div>
+        )}
+        {answer.error !== null && !answer.writing && s === all.at(-1) && s.key === said.at(-1)?.key && others.length > 0 && (
+          <div className="mt-2"><Button look="secondary" onClick={() => (others.length === 1 && first.files === undefined && first.picked === undefined ? askAlso(first, others[0]!) : setAnother(first))}>{insteadLabel(others)}</Button></div>
         )}
         {s.also !== undefined && turnId === undefined && answer.error !== null && !answer.writing && (
           <div className="mt-2"><Button look="quiet" onClick={() => chatStore.set((snap) => ({ ...snap, said: snap.said.filter((x) => x.key !== s.key) }))}>Leave it</Button></div>

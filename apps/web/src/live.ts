@@ -15,6 +15,10 @@ import type { LiveState } from "./live-model.ts";
 
 export const LIVE_WORDS_TICK_MS = 1_000;
 
+/** Said by the shell when AGNTI answers again after it could not be reached: whatever waits longer after each failure looks at once. */
+const BACK = "agnti:back";
+export const saidBack = (): void => { window.dispatchEvent(new Event(BACK)); };
+
 function pageVisible(): boolean {
   return typeof document === "undefined" || document.visibilityState !== "hidden";
 }
@@ -153,8 +157,11 @@ export function useLive<T>({
       if (visible) void attempt(false);
       else clearTimer();
     };
+    const onBack = (): void => { if (pageVisible() && model.current.active) void attempt(true); };
     if (typeof document !== "undefined") document.addEventListener("visibilitychange", onVisibility);
+    if (typeof window !== "undefined") window.addEventListener(BACK, onBack);
     return () => {
+      if (typeof window !== "undefined") window.removeEventListener(BACK, onBack);
       mounted.current = false;
       clearTimer();
       if (typeof document !== "undefined") document.removeEventListener("visibilitychange", onVisibility);

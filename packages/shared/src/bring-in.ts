@@ -35,10 +35,12 @@ export interface BringInFile {
 export function kindOf(item: { text: string; heading: string | null }, now: Date): "note" | "decision" | "commitment" {
   if (/^Done: /.test(item.text)) return "note";
   const heading = item.heading?.split(" › ").at(-1) ?? "";
-  if (/^To do: /.test(item.text) || /^(?:to[ -]?do|tasks?|promise[ds]?|actions?|next steps?)\b/i.test(heading)) {
+  if (/^(?:to[ -]?do|promised?|action): /i.test(item.text) || /^(?:to[ -]?do|tasks?|promise[ds]?|actions?|next steps?)\b/i.test(heading)) {
     const due = dueDate(item.text, now);
     return due !== null && due >= dayKey(now) ? "commitment" : "note";
   }
+  // A line may say so itself.
+  if (/^(?:decision|(?:(?:we|i) )?decided): (?!not\b|none\b|open\b|pending\b|to be\b|tbd\b|still\b)/i.test(item.text)) return "decision";
   // Nothing but the word itself: "Decisions to make" and "Decided against" say the opposite.
   return /^(?:(?:key|our|my|main) )?decisions?(?: (?:made|taken|so far))?(?: ?\(with [^()]*\))? ?:?$|^(?:what (?:we|i) )?decided ?:?$/i.test(heading) ? "decision" : "note";
 }

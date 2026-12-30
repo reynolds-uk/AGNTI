@@ -87,7 +87,7 @@ test("off when no model is named", async () => {
     const cookie = await signIn(s.url, t.data);
     const res = await status(s.url, cookie);
     assert.equal(res.status, 200);
-    assert.deepEqual(await res.json(), { on: false, reason: `${ERROR_WORDS.off} AGNTI looks for it at http://127.0.0.1:11434.` });
+    assert.deepEqual(await res.json(), { on: false, reason: ERROR_WORDS.off });
   } finally {
     if (s) await s.close();
     restoreEnv();

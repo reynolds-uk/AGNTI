@@ -125,7 +125,7 @@ test("the model being off gives the plain off answer", async (t) => {
   const error = events.find((event) => event.type === "error");
   assert.ok(error, "expected an error event");
   assert.equal(error.kind, "off");
-  assert.equal(error.message, `${ERROR_WORDS.off} AGNTI looks for it at http://127.0.0.1:11434.`);
+  assert.equal(error.message, ERROR_WORDS.off);
 });
 
 test("an empty question is refused", async (t) => {

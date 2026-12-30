@@ -109,7 +109,8 @@ export class DoorClient {
     let buffer = "";
     try {
       for (;;) {
-        const { value, done } = await reader.read();
+        // The line broke: that part of AGNTI ended or was started again, and the tool with it.
+        const { value, done } = await reader.read().catch((e: unknown) => { throw signal.aborted ? e : new DoorError("lost"); });
         buffer += done ? decoder.decode() : decoder.decode(value, { stream: true });
         let at: number;
         while ((at = buffer.indexOf("\n")) >= 0) {

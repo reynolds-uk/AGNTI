@@ -36,6 +36,8 @@ import {
 } from "./online-model.ts";
 import { frameMap, frameModel, accountSheetRows } from "./frame-model.ts";
 import { FrameSideNav, FrameTabs } from "./frame-nav.tsx";
+import { saidBack } from "./live.ts";
+import { goesToNewer, useNewer } from "./newer.ts";
 import { NowPanel } from "./now-panel.tsx";
 import { useWork, useWorkWatch } from "./work-live.ts";
 import { endedWords } from "./work-list-model.ts";
@@ -74,7 +76,7 @@ import {
   closeItem,
   useAccountAttention,
 } from "./lazy.tsx";
-import { isCalendarLink, isMailLink, readChatLink, FACTORY_PATH, NOT_FOUND_TITLE, routeFromPath, routeTab } from "./route-model.ts";
+import { isCalendarLink, isMailLink, linkWithin, readChatLink, FACTORY_PATH, NOT_FOUND_TITLE, routeFromPath, routeTab } from "./route-model.ts";
 import { settingHref, systemSectionHref } from "./system-hub-model.ts";
 import type { SystemDoorKey } from "./system-hub-model.ts";
 import { readBuildLink } from "./building-model.ts";
@@ -207,14 +209,18 @@ function MainApp({ path, installHint }: { path: string; installHint: InstallHint
   const about = useAbout(account || accountRow === "appearance");
   const aboutSkeleton = useShowSkeleton((account || accountRow === "appearance") && about.loading && about.reply === null && about.error === null);
   const statusAttention = useAccountAttention(signedIn === true && !systemOpen);
-  const counts = useFrameCounts(signedIn === true);
+  useNewer();
+  const asked = useFrameCounts(signedIn === true);
   // What is being done is known on every page, and said when it is over, unless it is what the owner is looking at.
   useWorkWatch(signedIn === true, (over) => {
     const i = over.find((x) => x.opens !== window.location.pathname) ?? null;
     if (i === null || window.location.pathname === "/work") return;
     setToast({ id: Date.now(), text: endedWords(i), onOpen: () => openWork(i) });
   });
-  const working = (useWork().view?.items ?? []).filter((i) => i.state === "working").length;
+  const work = useWork().view;
+  const working = (work?.items ?? []).filter((i) => i.state === "working").length;
+  // What is ready to look at counts beside Work as well, and not only what waits for a yes.
+  const counts = work === null ? asked : { ...asked, work: work.items.filter((i) => i.state === "you").length };
   // Only where a second computer runs jobs is one offered. Everybody else would write a job that nothing ever starts.
   const runsJobs = useWorkshopSetUp(signedIn === true) === true;
   const userAgent = typeof navigator === "undefined" ? "" : navigator.userAgent;
@@ -335,7 +341,7 @@ function MainApp({ path, installHint }: { path: string; installHint: InstallHint
   const wasAway = useRef(false);
   useEffect(() => {
     // Back again: what stands on the screen is read anew, and not only when its own turn comes.
-    if (!away && wasAway.current) setProjectRefresh((n) => n + 1);
+    if (!away && wasAway.current) { setProjectRefresh((n) => n + 1); saidBack(); }
     wasAway.current = away;
     if (!away) return;
     const timer = window.setInterval(() => { if (!document.hidden) void api.session().then((s) => { if (s.signedIn && unanswered.current) setSignedIn(true); }).catch(() => { /* not yet */ }); }, LOOK_AGAIN_MS);
@@ -371,6 +377,19 @@ function MainApp({ path, installHint }: { path: string; installHint: InstallHint
     };
     window.addEventListener("popstate", back);
     return () => window.removeEventListener("popstate", back);
+  }, []);
+  // A link to another place in the app goes there without loading the page anew, which would lose what is typed.
+  useEffect(() => {
+    const follow = (e: MouseEvent): void => {
+      const a = e.target instanceof Element ? e.target.closest("a") : null;
+      if (a === null || e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+      const to = linkWithin({ href: a.href, target: a.target, download: a.hasAttribute("download") }, window.location.href);
+      if (to === null) return;
+      e.preventDefault();
+      openAddress(to);
+    };
+    document.addEventListener("click", follow);
+    return () => document.removeEventListener("click", follow);
   }, []);
   useEffect(() => {
     if (typeof window === "undefined") return;
@@ -416,6 +435,15 @@ function MainApp({ path, installHint }: { path: string; installHint: InstallHint
   }, [tab, chatFocus]);
   // A new job opened from a project page starts from the project summary starter, filled with its name.
   useEffect(() => { if (!newJob) { setNewJobFor(null); setNewJobAsk(null); } }, [newJob]);
+  /** A question from elsewhere in the app begins a conversation of its own, and is not added to what was talked about last. */
+  const askAnew = (project: { id: number; name: string } | null = null) => {
+    const { said, partial } = chatStore.get();
+    // What did not get through yet is only here, so that conversation is not left.
+    if ((said.length > 0 || partial === true) && !said.some((s) => s.state === "failed" || s.state === "sending" || (s.asked === true && s.turnId === undefined))) chatStore.newConversation();
+    chatStore.set((snap) => ({ ...snap, project }));
+    moveToTab("chat", true);
+    setChatFocus(true);
+  };
   const moveToTab = (next: Tab, push: boolean) => {
     const current = view.current;
     if (current.share === null) scrollByTab.current[current.tab] = window.scrollY;
@@ -438,7 +466,7 @@ function MainApp({ path, installHint }: { path: string; installHint: InstallHint
     installHint.closeSheet();
     if (push) pushAddress(`/${next}`);
   };
-  const go = (t: Tab) => moveToTab(t, true);
+  const go = (t: Tab) => { if (!goesToNewer(`/${t}`)) moveToTab(t, true); };
   const openProject = (id: number) => {
     const current = view.current;
     if (current.share === null) scrollByTab.current[current.tab] = window.scrollY;
@@ -737,7 +765,7 @@ function MainApp({ path, installHint }: { path: string; installHint: InstallHint
             </>
           ) : (
             <>
-              {phoneAction.kind === "chat-search" && <IconButton icon={Search} label={phoneAction.label} onClick={() => openSearch()} />}
+              {share === null && <IconButton icon={Search} label={frame.header.search.label} onClick={() => openSearch()} />}
               {phoneAction.kind === "add-project" && <IconButton icon={FolderPlus} label={phoneAction.label} onClick={() => setAdding(true)} disabled={phoneAction.disabled} why={phoneAction.why ?? undefined} />}
               <IconButton icon={Plus} label={frame.header.addNote.label} onClick={() => openCapture()} />
               <button type="button" aria-label={frame.header.accountLabel} onClick={openAccountControl}
@@ -767,7 +795,7 @@ function MainApp({ path, installHint }: { path: string; installHint: InstallHint
             ) : (
               <>
                 {frame.content.tab === "today" && <ScreenGuard onToday={goToday}>{calendarOpen ? <CalendarPage /> : mailOpen ? <MailPage /> : <Today onStart={openStart} refreshKey={projectRefresh}
-                  onAsk={() => { moveToTab("chat", true); setChatFocus(true); }} />}</ScreenGuard>}
+                  onAsk={() => askAnew()} />}</ScreenGuard>}
                 {frame.content.tab === "chat" && <ScreenGuard onToday={goToday}><Chat open={chatOpen} onOpened={() => { setChatOpen(null); if (readChatLink(window.location.pathname) !== null) replaceAddress("/chat"); }} onStart={openStart} onWeb={openWebJob} onAis={() => openSystem("ais")} onKeep={keepAnswer} notice={toast} onNoticeGone={() => setToast(null)} refreshKey={projectRefresh} /></ScreenGuard>}
                 {frame.content.tab === "projects" && (projectId !== null ? (
                   <ScreenGuard onToday={goToday}>
@@ -775,14 +803,7 @@ function MainApp({ path, installHint }: { path: string; installHint: InstallHint
                       id={projectId}
                       refreshKey={projectRefresh}
                       onBack={() => go("projects")}
-                      onAsk={(project) => {
-                        chatStore.set((snap) => ({
-                          ...snap,
-                          project: { id: project.id, name: project.name },
-                        }));
-                        setChatFocus(true);
-                        moveToTab("chat", true);
-                      }}
+                      onAsk={(project) => askAnew({ id: project.id, name: project.name })}
                       onNewJob={!runsJobs ? undefined : (name) => {
                         setNewJobFor(name);
                         setNewJob(true);
@@ -796,9 +817,9 @@ function MainApp({ path, installHint }: { path: string; installHint: InstallHint
                   </ScreenGuard>
                 ) : (
                   <ScreenGuard onToday={goToday}><Projects adding={adding} onAdding={setAdding} onOpenProject={openProject} onStart={openStart} refreshKey={projectRefresh}
-                    onAskAll={() => { chatStore.set((snap) => ({ ...snap, project: null })); setChatFocus(true); moveToTab("chat", true); }} /></ScreenGuard>
+                    onAskAll={() => askAnew()} /></ScreenGuard>
                 ))}
-                {frame.content.tab === "work" && <ScreenGuard onToday={goToday}>{buildOpen !== null ? <ChangePage id={buildOpen} /> : compareOpen !== null ? <ComparePage id={compareOpen} /> : <Work key={workVersion} focus={workFocus} />}</ScreenGuard>}
+                {frame.content.tab === "work" && <ScreenGuard onToday={goToday}>{buildOpen !== null ? <ChangePage id={buildOpen} /> : compareOpen !== null ? <ComparePage id={compareOpen} /> : <Work key={workVersion} focus={workFocus} onAsk={() => askAnew()} />}</ScreenGuard>}
               </>
             )}
           </div>

@@ -251,10 +251,10 @@ export function modelServerAddress(env: unknown): string | null {
 
 const ADDRESS_REFUSED = "The address in AGNTI_MODEL_URL cannot be used. Correct it where AGNTI is started, then start AGNTI again.";
 
-/** Chat's off line when no model is named: what is needed, and where AGNTI looks for it. */
+/** Chat's off line when nobody answers: what to do, and what is wrong with the model server's address, if anything. */
 export function chatOffWords(env: unknown): string {
   const address = modelServerAddress(env);
-  return `${ERROR_WORDS.off} ${address === null ? ADDRESS_REFUSED : `AGNTI looks for it at ${address}.`}`;
+  return address === null ? `${ERROR_WORDS.off} ${ADDRESS_REFUSED}` : ERROR_WORDS.off;
 }
 
 /** Why the chat model cannot be changed when the model server gave no list of models. */

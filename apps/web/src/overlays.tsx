@@ -171,7 +171,7 @@ export function Sheet({ open, title, onClose, children, footer, byAddress = fals
       )}>
         {head}
         <InPanel.Provider value={true}>
-          <div className="flex-1 overflow-y-auto px-4 pb-4">{children}</div>
+          <div className="-mt-1 flex-1 overflow-y-auto px-4 pb-4 pt-1">{children}</div>
         </InPanel.Provider>
         {footer && <div className="flex flex-col gap-2 border-t border-border p-4">{footer}</div>}
       </aside>
@@ -184,7 +184,7 @@ export function Sheet({ open, title, onClose, children, footer, byAddress = fals
       className="sheet outline-none fixed inset-x-0 bottom-0 top-auto m-0 flex max-h-[90dvh] w-full max-w-none flex-col rounded-t-sheet bg-surface-raised p-0 text-text shadow-sheet open:flex not-open:hidden">
       <span aria-hidden className="mx-auto mt-2 block h-1 w-9 shrink-0 rounded-pill bg-border-strong" />
       {head}
-      <div className="flex-1 overflow-y-auto px-4 pb-4">{children}</div>
+      <div className="-mt-1 flex-1 overflow-y-auto px-4 pb-4 pt-1">{children}</div>
       {footer && <div className="sheet-foot flex flex-col gap-2 px-4">{footer}</div>}
     </dialog>
   );

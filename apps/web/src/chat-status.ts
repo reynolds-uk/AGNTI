@@ -131,7 +131,7 @@ export interface ChatGuide {
 }
 
 /** How the server begins its reason when no model is chosen yet. System says the rest of it, with the address. */
-export const CHAT_NOT_SET_UP = "Chat needs a model server running on this machine";
+export const CHAT_NOT_SET_UP = "No AI answers yet";
 
 function noModelNotice(reason?: unknown): ChatModelNotice {
   const base = cleanLine(reason);

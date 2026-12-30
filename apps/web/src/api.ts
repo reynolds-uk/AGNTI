@@ -522,7 +522,7 @@ export const api = {
   buildingAsk: async (body: { ask: string; projectId: number; ai: string; from: string | null }): Promise<BuildingView> => parseBuilding(await call("POST", "/api/building", body, isBuilding))!,
   buildingKey: async (key: string): Promise<BuildingView> => parseBuilding(await call("PUT", "/api/building/key", { key }, isBuilding, CALENDAR_TIMEOUT_MS))!,
   buildingKeyAway: async (): Promise<BuildingView> => parseBuilding(await call("DELETE", "/api/building/key", {}, isBuilding))!,
-  buildingCode: async (projectId: number, body: { repo: string; branch: string | null; checks: string[] | null }): Promise<BuildingView> => parseBuilding(await call("PUT", `/api/building/code/${projectId}`, body, isBuilding, CALENDAR_TIMEOUT_MS))!,
+  buildingCode: async (projectId: number | "new", body: { repo: string; branch: string | null; checks: string[] | null }): Promise<BuildingView> => parseBuilding(await call("PUT", `/api/building/code/${projectId}`, body, isBuilding, CALENDAR_TIMEOUT_MS))!,
   buildingCodeAway: async (projectId: number): Promise<BuildingView> => parseBuilding(await call("DELETE", `/api/building/code/${projectId}`, {}, isBuilding))!,
   buildingOne: async (id: string): Promise<WholeChange> => parseChange(await call("GET", `/api/building/${encodeURIComponent(id)}`, undefined, isChange))!,
   buildingDo: async (id: string, what: "stop" | "pause" | "go" | "again" | "more" | "put-in" | "branch" | "throw-away", more: { words?: string; ai?: string } = {}): Promise<WholeChange> => parseChange(await call("POST", `/api/building/${encodeURIComponent(id)}/${what}`, more, isChange, BRING_IN_TIMEOUT_MS))!,

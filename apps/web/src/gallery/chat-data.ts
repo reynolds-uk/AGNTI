@@ -544,7 +544,7 @@ export const states: GalleryState[] = [
     replies: {
       "GET /api/chat": {
         status: 200,
-        body: { on: false, reason: "Chat needs a model server running on this machine, with one of its models chosen. AGNTI looks for it at http://127.0.0.1:11434." },
+        body: { on: false, reason: "No AI answers yet. Choose one under Your AIs." },
       },
       "POST /api/chat": {
         status: 200,

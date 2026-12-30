@@ -18,6 +18,7 @@ const DOOR: Record<string, (name: string) => string> = {
   "not-installed": (n) => `${n}'s own tool is not installed on this computer.`,
   busy: () => "Two other answers are still being written. Try again in a moment.",
   closed: () => "The part of AGNTI that talks to your subscriptions is not running.",
+  lost: (n) => `The part of AGNTI that talks to your subscriptions ended while ${n} was at work. Try again.`,
   "not-set-up": () => "The part of AGNTI that talks to your subscriptions is not set up.",
 };
 

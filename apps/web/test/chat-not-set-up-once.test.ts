@@ -16,7 +16,7 @@ import { START_NO_MODEL_BEFORE } from "../src/start-words.ts";
 import { ERROR_WORDS } from "../../server/src/chat/events.ts";
 import { states } from "../src/gallery/chat-data.ts";
 
-const REASON = "Chat needs a model server running on this machine, with one of its models chosen. AGNTI looks for it at http://127.0.0.1:11434.";
+const REASON = "No AI answers yet. Choose one under Your AIs.";
 const REASON_LINE = "To ask a question, first choose who answers, in Your AIs.";
 const OTHER = "AGNTI_MODEL_URL must point at this machine.";
 const ON: ChatStatus = { on: true, model: "a model" };

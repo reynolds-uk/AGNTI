@@ -1,5 +1,6 @@
 // The requests about building: which code belongs to a project, the key to it, a new change, and what to do with one.
 import type { RecordStore } from "../record/record.ts";
+import { emptiedBySample } from "../packs/sample.ts";
 import { titleOf } from "../chat/conversations.ts";
 import { TOOL_PREFIX, howPaid } from "../ais/answerer.ts";
 import type { DoorState, DoorTool } from "../ais/door-client.ts";
@@ -84,6 +85,21 @@ function note(d: BuildingDeps, c: Change, words: string): void {
   d.store.save({ kind: "note", text: `${words}: ${c.title}.${said === "" ? "" : ` ${c.aiName} said: ${said}`}`.slice(0, 5_000), origin: "said", projectId: c.projectId, sourceId: d.store.addSource({ kind: "job", title: `A change to ${c.repo}`, locator: c.url ?? undefined }) });
 }
 
+/** The project a piece of code belongs to: the one that has it, one of its name without code, or a new one named after it. */
+function projectFor(d: BuildingDeps, repo: string): number {
+  const has = d.builds.allCode().find(([id, c]) => c.repo === repo && d.store.getProject(id) !== null);
+  if (has !== undefined) return has[0];
+  const plain = repo.slice(repo.indexOf("/") + 1).replace(/[-_.]+/g, " ").trim() || repo;
+  const name = plain.charAt(0).toUpperCase() + plain.slice(1), there = d.store.listProjects(), hidden = emptiedBySample(d.store.db);
+  const same = there.find((p) => p.name.toLowerCase() === name.toLowerCase());
+  // Only one that the owner sees, and of their work.
+  if (same !== undefined && same.life === "work" && !hidden.has(same.id) && d.builds.codeOf(same.id) === null) return same.id;
+  // One made for this code before, whose code was taken away since.
+  const before = there.find((p) => (p.name === repo || p.name.startsWith(`${repo} `)) && p.life === "work" && !hidden.has(p.id) && d.builds.codeOf(p.id) === null);
+  if (same !== undefined && before !== undefined) return before.id;
+  return d.store.addProject(same === undefined ? name : there.some((p) => p.name === repo) ? `${repo} ${d.now().slice(0, 10)}` : repo);
+}
+
 /** Answers a request about building, or null when the address is not one of these. */
 export async function buildingRoute(d: BuildingDeps, method: string, path: string, body: (keys: string[]) => Promise<Record<string, unknown> | string>): Promise<BuildingReply | null> {
   if (path === "/api/building" && method === "GET") return { status: 200, body: await list(d) };
@@ -99,12 +115,12 @@ export async function buildingRoute(d: BuildingDeps, method: string, path: strin
     return { status: 200, body: await list(d) };
   }
 
-  const code = /^\/api\/building\/code\/([1-9]\d{0,14})$/.exec(path);
-  if (code && (method === "PUT" || method === "DELETE")) {
-    const id = Number(code[1]);
+  const code = /^\/api\/building\/code\/(new|[1-9]\d{0,14})$/.exec(path);
+  if (code && (method === "PUT" || (method === "DELETE" && code[1] !== "new"))) {
+    const made = code[1] === "new", id = Number(code[1]);
     const b = await body(method === "PUT" ? ["repo", "branch", "checks"] : []);
     if (typeof b === "string") return no(b);
-    if (!d.store.getProject(id)) return no("no such project", 404);
+    if (!made && !d.store.getProject(id)) return no("no such project", 404);
     if (d.builds.damaged) return no("The list of your projects' code cannot be read, so nothing was changed.", 409);
     if (method === "DELETE") { d.builds.setCode(id, null); return { status: 200, body: await list(d) }; }
     const repo = readRepo(b.repo);
@@ -118,9 +134,12 @@ export async function buildingRoute(d: BuildingDeps, method: string, path: strin
       await d.host.head(seen.repo, branch);
       if (!seen.canWrite) return no(hostWords(new HostError("may-not"), seen.repo), 409);
       await d.host.mayWrite(seen.repo);
-      d.builds.setCode(id, { repo: seen.repo, branch, private: seen.private, checks });
+      // A project is made only now that its code is there and may be changed: a slip in the address leaves nothing behind.
+      const at = made ? projectFor(d, seen.repo) : id;
+      // Asked for as new, but there already: its branch and its checks are the owner's, and stay.
+      if (!made || d.builds.codeOf(at) === null) d.builds.setCode(at, { repo: seen.repo, branch, private: seen.private, checks });
+      return { status: 200, body: await list(d, { project: at }) };
     } catch (e) { return no(hostWords(e, repo), 409); }
-    return { status: 200, body: await list(d) };
   }
 
   if (path === "/api/building" && method === "POST") {
@@ -216,7 +235,7 @@ export async function buildingRoute(d: BuildingDeps, method: string, path: strin
     const from = c.earlier === null ? null : d.builds.get(c.earlier.id);
     if (c.earlier !== null && !goesOn(from)) return no("The change that this one goes on from is gone. Ask in other words, and all of it is made anew.", 409);
     const { id: _old, ...same } = c;
-    const fresh = d.builds.add({ ...same, ...by, state: "waiting", commit: from?.commit ?? null, step: "", round: 0, did: 0, startedAt: d.now(), endedAt: null, files: structuredClone(from?.files ?? []), diff: null, checks: [], words: "", problems: [], left: [], took: 0, pages: 0, problem: null, url: null, seen: false, tried: undefined, behind: false, begun: false, held: false });
+    const fresh = d.builds.add({ ...same, ...by, state: "waiting", commit: from?.commit ?? null, step: "", round: 0, did: 0, startedAt: d.now(), endedAt: null, files: structuredClone(from?.files ?? []), diff: null, checks: [], words: "", problems: [], left: [], took: 0, pages: 0, problem: null, url: null, seen: false, tried: undefined, behind: false, begun: false, lost: false, held: false });
     if (!d.runner.ask(fresh)) { d.builds.keep({ ...fresh, state: "stopped", problem: FULL }); return no(FULL, 409); }
     // The one that did not work has nothing more to say.
     d.builds.keep({ ...c, state: "thrown-away", files: [], diff: null, seen: true });

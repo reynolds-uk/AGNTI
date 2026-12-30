@@ -391,10 +391,12 @@ export function Today({
   );
   const work = todayWork(useWork().view), atWork = stale === null && (work.rows.length > 0 || work.more !== "");
   const known = surface.kind === "one" || surface.kind === "many" || surface.kind === "empty";
-  const fresher = toRead(effectiveActivity, now);
+  const yours = atWork ? work.yours : [];
+  const fresher = toRead(effectiveActivity, now, new Set(yours.flatMap((i) => (i.opens === null ? [] : [i.opens]))));
   const { now: needs, later } = needsYou(groups);
   const count = needs.reduce((n, group) => n + group.lines.length, 0);
-  const untouched = start.state !== "hidden" && start.untouched;
+  const ready = fresher.read.length + yours.length;
+  const untouched = start.state !== "hidden" && start.untouched && ready === 0;
   const activitySection = surface.kind === "offline" ? null : activityGroup(known ? fresher.rest : effectiveActivity);
   const dated = !desk || effectiveData === null || !known ? [] : effectiveData.today.commitments
     .filter((c) => !hiddenPromises.has(c.id)).map((c) => ({ id: c.id, text: c.text, due: dueOverrides[c.id] ?? c.due ?? null }));
@@ -412,7 +414,7 @@ export function Today({
   };
 
   return (
-    <Page title={todayStatement(known && !untouched ? count : null, fresher.read.length)} over={longDay(day)} wide="full" bottom="composer">
+    <Page title={todayStatement(known && !untouched ? count : null, ready)} over={longDay(day)} wide="full" bottom="composer">
       <p role="status" className="sr-only">{todayAnnouncement(surface)}</p>
       {staleLineText !== null && (
         <p role="status" className="mb-4 break-words text-md text-text-secondary">{staleLineText}</p>

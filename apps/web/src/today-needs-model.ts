@@ -17,20 +17,22 @@ export function needsYou(groups: readonly TodayGroup[]): { now: TodayGroup[]; la
 /** The first words on Today, or its plain name while it is not known what they are. `ready` is what AGNTI finished and nobody has read. */
 export function todayStatement(count: number | null, ready = 0): string {
   if (count === null) return "Today";
-  if (count === 0 && ready > 0) return ready === 1 ? "One thing is ready to read." : `${WORDS[ready] ?? `${ready} things`} are ready to read.`;
+  if (count === 0 && ready > 0) return ready === 1 ? "One thing is ready to look at." : `${WORDS[ready] ?? `${ready} things`} are ready to look at.`;
   if (count === 1) return "One thing needs you today.";
   return `${WORDS[count] ?? `${count} things`} need${count === 0 ? "s" : ""} you${count === 0 ? "" : " today"}.`;
 }
 
 export interface ToRead { key: string; title: string; detail: string; opens: string }
 
-/** Jobs that finished since the owner last looked: each is something to read. The rest of what happened is left where it was. */
-export function toRead(events: readonly ActivityEvent[], now: Date = new Date()): { read: ToRead[]; rest: ActivityEvent[] } {
+/** Jobs that finished since the owner last looked: each is something to read. The rest of what happened is left where it was. `told` is what the page says elsewhere. */
+export function toRead(events: readonly ActivityEvent[], now: Date = new Date(), told: ReadonlySet<string> = new Set()): { read: ToRead[]; rest: ActivityEvent[] } {
   const read: ToRead[] = [];
   const rest: ActivityEvent[] = [];
   const newest = [...events].sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
   for (const e of newest) {
     const opens = typeof e.opens === "string" && e.opens.startsWith("/") ? e.opens : null;
+    // It stands under Work on the same page, with what can be done about it.
+    if ((e.kind === "job-finished" || e.kind === "job-stopped") && opens !== null && told.has(opens)) continue;
     if (e.kind === "job-finished" && opens !== null && read.length < READ_LIMIT && e.title.trim() !== "") {
       read.push({ key: opens, title: e.title.trim(), detail: `Finished ${recentDay(new Date(e.at), now)} at ${clock(new Date(e.at))}`, opens });
     } else rest.push(e);

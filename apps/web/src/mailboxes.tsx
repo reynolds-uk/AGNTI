@@ -7,6 +7,7 @@ import { openAddress } from "./address.ts";
 import { ChoiceRow, Choices, Part, Wrong, useWork } from "./ais-parts.tsx";
 import { api } from "./api.ts";
 import { SEE_ALLOWED, SEE_HERE, readWords } from "./calendar-model.ts";
+import { beginsHere, begun } from "./begin.ts";
 import * as M from "./mail-model.ts";
 import type { FoundMail, MailboxRow, MailboxesView } from "./mail-model.ts";
 import { Dialog, Sheet } from "./overlays.tsx";
@@ -137,7 +138,8 @@ export function MailboxesScreen() {
   const online = useOnline();
   const [view, setView] = useState<MailboxesView | null>(null);
   const [lost, setLost] = useState<string | null>(null);
-  const [adding, setAdding] = useState(false);
+  const [adding, setAdding] = useState(() => beginsHere("mail"));
+  useEffect(begun, []);
   const [chosen, setChosen] = useState<string | null>(null);
   const live = useRef(true);
   useEffect(() => { live.current = true; return () => { live.current = false; }; }, []);

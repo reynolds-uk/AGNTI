@@ -71,7 +71,7 @@ The Today and Work tabs in the navigation can carry a small count. Today counts 
 
 ## Keeping screens fresh
 
-Today, Work and an open job detail sheet read again by themselves: at once when they open or come back online or into view, then every 30 seconds while open and visible. They do not read while hidden or offline, and only one read runs at a time. After a failed read the wait doubles, up to five minutes; a good read returns it to 30 seconds. A first failure shows the error, while a later failure keeps what is on screen. Each shows its last read as `Updated just now`, `Updated 2 minutes ago`, `Updated 3 hours ago` or `Updated on the 5th`. Rows new since the previous read carry a **New** tag.
+Today, Work and an open job detail sheet read again by themselves: at once when they open or come back online or into view, then every 10 seconds while open and visible. They do not read while hidden or offline, and only one read runs at a time. After a failed read the wait doubles, up to five minutes; a good read returns it to 30 seconds. A first failure shows the error, while a later failure keeps what is on screen. Each shows its last read as `Updated just now`, `Updated 2 minutes ago`, `Updated 3 hours ago` or `Updated on the 5th`. Rows new since the previous read carry a **New** tag.
 
 ## Schedules and model rules
 
