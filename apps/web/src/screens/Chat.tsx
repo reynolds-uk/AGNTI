@@ -43,7 +43,7 @@ import { readChatBox, writeChatBox } from "../chat-box.ts";
 import { chatStore, keepRecord } from "../chat-store.ts";
 import type { Reply, Said } from "../chat-store.ts";
 import { AnswerActions, answerActionsShown, ChatComposer, SendButton, toAnswerSource } from "./chat-parts.tsx";
-import { Button, Empty, ErrorState, IconButton, ListGroup, ListRow, Page, SkeletonRows, Tag, cx, useDesk, useOnline } from "../ui.tsx";
+import { Button, Empty, ErrorState, IconButton, ListGroup, ListRow, Page, SkeletonRows, Tag, cx, useDesk, useOnline, useWide } from "../ui.tsx";
 import type { ToastMessage } from "../overlays.tsx";
 import {
   chatSuggestionsSurface,
@@ -135,6 +135,7 @@ export function Chat({ open = null, onOpened, showSources = false, onStart, onWe
   const [canBuild, setCanBuild] = useState(false);
   const [building, setBuilding] = useState<string | null>(null);
   const [history, setHistory] = useState(false);
+  const wide = useWide();
   /** The question another AI is being chosen for. */
   const [another, setAnother] = useState<Said | null>(null);
   /** The answer whose question is made a standing job. */
@@ -893,7 +894,7 @@ export function Chat({ open = null, onOpened, showSources = false, onStart, onWe
           <Button look="quiet" onClick={reopenSources}>{CHAT_SOURCES_OPEN_LABEL}</Button>
         )}
         <span className="-mr-2 flex shrink-0 items-center">
-          <IconButton icon={History} label={CHATS_TITLE} onClick={() => setHistory(true)} disabled={!online} />
+          {!wide && <IconButton icon={History} label={CHATS_TITLE} onClick={() => setHistory(true)} disabled={!online} />}
           {said.length > 0 && <IconButton icon={SquarePen} label="New conversation" onClick={newConversation} />}
         </span>
       </div>
@@ -1027,10 +1028,13 @@ export function Chat({ open = null, onOpened, showSources = false, onStart, onWe
     box.current.setSelectionRange(box.current.value.length, box.current.value.length);
   }, []);
 
+  const chats = (
+    <ChatsSheet key={wide ? "beside" : "sheet"} open={wide || history} beside={wide} stamp={`${conversationId} ${surface.kind} ${said.length}`} current={conversationId} onClose={() => setHistory(false)} onOpen={openChat}
+      onDeleted={(id) => { if (id === chatStore.get().conversationId) newConversation(); }} />
+  );
   const chosen = (<>
     <FileSheet file={opened} onClose={() => setOpened(null)} />
-    <ChatsSheet open={history} current={conversationId} onClose={() => setHistory(false)} onOpen={openChat}
-      onDeleted={(id) => { if (id === chatStore.get().conversationId) newConversation(); }} />
+    {!wide && chats}
     <AnotherSheet first={another} others={another === null || status === null || status.on !== true ? [] : othersFor(status.ais ?? [], answersTo(said, another))} onClose={() => setAnother(null)} onPick={(ai) => askAlso(another!, ai)} />
     {again !== null && <AskAgainSheet key={`${again.chatId}-${again.turnId}`} chatId={again.chatId} turnId={again.turnId} onClose={() => setAgain(null)} />}
     <BuildFromChat open={building !== null} start={building ?? ""} projectId={project?.id ?? null} onClose={() => setBuilding(null)} />
@@ -1046,8 +1050,9 @@ export function Chat({ open = null, onOpened, showSources = false, onStart, onWe
 
   if (desk) {
     return (
-      <Page title="Chat" bottom="composer" wide quiet>
-        <div className="flex min-h-0 min-w-0 flex-1 flex-col lg:flex-row lg:items-stretch lg:gap-6">
+      <Page title="Chat" bottom="composer" wide={wide ? "full" : true} quiet>
+        <div className={cx("flex min-h-0 min-w-0 flex-1 flex-col lg:flex-row lg:items-stretch", wide ? "gap-16" : "lg:gap-6")}>
+          {wide && chats}
           {column}
           {sourcesOpen && (
             <ChatSources rows={sources.rows} selectedId={selectedSource} onSelect={setSelectedSource}

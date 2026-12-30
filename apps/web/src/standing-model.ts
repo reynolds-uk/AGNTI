@@ -5,7 +5,7 @@ import { clock, ordinal } from "./dates.ts";
 
 export interface StandingJob {
   id: number; title: string; ask: string; project: { id: number; name: string } | null; web: boolean; when: string;
-  ai: string; aiName: string; chatId: string | null; nextRunAt: string | null; paused: boolean; lastAt: string | null; problem: string | null; running: boolean;
+  ai: string; aiName: string; chatId: string | null; nextRunAt: string | null; paused: boolean; lastAt: string | null; problem: string | null; running: boolean; /** It waits its turn. */ waiting: boolean; rule: StandingRule | null;
 }
 export interface StandingAi { id: string; name: string; web: boolean; notes: boolean; outside: boolean }
 export interface StandingView { jobs: StandingJob[]; ais: StandingAi[]; chat: string; /** The names of those that can look at the web, connected or not. */ canWeb: string[]; made: number | null; started: boolean; /** The one that was made was there already. */ had: boolean }
@@ -23,7 +23,7 @@ export function parseStanding(v: unknown): StandingView | null {
     if (id === null || title === null) continue;
     const p = isObj(j.project) ? { id: whole(j.project.id), name: text(j.project.name) } : null;
     jobs.push({ id, title, ask: text(j.ask) ?? "", project: p?.id && p.name ? { id: p.id, name: p.name } : null, web: j.web === true, when: text(j.when) ?? "", ai: text(j.ai) ?? "", aiName: text(j.aiName) ?? "",
-      chatId: text(j.chatId), nextRunAt: text(j.nextRunAt), paused: j.paused === true, lastAt: text(j.lastAt), problem: text(j.problem), running: j.running === true });
+      chatId: text(j.chatId), nextRunAt: text(j.nextRunAt), paused: j.paused === true, lastAt: text(j.lastAt), problem: text(j.problem), running: j.running === true, waiting: j.waiting === true, rule: ((r) => (typeof r === "string" ? null : r))(readRule(isObj(j.rule) ? j.rule : {})) });
   }
   const ais = (v.ais as unknown[]).flatMap((a) => (isObj(a) && text(a.id) && text(a.name) ? [{ id: String(a.id), name: String(a.name), web: a.web === true, notes: a.notes === true, outside: a.outside === true }] : []));
   return { jobs, ais, chat: text(v.chat) ?? "", canWeb: Array.isArray(v.canWeb) ? v.canWeb.filter((n): n is string => text(n) !== null) : [], made: whole(v.made), started: v.started === true, had: v.had === true };
@@ -34,7 +34,7 @@ export const STANDING_NEW = "New standing job";
 export const STANDING_OFFER = "You ask for something once, and AGNTI does it again at the time you set. What it writes waits for you on Today.";
 export const STANDING_OFFLINE = "They go on without this device, and show here when you are back online.";
 /** Said before it is made. Only one runs at a time, and one that never worked does not run by itself. */
-export const onceWords = (jobs: readonly StandingJob[]): string => `${jobs.some((j) => j.running) ? "Another one is running, so press Run it now on this one when that is done." : "It runs once now, so you can see what it gives."} When it has worked once, it runs by itself.`;
+export const onceWords = (jobs: readonly StandingJob[]): string => `${jobs.some((j) => j.running) ? "Another one is running, so it runs once when that is done, and you can see what it gives." : "It runs once now, so you can see what it gives."} When it has worked once, it runs by itself.`;
 export const STANDING_END_BODY = "It will not run again. What it wrote stays in Chat.";
 
 export const DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"].map((label, i) => ({ value: String((i + 1) % 7), label }));
@@ -78,6 +78,13 @@ export function readsWords(ais: readonly StandingAi[], id: string, web: boolean)
 
 export interface StandingBody { ask: string; web: boolean; every: string; day: number | null; hour: number; minute: number; projectId: number | null; ai: string; /** The answer in Chat it is made from. */ from?: { chatId: string; turnId: number } }
 
+/** One that is there, in the form it was made with. */
+export function formOf(j: StandingJob): StandingForm {
+  const two = (n: number): string => String(n).padStart(2, "0"), r = j.rule;
+  return { ask: j.ask, web: j.web, projectId: j.project?.id ?? null, ai: j.ai, every: r?.every ?? "week", weekday: r?.every === "week" && r.day !== null ? String(r.day) : "1", date: r?.every === "month" && r.day !== null ? String(r.day) : "1", time: r === null ? "07:00" : `${two(r.hour)}:${two(r.minute)}` };
+}
+export const CHANGE_TITLE = "Change this job";
+
 /** When the form says it runs, or what is missing. */
 export function ruleOf(form: StandingForm): StandingRule | string {
   const [h, m] = form.time.split(":").map(Number);
@@ -105,7 +112,7 @@ export const whenWords = (iso: string, now: Date): string => {
 
 /** What comes after a run that did not work. */
 function thenWords(j: StandingJob, now: Date): string {
-  if (j.nextRunAt === null) return "It does not run by itself until it has worked once. Press Run it now to try again.";
+  if (j.nextRunAt === null) return "It does not run by itself until it has worked once. Press Run now to try again.";
   if (j.paused) return "It is paused, and does not run until you let it.";
   return Date.parse(j.nextRunAt) <= now.getTime() ? "AGNTI tries again as soon as it can." : `AGNTI tries again ${whenWords(j.nextRunAt, now)}.`;
 }
@@ -115,7 +122,7 @@ export function stateWords(j: StandingJob, now: Date): { words: string; bad: boo
   if (j.running) return { words: `${j.aiName} is working on it now.`, bad: false };
   if (j.problem !== null) return { words: `It did not work ${j.lastAt === null ? "" : whenWords(j.lastAt, now)}. ${j.problem} ${thenWords(j, now)}`.replace(" .", "."), bad: true };
   if (j.paused) return { words: "Paused. It does not run until you let it.", bad: false };
-  if (j.nextRunAt === null) return { words: "It has not run yet. Press Run it now to start it.", bad: false };
+  if (j.nextRunAt === null) return { words: "It has not run yet. Press Run now to start it.", bad: false };
   const last = `Last ran ${j.lastAt === null ? "" : whenWords(j.lastAt, now)}.`;
   // Its time has passed while another one was running, or while the computer was off.
   if (Date.parse(j.nextRunAt) <= now.getTime()) return { words: `${last} It was due ${whenWords(j.nextRunAt, now)}, and runs as soon as it can.`, bad: false };

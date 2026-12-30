@@ -83,7 +83,7 @@ function hasProp(tag: string, name: string): boolean {
   return false;
 }
 
-test("Projects is drawn in the reading width, never in the wide page", () => {
+test("Projects stand beside each other where the screen has room, and are one column where it has not", () => {
   const projects = stripComments(source("screens/Projects.tsx"));
   const pages: Array<{ line: number; tag: string }> = [];
   for (const match of projects.matchAll(/<Page\b/g)) {
@@ -93,10 +93,7 @@ test("Projects is drawn in the reading width, never in the wide page", () => {
     pages.push({ line: lineAt(projects, at), tag: projects.slice(at, end + 1) });
   }
   assert.ok(pages.length > 0, "Projects must draw a Page");
-  const wide = pages.filter((page) => hasProp(page.tag, "wide"));
-  assert.deepEqual(
-    wide.map((page) => `apps/web/src/screens/Projects.tsx:${page.line}`),
-    [],
-    "Projects is a single list and keeps the reading width",
-  );
+  assert.ok(pages.every((page) => hasProp(page.tag, "wide")));
+  assert.match(projects, /<div className="in-columns"><ListGroup label=\{group\.title\}>/);
+  assert.match(source("styles.css"), /\.in-columns > \.list-group \{ display: grid; grid-template-columns: repeat\(auto-fill, minmax\(min\(100%, 34rem\), 1fr\)\)/);
 });

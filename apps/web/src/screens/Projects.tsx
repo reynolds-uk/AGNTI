@@ -18,7 +18,7 @@ import { StartRows } from "../start-rows.tsx";
 import type { StartGo } from "../start-rows.tsx";
 import { BRING_IN_TITLE } from "../start-words.ts";
 import { signedOut } from "../signed-out.ts";
-import { Page, Button, ErrorState, Field, ListGroup, ListRow, SectionHeader, Segmented, SkeletonRows, Tag, useOnline } from "../ui.tsx";
+import { Page, Button, ErrorState, Field, ListGroup, ListRow, SectionHeader, Segmented, SkeletonRows, Tag, useDesk, useOnline } from "../ui.tsx";
 import { Sheet, Dialog } from "../overlays.tsx";
 import { skeletonCount } from "../skeleton-count.ts";
 import { useShownLoading } from "../use-shown-loading.ts";
@@ -144,6 +144,7 @@ export function Projects({ adding, onAdding, onOpenProject, onStart, onAskAll, r
   const packsRef = useRef<PackSummary[] | null>(null);
   const sample = useSample();
   // Where each one stands is asked for after the list, which never waits for it.
+  const desk = useDesk();
   const across = useAcross(refreshKey);
   const online = useOnline();
   const canAct = online && !projectsFailure && !packsFailure;
@@ -336,7 +337,9 @@ export function Projects({ adding, onAdding, onOpenProject, onStart, onAskAll, r
       : undefined;
 
   return (
-    <Page title="Projects">
+    <Page title="Projects" wide="full" actions={desk && projectsState.kind !== "empty" ? (
+      <Button look="secondary" icon={Plus} onClick={() => onAdding(true)} disabled={!canAct} why={canAct ? undefined : PROJECTS_OFFLINE_WHY}>{PROJECTS_EMPTY_ACTION}</Button>
+    ) : undefined}>
       {staleLineText !== null && (
         <p role="status" className="mb-4 text-md lg:text-sm text-text-secondary">{staleLineText}</p>
       )}
@@ -372,12 +375,12 @@ export function Projects({ adding, onAdding, onOpenProject, onStart, onAskAll, r
           {projectsState.groups.map((group) => (
             <section key={group.key} aria-label={group.title}>
               <SectionHeader title={group.title} count={group.count} />
-              <ListGroup label={group.title}>
+              <div className="in-columns"><ListGroup label={group.title}>
                 {inOrder(group.lines, projectsStale ? new Map() : across.view?.stands ?? new Map()).map((line) => (
                   <ProjectRow key={line.key} line={line} stand={projectsStale ? undefined : across.view?.stands.get(line.id)}
                     onOpen={() => openProject(line.id)} selected={selectedId === line.id} />
                 ))}
-              </ListGroup>
+              </ListGroup></div>
             </section>
           ))}
           <div>

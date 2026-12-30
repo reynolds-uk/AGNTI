@@ -21,7 +21,7 @@ export interface StandingRouteDeps { store: RecordStore; jobs: StandingStore; ru
   once?: { find: (body: unknown) => number | null; keep: (body: unknown, job: number) => void } }
 export interface StandingReply { status: number; body: unknown }
 const no = (error: string, status = 400): StandingReply => ({ status, body: { error } });
-const BUSY = "Another standing job is running. Try again when it is done.";
+const FULL = "Too much is waiting already. Take something out of the line first.";
 
 /** Its first sentence, when that says enough, without the names and details that follow. */
 function nameOf(ask: string): string {
@@ -38,7 +38,7 @@ function view(d: StandingRouteDeps, job: StandingJob): Record<string, unknown> {
   const project = job.projectId === null ? null : d.store.getProject(job.projectId);
   return {
     id: job.id, title: job.title, ask: job.ask, project: project ? { id: project.id, name: project.name } : null, web: job.web, rule: job.rule, when: ruleWords(job.rule),
-    ai: job.ai, aiName: job.aiName, chatId: keptFor(d.chat, d.store).has(job.chatId) ? job.chatId : null, nextRunAt: job.nextRunAt, paused: job.paused, lastAt: job.lastAt, problem: job.problem, running: d.runner.running === job.id,
+    ai: job.ai, aiName: job.aiName, chatId: keptFor(d.chat, d.store).has(job.chatId) ? job.chatId : null, nextRunAt: job.nextRunAt, paused: job.paused, lastAt: job.lastAt, problem: job.problem, running: d.runner.running === job.id, waiting: d.runner.waits(job.id),
   };
 }
 
@@ -51,6 +51,27 @@ function placeOf(v: unknown): AnswerPlace | null | string {
 }
 
 const list = (d: StandingRouteDeps, more: Record<string, unknown> = {}): Record<string, unknown> => ({ jobs: d.jobs.list().map((j) => view(d, j)), ais: choices(d), chat: d.ais.get().chat, canWeb: TOOLS.filter((t) => t.web === true).map((t) => t.name), ...more });
+
+/** What the owner may change about one that is there: what it does, when, for which project and with which AI. Whether it looks on the web stays as it was made, as what it wrote before came from there or from the notes. */
+async function change(d: StandingRouteDeps, job: StandingJob, b: Record<string, unknown>): Promise<StandingReply> {
+  const ask = typeof b.ask === "string" ? b.ask.replace(/\u0000/g, "").trim() : "";
+  if (ask === "" || ask.length > LOCAL_MAX_QUESTION) return no(`Say what it should do, in 1 to ${LOCAL_MAX_QUESTION.toLocaleString("en-GB")} characters.`);
+  const title = typeof b.title === "string" ? b.title.replace(/[\s\p{Cc}]+/gu, " ").trim() : "";
+  if ([...title].length > 80) return no("A name is at most 80 characters.");
+  if (b.projectId !== null && (typeof b.projectId !== "number" || !Number.isSafeInteger(b.projectId) || !d.store.getProject(b.projectId))) return no("no such project", 404);
+  const rule = readRule(b);
+  if (typeof rule === "string") return no(rule);
+  let { aiName } = job;
+  if (b.ai !== job.ai) {
+    if (typeof b.ai !== "string" || !choices(d).some((c) => c.id === b.ai)) return no("Choose an AI for it.");
+    const fit = await d.runner.fit(b.ai, job.web);
+    if (!fit.ok) return no(fit.away ? `${fit.error} Try again in a moment.` : fit.error, 409);
+    aiName = fit.by.name === "" ? LOCAL_NAME : fit.by.name;
+  }
+  if (d.jobs.get(job.id) === null) return no("no such job", 404);
+  d.jobs.change(job.id, { title: title === "" ? nameOf(ask) : title, ask, projectId: b.projectId, rule, ai: b.ai as string, aiName });
+  return { status: 200, body: list(d) };
+}
 
 /** Answers a request about standing jobs, or null when the address is not one of these. */
 export async function standingRoute(d: StandingRouteDeps, method: string, path: string, body: (keys: string[]) => Promise<Record<string, unknown> | string>): Promise<StandingReply | null> {
@@ -95,20 +116,20 @@ export async function standingRoute(d: StandingRouteDeps, method: string, path: 
       return { status: 201, body: list(d, { made: job.id }) };
     }
     // It is run at once, so that the owner sees what it gives before it ever runs by itself.
-    const started = d.runner.start(job.id);
+    const started = d.runner.ask(job.id);
     return { status: 201, body: list(d, { made: job.id, started }) };
   }
-  const one = /^\/api\/standing\/([1-9]\d{0,14})\/(run|pause|resume|end)$/.exec(path);
+  const one = /^\/api\/standing\/([1-9]\d{0,14})\/(run|stop|pause|resume|end|change)$/.exec(path);
   if (!one || method !== "POST") return null;
-  const b = await body([]);
+  const b = await body(one[2] === "change" ? ["ask", "title", "projectId", "every", "day", "hour", "minute", "ai"] : []);
   if (typeof b === "string") return no(b);
   const id = Number(one[1]);
   if (d.jobs.get(id) === null) return no("no such job", 404);
   if (one[2] === "run") {
-    if (d.runner.running === id) return { status: 202, body: list(d) };
-    if (!d.runner.start(id)) return no(BUSY, 409);
-    return { status: 202, body: list(d) };
+    return d.runner.ask(id) ? { status: 202, body: list(d) } : no(FULL, 409);
   }
+  if (one[2] === "stop") { d.runner.halt(id); return { status: 200, body: list(d) }; }
+  if (one[2] === "change") return change(d, d.jobs.get(id)!, b);
   if (one[2] === "end") { d.runner.halt(id); d.jobs.end(id); } else d.jobs.pause(id, one[2] === "pause");
   return { status: 200, body: list(d) };
 }

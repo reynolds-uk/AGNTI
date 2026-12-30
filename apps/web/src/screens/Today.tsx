@@ -2,6 +2,9 @@
 import { useEffect, useRef, useState } from "react";
 import { CloudOff } from "lucide-react";
 import { needsYou, todayStatement, toRead, weekAhead } from "../today-needs-model.ts";
+import { WorkOnToday } from "../today-work.tsx";
+import { todayWork } from "../work-list-model.ts";
+import { useWork } from "../work-live.ts";
 import { api } from "../api.ts";
 import { openAddress, pushAddress } from "../address.ts";
 import { FirstDaySection, useFirstDay } from "../first-day.tsx";
@@ -45,7 +48,7 @@ import type { TodayLine } from "../today-model.ts";
 import { calendarDayKey } from "../promise-actions-model.ts";
 import { itemAddress } from "../item-reader-model.ts";
 import type { FirstDayAbilities, FirstDayFacts } from "../first-day-model.ts";
-import { Page, Button, Empty, ErrorState, ListGroup, SectionHeader, SkeletonRows, useDesk, useOnline } from "../ui.tsx";
+import { Page, Button, Empty, ErrorState, ListGroup, SectionHeader, SkeletonRows, cx, useDesk, useOnline } from "../ui.tsx";
 import { ActivityRowView, AskBar, CachedBriefCard, FactoryRowView, NeedBlock, PromiseGroupHeader, ReadSection, TodayRow, WeekStrip } from "./today-rows.tsx";
 import { ActivitySheet, LaterSheet, PromiseActionsSheet } from "./today-sheets.tsx";
 import { PromiseNoticeBar, usePromiseActions } from "./Today-parts.tsx";
@@ -386,6 +389,7 @@ export function Today({
       </ListGroup>
     </section>
   );
+  const work = todayWork(useWork().view), atWork = stale === null && (work.rows.length > 0 || work.more !== "");
   const known = surface.kind === "one" || surface.kind === "many" || surface.kind === "empty";
   const fresher = toRead(effectiveActivity, now);
   const { now: needs, later } = needsYou(groups);
@@ -408,7 +412,7 @@ export function Today({
   };
 
   return (
-    <Page title={todayStatement(known && !untouched ? count : null, fresher.read.length)} over={longDay(day)} wide bottom="composer">
+    <Page title={todayStatement(known && !untouched ? count : null, fresher.read.length)} over={longDay(day)} wide="full" bottom="composer">
       <p role="status" className="sr-only">{todayAnnouncement(surface)}</p>
       {staleLineText !== null && (
         <p role="status" className="mb-4 break-words text-md text-text-secondary">{staleLineText}</p>
@@ -427,7 +431,7 @@ export function Today({
             <ErrorState title={surface.title} reason={surface.reason} onRetry={() => void load()} />
           )}
           {known && count > 0 && (
-            <div className="columns-that-fit gap-3 lg:gap-4">
+            <div className="columns-that-fit max-w-content gap-3 lg:gap-4">
               {needs.map((group) => (
                 <ul key={group.id} aria-label={group.title} className="contents">
                   {group.lines.map((line) => (
@@ -440,17 +444,18 @@ export function Today({
               ))}
             </div>
           )}
-          {known && (hasDay || fresher.read.length > 0 || hasMail) && (
-            <div className="columns-that-fit items-start gap-10 lg:gap-x-12">
+          {known && (hasDay || fresher.read.length > 0 || hasMail || atWork) && (
+            <div className={cx("columns-that-fit items-start gap-10 lg:gap-x-12", !(hasDay && atWork) && "max-w-content")}>
               {hasDay && <DaySection view={calendar} now={givenNow} />}
               <div className={hasDay ? "flex min-w-0 flex-col gap-10 empty:hidden" : "contents"}>
                 {fresher.read.length > 0 && <ReadSection items={fresher.read} onOpen={openPath} />}
                 <WaitingSection waiting={waiting} />
               </div>
+              {atWork && <WorkOnToday now={now} />}
             </div>
           )}
           {weekShown && <WeekStrip days={week} onOpen={openPromise} />}
-          {showStart && <FirstDaySection start={start} onStart={onStart} />}
+          {showStart && <div className="max-w-reading"><FirstDaySection start={start} onStart={onStart} /></div>}
           <div className="columns-that-fit gap-10 lg:gap-x-12">
             {below.map((group) => {
               const open = !group.folded || openGroups.has(group.id);

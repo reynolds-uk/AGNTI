@@ -2,12 +2,15 @@
 // with it, and the lines themselves for whoever reads them.
 // Design: the order is the order of the questions. What did it do, does it work, what do you want, and only then the code.
 import { useEffect, useRef, useState } from "react";
-import { ChevronDown, ChevronLeft } from "lucide-react";
+import { Check, ChevronDown, ChevronLeft, CirclePlay, MessageSquarePlus, Pause, Square } from "lucide-react";
 import { api } from "./api.ts";
 import { openAddress } from "./address.ts";
 import { FileBlock } from "./change-review.tsx";
 import { changeFiles, changeSummary } from "./change-review-model.ts";
 import { Dialog } from "./overlays.tsx";
+import { SayMore } from "./work-rows.tsx";
+import { elapsed } from "./work-list-model.ts";
+import { lookAtWork, useSince } from "./work-live.ts";
 import { Button, ErrorState, ListGroup, Page, SectionHeader, Segmented, SkeletonRows, cx, useDesk, useOnline, useShowSkeleton } from "./ui.tsx";
 import { NewChangeSheet, failWords } from "./building.tsx";
 import { TextLink } from "./ais-parts.tsx";
@@ -84,6 +87,20 @@ function PageLook({ id, project }: { id: string; project: string }) {
   );
 }
 
+/** How far it is, step by step. */
+function Way({ change }: { change: WholeChange }) {
+  return (
+    <ol aria-label="How far it is" className="flex flex-col gap-2">
+      {M.wayOf(change).map((s) => (
+        <li key={s.name} aria-current={s.at === "now" ? "step" : undefined} className={cx("flex items-center gap-3 text-md", s.at === "now" ? "font-semibold text-text" : s.at === "done" ? "text-text-secondary" : "text-text-tertiary")}>
+          <span aria-hidden className="flex size-5 shrink-0 items-center justify-center">{s.at === "done" ? <Check className="size-4" strokeWidth={2} /> : s.at === "now" ? <span className="size-2.5 rounded-pill bg-text pulse" /> : <span className="size-2.5 rounded-pill border-2 border-border-strong" />}</span>
+          {s.name}{s.at === "done" && <span className="sr-only">, done</span>}
+        </li>
+      ))}
+    </ol>
+  );
+}
+
 type Asking = "put-in" | "throw-away" | null;
 
 export function ChangePage({ id }: { id: string }) {
@@ -98,16 +115,21 @@ export function ChangePage({ id }: { id: string }) {
   const [looking, setLooking] = useState(false);
   const live = useRef(true);
   useEffect(() => { live.current = true; return () => { live.current = false; }; }, []);
-  const look = (): void => { void api.buildingOne(id).then((c) => { if (live.current) { setChange(c); setLost(null); } }).catch((e: unknown) => { if (live.current) setLost(failWords(e, "The change could not be read.")); }); };
+  const look = (): void => { void api.buildingOne(id).then((c) => { if (live.current) { setChange(c); setReadAt(Date.now()); setLost(null); } }).catch((e: unknown) => { if (live.current) setLost(failWords(e, "The change could not be read.")); }); };
   useEffect(() => { setChange(null); setFailed(null); setLost(null); setLooking(false); }, [id]);
   // Also with the line down: what is on the screen stays, and an empty page says why it is empty.
   useEffect(look, [id, online]);
+  const [adding, setAdding] = useState(false);
+  const [readAt, setReadAt] = useState(0);
   const working = change?.state === "working";
+  // One that waits its turn may begin at any time.
+  const moving = working || change?.state === "waiting";
+  const since = useSince(readAt, working);
   useEffect(() => {
-    if (!working || !online) return;
+    if (!moving || !online) return;
     const timer = setInterval(() => { if (!document.hidden) look(); }, 2_000);
     return () => clearInterval(timer);
-  }, [working, online, id]);
+  }, [moving, online, id]);
   const skeleton = useShowSkeleton(change === null && lost === null);
   const over = <div className="-ml-4 -mt-2 flex"><Button look="quiet" icon={ChevronLeft} onClick={() => openAddress("/work")}>Work</Button></div>;
   if (change === null) return (
@@ -115,11 +137,11 @@ export function ChangePage({ id }: { id: string }) {
       {lost !== null ? <ErrorState title="The change could not be read" reason={lost} onRetry={look} /> : skeleton && <SkeletonRows rows={4} label="Loading the change" />}
     </Page>
   );
-  const act = async (what: "stop" | "put-in" | "branch" | "throw-away"): Promise<void> => {
+  const act = async (what: "stop" | "pause" | "go" | "again" | "put-in" | "branch" | "throw-away"): Promise<void> => {
     if (busy !== null) return;
     setBusy(what);
     setFailed(null);
-    try { const c = await api.buildingDo(id, what); setChange(c); if (what === "throw-away") openAddress("/work"); } catch (e) { setFailed(failWords(e, "That did not work. Try again.")); look(); } finally { setBusy(null); }
+    try { const c = await api.buildingDo(id, what); setChange(c); setReadAt(Date.now()); void lookAtWork(); if (what === "throw-away") openAddress("/work"); else if (c.id !== id) openAddress(`/build/${c.id}`); } catch (e) { setFailed(failWords(e, "That did not work. Try again.")); look(); } finally { setBusy(null); }
   };
   const goOn = (how: "on" | "again"): void => { setFailed(null); void api.building().then((v) => { setView(v); setMore(how); }).catch((e: unknown) => setFailed(failWords(e, "It could not be opened. Try again."))); };
   /** One that goes on from another starts there again, but not when the code has moved on: then all of it is made anew. */
@@ -135,11 +157,38 @@ export function ChangePage({ id }: { id: string }) {
       <Page title={change.title} over={over} line={`${change.project === null ? change.repo : `${change.project.name}. ${change.repo}`}. By ${change.aiName}.`}>
         <div className="flex max-w-reading flex-col gap-10">
           {working && (
+            <div className="flex flex-col items-start gap-6">
+              <div className="flex w-full flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+                <p role="status" className="text-lg text-text">{change.resting ? "Coming to rest." : `${M.stepWords(change)}.`}</p>
+                <span className="font-mono text-md tabular text-text-secondary">{elapsed(change.seconds + since)}</span>
+              </div>
+              <Way change={change} />
+              <div className="flex flex-wrap gap-2">
+                <Button look="secondary" icon={Pause} waiting={busy === "pause" || change.resting} disabled={!online} why={why} onClick={() => { void act("pause"); }}>Pause</Button>
+                <Button look="secondary" icon={MessageSquarePlus} disabled={!online || change.resting} why={why} onClick={() => setAdding(true)}>Say more</Button>
+                <Button look="danger-quiet" icon={Square} waiting={busy === "stop"} disabled={!online} why={why} onClick={() => { void act("stop"); }}>Stop</Button>
+              </div>
+              <p className="text-md text-text-secondary">You can leave this page. It goes on by itself, and you are told when it is ready.{change.did > 0 && ` ${change.did === 1 ? "One step" : `${change.did} steps`} so far.`}</p>
+            </div>
+          )}
+          {change.state === "waiting" && (
             <div className="flex flex-col items-start gap-4">
-              <p role="status" className="text-lg text-text">{M.stepWords(change)}.{change.step === "build" && change.did > 0 && <span className="text-text-secondary"> {change.did === 1 ? "One step" : `${change.did} steps`} so far.</span>}</p>
-              <p className="text-md text-text-secondary">You can close this. It goes on by itself, and Today says when it is ready.</p>
-              <p className="text-md text-text-secondary">{M.sinceWords(change.seconds)}</p>
-              <Button look="secondary" waiting={busy === "stop"} onClick={() => { void act("stop"); }}>Stop</Button>
+              <p role="status" className="text-lg text-text">It waits its turn. One change is made at a time.</p>
+              <div className="flex flex-wrap gap-2">
+                <Button look="secondary" onClick={() => openAddress("/work")}>See the line</Button>
+                <Button look="secondary" icon={MessageSquarePlus} disabled={!online} why={why} onClick={() => setAdding(true)}>Say more</Button>
+                <Button look="danger-quiet" waiting={busy === "stop"} disabled={!online} why={why} onClick={() => { void act("stop"); }}>Take out of the line</Button>
+              </div>
+            </div>
+          )}
+          {change.state === "paused" && (
+            <div className="flex flex-col items-start gap-4">
+              <p role="status" className="text-lg text-text">{files.length === 0 ? "It is paused, and nothing was changed yet." : `It is paused, with ${files.length === 1 ? "one file" : `${files.length} files`} changed so far.`}</p>
+              <div className="flex flex-wrap gap-2">
+                <Button icon={CirclePlay} waiting={busy === "go"} disabled={!online} why={why} onClick={() => { void act("go"); }}>Carry on</Button>
+                <Button look="secondary" icon={MessageSquarePlus} disabled={!online} why={why} onClick={() => setAdding(true)}>Say more</Button>
+                <Button look="danger-quiet" waiting={busy === "throw-away"} disabled={!online} why={why} onClick={() => setAsking("throw-away")}>Throw it away</Button>
+              </div>
             </div>
           )}
           {!working && (change.words !== "" || change.problem !== null) && (
@@ -155,7 +204,7 @@ export function ChangePage({ id }: { id: string }) {
           )}
           {change.state === "nothing" && change.words === "" && <p className="text-lg text-text">{change.aiName} changed nothing and did not say why.</p>}
           {change.state === "stopped" && change.problem === null && <p className="text-lg text-text">You stopped it, and nothing was kept.</p>}
-          {(change.state === "failed" || change.state === "stopped") && <div className="flex"><Button disabled={!online} why={why} onClick={() => goOn("again")}>Ask again</Button></div>}
+          {(change.state === "failed" || change.state === "stopped") && <div className="flex"><div className="flex flex-wrap gap-2"><Button waiting={busy === "again"} disabled={!online} why={why} onClick={() => { void act("again"); }}>Do it again</Button><Button look="secondary" disabled={!online} why={why} onClick={() => goOn("again")}>Ask in other words</Button></div></div>}
           {(change.state === "in" || change.state === "branch") && (
             <div className="flex flex-col items-start"><p role="status" className="break-words text-lg text-text">{change.state === "in" ? `It is in ${place}.` : `It is on a branch of its own in ${change.repo}, a copy beside your main code. Nothing changed in ${change.branch}.`}</p>{change.state === "branch" && <p className="mt-2 text-md text-text-secondary">To let it into your main code, look at it there, press Create pull request, and then Merge pull request.</p>}{change.url !== null && <TextLink out href={change.url}>Look at it there</TextLink>}</div>
           )}
@@ -196,6 +245,8 @@ export function ChangePage({ id }: { id: string }) {
         </div>
       </Page>
       {view !== null && more !== null && <NewChangeSheet open view={view} from={back} projectId={change.project?.id ?? null} start={more === "again" ? M.askAgain(change, back === null) : ""} onClose={() => setMore(null)} onView={setView} onMade={(made) => { setMore(null); openAddress(`/build/${made}`); }} />}
+      <SayMore item={adding ? { key: `change:${id}`, state: working ? "working" : "next", title: change.title } : null} onClose={() => setAdding(false)}
+        onSay={async (words) => { setChange(await api.buildingDo(id, "more", { words })); setReadAt(Date.now()); void lookAtWork(); }} />
       <Dialog open={asking === "put-in"} title="Put this change in?" action="Put it in" cancel="Not yet"
         body={`It goes into your main code, ${place}, now. If your site publishes itself from there, this makes it live.${verdict.bad ? ` ${verdict.words}` : ""}${change.diff?.cut === true ? " A part of it is too long to show on this page, so look at it on a branch first if you want to read it all." : ""}`}
         onAction={() => { setAsking(null); void act("put-in"); }} onCancel={() => setAsking(null)} />

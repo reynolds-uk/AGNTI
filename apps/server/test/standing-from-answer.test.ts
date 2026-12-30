@@ -9,6 +9,7 @@ import type { TurnBy } from "../src/chat/conversations.ts";
 import type { TurnFile } from "../src/chat/files.ts";
 import { StandingStore } from "../src/standing/store.ts";
 import { SavedOnce } from "../src/record/saved-once.ts";
+import { WorkLine } from "../src/work/line.ts";
 import { StandingRunner } from "../src/standing/runner.ts";
 import { standingRoute } from "../src/standing/routes.ts";
 import { activitySince } from "../src/attention/activity.ts";
@@ -27,7 +28,7 @@ function kit() {
     async *stream(m) { asked.push(JSON.stringify(m)); yield "The grill has closed."; },
   } satisfies Answerer };
   const jobs = new StandingStore(store.db, () => box.now);
-  const runner = new StandingRunner({ store, chat, jobs, named, paid: async () => "nothing more", tell: () => {} });
+  const runner = new StandingRunner({ line: new WorkLine(null), store, chat, jobs, named, paid: async () => "nothing more", tell: () => {} });
   const ais = { get: () => ({ chat: "tool:strong", keyed: [], tools: { strong: { model: null, notes: true }, other: { model: null, notes: true } } }) } as unknown as AiStore;
   const call = (method: string, path: string, body: Record<string, unknown> = {}) => standingRoute({ store, chat, jobs, runner, ais, named }, method, path, async (keys) => Object.keys(body).find((k) => !keys.includes(k)) ?? body) as Promise<{ status: number; body: any }>;
   const kept = keptFor(chat, store);

@@ -11,14 +11,15 @@ import { TOOLS } from "../../../../packages/engines/src/ai-door/tools.ts";
 import { HOST, HostError, hostWords, isBranch, readRepo } from "./adapters/code-host.ts";
 import type { CodeHost, Placed } from "./adapters/code-host.ts";
 import { isSound } from "./runner.ts";
-import type { BuildRunner } from "./runner.ts";
+import type { BuildRunner, May } from "./runner.ts";
 import type { BuildStore, Change, ChangeState } from "./store.ts";
+import type { WorkLine } from "../work/line.ts";
 
-export interface BuildingDeps { store: RecordStore; builds: BuildStore; runner: BuildRunner; host: CodeHost; ais: AiStore; door: DoorClient; now: () => string }
+export interface BuildingDeps { store: RecordStore; builds: BuildStore; runner: BuildRunner; host: CodeHost; ais: AiStore; door: DoorClient; line: WorkLine; now: () => string }
 export interface BuildingReply { status: number; body: unknown }
 const no = (error: string, status = 400): BuildingReply => ({ status, body: { error } });
 const MAX_ASK = 8_000;
-const BUSY = "Another change is being made. Try again when it is done.";
+const FULL = "Too much is waiting already. Take something out of the line first.";
 
 function nameOf(ask: string): string {
   const first = /^[^\n]{8,69}?[.?!](?=\s|$)/.exec(ask)?.[0];
@@ -27,7 +28,7 @@ function nameOf(ask: string): string {
 
 interface Builder { id: string; name: string; company: string; model: string | null; /** Why it cannot, in words, or null. */ why: string | null }
 /** The AIs that can build, with those that cannot yet and why. */
-function builders(d: BuildingDeps, door: DoorState): Builder[] {
+function builders(d: Pick<BuildingDeps, "ais">, door: DoorState): Builder[] {
   if (door.state !== "open") return [];
   const chosen = d.ais.get().tools;
   const why = (t: DoorTool): string | null => {
@@ -45,7 +46,7 @@ const projectOf = (d: BuildingDeps, id: number): { id: number; name: string } | 
 function short(d: BuildingDeps, c: Change): Record<string, unknown> {
   return {
     id: c.id, title: c.title, project: projectOf(d, c.projectId), repo: c.repo, state: c.state, step: c.step, round: c.round, did: c.did, seconds: c.state === "working" ? Math.max(0, Math.floor((Date.parse(d.now()) - Date.parse(c.startedAt)) / 1000)) : 0, aiName: c.aiName, startedAt: c.startedAt, endedAt: c.endedAt,
-    problem: c.problem, sound: c.state === "ready" ? isSound(c) : null, files: c.files.length, seen: c.seen,
+    problem: c.problem, sound: c.state === "ready" ? isSound(c) : null, files: c.files.length, seen: c.seen, resting: d.runner.resting(c.id),
   };
 }
 /** Whether another change can go on from this one. */
@@ -61,6 +62,19 @@ async function list(d: BuildingDeps, more: Record<string, unknown> = {}): Promis
     code: d.builds.allCode().flatMap(([id, c]) => { const p = projectOf(d, id); return p === null ? [] : [{ project: p, ...c }]; }),
     host: { name: HOST.name, hasKey: d.host.hasKey, keyPage: HOST.keyPage, steps: HOST.keySteps }, ...more,
   };
+}
+
+const AWAY = "The part of AGNTI that talks to your subscriptions is not running.";
+/** Why this AI may not build now, in words, or null. Asked when a change is asked for, and again right before it is made. */
+export async function mayBuild(d: Pick<BuildingDeps, "door" | "ais">, id: string): Promise<May> {
+  const no = (words: string, away = false): May => ({ ok: false, words, away });
+  const door = await d.door.look();
+  if (door.state !== "open") return no(AWAY, door.state === "closed");
+  const ai = builders(d, door).find((x) => x.id === id);
+  if (ai === undefined || ai.id === LOCAL_ID) return no("The AI that was chosen for it is not there to build. Choose another one.");
+  if (ai.why !== null) return no(`${ai.name}: ${ai.why}`);
+  const paid = await howPaid(d.door, ai.id);
+  return paid === "nothing more" ? { ok: true } : paid === "away" ? no(AWAY, true) : no(paid === "cannot tell" ? `${ai.name} does not say whether it runs on your plan, so AGNTI cannot see what this would cost. Choose another AI.` : `${ai.name} is not signed in to a plan of yours.`);
 }
 
 /** A line in the record about what came of it, so that every AI the owner asks later knows. */
@@ -120,7 +134,6 @@ export async function buildingRoute(d: BuildingDeps, method: string, path: strin
     if (typeof projectId !== "number" || !Number.isSafeInteger(projectId) || !d.store.getProject(projectId)) return no("Choose a project.", 404);
     const its = d.builds.codeOf(projectId);
     if (its === null || (from !== null && its.repo !== from.repo)) return no("Say first where this project's code is.", 409);
-    if (d.runner.running !== null) return no(BUSY, 409);
     if (d.builds.key() === null) return no(hostWords(new HostError("no-key"), its.repo), 409);
     const ai = builders(d, await d.door.look()).find((x) => x.id === b.ai);
     if (ai === undefined || ai.id === LOCAL_ID) return no("Choose an AI for it.");
@@ -129,20 +142,21 @@ export async function buildingRoute(d: BuildingDeps, method: string, path: strin
     if (paid !== "nothing more") return no(paid === "away" ? "The part of AGNTI that talks to your subscriptions is not running." : paid === "cannot tell" ? `${ai.name} does not say whether it runs on your plan, so AGNTI cannot see what this would cost. Choose another AI.` : `${ai.name} is not signed in to a plan of yours.`, 409);
     const change = d.builds.add({
       projectId, title: nameOf(ask), ask, earlier: from === null ? null : { id: from.id, ask: [from.earlier?.ask, from.ask].filter((x) => x !== undefined).join("\n\nThen: ").slice(-15_000) },
-      repo: its.repo, branch: its.branch, commit: null, ai: ai.id, aiName: ai.name, model: ai.model, state: "working", step: "unpack", round: 0, did: 0, startedAt: d.now(), endedAt: null,
-      files: [], diff: null, checks: [], words: "", problems: [], left: [], problem: null, url: null, seen: false,
+      repo: its.repo, branch: its.branch, commit: from?.commit ?? null, ai: ai.id, aiName: ai.name, model: ai.model, state: "waiting", step: "", round: 0, did: 0, startedAt: d.now(), endedAt: null,
+      // What it goes on from is its own from now on, whatever becomes of the earlier one while this waits.
+      files: structuredClone(from?.files ?? []), diff: null, checks: [], words: "", problems: [], left: [], problem: null, url: null, seen: false,
     });
-    if (!d.runner.start(change, ai.id.slice(TOOL_PREFIX.length))) { d.builds.keep({ ...change, state: "stopped", problem: BUSY }); return no(BUSY, 409); }
+    if (!d.runner.ask(change)) { d.builds.keep({ ...change, state: "stopped", problem: FULL }); return no(FULL, 409); }
     return { status: 201, body: await list(d, { made: change.id }) };
   }
 
-  const one = /^\/api\/building\/([0-9a-f-]{36})(?:\/(stop|put-in|branch|throw-away|pages))?$/.exec(path);
+  const one = /^\/api\/building\/([0-9a-f-]{36})(?:\/(stop|pause|go|more|again|put-in|branch|throw-away|pages))?$/.exec(path);
   if (!one) return null;
   const c = d.builds.get(one[1]!);
   if (c === null) return no("That change is no longer here.", 404);
   if (one[2] === undefined) {
     if (method !== "GET") return null;
-    if (c.state !== "working" && !c.seen) { c.seen = true; d.builds.keep(c); }
+    if (c.state !== "working" && c.state !== "waiting" && !c.seen) { c.seen = true; d.builds.keep(c); }
     return { status: 200, body: { change: whole(d, c) } };
   }
   if (one[2] === "pages") {
@@ -151,11 +165,66 @@ export async function buildingRoute(d: BuildingDeps, method: string, path: strin
     return pages === null ? no("There is no page of it to look at.", 404) : { status: 200, body: { pages } };
   }
   if (method !== "POST") return null;
-  const b = await body([]);
+  const b = await body(one[2] === "more" ? ["words"] : one[2] === "go" || one[2] === "again" ? ["ai"] : []);
   if (typeof b === "string") return no(b);
-  if (one[2] === "stop") { d.runner.halt(c.id); if (d.runner.running === c.id) await d.runner.settled(); return { status: 200, body: { change: whole(d, c) } }; }
+  const as = (): BuildingReply => ({ status: 200, body: { change: whole(d, d.builds.get(c.id)!) } });
+  /** Another AI may go on with it: what was done is in the files, and not in an AI. */
+  const pick = async (): Promise<string | Pick<Change, "ai" | "aiName" | "model">> => {
+    const id = b.ai === undefined || b.ai === null ? c.ai : b.ai;
+    if (typeof id !== "string") return "Choose an AI for it.";
+    const not = await mayBuild(d, id);
+    if (!not.ok) return not.words;
+    const by = builders(d, await d.door.look()).find((x) => x.id === id);
+    return by === undefined ? "Choose an AI for it." : { ai: by.id, aiName: by.name, model: by.model };
+  };
+  if (one[2] === "stop") {
+    if (c.state === "waiting") { d.line.drop(`change:${c.id}`); d.builds.keep(c.begun === true ? { ...c, state: "paused", held: false } : { ...c, state: "stopped", endedAt: d.now(), problem: null, seen: true }); return as(); }
+    d.runner.halt(c.id);
+    if (d.runner.running === c.id) await d.runner.settled();
+    return as();
+  }
+  if (one[2] === "pause") {
+    if (c.state !== "working") return no("It is not being made now.", 409);
+    return await d.runner.pause(c.id) ? as() : no("It could not be paused. Stop it instead, or let it finish.", 409);
+  }
+  if (one[2] === "more") {
+    const words = typeof b.words === "string" ? b.words.replace(/\u0000/g, "").trim() : "";
+    if (words === "") return no("Say what you want to add.");
+    if (!["working", "waiting", "paused"].includes(c.state)) return no("It is done already. Ask for a change to it instead.", 409);
+    const ask = `${c.ask}\n\nThen: ${words}`;
+    if (ask.length > MAX_ASK) return no(`All that is asked for together may be at most ${MAX_ASK.toLocaleString("en-GB")} characters.`);
+    const was = c.ask;
+    c.ask = ask;
+    d.builds.keep(c);
+    // It stops where it is, and goes on at once with both.
+    if (c.state === "working" && !await d.runner.pause(c.id, "go-on")) { c.ask = was; d.builds.keep(c); return no("It could not be told. Pause it first, or wait until it is done.", 409); }
+    return as();
+  }
+  if (one[2] === "go") {
+    if (c.state !== "paused" && !(c.state === "failed" && c.begun === true)) return no("It is not paused.", 409);
+    const by = await pick();
+    if (typeof by === "string") return no(by, 409);
+    if (d.builds.get(c.id)?.state !== c.state) return as();
+    return d.runner.ask({ ...c, ...by }, true) ? as() : no(FULL, 409);
+  }
+  if (one[2] === "again") {
+    if (!["failed", "stopped", "nothing"].includes(c.state)) return no("It is still there to go on with.", 409);
+    if (d.builds.codeOf(c.projectId)?.repo !== c.repo) return no("This project's code is somewhere else now. Ask for it as a new change.", 409);
+    const by = await pick();
+    if (typeof by === "string") return no(by, 409);
+    if (d.builds.get(c.id)?.state !== c.state) return as();
+    const from = c.earlier === null ? null : d.builds.get(c.earlier.id);
+    if (c.earlier !== null && !goesOn(from)) return no("The change that this one goes on from is gone. Ask in other words, and all of it is made anew.", 409);
+    const { id: _old, ...same } = c;
+    const fresh = d.builds.add({ ...same, ...by, state: "waiting", commit: from?.commit ?? null, step: "", round: 0, did: 0, startedAt: d.now(), endedAt: null, files: structuredClone(from?.files ?? []), diff: null, checks: [], words: "", problems: [], left: [], took: 0, pages: 0, problem: null, url: null, seen: false, tried: undefined, behind: false, begun: false, held: false });
+    if (!d.runner.ask(fresh)) { d.builds.keep({ ...fresh, state: "stopped", problem: FULL }); return no(FULL, 409); }
+    // The one that did not work has nothing more to say.
+    d.builds.keep({ ...c, state: "thrown-away", files: [], diff: null, seen: true });
+    return { status: 201, body: { change: whole(d, d.builds.get(fresh.id)!) } };
+  }
   if (one[2] === "throw-away") {
     if (c.state === "working") return no("Stop it first.", 409);
+    d.line.drop(`change:${c.id}`);
     if (busy.has(c.id)) return no("It is being put in now.", 409);
     d.builds.dropPages(c.id);
     const done: ChangeState = c.state === "in" ? "in" : "thrown-away";
@@ -204,6 +273,6 @@ const busy = new Set<string>();
 
 /** What is new since the owner looked, for Today. */
 export function buildingNews(builds: BuildStore): { at: string; failed: boolean; title: string; projectId: number; opens: string }[] {
-  return builds.list().filter((c) => !c.seen && c.endedAt !== null && (c.state === "ready" || c.state === "nothing" || c.state === "failed"))
-    .map((c) => ({ at: c.endedAt!, failed: c.state === "failed", title: c.title, projectId: c.projectId, opens: `/build/${c.id}` }));
+  return builds.list().filter((c) => !c.seen && c.endedAt !== null && (c.state === "ready" || c.state === "nothing" || c.state === "failed" || c.state === "paused"))
+    .map((c) => ({ at: c.endedAt!, failed: c.state === "failed" || c.state === "paused", title: c.title, projectId: c.projectId, opens: `/build/${c.id}` }));
 }

@@ -317,13 +317,15 @@ export function ChooseAiSheet({ open, onClose, onChanged, onMore }: { open: bool
 }
 
 /** The kept conversations load the first time they are opened. */
-export function ChatsSheet(props: { open: boolean; current: string; onClose: () => void; onOpen: (id: string) => Promise<void>; onDeleted: (id: string) => void }) {
+export function ChatsSheet(props: { open: boolean; beside?: boolean; stamp?: string; current: string; onClose: () => void; onOpen: (id: string) => Promise<void>; onDeleted: (id: string) => void }) {
   const { state, retry } = useLazyModule(loadChats, props.open);
   if (state.status === "ready") {
     const Component = state.module.ChatsSheet;
     return <Component {...props} />;
   }
   if (!props.open) return null;
+  // Beside a conversation it comes when it is there, and keeps its place meanwhile.
+  if (props.beside) return <div className="w-72 shrink-0" />;
   return (
     <Sheet open title="Conversations" onClose={props.onClose}>
       {state.status === "error" ? <LoadFailed what="your conversations" onRetry={retry} /> : <Loading label="Loading your conversations" rows={4} />}

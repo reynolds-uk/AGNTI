@@ -7,6 +7,7 @@ Today opens with one sentence that says how things stand, such as "Two things ne
 | **On yellow** | What needs you: a promise that is due, or something that waits for your yes |
 | **Your day** | What is on now, what comes next and the rest of the day, once you [connect a calendar](calendar.md). Press an event, and **Prepare me** gets you ready for it |
 | **Ready to read** | What a job finished. An answer from a [standing job](standing-jobs.md) stays here until you open it |
+| **Work** | What is being done now, what is paused and what is stuck. The rest is on [Work](work.md) |
 | **Waiting for you** | Who waits for an answer from you, once you [connect a mailbox](mail.md). Open one for **Draft an answer** or **Remind me** |
 | **Seven days in a row** | On a computer, the promises that fall on each day of the week ahead. On a phone, the next ones are under **Coming up** |
 | **Since you last looked** | What was added or finished |

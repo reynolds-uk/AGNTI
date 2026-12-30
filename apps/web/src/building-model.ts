@@ -1,10 +1,11 @@
 // Changes to a project's code: what the server says of them, and the words on the screens. Pure functions.
+import { stepWords } from "../../../packages/shared/src/change-words.ts";
 import type { DiffFile, ParsedDiff } from "./change-review-model.ts";
 
-export type ChangeState = "working" | "ready" | "nothing" | "failed" | "stopped" | "in" | "branch" | "thrown-away";
+export type ChangeState = "waiting" | "working" | "paused" | "ready" | "nothing" | "failed" | "stopped" | "in" | "branch" | "thrown-away";
 export interface ChangeRow {
   id: string; title: string; project: { id: number; name: string } | null; repo: string; state: ChangeState; step: string; round: number; did: number; /** How long it has been at it. */ seconds: number; aiName: string;
-  startedAt: string; endedAt: string | null; problem: string | null; sound: boolean | null; files: number; seen: boolean;
+  startedAt: string; endedAt: string | null; problem: string | null; sound: boolean | null; files: number; seen: boolean; /** It is coming to rest. */ resting: boolean;
 }
 export interface ChangeCheck { name: string; passed: boolean; before: boolean | null; timedOut: boolean; output: string }
 export interface WholeChange extends ChangeRow {
@@ -25,7 +26,7 @@ const text = (v: unknown): string | null => (typeof v === "string" && v !== "" ?
 const whole = (v: unknown): number => (typeof v === "number" && Number.isSafeInteger(v) && v > 0 ? v : 0);
 const strings = (v: unknown): string[] => (Array.isArray(v) ? v.filter((s): s is string => typeof s === "string") : []);
 const web = (v: unknown): string | null => { const t = text(v); return t !== null && t.startsWith("https://") ? t : null; };
-const STATES: readonly string[] = ["working", "ready", "nothing", "failed", "stopped", "in", "branch", "thrown-away"];
+const STATES: readonly string[] = ["waiting", "working", "paused", "ready", "nothing", "failed", "stopped", "in", "branch", "thrown-away"];
 const named = (v: unknown): { id: number; name: string } | null => (isObj(v) && whole(v.id) > 0 && text(v.name) !== null ? { id: whole(v.id), name: String(v.name) } : null);
 
 function row(v: unknown): ChangeRow | null {
@@ -34,7 +35,7 @@ function row(v: unknown): ChangeRow | null {
   if (id === null || title === null || !STATES.includes(String(v.state))) return null;
   return {
     id, title, project: named(v.project), repo: text(v.repo) ?? "", state: v.state as ChangeState, step: text(v.step) ?? "", round: whole(v.round), did: whole(v.did), seconds: whole(v.seconds), aiName: text(v.aiName) ?? "The AI",
-    startedAt: text(v.startedAt) ?? "", endedAt: text(v.endedAt), problem: text(v.problem), sound: typeof v.sound === "boolean" ? v.sound : null, files: whole(v.files), seen: v.seen === true,
+    startedAt: text(v.startedAt) ?? "", endedAt: text(v.endedAt), problem: text(v.problem), sound: typeof v.sound === "boolean" ? v.sound : null, files: whole(v.files), seen: v.seen === true, resting: v.resting === true,
   };
 }
 
@@ -84,16 +85,14 @@ export const BUILDING_NEW = "New change";
 export const BUILDING_CODE = "Your code";
 export const BUILDING_OFFER = "Say what should change in one of your own products. An AI makes the change on a copy, your own checks run on it, and nothing is put in until you say so.";
 
-/** What is happening now, while it works. */
-export function stepWords(c: Pick<ChangeRow, "step" | "round" | "aiName" | "did">): string {
-  const again = c.round > 1 ? `, try ${c.round} of 3` : "";
-  switch (c.step) {
-    case "packages": return "Fetching the packages your project needs";
-    case "before": return "Running your checks on the code as it is";
-    case "build": return c.round > 1 ? `${c.aiName} is putting right what the checks found${again}` : `${c.aiName} is changing the code`;
-    case "checks": return `Running your checks on the change${again}`;
-    default: return "Fetching the code";
-  }
+export { stepWords };
+
+/** The way a change goes, and how far this one is. A way that is gone again after a check that failed says so. */
+export function wayOf(c: Pick<ChangeRow, "step" | "round">): { name: string; at: "done" | "now" | "ahead" }[] {
+  const ids = ["unpack", "packages", "before", "build", "checks"], now = Math.max(0, ids.indexOf(c.step));
+  // Packages are looked at again after the change, which is no step back.
+  const at = c.step === "packages" && c.round > 0 ? 3 : now;
+  return ["Fetch the code", "Fetch what it needs", "Try your checks on it as it is", c.round > 1 ? `Make the change, try ${c.round} of 3` : "Make the change", "Try your checks on the change"].map((name, i) => ({ name, at: i < at ? "done" : i === at ? "now" : "ahead" }));
 }
 
 /** Said beside the step, and new each time it is looked at, so that a long wait does not look like a dead one. */
@@ -108,6 +107,8 @@ export const askAgain = (c: Pick<WholeChange, "ask" | "earlier">, whole: boolean
 export function rowWords(c: ChangeRow): { words: string; bad: boolean } {
   switch (c.state) {
     case "working": return { words: `${stepWords(c)}.`, bad: false };
+    case "waiting": return { words: "Waits its turn.", bad: false };
+    case "paused": return { words: c.problem === null ? "Paused." : c.problem.split("\n")[0]!, bad: c.problem !== null };
     case "ready": return c.sound === false ? { words: "Look at this one with care: something is not right yet.", bad: true } : { words: "Ready for you to look at.", bad: false };
     case "nothing": return { words: "Nothing needed changing.", bad: false };
     case "failed": return { words: (c.problem ?? "It did not work.").split("\n")[0]!, bad: true };

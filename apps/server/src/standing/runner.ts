@@ -12,14 +12,18 @@ import { ruleWords } from "../../../../packages/shared/src/standing-rule.ts";
 import { dbWords } from "../record/db-words.ts";
 import { AGAIN_MS } from "./store.ts";
 import type { StandingJob, StandingStore } from "./store.ts";
+import type { WorkLine } from "../work/line.ts";
 
 const AWAY_MS = 10 * 60_000;
+export const HELD_WORDS = "It was paused with everything else.";
 export const UNREAD_WORDS = `Its last ${UNREAD_MOST} answers have not been read, so it waits and uses none of your plan. Read one, and it goes on at its next time.`;
 
 export interface StandingDeps {
   store: RecordStore; chat: ChatState; jobs: StandingStore;
   named: (id: string) => Chosen;
   paid: (id: string) => Promise<Paid>;
+  /** What waits its turn, and whether everything is paused. */
+  line: WorkLine;
   /** Counts what the jobs take, and says when an AI is to be left alone. */
   use?: UseBook;
   /** Whether an AI has shown that it may do this with nobody watching. */
@@ -48,6 +52,10 @@ export class StandingRunner {
   private readonly d: StandingDeps;
   private now: { id: number; done: Promise<void> } | null = null;
   private ending = false;
+  /** The one that runs is to stop, also when its AI was not asked yet. */
+  private halted = false;
+  /** The one that was stopped only because everything was paused. It is done when everything goes on. */
+  private later: number | null = null;
 
   constructor(d: StandingDeps) { this.d = d; }
 
@@ -67,19 +75,50 @@ export class StandingRunner {
     return { ok: true, by };
   }
 
+  /** Runs one the owner asked for: now, or when it is its turn. False when the line is full. */
+  ask(id: number): boolean {
+    if (this.now?.id === id) return true;
+    if (!this.d.line.add(`standing:${id}`)) return false;
+    this.next();
+    return true;
+  }
+
+  /** The first one that waits, when none is running and not everything is paused. */
+  next(): void {
+    const { line } = this.d;
+    while (this.now === null && !this.ending && line.held === null) {
+      const key = line.first("standing");
+      if (key === null) return;
+      line.drop(key);
+      this.start(Number(key.slice("standing:".length)));
+    }
+  }
+
+  /** Everything is paused: the one that runs is stopped, and is the first when everything goes on. One whose time had come is due again then, with all that is looked at before one runs by itself. */
+  hold(): void { if (this.now !== null) { this.later = this.now.id; this.halt(this.now.id); } }
+
   /** Runs one now. False when another is running. `byItself` when its time came and the owner did not ask. */
   start(id: number, byItself = false): boolean {
     if (this.now !== null || this.ending) return false;
     const job = this.d.jobs.get(id);
     if (job === null) return false;
-    const done = this.run(job, byItself).catch((e: unknown) => { console.error(`a standing job could not be done: ${dbWords(e)?.error ?? "not known why"}`); }).finally(() => { this.now = null; });
+    this.halted = false;
+    const done = this.run(job, byItself).catch((e: unknown) => { console.error(`a standing job could not be done: ${dbWords(e)?.error ?? "not known why"}`); }).finally(() => {
+      this.now = null;
+      const again = this.later === id && !byItself && this.d.jobs.get(id) !== null;
+      this.later = null;
+      // A full disk may keep the line from being written. That is no reason for AGNTI to end; it is tried again each minute.
+      try { if (again) this.d.line.add(`standing:${id}`, true); this.next(); } catch (e) { console.error("the next standing job could not be begun:", e instanceof Error ? e.message : "not known why"); }
+    });
     this.now = { id, done };
     return true;
   }
 
   /** Called every minute. */
   tick(): void {
-    if (this.now !== null || this.ending) return;
+    if (this.ending || this.d.line.held !== null) return;
+    this.next();
+    if (this.now !== null) return;
     this.d.jobs.mend();
     const due = this.d.jobs.due();
     if (due !== null) this.start(due.id, true);
@@ -87,10 +126,18 @@ export class StandingRunner {
 
   async settled(): Promise<void> { await this.now?.done; }
 
-  /** Stops the one being run, when it is this one. */
-  halt(id: number): void { if (this.now?.id === id) this.d.chat.standing?.stop(); }
+  /** Whether it waits its turn. */
+  waits(id: number): boolean { return this.d.line.has(`standing:${id}`); }
+
+  /** Stops the one being run, when it is this one, and takes it out of the line. */
+  halt(id: number): void {
+    if (this.d.line.has(`standing:${id}`)) this.d.line.drop(`standing:${id}`);
+    if (this.now?.id === id) { this.halted = true; this.d.chat.standing?.stop(); }
+  }
 
   stop(): void { this.ending = true; }
+
+  private stoppedWords(id: number): string { return this.later === id ? HELD_WORDS : "It was stopped before it was done."; }
 
   private async run(job: StandingJob, byItself: boolean): Promise<void> {
     const { jobs, chat, store } = this.d;
@@ -99,6 +146,7 @@ export class StandingRunner {
     if (byItself && jobs.unread(job.id) >= UNREAD_MOST) { jobs.ran(job.id, null, UNREAD_WORDS, null, came); return; }
     const fit = await this.fit(job.ai, job.web);
     if (this.ending || jobs.get(job.id) === null) return;
+    if (this.halted) { jobs.ran(job.id, null, this.stoppedWords(job.id), this.later === job.id && byItself ? 0 : null, came); return; }
     if (!fit.ok) {
       jobs.ran(job.id, null, fit.error, fit.away ? AWAY_MS : null, came);
       // Trying again every few minutes says so once.
@@ -123,9 +171,9 @@ export class StandingRunner {
     if (!named || chatId !== job.chatId) keptFor(chat, store).rename(chatId, job.title);
     // AGNTI is stopping. The job is tried once more in an hour, as it was written down before it was asked.
     if (this.ending) return;
-    const problem = end.state === "done" ? null : end.state === "stopped" ? "It was stopped before it was done." : end.problem ?? "It did not work.";
+    const problem = end.state === "done" ? null : end.state === "stopped" ? this.stoppedWords(job.id) : end.problem ?? "It did not work.";
     // A plan that was at its limit may answer an hour later. That is tried once, and then its next time is waited for.
-    jobs.ran(job.id, end.turnId, problem, end.state === "failed" && job.problem === null ? AGAIN_MS : null, came);
+    jobs.ran(job.id, end.turnId, problem, end.state === "stopped" && this.later === job.id && byItself ? 0 : end.state === "failed" && job.problem === null ? AGAIN_MS : null, came);
     if (end.state !== "stopped") this.d.tell(problem === null ? "ready" : "failed", { ...job, chatId });
   }
 }

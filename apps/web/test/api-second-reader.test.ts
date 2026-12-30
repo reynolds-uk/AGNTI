@@ -90,6 +90,7 @@ function successFor(url: string, method: string): Response {
   if (url.endsWith("/away")) return jsonResponse({ away: true });
   if (url === "/api/mail/key-a") return jsonResponse({ mail: { key: "key-a", address: "ann@glass.example" } });
   if (url.startsWith("/api/mail")) return jsonResponse({ waiting: [], all: 0, mailboxes: [] });
+  if (url.startsWith("/api/work")) return jsonResponse({ held: null, items: [] });
   if (url.startsWith("/api/standing/from/")) return jsonResponse({ jobs: [], ais: [], chat: "local", from: { chatId: "chat-1", turnId: 4, ask: "What changed?" } });
   if (url.startsWith("/api/standing")) return jsonResponse({ jobs: [], ais: [], chat: "local" });
   if (url === "/api/across") return jsonResponse({ projects: [], writing: null, left: 0, writer: null, off: "No AI." });
@@ -150,6 +151,11 @@ function exportedCalls(): Array<{ name: string; run: () => Promise<unknown> }> {
     { name: "standing", run: () => api.standing() },
     { name: "standingAdd", run: () => api.standingAdd({ ask: "What changed?", web: false, every: "day", day: null, hour: 7, minute: 0, projectId: null, ai: "local" }) },
     { name: "standingFrom", run: () => api.standingFrom("chat-1", 4) },
+    { name: "work", run: () => api.work() },
+    { name: "workDo", run: () => api.workDo("change:x", "stop") },
+    { name: "workMove", run: () => api.workMove("change:x", null) },
+    { name: "workHold", run: () => api.workHold(true) },
+    { name: "standingChange", run: () => api.standingChange(3, { ask: "x", every: "day", day: null, hour: 7, minute: 0, projectId: null, ai: "local" }) },
     { name: "standingDo", run: () => api.standingDo(3, "run") },
     { name: "across", run: () => api.across() },
     { name: "readAll", run: () => api.readAll() },
@@ -227,6 +233,11 @@ test("every exported api call goes only to a relative /api/ path on its own orig
     "GET /api/standing",
     "POST /api/standing",
     "GET /api/standing/from/chat-1/4",
+    "GET /api/work",
+    "POST /api/work/do",
+    "POST /api/work/move",
+    "POST /api/work/hold",
+    "POST /api/standing/3/change",
     "POST /api/standing/3/run",
     "GET /api/across",
     "POST /api/across",
@@ -593,7 +604,7 @@ test("a reply that never arrives or never finishes stops at the time limit for e
           assert.equal(error instanceof ApiError, false, entry.name);
           return true;
         });
-        t.mock.timers.tick(entry.name === "takeOut" ? TAKE_OUT_TIMEOUT_MS : ["checkNotes", "bringIn", "buildingDo", "buildingPages"].includes(entry.name) ? BRING_IN_TIMEOUT_MS : ["buildingKey", "buildingCode", "calendarAdd", "calendarRead", "mailboxAdd", "mailboxChange", "mailboxRead"].includes(entry.name) ? CALENDAR_TIMEOUT_MS : API_TIMEOUT_MS);
+        t.mock.timers.tick(entry.name === "takeOut" ? TAKE_OUT_TIMEOUT_MS : ["checkNotes", "bringIn", "buildingDo", "buildingPages", "workDo"].includes(entry.name) ? BRING_IN_TIMEOUT_MS : ["workHold", "buildingKey", "buildingCode", "calendarAdd", "calendarRead", "mailboxAdd", "mailboxChange", "mailboxRead"].includes(entry.name) ? CALENDAR_TIMEOUT_MS : API_TIMEOUT_MS);
         await rejection;
         assert.equal(calls, before + 1, entry.name);
       }

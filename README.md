@@ -151,7 +151,7 @@ The [guide](docs/guide/README.md) is short and in plain words. The same pages ar
 |---|---|
 | Get going | [Install](docs/guide/install.md), [Your first day](docs/guide/first-day.md), [On your phone](docs/guide/phone.md) |
 | Connect your AIs | [Connect an AI](docs/guide/connect.md), [What each AI may see](docs/guide/privacy.md), [Your monthly limit](docs/guide/limit.md) |
-| Put it to work | [Standing jobs](docs/guide/standing-jobs.md), [Bring in what you have](docs/guide/bring-in.md) |
+| Put it to work | [Work](docs/guide/work.md), [Standing jobs](docs/guide/standing-jobs.md), [Bring in what you have](docs/guide/bring-in.md) |
 | Keep it safe | [Backups](docs/guide/backups.md), [Security](docs/guide/security.md) |
 | Change it | [Developing](docs/DEVELOPING.md), [Technical reference](docs/guide/reference.md) |
 

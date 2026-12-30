@@ -116,6 +116,16 @@ export class StandingStore {
       .run(turn, this.now().toISOString(), problem === null ? null : problem.slice(0, 500), started ? new Date(at).toISOString() : null, id);
   }
 
+  /** The owner changed what it does or when. A new time counts from now. One that never worked still waits for that. */
+  change(id: number, j: Pick<StandingJob, "title" | "ask" | "projectId" | "rule" | "ai" | "aiName">): void {
+    const job = this.get(id);
+    if (job === null) return;
+    const same = (["every", "day", "hour", "minute"] as const).every((k) => job.rule[k] === j.rule[k]);
+    const next = job.nextRunAt === null ? null : same ? job.nextRunAt : nextTime(j.rule, this.now()).toISOString();
+    this.db.prepare("UPDATE standing_jobs SET title = ?, ask = ?, project_id = ?, every = ?, day = ?, hour = ?, minute = ?, ai = ?, ai_name = ?, next_run_at = ? WHERE id = ?")
+      .run(j.title, j.ask, j.projectId, j.rule.every, j.rule.day, j.rule.hour, j.rule.minute, j.ai, j.aiName, next, id);
+  }
+
   pause(id: number, paused: boolean): void {
     const job = this.get(id);
     if (job === null) return;

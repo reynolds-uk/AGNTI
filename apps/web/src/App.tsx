@@ -36,6 +36,10 @@ import {
 } from "./online-model.ts";
 import { frameMap, frameModel, accountSheetRows } from "./frame-model.ts";
 import { FrameSideNav, FrameTabs } from "./frame-nav.tsx";
+import { NowPanel } from "./now-panel.tsx";
+import { useWork, useWorkWatch } from "./work-live.ts";
+import { endedWords } from "./work-list-model.ts";
+import type { WorkItem } from "../../../packages/shared/src/work-item.ts";
 import { galleryFrameStartPath } from "./gallery-frame-name.ts";
 import type { AccountRowId, FrameAccountRow, FrameDestination, PageTitleScreen, Tab } from "./frame-model.ts";
 import { actionFor, isTypingTarget, matchShortcut } from "./keys.ts";
@@ -204,6 +208,13 @@ function MainApp({ path, installHint }: { path: string; installHint: InstallHint
   const aboutSkeleton = useShowSkeleton((account || accountRow === "appearance") && about.loading && about.reply === null && about.error === null);
   const statusAttention = useAccountAttention(signedIn === true && !systemOpen);
   const counts = useFrameCounts(signedIn === true);
+  // What is being done is known on every page, and said when it is over, unless it is what the owner is looking at.
+  useWorkWatch(signedIn === true, (over) => {
+    const i = over.find((x) => x.opens !== window.location.pathname) ?? null;
+    if (i === null || window.location.pathname === "/work") return;
+    setToast({ id: Date.now(), text: endedWords(i), onOpen: () => openWork(i) });
+  });
+  const working = (useWork().view?.items ?? []).filter((i) => i.state === "working").length;
   // Only where a second computer runs jobs is one offered. Everybody else would write a job that nothing ever starts.
   const runsJobs = useWorkshopSetUp(signedIn === true) === true;
   const userAgent = typeof navigator === "undefined" ? "" : navigator.userAgent;
@@ -508,6 +519,7 @@ function MainApp({ path, installHint }: { path: string; installHint: InstallHint
     if (row.id === "shortcuts") { setShortcuts(true); return; }
     setAccountRow(row.id);
   };
+  const openWork = (i: WorkItem) => { if (i.opens !== null) openAddress(i.opens); else go("work"); };
   const openWorkJob = (id: string) => {
     pushAddress(workJobAddress(id));
     window.dispatchEvent(new PopStateEvent("popstate"));
@@ -647,7 +659,6 @@ function MainApp({ path, installHint }: { path: string; installHint: InstallHint
   );
 
   const phoneAction = frame.header.phoneAction;
-  const deskAction = frame.header.deskAction;
   const quietNav = frameMap("desk", {
     factory: factoryReady ? factory.reply : null,
     factoryOpen: beingBuilt,
@@ -678,14 +689,15 @@ function MainApp({ path, installHint }: { path: string; installHint: InstallHint
       </a>
 
       {/* B7: the tab bar, phone only; hides while typing. Placed before content so Tab meets navigation first. */}
-      <FrameTabs items={frame.nav} onGo={go} typing={typing} />
+      <FrameTabs items={frame.nav} onGo={go} working={working} typing={typing} />
 
       {/* B8: the side bar, desk only. A 64 px rail from 1024 to 1279 px. */}
       <aside aria-label="Main" className="sticky top-0 z-10 hidden h-dvh shrink-0 flex-col bg-canvas lg:flex lg:w-side-bar-rail xl:w-side-bar">
         <div className="flex h-top-bar items-center px-5 xl:mt-4 xl:px-8">
           <span className="flex items-center gap-3 text-lg font-bold"><img src="/icon.svg" alt="" width={32} height={32} /><span className="hidden xl:inline">AGNTI</span></span>
         </div>
-        <FrameSideNav items={frame.nav} onGo={go} quiet={quietNav} onQuiet={openQuiet} />
+        <FrameSideNav items={frame.nav} onGo={go} working={working} quiet={quietNav} onQuiet={openQuiet} />
+        <NowPanel onOpen={openWork} onAll={() => go("work")} tell={(words) => setToast({ id: Date.now(), text: words, error: true })} />
         <div className="mt-auto flex flex-col gap-2 p-2 pb-4 xl:px-5">
           <div className="hidden xl:block">
             <span className="relative inline-flex w-full">
@@ -721,8 +733,7 @@ function MainApp({ path, installHint }: { path: string; installHint: InstallHint
           </div>
           {desk ? (
             <>
-              {deskAction.kind === "add-project" && <Button look="secondary" icon={Plus} onClick={() => setAdding(true)} disabled={deskAction.disabled} why={deskAction.why ?? undefined}>{deskAction.label}</Button>}
-              <IconButton icon={Plus} label={frame.header.addNote.label} onClick={() => openCapture()} />
+              <Button look="quiet" icon={Plus} label={frame.header.addNote.label} onClick={() => openCapture()}>Note</Button>
             </>
           ) : (
             <>

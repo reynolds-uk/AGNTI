@@ -112,14 +112,6 @@ test("Needs you counts each waiting job once, as an approval or as a job", () =>
   assert.equal(needsYouCount([], [approval("a1")]), 1);
 });
 
-test("the opening choice runs once and never replaces a filter while the person is looking", () => {
-  const source = sourceOf("../src/screens/Work.tsx");
-  assert.match(source, /if \(!opened\.current\) \{/);
-  assert.match(source, /opened\.current = true;\s+setFilter\(openingFilter\(rows, waiting\)\);/);
-  assert.match(source, /const pickFilter = \(next: Filter\) => \{\s+opened\.current = true;\s+setFilter\(next\);/);
-  assert.match(source, /useEffect\(\(\) => \{ void load\(\); \}, \[\]\);/);
-});
-
 test("the three filter labels use non-breaking spaces so they never wrap at 320 px", () => {
   const options = filterOptions({ running: 3, "needs-you": 4, finished: 7 });
   assert.deepEqual(options.map((option) => option.value), ["running", "needs-you", "finished"]);
@@ -131,16 +123,6 @@ test("the three filter labels use non-breaking spaces so they never wrap at 320 
     filterOptions(null).map((option) => option.label),
     ["Running", "Needs\u00a0you", "Finished"],
   );
-  const source = sourceOf("../src/screens/Work.tsx");
-  assert.match(source, /<Segmented label="Show" small value=\{filter\} onChange=\{pickFilter\} options=\{options\} \/>/);
-});
-
-test("Needs you draws approvals and the other waiting jobs under their own named headings", () => {
-  assert.equal(WORK_GROUP_APPROVALS, "Approvals");
-  assert.equal(WORK_GROUP_JOBS, "Jobs that need you");
-  const source = sourceOf("../src/screens/Work.tsx");
-  assert.match(source, /<SectionHeader title=\{WORK_GROUP_APPROVALS\} count=\{surface\.approvals\.length\} \/>/);
-  assert.match(source, /<SectionHeader title=\{WORK_GROUP_JOBS\} count=\{surface\.rows\.length\} \/>/);
 });
 
 test("a running job card says what its time is", () => {

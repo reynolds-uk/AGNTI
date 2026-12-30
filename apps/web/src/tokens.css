@@ -65,6 +65,8 @@
   /* The reading column with its own margins on a desk, where the page starts beside the side bar. */
   --container-page: 784px;
   --container-content: 1200px;
+  /* Two lists beside each other, on a screen that has the room. */
+  --container-full-page: 1760px;
   --container-form: 400px;
 
   --radius-inner: 4px;

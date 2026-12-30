@@ -2,7 +2,7 @@
 
 An AI with a key is billed for each use. AGNTI keeps one figure for the month and stops before it is passed. It is £10 to begin with.
 
-**Change it** on **Work**: press the line about spending under the title. At £0, nothing that is paid by use is asked.
+**Change it** on **Work**: press the three dots at the top and **Spending and the limit**. At £0, nothing that is paid by use is asked.
 
 ## How it stops
 

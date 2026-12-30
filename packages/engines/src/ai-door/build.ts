@@ -18,6 +18,8 @@ import type { ToolSpec } from "./tools.ts";
 import type { Walls } from "./walls.ts";
 
 export const MAX_ROUNDS = 3;
+/** Why it stopped short, when the owner paused it. */
+export const PAUSED = "paused";
 const ROUND_MS = 20 * 60_000;
 const QUIET_MS = 8 * 60_000;
 const CHECK_MS = 10 * 60_000;
@@ -42,12 +44,16 @@ export interface BuildAsk {
   onTool: () => void;
   onTook?: (took: Took) => void;
   signal: AbortSignal;
+  /** The owner wants it to rest: it ends, and what was done so far is given back to go on from. */
+  pause?: AbortSignal;
+  /** It was paused before. What was done is in `start`, and is a part of this change. */
+  begun?: boolean;
   env?: Record<string, string | undefined>;
   /** Folders of programs, where the tool keeps its closer wall. */
   closer?: string[];
   limits?: { round?: number; check?: number; most?: number };
 }
-export interface BuildDone { files: ChangedFile[]; checks: CheckResult[]; words: string; rounds: number; /** Why it stopped short, when it did. */ short: string | null; problems: string[]; /** New files that are not in it, because the project leaves such names out. */ left: string[] }
+export interface BuildDone { files: ChangedFile[]; checks: CheckResult[]; words: string; rounds: number; /** Why it stopped short, when it did. */ short: string | null; /** What cut it off before its work could be looked at: it rests, as if it had been paused. */ because?: string; problems: string[]; /** New files that are not in it, because the project leaves such names out. */ left: string[] }
 export type BuildEnd = { ok: true; done: BuildDone } | { ok: false; why: string; said?: string };
 
 class Stop extends Error {
@@ -261,7 +267,10 @@ export async function build(o: BuildAsk): Promise<BuildEnd> {
   if (spec === undefined) return { ok: false, why: "cannot-build" };
   const root = realpathSync(mkdtempSync(join(tmpdir(), `agnti-build-${process.pid}-`)));
   const project = join(root, "project"), originals = join(root, "as-it-was");
-  const stopped = (): void => { if (o.signal.aborted) throw new Stop("stopped"); };
+  const signal = o.pause === undefined ? o.signal : AbortSignal.any([o.signal, o.pause]);
+  const stopped = (): void => { if (o.signal.aborted) throw new Stop("stopped"); if (o.pause?.aborted === true) throw new Stop(PAUSED); };
+  /** What a pause gives back. */
+  let sofar: { files: ChangedFile[]; problems: string[]; left: string[]; rounds: number } = { files: o.start, problems: [], left: [], rounds: 0 };
   const paths = [...new Set([dirname(process.execPath), ...o.folders])];
   const envIn = (place: string): Record<string, string> => ({ ...toolEnv({ ...o.tool, env: {} }, paths, place, o.env), HOME: join(place, "home"), CI: "1", ...(existsSync(join(project, "pnpm-lock.yaml")) ? PNPM : {}) });
   let count = 0;
@@ -276,7 +285,7 @@ export async function build(o: BuildAsk): Promise<BuildEnd> {
     const real = lstatSync(project);
     const packed = join(root, "code.tgz");
     writeFileSync(packed, o.code, { mode: 0o600 });
-    const opened = await run(o.walls.checks(root), ["tar", "-xzf", packed, "-C", project, "--strip-components", "1"], { cwd: project, env: { ...envIn(root), HOME: root }, root, signal: o.signal, ms: 300_000 });
+    const opened = await run(o.walls.checks(root), ["tar", "-xzf", packed, "-C", project, "--strip-components", "1"], { cwd: project, env: { ...envIn(root), HOME: root }, root, signal, ms: 300_000 });
     stopped();
     if (!opened.ok) throw new Stop("code-unreadable");
     rmSync(packed, { force: true });
@@ -300,7 +309,7 @@ export async function build(o: BuildAsk): Promise<BuildEnd> {
       const at = paths.map((f) => join(f, packages!.name)).find((p) => { try { return statSync(p).isFile(); } catch { return false; } });
       if (at === undefined) throw new Stop("no-package-program", packages!.name);
       const place = room("packages");
-      const ran = await run(o.walls.packages(place, project), [at, ...words], { cwd: project, env: { ...envIn(place), npm_config_cache: join(place, "fetched"), YARN_IGNORE_PATH: "1" }, root: place, signal: o.signal, ms: INSTALL_MS });
+      const ran = await run(o.walls.packages(place, project), [at, ...words], { cwd: project, env: { ...envIn(place), npm_config_cache: join(place, "fetched"), YARN_IGNORE_PATH: "1" }, root: place, signal, ms: INSTALL_MS });
       await clear(place);
       stopped();
       // The one other program that writes here must have left the folder what it was.
@@ -331,7 +340,7 @@ export async function build(o: BuildAsk): Promise<BuildEnd> {
         const place = room("check"), own = join(place, "project");
         await copy(project, own);
         if (nextTypes !== null && !existsSync(join(own, "next-env.d.ts"))) put(own, "next-env.d.ts", nextTypes);
-        out.push(await run(o.walls.checks(place), ["/bin/sh", "-c", c], { cwd: own, env: envIn(place), root: place, signal: o.signal, ms: o.limits?.check ?? CHECK_MS }));
+        out.push(await run(o.walls.checks(place), ["/bin/sh", "-c", c], { cwd: own, env: envIn(place), root: place, signal, ms: o.limits?.check ?? CHECK_MS }));
         await clear(place);
         stopped();
       }
@@ -391,7 +400,7 @@ export async function build(o: BuildAsk): Promise<BuildEnd> {
     };
 
     const system = buildSystem({ checks, commands: spec.wall === "own" });
-    const task = `${o.earlier === null ? "" : `An earlier change is in the files already. It was made for this:\n<<<\n${o.earlier}\n>>>\n\nGo on from it. `}What is asked now:\n<<<\n${o.ask.trim()}\n>>>`;
+    const task = `${o.begun !== true || start.length === 0 ? "" : "This was begun before and paused. What was done so far is in the files already. Look at it, and go on from there.\n\n"}${o.earlier === null ? "" : `An earlier change is in the files already. It was made for this:\n<<<\n${o.earlier}\n>>>\n\nGo on from it. `}What is asked now:\n<<<\n${o.ask.trim()}\n>>>`;
     let again = "";
     let left = o.limits?.most ?? CHANGE_MOST * QUESTION;
     let done: BuildDone | null = null;
@@ -402,13 +411,25 @@ export async function build(o: BuildAsk): Promise<BuildEnd> {
       await copy(project, own);
       const given = lstatSync(own);
       const r = await ask({
-        tool: o.tool, program: o.program, folders: [...new Set([...o.folders, dirname(process.execPath)])], model: o.model, system, prompt: `${task}${again}`, signal: o.signal, env: o.env,
+        tool: o.tool, program: o.program, folders: [...new Set([...o.folders, dirname(process.execPath)])], model: o.model, system, prompt: `${task}${again}`, signal, env: o.env,
         wall: spec.wall === "own" ? [] : o.walls.files(place, spec.keeps),
         totalMs: o.limits?.round ?? ROUND_MS, quietMs: QUIET_MS, most: left, onTook: (t) => { left -= worth(t); o.onTook?.(t); }, onPiece: (t) => { words += t; },
         // What it says before it reaches for something is it thinking aloud. Its last words are the answer.
         build: { root: place, project: own, closer: o.closer, onTool: () => { words = ""; o.onTool(); } },
       });
+      // The plan ended, or it took too long, before there was anything to look at. What is done is not thrown away for that.
+      const cut = !r.ok && done === null && !o.signal.aborted && ["limit", "timeout", "too-much"].includes(r.why);
+      if ((cut || (o.pause?.aborted === true && !o.signal.aborted)) && (r.ok || r.why !== "used-a-tool")) {
+        // Halfway through its work: what it wrote is kept, where it may be part of a change at all.
+        const back = lstatSync(own);
+        if (back.isDirectory() && back.ino === given.ino && back.dev === given.dev) {
+          const now = read(own);
+          sofar = now.problems.length === 0 && now.files.length <= MAX_CHANGED_FILES
+            ? { ...now, left: now.left.slice(0, 20), rounds: round } : { files: current, problems: now.problems.slice(0, 20), left: [], rounds: round };
+        }
+      }
       stopped();
+      if (cut && sofar.files.length > 0) throw new Stop(PAUSED, r.ok ? undefined : `${r.why}\n${r.said ?? ""}`);
       if (!r.ok && r.why !== "empty") {
         if (done === null || r.why === "used-a-tool") throw new Stop(r.why, r.said);
         done.short = r.why;
@@ -419,12 +440,15 @@ export async function build(o: BuildAsk): Promise<BuildEnd> {
       if (!back.isDirectory() || back.ino !== given.ino || back.dev !== given.dev) throw new Stop("failed");
       let now = read(own);
       await clear(place);
+      // Gone on with, it did nothing and said nothing: what half of it there was is not a change that is done.
+      if (o.begun === true && done === null && !r.ok && now.problems.length === 0 && same(now.files, start)) throw new Stop("empty");
       // Told that its last try could not be taken, it did nothing: then that is still how things stand.
       if (refused.length > 0 && now.problems.length === 0 && same(now.files, current)) now.problems.push(...refused);
       refused = now.problems;
       let results: CheckResult[] = [];
       if (now.problems.length === 0) {
         carry(now.files);
+        sofar = { files: now.files, problems: [], left: now.left.slice(0, 20), rounds: round };
         if (packages !== null && named() !== have) {
           o.onStep("packages", round);
           const got = await fetchPackages(packages.again);
@@ -450,9 +474,10 @@ export async function build(o: BuildAsk): Promise<BuildEnd> {
       ].join("\n\n")}`;
     }
     // Nothing beyond the change it went on from.
-    if (start.length > 0 && done!.problems.length === 0 && same(done!.files, start)) done = { ...done!, files: [], checks: [] };
+    if (o.begun !== true && start.length > 0 && done!.problems.length === 0 && same(done!.files, start)) done = { ...done!, files: [], checks: [] };
     return { ok: true, done: done! };
   } catch (e) {
+    if (e instanceof Stop && e.why === PAUSED) { const { files, problems, left, rounds } = sofar; return { ok: true, done: { files, checks: [], words: "", rounds, short: PAUSED, problems, left, ...(e.said === undefined ? {} : { because: e.said.slice(0, 1_500) }) } }; }
     if (e instanceof Stop) return { ok: false, why: e.why, ...(e.said === undefined ? {} : { said: e.said.slice(-1_500) }) };
     return { ok: false, why: o.signal.aborted ? "stopped" : "failed" };
   } finally {

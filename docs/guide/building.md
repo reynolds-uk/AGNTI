@@ -16,11 +16,11 @@ For the first one, choose a small change to words or a colour, in a project that
 
 ## Ask for a change
 
-1. Open **Work** and press **New change**. After the first one you can also type it in Chat and press **Build this**.
+1. Open **Work**, press **New**, and choose **A change to your code**. After the first one you can also type it in Chat and press **Build this**.
 2. Say what should change, as you would to a person: "Add a discount code to the checkout. SAVE10 takes 10% off the whole basket."
 3. Press **Build it**. You can close the app. Today tells you when it is ready.
 
-One change is made at a time.
+One change is made at a time. Ask for another, and it waits its turn. While one is being made you can pause it, say more or stop it, and put the ones that wait in another order. [Work](work.md) says how.
 
 ## Look at it
 
@@ -50,7 +50,7 @@ When a change is put in, a note about it goes into the project, so any AI you as
 
 ## The checks
 
-AGNTI runs the ones your project names itself: types, style and tests, from `package.json`. A project with TypeScript that names no check of its types gets TypeScript's own, where that passes on your code as it is. To choose your own, press **Your code** on Work, pick the project and write one command on a line.
+AGNTI runs the ones your project names itself: types, style and tests, from `package.json`. A project with TypeScript that names no check of its types gets TypeScript's own, where that passes on your code as it is. To choose your own, press the three dots at the top of Work and **Your code and its key**, pick the project and write one command on a line.
 
 What the checks say goes back to the AI, which gets three tries.
 
@@ -64,10 +64,11 @@ Where no check can run, the page says that nothing has tried the change out. A s
 
 | The page says | What to do |
 |---|---|
-| The key was refused | Make a new one. Its box is under **New change**, and under **Your code** on Work |
+| The key was refused | Make a new one. Its box is under **A change to your code**, and under **Your code and its key** on Work |
 | The key may read but not change | On GitHub, open the key and set **Contents** to **Read and write** |
-| The project has another name | Press **Your code** on Work, pick the project and change its address |
-| It stopped or failed | Press **Ask again**. What you asked for is still there |
+| The project has another name | Press **Your code and its key** on Work, pick the project and change its address |
+| It failed, or you stopped it | Press **Do it again**, or **Ask in other words** |
+| It is paused, and you did not pause it | Its AI reached a limit, or AGNTI was restarted. Press **Carry on** |
 
 ## What keeps it safe
 

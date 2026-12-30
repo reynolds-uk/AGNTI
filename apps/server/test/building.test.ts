@@ -43,7 +43,7 @@ async function kit(work = DOUBLE) {
     assert.equal((await call("PUT", "/api/building/key", { key: KEY })).status, 200);
     assert.equal((await call("PUT", `/api/building/code/${project}`, { repo: SPELT[1], checks: ["node test.js"] })).status, 200);
   };
-  const over = async (id: string): Promise<any> => { for (;;) { const c = (await call("GET", `/api/building/${id}`)).body.change; if (c.state !== "working") return c; await new Promise((ok) => setTimeout(ok, 50)); } };
+  const over = async (id: string): Promise<any> => { for (;;) { const c = (await call("GET", `/api/building/${id}`)).body.change; if (c.state !== "working" && c.state !== "waiting") return c; await new Promise((ok) => setTimeout(ok, 50)); } };
   const ask = async (more: Record<string, unknown> = {}) => { const r = await call("POST", "/api/building", { ask: "Double every price.", projectId: project, ai: AI, ...more }); assert.equal(r.status, 201, JSON.stringify(r.body)); return r.body.made as string; };
   return { root, host, call, project, ready, over, ask, start, close: async () => { await s.close(); await door.close(); host.close(); rmSync(root, { recursive: true, force: true }); }, stop: () => s.close() };
 }
@@ -269,7 +269,6 @@ test("nothing starts before there is a key, a place, an AI on a plan with a mode
     await want({ ...ask, ai: "local" }, 400, /Choose an AI/);
     await want({ ...ask, ask: " " }, 400, /Say what should change/);
     const id = await k.ask();
-    await want(ask, 409, /Another change/);
     const stopped = await k.call("POST", `/api/building/${id}/stop`, {});
     assert.deepEqual([stopped.body.change.state, stopped.body.change.problem], ["stopped", null]);
     assert.equal((await k.call("POST", `/api/building/${id}/put-in`, {})).status, 409);

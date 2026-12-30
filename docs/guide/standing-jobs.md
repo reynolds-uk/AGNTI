@@ -10,14 +10,14 @@ Some to begin with:
 
 ## Make one
 
-1. Press **New standing job**. While you have none, you can press an example instead.
+1. On **Work**, press **New** and **Something on repeat**. While the list is empty, you can press an example instead.
 2. Say what it should do.
 3. Choose where it looks: **My notes** or **The web**.
 4. Choose when: every day, every weekday, one day a week or one date a month.
 5. If more than one AI can do it, choose **Who does it**.
 6. Press **Start it**.
 
-It runs once straight away, so you see what it gives, unless you made it [from an answer](#from-an-answer-in-chat) that counts as its first. If another job is running just then, press **Run it now** when that is done. It runs by itself only after a run that worked.
+It runs once straight away, so you see what it gives, unless you made it [from an answer](#from-an-answer-in-chat) that counts as its first. If another job is running just then, it waits its turn. It runs by itself only after a run that worked.
 
 ## From an answer in Chat
 
@@ -38,12 +38,12 @@ A job that looks on the web is given none of your notes, because what an AI know
 
 ## When things go wrong
 
-- If the AI gives no answer, the job says why and tries once more an hour later. Then it waits for its next time. A job that has never worked waits for you to press **Run it now**.
+- If the AI gives no answer, the job says why and tries once more an hour later. Then it waits for its next time. A job that has never worked waits for you to press **Run now**.
 - If AGNTI stops or is restarted halfway, the job is tried once more an hour later.
 - If the computer was off, the job runs once when AGNTI is back, however many times it missed.
 - **Its AI has to be proven first.** The first time a job runs by itself, AGNTI tests its AI with six short questions. See [Proof, use and comparing](proof.md).
 - **When three answers in a row have not been read**, the job waits and uses nothing. Read one, and it goes on.
-- **When its AI has reached a limit**, or has taken its share for the day, the job says so and goes on later by itself. **Run it now** always runs it.
-- **Pause** and **End it** are on the job itself. What it wrote stays in Chat.
+- **When its AI has reached a limit**, or has taken its share for the day, the job says so and goes on later by itself. **Run now** always runs it.
+- **Pause**, **Change it** and **End it** are on the job itself. What it wrote stays in Chat. You can change what it does, when, its project and its AI. Whether it looks at your notes or the web stays as it was made.
 
 A standing job reads and writes an answer. It never changes or sends anything.

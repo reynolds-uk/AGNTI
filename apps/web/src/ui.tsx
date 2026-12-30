@@ -20,20 +20,33 @@ export function useDesk(): boolean {
   return desk;
 }
 
+/** True where a list has room beside the page itself. */
+export function useWide(): boolean {
+  const [wide, setWide] = useState(() => window.matchMedia(WIDE).matches);
+  useEffect(() => { const m = window.matchMedia(WIDE), on = () => setWide(m.matches); m.addEventListener("change", on); return () => m.removeEventListener("change", on); }, []);
+  return wide;
+}
+const WIDE = "(min-width: 90rem)";
+
 // ---------------------------------------------------------------- B0 / page
 
-export function Page({ title, line, over, wide, children, bottom, quiet }: {
-  title: string; line?: ReactNode; wide?: boolean; children: ReactNode; bottom?: "composer";
+export function Page({ title, line, over, wide, actions, children, bottom, quiet }: {
+  title: string; line?: ReactNode; /** Wider than a column to read; "full" for lists that stand beside each other on a very wide screen. */ wide?: boolean | "full"; /** What is done with the whole page: beside the title on a desk, under it on a phone. */ actions?: ReactNode; children: ReactNode; bottom?: "composer";
   /** A line above the title, such as the day. */
   over?: ReactNode;
   /** The title is read out and not drawn: what is on the page says enough. */
   quiet?: boolean;
 }) {
   return (
-    <main className={cx("page mx-auto w-full px-gutter lg:mx-0", quiet ? "pt-0 lg:pt-4" : "pt-2 lg:pt-10", wide ? "max-w-content" : "max-w-page",
+    <main className={cx("page mx-auto w-full px-gutter lg:mx-0", quiet ? "pt-0 lg:pt-4" : "pt-2 lg:pt-10", wide === "full" ? "max-w-full-page" : wide ? "max-w-content" : "max-w-page",
       bottom === "composer" ? "page-composer flex min-h-[calc(100dvh-var(--spacing-top-bar))] flex-col" : "page-tabbar")}>
       {over && <div className="mb-3 text-md font-medium text-text-tertiary">{over}</div>}
-      <h1 className={quiet ? "sr-only" : cx("statement max-w-reading text-balance break-words", line ? "mb-3" : "mb-8")}>{title}</h1>
+      {actions ? (
+        <div className={cx("flex flex-col gap-x-6 gap-y-4 sm:flex-row sm:items-end sm:justify-between", line ? "mb-3" : "mb-8")}>
+          <h1 className="statement max-w-reading text-balance break-words">{title}</h1>
+          <div className="flex flex-wrap items-center gap-2">{actions}</div>
+        </div>
+      ) : <h1 className={quiet ? "sr-only" : cx("statement max-w-reading text-balance break-words", line ? "mb-3" : "mb-8")}>{title}</h1>}
       {line && <div className="mb-8 text-md text-text-secondary">{line}</div>}
       {children}
     </main>

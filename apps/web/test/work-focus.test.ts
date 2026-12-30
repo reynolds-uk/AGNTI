@@ -194,18 +194,16 @@ test("Today approval and stuck rows carry the Work addresses a notice sends", ()
   assert.equal(stuckLine?.address, workJobAddress("job-stuck-9"));
 });
 
-test("the Work screen opens on the focused segment, marks once, scrolls and focuses the card", () => {
+test("the Work screen opens the job an address names, or goes once to the question, and marks it", () => {
   const work = source("screens/Work.tsx");
   const app = source("App.tsx");
   const today = source("screens/Today.tsx");
 
   assert.match(work, /workFocus\(\{ focus, jobs, approvals \}\)/);
-  assert.match(work, /setFilter\(focusFilter\)/);
+  assert.match(work, /focusState\.card\.kind === "job"\) \{ shownFocus\.current = focusAddress; openJob\(focusState\.card\.id\)/);
   assert.match(work, /scrollIntoView\(\{ block: "center" \}\)/);
   assert.match(work, /card\.focus\(\{ preventScroll: true \}\)/);
   assert.match(work, /aria-current=\{target \? "true" : undefined\}/);
-  assert.match(work, /<JobCard job=\{toJob\(j\)\} current=\{target\}/);
-  assert.match(work, /<FinishedJobCard row=\{j\} now=\{now\} current=\{target\}/);
   assert.match(work, /role="status" className="mb-4 text-md lg:text-sm text-text-secondary">\{focusState\.line\}/);
   assert.match(app, /parseWorkFocus\(`\$\{window\.location\.pathname\}\$\{window\.location\.search\}`\)/);
   assert.match(app, /<Work key=\{workVersion\} focus=\{workFocus\} \/>/);

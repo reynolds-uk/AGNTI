@@ -1,16 +1,12 @@
-// The standing jobs on Work: the list, making one, and one of them on its own.
-// Design: an empty list shows three things to ask for, and pressing one fills the form in.
+// Standing jobs: making one, changing one, and one of them on its own.
 // Design: the form asks for the sentence first. Everything after it already has an answer that will do.
 import { useEffect, useId, useRef, useState } from "react";
-import { createPortal } from "react-dom";
-import { ChevronRight, Plus } from "lucide-react";
 import { api } from "./api.ts";
 import type { Project } from "./api.ts";
 import { openAddress } from "./address.ts";
 import { NoticesOffer } from "./notices-offer.tsx";
 import { Dialog, Sheet } from "./overlays.tsx";
-import { frontPanel } from "./panel-room.ts";
-import { Button, Field, ListGroup, SectionHeader, Segmented, SkeletonRows, cx, fieldBase, useDesk, useShowSkeleton } from "./ui.tsx";
+import { Button, Field, Segmented, SkeletonRows, cx, fieldBase, useDesk, useShowSkeleton } from "./ui.tsx";
 import * as M from "./standing-model.ts";
 import type { StandingForm, StandingJob, StandingView } from "./standing-model.ts";
 import { countsWords, isUnfinished, otherAiWords } from "./ask-again-model.ts";
@@ -35,12 +31,14 @@ function Choice({ label, value, options, onChange, hidden }: { label: string; va
 
 const NOTHING_READ: StandingView = { jobs: [], ais: [], chat: "", canWeb: [], made: null, started: false, had: false };
 
-export function NewSheet({ open, start, view: read, again = null, lost = null, onRead, onClose, onMade }: {
+export function NewSheet({ open, start, view: read, again = null, edit = null, lost = null, onRead, onClose, onMade }: {
   open: boolean; start: Partial<StandingForm>;
   /** Null until it has been read. */
   view: StandingView | null;
   /** The answer in Chat that it is made from. */
   again?: Again | null;
+  /** The one that is there and is changed. */
+  edit?: number | null;
   /** Why it could not be read. */
   lost?: string | null;
   onRead?: () => void;
@@ -48,7 +46,7 @@ export function NewSheet({ open, start, view: read, again = null, lost = null, o
 }) {
   const view = read ?? NOTHING_READ;
   const ready = read !== null;
-  const place = again === null ? "standing" : `standing-${again.from.chatId}-${again.from.turnId}`;
+  const place = edit !== null ? `standing-change-${edit}` : again === null ? "standing" : `standing-${again.from.chatId}-${again.from.turnId}`;
   const [form, setForm] = useState<StandingForm>(M.EMPTY_FORM);
   const [fault, setFault] = useState<{ field: string; words: string } | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
@@ -84,14 +82,14 @@ export function NewSheet({ open, start, view: read, again = null, lost = null, o
     if (!read.ok) { setFault(read); if (read.field === "ask") box.current?.focus(); return; }
     setWaiting(true);
     setFailed(null);
-    try { const made = await api.standingAdd({ ...read.body, ...(again === null ? {} : { from: { chatId: again.from.chatId, turnId: again.from.turnId } }) }); holdWords(place, ""); onMade(made); } catch (e) { setFailed(words(e, "It could not be made. Try again.")); } finally { setWaiting(false); }
+    try { const { web: _web, ...same } = read.body; const made = edit !== null ? await api.standingChange(edit, same) : await api.standingAdd({ ...read.body, ...(again === null ? {} : { from: { chatId: again.from.chatId, turnId: again.from.turnId } }) }); holdWords(place, ""); onMade(made); } catch (e) { setFailed(words(e, "It could not be made. Try again.")); } finally { setWaiting(false); }
   };
   return (
-    <Sheet open={open} title={M.STANDING_NEW} onClose={onClose}
+    <Sheet open={open} title={edit !== null ? M.CHANGE_TITLE : M.STANDING_NEW} onClose={onClose}
       footer={ready && (
         <div className="flex w-full flex-col gap-2">
           {failed !== null && <p role="alert" className="break-words text-md text-danger">{failed}</p>}
-          <Button wide waiting={waiting} disabled={none !== null} why={none ?? undefined} onClick={() => { void make(); }}>Start it</Button>
+          <Button wide waiting={waiting} disabled={none !== null} why={none ?? undefined} onClick={() => { void make(); }}>{edit !== null ? "Save" : "Start it"}</Button>
         </div>
       )}>
       {!ready && lost !== null && <div className="flex flex-col items-start gap-3"><p role="alert" className="break-words text-md text-danger">{lost}</p>{onRead && <Button look="secondary" onClick={onRead}>Try again</Button>}</div>}
@@ -107,8 +105,8 @@ export function NewSheet({ open, start, view: read, again = null, lost = null, o
         </div>
         <div>
           <p className="mb-2 text-sm font-medium text-text">Where it looks</p>
-          <Segmented label="Where it looks" value={form.web ? "web" : "notes"} onChange={(v) => set({ web: v === "web" })}
-            options={[{ value: "notes", label: "My notes" }, { value: "web", label: "The web" }]} />
+          {edit !== null ? <p className="text-md text-text">{form.web ? "The web" : "Your notes"}</p> : <Segmented label="Where it looks" value={form.web ? "web" : "notes"} onChange={(v) => set({ web: v === "web" })}
+            options={[{ value: "notes", label: "My notes" }, { value: "web", label: "The web" }]} />}
           <p role="status" className={cx("mt-2 text-sm", none === null ? "text-text-secondary" : "text-danger")}>{none ?? [other, M.readsWords(view.ais, ai, form.web)].filter((w) => w !== null).join(" ")}</p>
         </div>
         <div className="flex flex-col gap-3">
@@ -125,13 +123,13 @@ export function NewSheet({ open, start, view: read, again = null, lost = null, o
             options={[{ value: "", label: form.web ? "None" : "All of them" }, ...projects.map((p) => ({ value: String(p.id), label: p.name }))]}
             onChange={(v) => set({ projectId: v === "" ? null : Number(v) })} />
         )}
-        <p className="text-sm text-text-secondary">{counts ?? M.onceWords(view.jobs)}</p>
+        {edit === null && <p className="text-sm text-text-secondary">{counts ?? M.onceWords(view.jobs)}</p>}
       </form>}
     </Sheet>
   );
 }
 
-export function OneSheet({ job, now, busy, failed, note = null, foot = null, fresh = false, onClose, onDo, onEnd, onRead, onDone }: { job: StandingJob | null; /** It was made just now. */ fresh?: boolean; /** Said over and under all else. */ note?: string | null; foot?: string | null; onRead?: () => void; /** There is nothing new to read: the last button closes. */ onDone?: () => void; now: Date; busy: string | null; failed: string | null; onClose: () => void; onDo: (what: "run" | "pause" | "resume") => void; onEnd: () => void }) {
+export function OneSheet({ job, now, busy, failed, note = null, foot = null, fresh = false, onClose, onDo, onEnd, onEdit, onRead, onDone }: { job: StandingJob | null; onEdit?: () => void; /** It was made just now. */ fresh?: boolean; /** Said over and under all else. */ note?: string | null; foot?: string | null; onRead?: () => void; /** There is nothing new to read: the last button closes. */ onDone?: () => void; now: Date; busy: string | null; failed: string | null; onClose: () => void; onDo: (what: "run" | "stop" | "pause" | "resume") => void; onEnd: () => void }) {
   const state = job === null ? null : M.stateWords(job, now);
   return (
     <Sheet open={job !== null} title={job?.title ?? ""} onClose={onClose}
@@ -151,8 +149,10 @@ export function OneSheet({ job, now, busy, failed, note = null, foot = null, fre
           {fresh && <NoticesOffer />}
           {failed !== null && <p role="alert" className="break-words text-md text-danger">{failed}</p>}
           <div className="flex flex-wrap gap-2">
-            {!job.running && <Button look="secondary" waiting={busy === "run"} onClick={() => onDo("run")}>Run it now</Button>}
+            {!job.running && !job.waiting && <Button look="secondary" waiting={busy === "run"} onClick={() => onDo("run")}>Run now</Button>}
+            {(job.running || job.waiting) && <Button look="secondary" waiting={busy === "stop"} onClick={() => onDo("stop")}>{job.waiting ? "Take out of the line" : "Stop"}</Button>}
             {job.nextRunAt !== null && <Button look="secondary" waiting={busy === "pause" || busy === "resume"} onClick={() => onDo(job.paused ? "resume" : "pause")}>{job.paused ? "Let it run" : "Pause"}</Button>}
+            {onEdit !== undefined && <Button look="secondary" onClick={onEdit}>Change it</Button>}
             <Button look="danger-quiet" waiting={busy === "end"} onClick={onEnd}>End it</Button>
           </div>
           {foot !== null && <p className="text-sm text-text-secondary">{foot}</p>}
@@ -180,7 +180,7 @@ export function useJobs(watching: boolean) {
     return () => clearInterval(timer);
   }, [watching, running]);
   const job = view?.jobs.find((j) => j.id === chosen) ?? null;
-  const act = async (what: "run" | "pause" | "resume" | "end"): Promise<boolean> => {
+  const act = async (what: "run" | "stop" | "pause" | "resume" | "end"): Promise<boolean> => {
     if (job === null || busy !== null) return false;
     setBusy(what);
     setFailed(null);
@@ -191,74 +191,4 @@ export function useJobs(watching: boolean) {
 
 export function EndDialog({ open, onEnd, onCancel }: { open: boolean; onEnd: () => void; onCancel: () => void }) {
   return <Dialog open={open} title="End this standing job?" body={M.STANDING_END_BODY} action="End it" cancel="Keep it" danger onAction={onEnd} onCancel={onCancel} />;
-}
-
-export function StandingSection({ beside = null, online = true, now = new Date() }: { /** Where a desk draws the sheets: beside the page. */ beside?: HTMLElement | null; online?: boolean; now?: Date }) {
-  const desk = useDesk();
-  const { view, setView, lost, look, job, chosen, setChosen, busy, failed, setFailed, act } = useJobs(online);
-  const [making, setMaking] = useState<Partial<StandingForm> | null>(null);
-  const [ending, setEnding] = useState(false);
-  const [made, setMade] = useState<number | null>(null);
-  const start = useRef<Partial<StandingForm>>({});
-  if (making !== null) start.current = making;
-  const skeleton = useShowSkeleton(view === null && lost === null && online);
-  const begin = (form: Partial<StandingForm>): void => { setChosen(null); setMaking(form); frontPanel(M.STANDING_NEW); };
-  const openOne = (j: StandingJob): void => { setFailed(null); setMaking(null); setChosen(j.id); frontPanel(j.title); };
-  const why = online ? undefined : "You are offline";
-  const sheets = view !== null && (
-    <>
-      <NewSheet open={making !== null} start={start.current} view={view} onClose={() => setMaking(null)}
-        onMade={(v) => { setView(v); setMaking(null); setMade(v.made); const made = v.jobs.find((j) => j.id === v.made); if (made) openOne(made); }} />
-      <OneSheet job={job} fresh={job !== null && job.id === made} now={now} busy={busy} failed={failed} onClose={() => setChosen(null)} onDo={(what) => { void act(what); }} onEnd={() => setEnding(true)} />
-    </>
-  );
-  return (
-    <section aria-label={M.STANDING_TITLE} className="flex flex-col gap-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <SectionHeader title={M.STANDING_TITLE} count={view !== null && view.jobs.length > 0 ? view.jobs.length : undefined} />
-        <Button icon={Plus} onClick={() => begin({})} disabled={!online || view === null} why={why}>{M.STANDING_NEW}</Button>
-      </div>
-      {skeleton && <SkeletonRows rows={2} label="Loading the standing jobs" />}
-      {!online && view === null && <p className="text-md text-text-secondary">{M.STANDING_OFFLINE}</p>}
-      {lost !== null && view === null && <div className="flex flex-col items-start gap-3"><p role="alert" className="break-words text-md text-danger">{lost}</p><Button look="secondary" onClick={look}>Try again</Button></div>}
-      {view !== null && view.jobs.length === 0 && (
-        <div className="flex flex-col gap-4">
-          <p className="max-w-reading text-md text-text-secondary">{M.STANDING_OFFER}</p>
-          <ListGroup label="Things to ask for">
-            {M.STARTERS.map((s) => (
-              <li key={s.ask} className="list-row">
-                <button type="button" onClick={() => begin({ ...s.form, ask: s.ask })} disabled={!online}
-                  className="flex min-h-tap w-full items-center gap-3 px-4 py-4 text-left transition-colors duration-fast ease-out hover:bg-surface-hover active:bg-surface-selected focus-visible:-outline-offset-2">
-                  <span className="flex min-w-0 flex-1 flex-col gap-1"><span className="break-words text-lg text-text">{s.ask.trim().replace(/:$/, "")}</span><span className="text-sm text-text-secondary">{s.line}</span></span>
-                  <Plus aria-hidden className="size-4 shrink-0 text-text-tertiary" strokeWidth={1.75} />
-                </button>
-              </li>
-            ))}
-          </ListGroup>
-        </div>
-      )}
-      {view !== null && view.jobs.length > 0 && (
-        <ListGroup label={M.STANDING_TITLE}>
-          {view.jobs.map((j) => {
-            const state = M.rowWords(j, now);
-            return (
-              <li key={j.id} className="list-row">
-                <button type="button" onClick={() => openOne(j)} aria-current={chosen === j.id || undefined}
-                  className={cx("relative flex min-h-tap w-full items-start gap-3 px-4 py-4 text-left transition-colors duration-fast ease-out hover:bg-surface-hover active:bg-surface-selected focus-visible:-outline-offset-2", chosen === j.id && "row-selected bg-surface-selected")}>
-                  <span className="flex min-w-0 flex-1 flex-col gap-1">
-                    <span className="line-clamp-2 break-words text-lg text-text">{j.title}</span>
-                    <span className="text-sm text-text-secondary">{M.howWords(j)}</span>
-                    <span className={cx("line-clamp-4 break-words text-sm", state.bad ? "text-danger" : "text-text-secondary")}>{state.words}</span>
-                  </span>
-                  <ChevronRight aria-hidden className="mt-1 size-4 shrink-0 text-text-tertiary" strokeWidth={1.75} />
-                </button>
-              </li>
-            );
-          })}
-        </ListGroup>
-      )}
-      {desk && beside ? createPortal(sheets, beside) : sheets}
-      <EndDialog open={ending && job !== null} onEnd={() => { setEnding(false); void act("end"); }} onCancel={() => setEnding(false)} />
-    </section>
-  );
 }

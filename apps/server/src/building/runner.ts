@@ -14,9 +14,17 @@ import { HostError, hostWords } from "./adapters/code-host.ts";
 import type { CodeHost } from "./adapters/code-host.ts";
 import { packedFiles } from "./packed.ts";
 import { pagesOf } from "./page.ts";
+import { RESTARTED } from "./store.ts";
 import type { BuildStore, Change } from "./store.ts";
+import { PAUSED } from "../../../../packages/engines/src/ai-door/build.ts";
+import type { WorkLine } from "../work/line.ts";
+import { TOOL_PREFIX } from "../ais/answerer.ts";
 
-export interface BuildDeps { use?: UseBook; builds: BuildStore; host: CodeHost; door: DoorClient; now: () => string; tell: (went: "ready" | "failed", change: Change) => void }
+export interface BuildDeps { use?: UseBook; builds: BuildStore; host: CodeHost; door: DoorClient; now: () => string; tell: (went: "ready" | "failed", change: Change) => void; line: WorkLine; /** Why this AI may not make it now, in words, or null. Looked at right before each start, as a plan may have ended since it was asked for. */ may: (change: Change) => Promise<May> }
+/** `away` when nobody can say just now: it is looked at again in a while. */
+export type May = { ok: true } | { ok: false; words: string; away: boolean };
+const SOON_MS = 5_000;
+const LATER_MS = 60_000;
 
 const WORDS: Record<string, (said: string | null) => string> = {
   packages: (s) => `The packages this project needs could not be fetched, so nothing was changed. It may be the connection: ask again in a few minutes. If it says the same again, somebody who knows the project has to look at it.${s === null ? "" : ` This is what was said:\n\n${s}`}`,
@@ -42,7 +50,7 @@ function shown(files: { path: string; before: string | null; after: string | nul
 }
 
 /** What came back, against the code as it was. Throws when it is not a change at all. */
-export function readBack(value: unknown, code: Buffer): Pick<Change, "files" | "diff" | "checks" | "words" | "problems" | "left"> & { short: string | null } {
+export function readBack(value: unknown, code: Buffer): Pick<Change, "files" | "diff" | "checks" | "words" | "problems" | "left"> & { short: string | null; because: string | null } {
   const v = (typeof value === "object" && value !== null ? value : {}) as Record<string, unknown>;
   const files = readFiles(v.files), checks = readResults(v.checks);
   if (files === null || checks === null || typeof v.words !== "string" || !Array.isArray(v.problems)) throw new DoorError("failed");
@@ -59,7 +67,7 @@ export function readBack(value: unknown, code: Buffer): Pick<Change, "files" | "
   });
   const problems = [...changeProblems(kept, before, all), ...kept.filter((f) => was.get(f.path)?.text === null).map((f) => `${f.path}: it was not a text file before.`), ...v.problems.filter((p): p is string => typeof p === "string").map((p) => p.slice(0, 2_000))];
   return {
-    files: kept, checks, words: v.words.replace(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f]/g, "").slice(0, 4_000), problems: [...new Set(problems)].slice(0, 20), short: typeof v.short === "string" ? v.short : null,
+    files: kept, checks, words: v.words.replace(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f]/g, "").slice(0, 4_000), problems: [...new Set(problems)].slice(0, 20), short: typeof v.short === "string" ? v.short : null, because: typeof v.because === "string" ? v.because.slice(0, 1_500) : null,
     left: (Array.isArray(v.left) ? v.left : []).filter((p): p is string => typeof p === "string").slice(0, 20).map((p) => p.replace(/[\p{Cc}\p{Cf}]/gu, "").slice(0, 200)),
     diff: kept.reduce((n, f) => n + (f.text?.length ?? 0), 0) > MAX_CHANGE_CHARS ? null : shown(kept.map((f) => ({ path: f.path, before: before(f.path), after: f.text })), (p) => was.get(p)?.text === null),
   };
@@ -67,42 +75,141 @@ export function readBack(value: unknown, code: Buffer): Pick<Change, "files" | "
 
 export class BuildRunner {
   private readonly d: BuildDeps;
-  private now: { id: string; control: AbortController; done: Promise<void> } | null = null;
+  private now: { id: string; control: AbortController; done: Promise<void>; /** The owner wants it to rest, and whether it goes on by itself after that. */ rest: null | "pause" | "held" | "go-on" | "resume" } | null = null;
   private ending = false;
+  /** Nothing is begun before this is over: the part that builds was away or still clearing up. */
+  private wait: ReturnType<typeof setTimeout> | null = null;
+  private tries = 0;
   constructor(d: BuildDeps) { this.d = d; }
 
   get running(): string | null { return this.now?.id ?? null; }
-  start(change: Change, tool: string): boolean {
-    if (this.now !== null || this.ending) return false;
-    const control = new AbortController();
-    const done = this.run(change, tool, control.signal).catch(() => { console.error("a change to a project's code"); }).finally(() => { this.now = null; });
-    this.now = { id: change.id, control, done };
+  /** Whether it is coming to rest. */
+  resting(id: string): boolean { return this.now?.id === id && this.now.rest !== null; }
+
+  /** Puts a change in the line, and starts it when nothing is before it. False when the line is full. */
+  ask(change: Change, first = false): boolean {
+    if (!this.d.line.add(`change:${change.id}`, first)) return false;
+    this.d.builds.keep({ ...change, state: "waiting", step: "", endedAt: null, problem: null, held: false });
+    this.next();
     return true;
   }
-  halt(id: string): void { if (this.now?.id === id) this.now.control.abort(); }
-  stop(): void { this.ending = true; this.now?.control.abort(); }
+
+  /** The first one that waits, when nothing is being made and not everything is paused. */
+  next(): void {
+    const { line, builds } = this.d;
+    while (this.now === null && this.wait === null && !this.ending && line.held === null) {
+      const key = line.first("change");
+      if (key === null) return;
+      line.drop(key);
+      const change = builds.get(key.slice("change:".length));
+      if (change?.state !== "waiting") continue;
+      this.start(change);
+    }
+  }
+
+  /** AGNTI has started: what waited before goes on, also when its place in the line was lost. */
+  wake(): void {
+    for (const c of this.d.builds.list().reverse()) if (c.state === "waiting") this.d.line.add(`change:${c.id}`);
+    this.next();
+  }
+
+  private start(change: Change): void {
+    const control = new AbortController();
+    Object.assign(change, { state: "working", step: "unpack", round: 0, did: 0, startedAt: this.d.now(), endedAt: null, problem: null, problems: [], seen: false });
+    this.d.builds.keep(change);
+    const now = { id: change.id, control, rest: null, done: Promise.resolve() } as NonNullable<BuildRunner["now"]>;
+    this.now = now;
+    now.done = this.run(change, change.ai.slice(TOOL_PREFIX.length), now).catch(() => { console.error("a change to a project's code"); }).finally(() => {
+      this.now = null;
+      // A full disk may keep the line from being written. That is no reason for AGNTI to end; it is tried again each minute.
+      try { this.next(); } catch (e) { console.error("the next change could not be begun:", e instanceof Error ? e.message : "not known why"); }
+    });
+  }
+
+  /** Puts one back at the front that could not be begun just now, and waits a little longer each time. */
+  private later(c: Change, words: string, ms: number): void {
+    this.d.builds.keep({ ...c, state: "waiting", step: "", endedAt: null, problem: words });
+    this.d.line.add(`change:${c.id}`, true);
+    this.wait = setTimeout(() => { this.wait = null; try { this.next(); } catch { /* said there, and tried again each minute */ } }, Math.min(LATER_MS, ms * 2 ** Math.min(this.tries, 6)));
+    this.wait.unref();
+    this.tries += 1;
+  }
+
+  /** Everything goes on again: one that is still coming to rest does too. */
+  goOn(): void { if (this.now?.rest === "held") this.now.rest = "resume"; }
+
+  /** Has it rest, with what is done kept. False when that cannot be asked. */
+  async pause(id: string, then: "pause" | "held" | "go-on" = "pause"): Promise<boolean> {
+    const now = this.now;
+    if (now === null || now.id !== id) return false;
+    // It is coming to rest already, for a reason that stands.
+    if (now.rest !== null) return then !== "go-on";
+    now.rest = then;
+    // Asked again when the part that builds has begun, in case this came before it.
+    if (await this.d.door.pauseBuild()) return true;
+    now.rest = null;
+    return false;
+  }
+
+  halt(id: string): void { if (this.now?.id === id) { this.now.rest = null; this.now.control.abort(); } }
+  /** AGNTI is stopping: what is done is kept, where there is time for it. */
+  stop(): void {
+    this.ending = true;
+    if (this.wait !== null) clearTimeout(this.wait);
+    const now = this.now;
+    if (now !== null) void this.pause(now.id).then((ok) => { if (!ok) now.control.abort(); });
+  }
   async settled(): Promise<void> { await this.now?.done; }
 
-  private async run(c: Change, tool: string, signal: AbortSignal): Promise<void> {
+  private async run(c: Change, tool: string, mine: NonNullable<BuildRunner["now"]>): Promise<void> {
+    const { signal } = mine.control;
     const { builds, host, door, now } = this.d;
     let took = 0, went = true;
     const end = (more: Partial<Change>): void => { Object.assign(c, more, { endedAt: now(), step: "", ...(took > 0 ? { took: questions(took) } : {}) }); builds.keep(c); };
+    /** It rests now. What it goes on from is in it. */
+    const rest = (more: Partial<Change>): void => {
+      end({ ...more, words: "", state: "paused", held: mine.rest === "held", seen: true });
+      if (mine.rest === "go-on" || mine.rest === "resume") { this.d.line.add(`change:${c.id}`, true); builds.keep({ ...c, state: "waiting", endedAt: null }); }
+    };
     try {
-      const from = c.earlier === null ? null : builds.get(c.earlier.id);
-      // Going on from an earlier change starts at the code that one was made on.
-      c.commit = from?.commit ?? await host.head(c.repo, c.branch);
+      const not = await this.d.may(c);
+      if (signal.aborted) throw new DoorError("stopped");
+      if (mine.rest !== null) { rest({}); return; }
+      if (!not.ok && not.away) { this.later(c, not.words, SOON_MS); return; }
+      if (!not.ok) { end({ state: "failed", problem: not.words }); this.d.tell("failed", c); return; }
+      // One that goes on from another, or was paused, has its code and its files already. One from before AGNTI kept them so takes them now, or is not made: it would be put in without what it rests on.
+      if (c.earlier !== null && c.commit === null) {
+        const from = builds.get(c.earlier.id);
+        if (from === null || from.commit === null || from.files.length === 0 || (from.state !== "ready" && from.state !== "branch")) { end({ state: "failed", problem: "The change that this one goes on from is gone, so it was not made. Ask for all of it in other words." }); this.d.tell("failed", c); return; }
+        Object.assign(c, { commit: from.commit, files: structuredClone(from.files) });
+      }
+      c.commit ??= await host.head(c.repo, c.branch);
       // A key that may only read is found out now, and not after the work.
       await host.mayWrite(c.repo);
       const code = await host.code(c.repo, c.commit);
       if (signal.aborted) throw new DoorError("stopped");
-      const start = (from?.files ?? []).map(({ path, change, text }) => ({ path, change, text }));
+      if (mine.rest !== null) { rest({}); return; }
+      const start = c.files.map(({ path, change, text }) => ({ path, change, text }));
       let result: unknown;
-      for await (const e of door.build({ tool, model: c.model, ask: c.ask, earlier: c.earlier?.ask ?? null, code: code.toString("base64"), start, checks: builds.codeOf(c.projectId)?.checks ?? null }, signal)) {
+      for await (const e of door.build({ tool, model: c.model, ask: c.ask, earlier: c.earlier?.ask ?? null, code: code.toString("base64"), start, checks: builds.codeOf(c.projectId)?.checks ?? null, ...(c.begun === true ? { begun: true } : {}) }, signal)) {
+        this.tries = 0;
         // Shown while it works, and not worth writing down each time.
-        if (e.kind === "step") { c.step = e.step; c.round = e.round; } else if (e.kind === "did") c.did += 1; else if (e.kind === "took") took += worth(e.took); else result = e.result;
+        if (e.kind === "step") { c.step = e.step; c.round = e.round; if (mine.rest !== null) void door.pauseBuild(); } else if (e.kind === "did") c.did += 1; else if (e.kind === "took") took += worth(e.took); else result = e.result;
       }
-      const { short, ...got } = readBack(result, code);
-      if (got.files.length === 0 && got.problems.length > 0) {
+      const { short, because, ...read } = readBack(result, code);
+      // When none of it could be taken, what it began from is still there, and is what it would go on from.
+      const nothing = read.files.length === 0 && read.problems.length > 0, got = nothing ? { ...read, files: c.files } : read;
+      if (short === PAUSED || mine.rest === "go-on") {
+        const { problems, ...kept } = got;
+        // Its plan ended or it took too long: that is said, and the owner is told, as nobody asked for this rest.
+        const [why = "", ...said] = (because ?? "").split("\n");
+        const cut = because === null ? null : new DoorError(why, said.join("\n").trim() || null);
+        if (cut?.why === "limit") this.d.use?.limit(c.ai, cut.said ?? "");
+        rest({ ...kept, begun: true, problems: [], problem: [cut === null ? null : `${failureWords(cut, c.aiName)} What it had done is kept.`, problems.length === 0 ? null : `Some of what it had done could not be kept:\n${problems.join("\n")}`].filter((x) => x !== null).join("\n\n") || null });
+        if (cut !== null) { c.seen = false; builds.keep(c); this.d.tell("failed", c); }
+        return;
+      }
+      if (nothing) {
         end({ ...got, state: "failed", problem: `${c.aiName} made a change that may not be made from here, and nothing was kept.\n\n${got.problems.join("\n")}` });
         this.d.tell("failed", c);
         return;
@@ -116,7 +223,9 @@ export class BuildRunner {
     } catch (e) {
       went = false;
       if (e instanceof DoorError && e.why === "limit") this.d.use?.limit(c.ai, e.said ?? "");
-      if (signal.aborted) { end({ state: "stopped", problem: this.ending ? "AGNTI was stopped while this was being made. Ask for it again." : null }); return; }
+      // Something is still being cleared up there, or that part is only just starting. Nothing was asked of an AI yet.
+      if (!signal.aborted && e instanceof DoorError && c.did === 0 && took === 0 && (e.why === "busy" || e.why === "closed")) { if (mine.rest !== null) rest({}); else this.later(c, "Waits for the part of AGNTI that builds.", SOON_MS); return; }
+      if (signal.aborted) { if (this.ending) rest({ problem: RESTARTED }); else end({ state: "stopped", problem: null }); return; }
       if (!(e instanceof HostError) && !(e instanceof DoorError)) console.error("a change to a project's code could not be made:", e instanceof Error ? e.name : "unknown");
       end({ state: "failed", problem: failed(e, c.aiName, c.repo) });
       this.d.tell("failed", c);

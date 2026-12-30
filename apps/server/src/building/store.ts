@@ -13,7 +13,7 @@ import type { PageView } from "./page.ts";
 
 export interface CodeOf { repo: string; branch: string; private: boolean; /** The owner's own checks; null for the ones the project names itself. */ checks: string[] | null }
 
-export type ChangeState = "working" | "ready" | "nothing" | "failed" | "stopped" | "in" | "branch" | "thrown-away";
+export type ChangeState = "waiting" | "working" | "paused" | "ready" | "nothing" | "failed" | "stopped" | "in" | "branch" | "thrown-away";
 export interface Change {
   id: string; projectId: number; title: string; ask: string; earlier: { id: string; ask: string } | null;
   repo: string; branch: string; commit: string | null; ai: string; aiName: string; model: string | null;
@@ -32,6 +32,10 @@ export interface Change {
   url: string | null; seen: boolean;
   /** All that was tried to be put in, when it is not known whether it got there. One of them may still arrive. */
   tried?: Tried[];
+  /** It was paused once: what was done before that is in `files`, and it goes on from there. */
+  begun?: boolean;
+  /** Paused with everything else, so it goes on when everything does. */
+  held?: boolean;
   /** The code was changed there since, so it can go on a branch and no longer straight in. */
   behind?: boolean;
 }
@@ -39,9 +43,9 @@ export interface Change {
 const KEEP = 40;
 const MAX_FILE = 32 * 1024 * 1024;
 const ID = /^[0-9a-f]{8}-[0-9a-f-]{27}$/;
-const STATES = new Set<string>(["working", "ready", "nothing", "failed", "stopped", "in", "branch", "thrown-away"]);
+const STATES = new Set<string>(["waiting", "working", "paused", "ready", "nothing", "failed", "stopped", "in", "branch", "thrown-away"]);
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
-const RESTARTED = "AGNTI was started again while this was being made. Ask for it again.";
+export const RESTARTED = "AGNTI was started again while this was being made. Carry on, and it goes on from what was kept.";
 
 export class BuildStore {
   private readonly dir: string;
@@ -73,7 +77,7 @@ export class BuildStore {
         const c = JSON.parse(readPrivate(join(this.dir, name), MAX_FILE)) as Change;
         if (c.id !== id || !STATES.has(c.state) || !Array.isArray(c.files) || readFiles(c.files.map(({ path, change, text }) => ({ path, change, text }))) === null || readResults(c.checks) === null) continue;
         if (!Array.isArray(c.left)) c.left = [];
-        if (c.state === "working") { c.state = "stopped"; c.problem = RESTARTED; c.endedAt = c.startedAt; }
+        if (c.state === "working") { c.state = "paused"; c.problem = RESTARTED; c.endedAt = c.startedAt; }
         this.changes.set(id, c);
       } catch { /* one that cannot be read is left where it is and not shown */ }
     }
@@ -99,7 +103,7 @@ export class BuildStore {
     const made = { id: randomUUID(), ...c };
     this.keep(made);
     // The oldest that are over with go first. One that waits for the owner stays.
-    for (const old of this.list().filter((x) => x.state !== "ready" && x.state !== "working").slice(KEEP)) { this.changes.delete(old.id); rmSync(join(this.dir, `${old.id}.json`), { force: true }); this.dropPages(old.id); }
+    for (const old of this.list().filter((x) => !["ready", "working", "waiting", "paused"].includes(x.state)).slice(KEEP)) { this.changes.delete(old.id); rmSync(join(this.dir, `${old.id}.json`), { force: true }); this.dropPages(old.id); }
     return made;
   }
   /** Its pages as they were and as they would be, in a file of their own: they are large, and read only when they are looked at. */

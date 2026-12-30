@@ -1,21 +1,17 @@
-// Building on Work: the list of changes, asking for one, and where each project's code is. One change has a page of its own.
+// Changes to a project's code: asking for one, and where each project's code is. One change has a page of its own.
 // Design: the sentence comes first. What is needed only once (the code's address, a key) is asked for in the same place, when it is needed.
 import { useEffect, useId, useRef, useState } from "react";
-import { createPortal } from "react-dom";
-import { ChevronRight, Plus } from "lucide-react";
+import { ChevronRight } from "lucide-react";
 import { api } from "./api.ts";
 import type { Project } from "./api.ts";
 import { openAddress } from "./address.ts";
 import { Dialog, Sheet } from "./overlays.tsx";
-import { frontPanel } from "./panel-room.ts";
-import { Button, Field, ListGroup, ListRow, SectionHeader, SkeletonRows, cx, fieldBase, useDesk, useShowSkeleton } from "./ui.tsx";
+import { Button, Field, ListGroup, ListRow, cx, fieldBase } from "./ui.tsx";
 import { TextLink } from "./ais-parts.tsx";
 import * as M from "./building-model.ts";
 import type { BuildingView, ProjectCode, WholeChange } from "./building-model.ts";
 import { heldWords, holdWords } from "./typed-words.ts";
 
-const LOOK_MS = 2_500;
-const REST_MS = 30_000;
 export const failWords = (e: unknown, other: string): string => (e instanceof Error && e.message !== "" ? e.message : other);
 
 function Pick({ label, value, options, onChange }: { label: string; value: string; options: { value: string; label: string }[]; onChange: (v: string) => void }) {
@@ -123,7 +119,7 @@ export function NewChangeSheet({ open, view, start = "", projectId = null, from 
 }
 
 /** Where each project's code is, its checks, and the key. */
-function CodeSheet({ open, view, onClose, onView }: { open: boolean; view: BuildingView; onClose: () => void; onView: (v: BuildingView) => void }) {
+export function CodeSheet({ open, view, onClose, onView }: { open: boolean; view: BuildingView; onClose: () => void; onView: (v: BuildingView) => void }) {
   const [one, setOne] = useState<ProjectCode | null>(null);
   const [repo, setRepo] = useState("");
   const [branch, setBranch] = useState("");
@@ -178,67 +174,6 @@ function CodeSheet({ open, view, onClose, onView }: { open: boolean; view: Build
         </div>
       )}
     </Sheet>
-  );
-}
-
-export function BuildingSection({ beside = null, online = true }: { beside?: HTMLElement | null; online?: boolean }) {
-  const desk = useDesk();
-  const [view, setView] = useState<BuildingView | null>(null);
-  const [lost, setLost] = useState<string | null>(null);
-  const [making, setMaking] = useState(false);
-  const [code, setCode] = useState(false);
-  const live = useRef(true);
-  useEffect(() => { live.current = true; return () => { live.current = false; }; }, []);
-  const look = (): void => { void api.building().then((v) => { if (live.current) { setView(v); setLost(null); } }).catch((e: unknown) => { if (live.current) setLost(failWords(e, "The changes could not be read.")); }); };
-  useEffect(() => { if (online) look(); }, [online]);
-  const running = view !== null && view.running !== null;
-  useEffect(() => {
-    if (!online) return;
-    const timer = setInterval(() => { if (!document.hidden) look(); }, running ? LOOK_MS : REST_MS);
-    return () => clearInterval(timer);
-  }, [online, running]);
-  const skeleton = useShowSkeleton(view === null && lost === null && online);
-  const why = !online ? "You are offline" : running ? "One change is made at a time" : undefined;
-  const sheets = view !== null && (
-    <>
-      {making && <NewChangeSheet open view={view} onClose={() => setMaking(false)} onView={setView} onMade={(id) => openAddress(`/build/${id}`)} />}
-      {code && <CodeSheet open view={view} onClose={() => setCode(false)} onView={setView} />}
-    </>
-  );
-  return (
-    <section aria-label={M.BUILDING_TITLE} className="mt-16 flex flex-col gap-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <SectionHeader title={M.BUILDING_TITLE} count={view !== null && view.changes.length > 0 ? view.changes.length : undefined} />
-        <div className="flex flex-wrap items-center gap-2">
-          {view !== null && (view.code.length > 0 || view.host.hasKey) && <Button look="quiet" onClick={() => { setMaking(false); setCode(true); frontPanel(M.BUILDING_CODE); }}>{M.BUILDING_CODE}</Button>}
-          <Button icon={Plus} look="secondary" onClick={() => { setCode(false); setMaking(true); frontPanel(M.BUILDING_NEW); }} disabled={!online || view === null || running} why={why}>{M.BUILDING_NEW}</Button>
-        </div>
-      </div>
-      {skeleton && <SkeletonRows rows={1} label="Loading the changes" />}
-      {lost !== null && view === null && <div className="flex flex-col items-start gap-3"><p role="alert" className="break-words text-md text-danger">{lost}</p><Button look="secondary" onClick={look}>Try again</Button></div>}
-      {view !== null && view.changes.length === 0 && <p className="max-w-reading text-md text-text-secondary">{M.BUILDING_OFFER}</p>}
-      {view !== null && view.changes.length > 0 && (
-        <ListGroup label={M.BUILDING_TITLE}>
-          {view.changes.map((c) => {
-            const state = M.rowWords(c);
-            return (
-              <li key={c.id} className="list-row">
-                <button type="button" onClick={() => openAddress(`/build/${c.id}`)}
-                  className="flex min-h-tap w-full items-start gap-3 px-4 py-4 text-left transition-colors duration-fast ease-out hover:bg-surface-hover active:bg-surface-selected focus-visible:-outline-offset-2">
-                  <span className="flex min-w-0 flex-1 flex-col gap-1">
-                    <span className={cx("line-clamp-2 break-words text-lg text-text", !c.seen && c.state !== "working" && "font-semibold")}>{c.title}</span>
-                    <span className="break-words text-sm text-text-secondary">{c.project?.name ?? c.repo}, by {c.aiName}</span>
-                    <span className={cx("line-clamp-2 break-words text-sm", state.bad ? "text-danger" : "text-text-secondary")}>{state.words}</span>
-                  </span>
-                  <ChevronRight aria-hidden className="mt-1 size-4 shrink-0 text-text-tertiary" strokeWidth={1.75} />
-                </button>
-              </li>
-            );
-          })}
-        </ListGroup>
-      )}
-      {desk && beside ? createPortal(sheets, beside) : sheets}
-    </section>
   );
 }
 

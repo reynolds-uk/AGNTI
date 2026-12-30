@@ -61,7 +61,6 @@ test("the sheet draws the line before the starters and the form, and the cards r
 
   const work = source("screens/Work.tsx");
   assert.match(work, /const workshopSetUp = useWorkshopSetUp\(canAct\);/);
-  assert.match(work, /waitingLine=\{queuedWorkshopLine\(j\.status, workshopSetUp\)\}/);
   assert.match(source("work.tsx"), /job\.status === "queued" && waitingLine && !compact/);
   assert.match(source("job-detail.tsx"), /useWorkshopSetUp\(open && online && job\?\.status === "queued"\)/);
   assert.match(source("workshop-hook.ts"), /reply\.status\.workshop\.configured/);

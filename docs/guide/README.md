@@ -11,7 +11,7 @@ New here? Read [Install](install.md), then [Your first day](first-day.md).
 | **Today** | What needs you, what is ready to read, your day from your calendar, who waits for an answer, and the week ahead |
 | **Chat** | Ask any AI you connected, or keep a note |
 | **Projects** | Where each one stands: what is going on, what is stuck and what comes next |
-| **Work** | Standing jobs, changes to your software, and what has been spent |
+| **Work** | Everything AGNTI does for you, in [one list](work.md): what is ready, what is being done, what comes next, and what comes back |
 
 ## Three things to know
 
@@ -38,6 +38,7 @@ New here? Read [Install](install.md), then [Your first day](first-day.md).
 - [Projects](projects.md)
 - [Notes, decisions and promises](notes.md)
 - [Bring in what you have](bring-in.md)
+- [Work](work.md)
 - [Standing jobs](standing-jobs.md)
 - [Build software](building.md)
 

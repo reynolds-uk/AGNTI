@@ -22,9 +22,14 @@ import { BriefKeeper } from "../brief/keeper.ts";
 import { StandingStore } from "../standing/store.ts";
 import { StandingRunner, told as standingTold } from "../standing/runner.ts";
 import { standingRoute } from "../standing/routes.ts";
+import type { StandingRouteDeps } from "../standing/routes.ts";
 import { BuildStore } from "../building/store.ts";
 import { BuildRunner } from "../building/runner.ts";
-import { buildingNews, buildingRoute } from "../building/routes.ts";
+import { buildingNews, buildingRoute, mayBuild } from "../building/routes.ts";
+import type { BuildingDeps } from "../building/routes.ts";
+import { WorkLine } from "../work/line.ts";
+import { workRoute } from "../work/routes.ts";
+import type { WorkDeps } from "../work/routes.ts";
 import { CodeHost } from "../building/adapters/code-host.ts";
 import { connected, costsNothingMore, howPaid, lastFailed, webAis } from "../ais/answerer.ts";
 import { CalendarStore } from "../calendar/store.ts";
@@ -365,16 +370,18 @@ export function startServer(opts: ServerOptions): Promise<Running> {
     const named = new Map(aiStore.get().keyed.map((k) => [k.id, k.name]));
     return { ...month, monthPence: month.monthPence + meter.spentPence(), ceilingPence: meter.limitPence, ais: meter.byAi().map((a) => ({ name: named.get(a.id) ?? "An AI you took away", pence: a.pence })) };
   };
+  // What waits its turn, and whether the owner paused everything.
+  const line = new WorkLine(dataDir);
   const standingJobs = new StandingStore(store.db, () => new Date(now()));
   const standing = new StandingRunner({
-    store, chat, use, proof, jobs: standingJobs, named: namedAi, paid: (id) => howPaid(aiDeps.door, id, aiStore),
+    line, store, chat, use, proof, jobs: standingJobs, named: namedAi, paid: (id) => howPaid(aiDeps.door, id, aiStore),
     tell: (went, job) => notify(went === "ready" ? "job-finished" : "job-failed", `/chat/${job.chatId}`),
   });
   chat.standingWords = (chatId, question) => { const job = standingJobs.inChat(chatId); return job !== null && job.ask === question ? standingTold(job) : undefined; };
   const builds = new BuildStore(dataDir);
   if (builds.damaged) console.error("the list of projects' code cannot be read: building/code.json in the data folder");
   const codeHost = new CodeHost(() => builds.key(), { api: opts.codeHostApi });
-  const builder = new BuildRunner({ use, builds, host: codeHost, door: aiDeps.door, now, tell: (went, c) => notify(went === "ready" ? "job-finished" : "job-failed", `/build/${c.id}`) });
+  const builder = new BuildRunner({ line, may: (c) => mayBuild({ door: aiDeps.door, ais: aiStore }, c.ai), use, builds, host: codeHost, door: aiDeps.door, now, tell: (went, c) => notify(went === "ready" ? "job-finished" : "job-failed", `/build/${c.id}`) });
   // What the owner asks in Chat is counted, and never held back.
   const asked = (c: ReturnType<typeof chooseAnswerer>): ReturnType<typeof chooseAnswerer> => (c.ok ? { ok: true, answerer: use.counted(c.answerer, "you") } : c);
   chat.named = (id) => asked(namedAi(id));
@@ -390,6 +397,13 @@ export function startServer(opts: ServerOptions): Promise<Running> {
     } catch {
       return [];
     }
+  };
+  if (line.held !== null) keeper.hold(true);
+  const buildingDeps: BuildingDeps = { store, builds, runner: builder, host: codeHost, ais: aiStore, door: aiDeps.door, line, now };
+  const standingDeps: StandingRouteDeps = { store, jobs: standingJobs, runner: standing, ais: aiStore, named: namedAi, chat };
+  const workDeps: WorkDeps = {
+    line, store, chat, now: () => new Date(now()), builds, builder, standingJobs, standing, compares, keeper, jobs, schedules, linked: () => linkDispatch !== null,
+    building: (path, body) => buildingRoute(buildingDeps, "POST", path, async () => body), standingDo: (path) => standingRoute(standingDeps, "POST", path, async () => ({})),
   };
   // Read the model rules once at start. A missing or bad file leaves rules off.
   const rulesFile = opts.rulesFile ?? null;
@@ -513,7 +527,7 @@ export function startServer(opts: ServerOptions): Promise<Running> {
   };
 
   const runSchedules = (): void => {
-    if (scheduleStopping) return;
+    if (scheduleStopping || line.held !== null) return;
     try {
       const result = runDue({ schedules, jobs, approvals }, new Date(now()), Math.max(0, meter.limitPence - meter.spentPence()));
       for (const line of result.errors) console.error(`schedule: ${line}`);
@@ -564,7 +578,8 @@ export function startServer(opts: ServerOptions): Promise<Running> {
                 now: new Date(now()),
               });
             },
-            link.maxRunning,
+            // While everything is paused no more are sent. Those that were go on, and are still listened to.
+            line.held === null ? link.maxRunning : 0,
             patience,
           );
           for (const line of lines) console.log(`link: ${line}`);
@@ -1133,10 +1148,15 @@ export function startServer(opts: ServerOptions): Promise<Running> {
     if (path === "/api/standing" || path.startsWith("/api/standing/")) {
       const saveId = req.headers["x-agnti-save"];
       const once = { find: (body: unknown) => savedOnce.find(saveId, body), keep: (body: unknown, job: number) => savedOnce.keep(saveId, body, job) };
-      const answer = await standingRoute({ store, jobs: standingJobs, runner: standing, ais: aiStore, named: namedAi, chat, once }, method, path, async (keys) => {
+      const answer = await standingRoute({ ...standingDeps, once }, method, path, async (keys) => {
         const body = await readJson(req);
         return onlyKeys(body, keys) ?? body;
       });
+      return answer === null ? send(res, 404, { error: "not found" }) : send(res, answer.status, answer.body);
+    }
+
+    if (path === "/api/work" || path.startsWith("/api/work/")) {
+      const answer = await workRoute(workDeps, method, path, async (keys) => { const body = await readJson(req); return onlyKeys(body, keys) ?? body; });
       return answer === null ? send(res, 404, { error: "not found" }) : send(res, answer.status, answer.body);
     }
 
@@ -1151,7 +1171,7 @@ export function startServer(opts: ServerOptions): Promise<Running> {
     }
 
     if (path === "/api/building" || path.startsWith("/api/building/")) {
-      const answer = await buildingRoute({ store, builds, runner: builder, host: codeHost, ais: aiStore, door: aiDeps.door, now }, method, path, async (keys) => {
+      const answer = await buildingRoute(buildingDeps, method, path, async (keys) => {
         const body = await readJson(req);
         return onlyKeys(body, keys) ?? body;
       });
@@ -1961,12 +1981,13 @@ export function startServer(opts: ServerOptions): Promise<Running> {
         return true;
       };
       briefTimer = setInterval(safely("The morning brief could not be looked at", briefTick), 60_000);
-      keeperTimer = setInterval(() => { void keeper.daily().catch(() => { /* tried again in an hour */ }); }, 60 * 60_000);
+      keeperTimer = setInterval(() => { if (line.held === null) void keeper.daily().catch(() => { /* tried again in an hour */ }); }, 60 * 60_000);
       keeperTimer.unref();
       const nightly = new NightlyBackup({ dataDir, now: () => new Date(now()), busy: () => chat.running !== undefined || chat.standing !== undefined });
       nightlyTimer = setInterval(() => { void nightly.tick().catch((e: unknown) => { console.error(`The nightly copy of your notes was not made, and is tried again in an hour: ${dbWords(e)?.error ?? (e instanceof Error ? e.message : "not known why")}`); }); }, 60_000);
       nightlyTimer.unref();
-      standingTimer = setInterval(safely("The standing jobs could not be looked at", () => standing.tick()), opts.scheduleEveryMs ?? 60_000);
+      standingTimer = setInterval(safely("The standing jobs could not be looked at", () => { standing.tick(); builder.next(); }), opts.scheduleEveryMs ?? 60_000);
+      builder.wake();
       standingTimer.unref();
       calendarReader.tick();
       calendarTimer = setInterval(safely("The calendars could not be looked at", () => calendarReader.tick()), opts.scheduleEveryMs ?? 60_000);

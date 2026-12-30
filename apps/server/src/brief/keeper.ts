@@ -58,9 +58,11 @@ export interface BriefView {
 
 export class BriefKeeper {
   private readonly d: KeeperDeps;
-  private writing: { projectId: number; control: AbortController; done: Promise<void> } | null = null;
+  private writing: { projectId: number; control: AbortController; done: Promise<void>; byItself: boolean; by: string } | null = null;
   private readonly problems = new Map<number, { words: string; at: number }>();
   private ending = false;
+  /** Everything is paused, so nothing is begun. */
+  private held = false;
   /** The projects still to be written, one after another, and by whom. */
   private line: { ids: number[]; by: string } | null = null;
 
@@ -110,7 +112,7 @@ export class BriefKeeper {
       // Never what was read or written.
       console.error("a project's brief could not be written");
     }).finally(() => { this.writing = null; this.following(); });
-    this.writing = { projectId, control, done };
+    this.writing = { projectId, control, done, byItself, by: w.by.id };
     return { ok: true };
   }
 
@@ -125,6 +127,7 @@ export class BriefKeeper {
 
   /** Writes the brief of every one of these projects that has none or has something new, one after another, by the AI chosen now. */
   startAll(ids: number[]): { ok: true; asked: number } | { ok: false; status: number; error: string } {
+    if (this.held) return { ok: false, status: 409, error: "Everything is paused. Press Carry on under Work first." };
     const w = this.writer();
     if (!w.ok) return { ok: false, status: 409, error: w.reason };
     const wanted = ids.filter((id) => {
@@ -145,7 +148,7 @@ export class BriefKeeper {
 
   /** The next one in line, when nothing is being written. */
   private following(): void {
-    while (this.line !== null && this.writing === null && !this.ending) {
+    while (this.line !== null && this.writing === null && !this.ending && !this.held) {
       const id = this.line.ids.shift();
       if (id === undefined) { this.line = null; return; }
       const started = this.start(id, this.line.by);
@@ -156,6 +159,20 @@ export class BriefKeeper {
 
   /** Waits for what is being written, and for all that is in line after it. */
   async settled(): Promise<void> { while (this.writing !== null) await this.writing.done; }
+
+  /** Everything is paused, or goes on. What the owner asked for is taken up again where it was; what came by itself comes again by itself. */
+  hold(on: boolean): void {
+    if (on === this.held) return;
+    this.held = on;
+    if (!on) { this.following(); return; }
+    if (this.writing === null) return;
+    const { projectId, byItself, by } = this.writing;
+    if (!byItself) { if (this.line === null) this.line = { ids: [projectId], by }; else this.line.ids.unshift(projectId); }
+    this.writing.control.abort();
+  }
+
+  /** The owner stops it: the one being written is left as it was, and so are those after it. */
+  halt(): void { this.line = null; this.writing?.control.abort(); }
 
   stop(): void { this.ending = true; this.line = null; this.writing?.control.abort(); }
 
@@ -202,7 +219,7 @@ export class BriefKeeper {
 
   /** Called now and then: writes one brief again, when it is a day old and something is new. */
   async daily(): Promise<number | null> {
-    if (this.writing !== null || this.line !== null || this.ending) return null;
+    if (this.writing !== null || this.line !== null || this.ending || this.held) return null;
     const rows = this.d.store.db.prepare("SELECT project_id FROM project_briefs ORDER BY made_at").all() as { project_id: number }[];
     for (const { project_id: id } of rows) {
       const brief = readBrief(this.d.store, id);

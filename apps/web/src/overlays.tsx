@@ -16,6 +16,8 @@ export interface ToastMessage {
   onUndo?: () => Promise<void> | void;
   error?: boolean;
   onRetry?: () => void;
+  /** Where to look at what it says. */
+  onOpen?: () => void;
 }
 
 /** One toast at a time; a new one replaces the old. Hover or focus pauses it. */
@@ -57,6 +59,10 @@ export function Toast({ toast, onGone, above }: { toast: ToastMessage | null; on
         {!undone && toast.onUndo && !toast.error && (
           <button type="button" onClick={undo}
             className="text-sm -my-3 min-h-tap px-2 font-medium hover:underline">Undo</button>
+        )}
+        {!undone && toast.onOpen && !toast.error && (
+          <button type="button" onClick={() => { onGone(); toast.onOpen?.(); }}
+            className="text-sm -my-3 min-h-tap px-2 font-medium hover:underline">Look</button>
         )}
         {toast.error && toast.onRetry && (
           <button type="button" onClick={toast.onRetry} className="text-sm -my-3 min-h-tap px-2 font-medium hover:underline">Retry</button>

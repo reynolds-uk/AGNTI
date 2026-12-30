@@ -83,6 +83,8 @@ export function startDoor(o: DoorOptions): Promise<{ server: Server; port: numbe
   const seen = new Map<string, { at: number; tool: DoorTool }>();
   const running = new Set<AbortController>();
   let building: AbortController | null = null;
+  /** Asks what is being built to rest, and give back what there is. */
+  let resting: AbortController | null = null;
   const wall = o.wall ?? [];
   const programs = o.programs ?? [];
   // A tool with a wall of its own cannot stand inside another one, so where every tool must, it does not build.
@@ -208,7 +210,7 @@ export function startDoor(o: DoorOptions): Promise<{ server: Server; port: numbe
     const start = readFiles(body.start);
     const words = (v: unknown): v is string => typeof v === "string" && v.trim() !== "" && v.length <= 20_000;
     if ((model !== null && (typeof model !== "string" || !MODEL_NAME.test(model))) || typeof checks === "string" || start === null || !words(body.ask) || (body.earlier !== null && !words(body.earlier))
-      || typeof body.code !== "string" || !/^[A-Za-z0-9+/]+={0,2}$/.test(body.code) || start.reduce((n, f) => n + (f.text?.length ?? 0), 0) > MAX_CHANGE_CHARS) {
+      || (body.begun !== undefined && typeof body.begun !== "boolean") || typeof body.code !== "string" || !/^[A-Za-z0-9+/]+={0,2}$/.test(body.code) || start.reduce((n, f) => n + (f.text?.length ?? 0), 0) > MAX_CHANGE_CHARS) {
       send(res, 400, { error: "that could not be read" });
       return;
     }
@@ -217,7 +219,9 @@ export function startDoor(o: DoorOptions): Promise<{ server: Server; port: numbe
     const line = (value: unknown): void => { if (!res.destroyed && !res.writableEnded) res.write(`${JSON.stringify(value)}\n`); };
     if (building !== null) { line({ error: "busy" }); res.end(); return; }
     const control = new AbortController();
+    const pause = new AbortController();
     building = control;
+    resting = pause;
     const gone = (): void => { if (!res.writableEnded) control.abort(); };
     res.on("close", gone);
     const alive = setInterval(() => line({ alive: true }), ALIVE_MS);
@@ -235,7 +239,7 @@ export function startDoor(o: DoorOptions): Promise<{ server: Server; port: numbe
       const end = await build({
         ...(tool.build!.wall === "own" && wall.length > 0 ? { closer: programs } : {}),
         tool, program, folders: o.folders, model, walls: o.walls!, ask: body.ask, earlier: body.earlier, code: Buffer.from(body.code, "base64"), start, checks,
-        onStep: (step, round) => line({ step, round }), onTool: () => line({ did: true }), onTook: (took) => line({ took }), signal: control.signal,
+        onStep: (step, round) => line({ step, round }), onTool: () => line({ did: true }), onTook: (took) => line({ took }), signal: control.signal, pause: pause.signal, begun: body.begun === true,
       });
       if (!end.ok && end.why === "signed-out") seen.delete(tool.id);
       line(end.ok ? { done: end.done } : { error: end.why, ...(end.said === undefined ? {} : { said: end.said }) });
@@ -243,6 +247,7 @@ export function startDoor(o: DoorOptions): Promise<{ server: Server; port: numbe
     } finally {
       clearInterval(alive);
       building = null;
+      resting = null;
       res.off("close", gone);
       res.end();
     }
@@ -321,6 +326,7 @@ export function startDoor(o: DoorOptions): Promise<{ server: Server; port: numbe
       if (one !== undefined) { send(res, 200, { tools: [asItIs(await look(one))] }); return; }
       if (req.method === "POST" && path === "/v1/ask") { await askRoute(readBody(text), res); return; }
       if (req.method === "POST" && path === "/v1/build") { await buildRoute(readBody(text), res); return; }
+      if (req.method === "POST" && path === "/v1/build/pause") { const was = resting !== null; resting?.abort(); send(res, 200, { pausing: was }); return; }
       const sign = /^\/v1\/tools\/([a-z0-9-]{1,32})\/sign-in$/.exec(path);
       const tool = sign ? byId(sign[1]) : undefined;
       if (sign && !tool) { send(res, 404, { error: "no such tool" }); return; }

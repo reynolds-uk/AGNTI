@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { RecordStore } from "../src/record/record.ts";
 import { createChatState, handleChat, keptFor } from "../src/chat/route.ts";
 import { StandingStore } from "../src/standing/store.ts";
+import { WorkLine } from "../src/work/line.ts";
 import { StandingRunner } from "../src/standing/runner.ts";
 import { standingRoute } from "../src/standing/routes.ts";
 import { activitySince } from "../src/attention/activity.ts";
@@ -11,7 +12,7 @@ import type { AiStore } from "../src/ais/store.ts";
 import type { UseBook } from "../src/ais/use.ts";
 import type { ProofBook } from "../src/ais/proof.ts";
 
-function kit(more: { use?: UseBook; proof?: ProofBook } = {}) {
+function kit({ line = new WorkLine(null), ...more }: { use?: UseBook; proof?: ProofBook; line?: WorkLine } = {}) {
   const box = { now: new Date(2026, 11, 29, 16, 30), say: "It is quiet." as string | Error, plan: "nothing more" as Paid, notes: true, web: true, hold: null as Promise<void> | null };
   const store = new RecordStore({ path: ":memory:", now: () => box.now.toISOString() });
   const src = store.addSource({ kind: "conversation", title: "Said in the app", content: "x" });
@@ -30,7 +31,7 @@ function kit(more: { use?: UseBook; proof?: ProofBook } = {}) {
     },
   } satisfies Answerer };
   const jobs = new StandingStore(store.db, () => box.now);
-  const runner = new StandingRunner({ store, chat, jobs, named, ...more, paid: async () => box.plan, tell: (went, job) => { told.push(`${went}: ${job.title}`); opened.push(job.chatId); } });
+  const runner = new StandingRunner({ line, store, chat, jobs, named, ...more, paid: async () => box.plan, tell: (went, job) => { told.push(`${went}: ${job.title}`); opened.push(job.chatId); } });
   const ais = { get: () => ({ chat: "tool:strong", keyed: [], tools: { strong: { model: null, notes: true } } }) } as unknown as AiStore;
   const call = (method: string, path: string, body: Record<string, unknown> = {}) => standingRoute({ store, jobs, runner, ais, named, chat }, method, path, async (keys) => Object.keys(body).find((k) => !keys.includes(k)) ?? body) as Promise<{ status: number; body: any }>;
   const make = (more: Record<string, unknown> = {}) => call("POST", "/api/standing", { ask: "What changed at the three cafes?", every: "week", day: 1, hour: 7, minute: 0, ai: "tool:strong", ...more });
@@ -445,5 +446,68 @@ test("what the owner starts is done by an AI that is not proven or is used up, a
   k.runner.tick();
   await k.runner.settled();
   assert.deepEqual([k.asked.length, k.jobs.list()[0]!.problem], [2, null]);
+  k.store.close();
+});
+
+test("a second one waits its turn, can be stopped in the line, and is run when the first is done", async () => {
+  const k = kit();
+  let go = (): void => {};
+  k.box.hold = new Promise((ok) => { go = ok; });
+  await k.make();
+  await k.make({ ask: "What did the baker say?" });
+  await k.make({ ask: "What did the miller say?" });
+  const [cafes, baker, miller] = ["What changed at the three cafes?", "What did the baker say?", "What did the miller say?"].map((ask) => k.jobs.list().find((j) => j.ask === ask)!.id);
+  assert.deepEqual([k.runner.running, k.runner.waits(baker!), k.runner.waits(miller!)], [cafes, true, true]);
+  assert.equal((await k.call("POST", `/api/standing/${baker}/stop`)).body.jobs.find((j: any) => j.id === baker).waiting, false);
+  go();
+  await k.runner.settled();
+  assert.equal(k.runner.running, miller, "the next in the line begins by itself");
+  await k.runner.settled();
+  assert.equal(k.jobs.get(baker!)!.lastAt, null);
+  assert.notEqual(k.jobs.get(miller!)!.nextRunAt, null);
+  k.store.close();
+});
+
+test("stopping one before its AI was asked asks nothing", async () => {
+  const k = kit();
+  await k.make();
+  k.runner.halt(k.jobs.list()[0]!.id);
+  await k.runner.settled();
+  assert.deepEqual([k.asked.length, k.jobs.list()[0]!.problem], [0, "It was stopped before it was done."]);
+  k.store.close();
+});
+
+test("one that is there can be changed: what it does, when and by whom", async () => {
+  const k = kit();
+  await k.make();
+  await k.runner.settled();
+  const id = k.jobs.list()[0]!.id, path = `/api/standing/${id}/change`;
+  const body = { ask: "What changed at the two cafes?", every: "day", hour: 6, minute: 30, projectId: null, ai: "tool:strong" };
+  const r = await k.call("POST", path, body);
+  assert.deepEqual([r.status, r.body.jobs[0].title, r.body.jobs[0].when, r.body.jobs[0].rule], [200, "What changed at the two cafes?", "Every day at 06:30", { every: "day", day: null, hour: 6, minute: 30 }]);
+  assert.equal(k.jobs.get(id)!.nextRunAt, new Date(2026, 11, 30, 6, 30).toISOString());
+  for (const bad of [{ ...body, ask: " " }, { ...body, hour: 25 }, { ...body, ai: "tool:other" }, { ...body, projectId: "x" }, { ...body, web: true }]) assert.notEqual((await k.call("POST", path, bad)).status, 200, JSON.stringify(bad));
+  assert.equal(k.jobs.get(id)!.ask, "What changed at the two cafes?");
+  k.store.close();
+});
+
+test("one whose time had come and is paused with everything runs by itself again, with all that is looked at first", async () => {
+  const line = new WorkLine(null);
+  let may = 0;
+  const k = kit({ proof: { may: () => { may += 1; return { ok: true }; } } as unknown as ProofBook, line });
+  await k.make();
+  await k.runner.settled();
+  k.box.now = new Date(2027, 0, 4, 7, 1);
+  k.runner.tick();
+  line.hold("2027-01-04T07:01:00.000Z");
+  k.runner.hold();
+  await k.runner.settled();
+  assert.deepEqual([k.asked.length, may, line.waiting.length], [1, 0, 0]);
+  k.runner.tick();
+  assert.equal(k.runner.running, null, "nothing starts while everything is paused");
+  line.hold(null);
+  k.runner.tick();
+  await k.runner.settled();
+  assert.deepEqual([k.asked.length, may], [2, 1]);
   k.store.close();
 });

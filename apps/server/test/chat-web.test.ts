@@ -18,6 +18,7 @@ import { TOOLS } from "../../../packages/engines/src/ai-door/tools.ts";
 import type { Ais } from "../src/ais/store.ts";
 import type { ChatMessage } from "../src/model/client.ts";
 import { StandingStore } from "../src/standing/store.ts";
+import { WorkLine } from "../src/work/line.ts";
 import { StandingRunner } from "../src/standing/runner.ts";
 
 const NOW = new Date(2026, 11, 29, 16, 30);
@@ -236,7 +237,7 @@ test("a standing job on the web and the owner's own questions after it", async (
   const k = kit();
   planted(k);
   const jobs = new StandingStore(k.store.db, () => NOW);
-  const runner = new StandingRunner({ store: k.store, chat: k.chat, jobs, named: k.named, paid: async () => "nothing more", tell: () => {} });
+  const runner = new StandingRunner({ line: new WorkLine(null), store: k.store, chat: k.chat, jobs, named: k.named, paid: async () => "nothing more", tell: () => {} });
   const job = jobs.add({ title: "SECRET-TITLE", ask: "What changed at the shop?", projectId: null, web: true, rule: { every: "day", day: null, hour: 7, minute: 0 }, ai: "tool:strong", aiName: "Strong" });
   const run = async () => { assert.equal(runner.start(job.id), true); await runner.settled(); };
   k.box.say = "The first run.";

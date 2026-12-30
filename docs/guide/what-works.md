@@ -34,6 +34,7 @@ Out on the 3rd of January.
 | [Proof](proof.md): an AI passes a test before it works by itself | Being proved. Tested with stand-ins |
 | [A share for each day](proof.md#use), so that a plan is never worn out without you knowing | Being proved. Tested with stand-ins |
 | [Comparing AIs](proof.md#compare) without seeing their names | Being proved. Tested with stand-ins |
+| [Work](work.md) in one list: a line, pausing, going on, saying more, and pausing all | Being proved. Tested with stand-ins |
 | [Building software](building.md), on a Mac | Being proved. Two real AIs built this way in a test outside the app |
 | Set-up on a clean Mac | Being proved |
 

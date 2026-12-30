@@ -1,17 +1,29 @@
-// Jobs handed to agents (DS1 B18, B20): the record's real jobs, split by what they need.
+// All work in one list, whatever started it: what waits for the owner, what is being done, what comes next, what rests, what
+// comes back at its time, and what is over. Every row has the same marks and the same buttons.
+// Design: what is going on stands first; what stands by is beside it on a wide screen, and under it on a narrow one.
+// Design: there is one way to begin anything, New, and one way to rest all of it, Pause everything.
 import { useEffect, useRef, useState } from "react";
-import { Briefcase, CircleCheck, CloudOff, Hand, Plus } from "lucide-react";
-import type { LucideIcon } from "lucide-react";
+import { CirclePlay, CloudOff, Code, Columns3, FolderGit2, Hammer, MessageSquare, Monitor, Pause, PiggyBank, Plus, Repeat, CalendarClock } from "lucide-react";
 import { api } from "../api.ts";
-import { Button, Card, Empty, ErrorState, Page, SectionHeader, Segmented, SkeletonCard, StatusPill, Tag, cx, useOnline } from "../ui.tsx";
-import type { Status } from "../ui.tsx";
-import { plainReasons, plainVerdict } from "../verdict-words.ts";
-import { ApprovalCard, JobCard, approvalFor } from "../work.tsx";
-import type { Job } from "../work.tsx";
+import { openAddress } from "../address.ts";
+import { Button, Empty, ErrorState, Page, SectionHeader, SkeletonRows, cx, useOnline } from "../ui.tsx";
+import { ApprovalCard, approvalFor } from "../work.tsx";
 import { NewJobSheet } from "../new-job.tsx";
 import { SchedulesSection } from "../schedules.tsx";
-import { StandingSection } from "../standing.tsx";
-import { BuildingSection } from "../building.tsx";
+import { EndDialog, NewSheet, OneSheet, useJobs } from "../standing.tsx";
+import { CHANGE_TITLE, STANDING_NEW, STARTERS, formOf } from "../standing-model.ts";
+import type { StandingForm } from "../standing-model.ts";
+import { CodeSheet, NewChangeSheet, failWords } from "../building.tsx";
+import { BUILDING_CODE, BUILDING_NEW } from "../building-model.ts";
+import type { BuildingView } from "../building-model.ts";
+import { COMPARE_PATH } from "../compare-model.ts";
+import { MoreMenu } from "../more-menu.tsx";
+import { WorkRows, useWorkDoing } from "../work-rows.tsx";
+import { countWords, groups } from "../work-list-model.ts";
+import type { Group } from "../work-list-model.ts";
+import { holdWork, lookAtWork, useWork } from "../work-live.ts";
+import { parseWork } from "../../../../packages/shared/src/work-item.ts";
+import type { WorkItem, WorkView } from "../../../../packages/shared/src/work-item.ts";
 import type { NewJobBody } from "../new-job-model.ts";
 import { answerApproval, listApprovals, redirectJob, startJob, stopJob } from "../work-api.ts";
 import type { Approval as ServerApproval, ApprovalAnswer } from "../work-api.ts";
@@ -20,32 +32,20 @@ import type { FlowState } from "../approve-flow.ts";
 import { approveWithPasskey } from "../passkey-api.ts";
 import { passkeysAvailable } from "../passkey.ts";
 import { JobDetailSheet } from "../job-detail.tsx";
-import { resultCard } from "../result-model.ts";
-import type { ResultJob } from "../result-model.ts";
-import { Toast } from "../overlays.tsx";
+import { Sheet, Toast } from "../overlays.tsx";
 import type { ToastMessage } from "../overlays.tsx";
 import {
-  counts,
-  filterOptions,
   inFilter,
-  openingFilter,
   spentToday,
-  workAnnouncement,
-  workSurface,
   WORK_ERROR_REASON,
-  WORK_GROUP_APPROVALS,
-  WORK_GROUP_JOBS,
-  WORK_JUST_FINISHED,
   watchWork,
-  justFinished,
-  justFinishedWords,
-  needsYouCount,
   WORK_NOT_SENT,
+  WORK_OFFLINE_BODY,
+  WORK_OFFLINE_TITLE,
   WORK_OFFLINE_WHY,
-  WORK_OTHER_TITLE,
   WORK_RETRY_LABEL,
 } from "../work-model.ts";
-import type { Filter, JobRow } from "../work-model.ts";
+import type { JobRow } from "../work-model.ts";
 import { approvalCard } from "../approval-model.ts";
 import { useLive } from "../live.ts";
 import { keepLastGood, readLastGood } from "../last-good.ts";
@@ -60,74 +60,7 @@ import { parseSpend, spendLineParts, spendSummary } from "../spend-model.ts";
 import type { SpendMonth } from "../spend-model.ts";
 import { SpendSheet } from "../spend-sheet.tsx";
 import { useWorkshopSetUp, workshopSetUpNow } from "../workshop-hook.ts";
-import { queuedWorkshopLine, startedToastLine } from "../workshop-model.ts";
-
-const EMPTY_ICONS: Record<Filter, LucideIcon> = {
-  running: Briefcase,
-  "needs-you": Hand,
-  finished: CircleCheck,
-};
-
-function toJob(j: JobRow): Job {
-  const started = new Date(j.startedAt ?? j.createdAt);
-  const ended = j.endedAt ? new Date(j.endedAt) : undefined;
-  return {
-    id: j.id,
-    title: j.title,
-    lane: j.lane,
-    status: j.status,
-    startedAt: Number.isNaN(started.getTime()) ? new Date(0) : started,
-    endedAt: ended && !Number.isNaN(ended.getTime()) ? ended : undefined,
-    spent: j.spentPence,
-    budget: j.budgetPence,
-    model: j.model ?? "",
-    lastStep: j.lastStep ?? undefined,
-    verdict: plainVerdict(j.verdict) || undefined,
-  };
-}
-
-const BADGE_STATUS: Record<"Passed" | "Failed" | "Stopped" | "Needs you", Status> = {
-  Passed: "passed",
-  Failed: "failed",
-  Stopped: "stopped",
-  "Needs you": "needs-you",
-};
-
-function isFinished(status: JobRow["status"]): status is ResultJob["status"] {
-  return status === "passed" || status === "failed" || status === "stopped";
-}
-
-function toResult(j: JobRow, now: Date) {
-  if (!isFinished(j.status)) return null;
-  const reasons = plainReasons(j.verdict);
-  return resultCard({
-    title: j.title,
-    lane: j.lane,
-    status: j.status,
-    spentPence: j.spentPence,
-    budgetPence: j.budgetPence,
-    startedAt: j.startedAt,
-    endedAt: j.endedAt,
-    reasons,
-  }, now);
-}
-
-function FinishedJobCard({ row, now, onOpen, current }: { row: JobRow; now: Date; onOpen: () => void; current?: boolean }) {
-  const card = toResult(row, now);
-  if (!card) return null;
-  return (
-    <Card label={card.title} current={current}
-      className="relative">
-      <StatusPill status={BADGE_STATUS[card.badge]} />
-      <button type="button" onClick={onOpen}
-        className="mt-2 min-h-tap w-full line-clamp-2 break-words text-left text-lg text-text decoration-2 underline-offset-4 hover:underline active:text-text-secondary after:absolute after:inset-0 after:content-['']">
-        {card.title}
-      </button>
-      {card.reasons.length > 0 && row.status !== "stopped" && <p className="mt-1 line-clamp-2 break-words text-md text-text">{card.reasons[0]}</p>}
-      <p className="mt-2 break-words text-sm text-text-secondary">{card.lines.join(" \u00b7 ")}</p>
-    </Card>
-  );
-}
+import { startedToastLine } from "../workshop-model.ts";
 
 interface WorkLoaded {
   rows: JobRow[];
@@ -136,37 +69,25 @@ interface WorkLoaded {
 }
 
 interface WorkKept extends WorkLoaded {
-  filter: Filter;
+  view: WorkView | null;
 }
 
 function keptWork(value: unknown): WorkKept | null {
   if (typeof value !== "object" || value === null || Array.isArray(value)) return null;
   const record = value as Record<string, unknown>;
   if (!Array.isArray(record.rows) || !Array.isArray(record.waiting)) return null;
-  const filter: Filter = record.filter === "running" || record.filter === "needs-you"
-    || record.filter === "finished"
-    ? record.filter
-    : "running";
   return {
     rows: record.rows as JobRow[],
     waiting: record.waiting as ServerApproval[],
-    filter,
+    view: parseWork(record.view),
     spend: parseSpend(record.spend),
   };
 }
 
-function initialWorkFilter(): Filter {
-  const entry = readLastGood("work");
-  if (entry === null) return "running";
-  return keptWork(entry.data)?.filter ?? "running";
-}
+type Panel = "code" | "schedules" | null;
+const said = (e: unknown): string => failWords(e, "That did not work. Try again.");
 
 export function Work({ focus = null, now = new Date() }: { focus?: WorkFocus | null; now?: Date } = {}) {
-  const [filter, setFilter] = useState<Filter>(initialWorkFilter);
-  const opened = useRef(false);
-  const focusRef = useRef<WorkFocus | null>(focus);
-  focusRef.current = focus;
-  const appliedFocus = useRef<string | null>(null);
   const targetCardRef = useRef<HTMLElement | null>(null);
   const shownFocus = useRef<string | null>(null);
   const [newJobOpen, setNewJobOpen] = useState(false);
@@ -177,17 +98,19 @@ export function Work({ focus = null, now = new Date() }: { focus?: WorkFocus | n
   const [beside, setBeside] = useState<HTMLElement | null>(null);
   const [lastGood, setLastGood] = useState<LastGoodEntry | null>(() => readLastGood("work"));
   const [offlineFailure, setOfflineFailure] = useState(false);
+  const [panel, setPanel] = useState<Panel>(null);
+  const [building, setBuilding] = useState<BuildingView | null>(null);
+  const [changing, setChanging] = useState(false);
+  const [making, setMaking] = useState<Partial<StandingForm> | null>(null);
+  const [editing, setEditing] = useState<number | null>(null);
+  const [ending, setEnding] = useState(false);
+  const [made, setMade] = useState<number | null>(null);
   const online = useOnline();
-  const filterRef = useRef<Filter>(filter);
-  filterRef.current = filter;
+  const all = useWork();
 
   const live = useLive<WorkLoaded>({
     online,
     errorFallback: WORK_ERROR_REASON,
-    keys: (data) => [
-      ...data.rows.map((job) => `job:${job.id}`),
-      ...data.waiting.map((approval) => `approval:${approval.id}`),
-    ],
     read: async () => {
       try {
         const [running, needsYou, finished, waiting, spend] = await Promise.all([
@@ -196,34 +119,10 @@ export function Work({ focus = null, now = new Date() }: { focus?: WorkFocus | n
           api.jobs("finished"),
           listApprovals(),
           getSpend().catch(() => null),
+          lookAtWork(),
         ]);
-        const rows = [...running.jobs, ...needsYou.jobs, ...finished.jobs];
-        let chosen = filterRef.current;
-        if (!opened.current) {
-          opened.current = true;
-          setFilter(openingFilter(rows, waiting));
-          const opening = openingFilter(rows, waiting);
-          const focused = workFocus({ focus: focusRef.current, jobs: rows, approvals: waiting });
-          if (focused.kind === "target" && focusRef.current !== null) {
-            chosen = focused.filter;
-            appliedFocus.current = focusRef.current.address;
-            if (chosen !== opening) setFilter(chosen);
-          } else {
-            chosen = opening;
-          }
-        } else {
-          const focused = workFocus({ focus: focusRef.current, jobs: rows, approvals: waiting });
-          if (focused.kind === "target" && focusRef.current !== null
-            && appliedFocus.current !== focusRef.current.address) {
-            appliedFocus.current = focusRef.current.address;
-            chosen = focused.filter;
-            setFilter(chosen);
-          }
-        }
         setOfflineFailure(false);
-        const kept = keepLastGood("work", { rows, waiting, filter: chosen, spend });
-        if (kept) setLastGood(kept);
-        return { rows, waiting, spend };
+        return { rows: [...running.jobs, ...needsYou.jobs, ...finished.jobs], waiting, spend };
       } catch (cause) {
         setOfflineFailure(isOfflineFailure(cause));
         throw cause;
@@ -232,8 +131,14 @@ export function Work({ focus = null, now = new Date() }: { focus?: WorkFocus | n
   });
   const load = () => live.reload();
   useEffect(() => { void load(); }, []);
+  // What is on the screen is kept on the device, to be there when AGNTI is not.
+  useEffect(() => {
+    if (live.data === null || all.view === null) return;
+    const kept = keepLastGood("work", { ...live.data, view: all.view });
+    if (kept) setLastGood(kept);
+  }, [live.data, all.view]);
 
-  // A job at work moves in seconds, so while one runs the list is read again every few seconds, not every thirty.
+  // A job at work on the other computer moves in seconds, so while one runs it is read again every few seconds.
   const atWork = online && (live.data?.rows ?? []).some((j) => inFilter(j, "running"));
   const loadRef = useRef(load);
   loadRef.current = load;
@@ -241,11 +146,6 @@ export function Work({ focus = null, now = new Date() }: { focus?: WorkFocus | n
     if (!atWork) return;
     return watchWork(() => loadRef.current(), () => document.hidden);
   }, [atWork]);
-
-  const pickFilter = (next: Filter) => {
-    opened.current = true;
-    setFilter(next);
-  };
 
   useEffect(() => {
     if (!online) {
@@ -262,56 +162,31 @@ export function Work({ focus = null, now = new Date() }: { focus?: WorkFocus | n
     : null;
   const jobs = stale !== null ? stale.data.rows : live.data?.rows ?? null;
   const approvals = stale !== null ? stale.data.waiting : live.data?.waiting ?? null;
-  const loadError = live.error;
-  const loading = live.loading;
-  const shownLoading = useShownLoading(loading);
   const canAct = online && !offlineNow;
+  const view = stale !== null ? stale.data.view ?? all.view : all.view;
+  const lost = view !== null ? null : all.lost ?? live.error;
+  const shownLoading = useShownLoading(view === null && lost === null && online);
   const workshopSetUp = useWorkshopSetUp(canAct);
   const staleLineText = stale !== null ? staleWords(stale.entry.savedAt) : null;
   const spendNow = stale !== null ? (cachedWork?.spend ?? null) : (live.data?.spend ?? null);
   const spend = spendSummary(spendNow, spentToday(jobs ?? [], now));
   const spendOfflineNote = stale !== null ? staleLineText : null;
-  const fresh = new Set<string>(stale === null ? live.newKeys : []);
-  const surface = workSurface({
-    online: stale !== null ? true : online,
-    loading: stale !== null ? false : loading || shownLoading,
-    error: stale !== null ? null : loadError,
-    jobs,
-    approvals,
-    filter,
-  });
-  const ended = filter === "running" && (surface.kind === "empty" || surface.kind === "one" || surface.kind === "many")
-    ? justFinished(jobs, now) : [];
   const focusState = workFocus({ focus, jobs, approvals });
   const targetKey = focusState.kind === "target" ? focusState.card.key : null;
   const focusAddress = focus?.address ?? null;
-  const focusFilter = focusState.kind === "target" ? focusState.filter : null;
 
+  // An address that names a job opens it; one that names a question goes to the question.
   useEffect(() => {
-    if (focusAddress === null) {
-      appliedFocus.current = null;
-      return;
-    }
-    if (focusState.kind !== "target" || focusFilter === null) return;
-    if (appliedFocus.current === focusAddress) return;
-    appliedFocus.current = focusAddress;
-    opened.current = true;
-    setFilter(focusFilter);
-  }, [focusAddress, focusFilter, focusState.kind]);
-
-  useEffect(() => {
-    if (focusState.kind !== "target" || focusFilter === null) return;
-    if (filter !== focusFilter) return;
-    if (shownFocus.current === focusState.focus.address) return;
+    if (focusAddress === null) { shownFocus.current = null; return; }
+    if (focusState.kind !== "target" || shownFocus.current === focusAddress) return;
+    if (focusState.card.kind === "job") { shownFocus.current = focusAddress; openJob(focusState.card.id); return; }
     const card = targetCardRef.current;
     if (card === null) return;
-    shownFocus.current = focusState.focus.address;
+    shownFocus.current = focusAddress;
     if (typeof card.scrollIntoView === "function") card.scrollIntoView({ block: "center" });
     if (typeof card.focus === "function") card.focus({ preventScroll: true });
-  }, [focusState.kind, targetKey, focusFilter, focusAddress, filter, surface.kind]);
-  const selected = selectedId === null || surface.kind === "offline"
-    ? null
-    : jobs?.find((j) => j.id === selectedId) ?? null;
+  }, [focusState.kind, targetKey, focusAddress, view]);
+  const selected = selectedId === null || !online ? null : jobs?.find((j) => j.id === selectedId) ?? null;
 
   // A panel already open may be put away behind a newer one, so asking for it again shows it.
   const openJob = (id: string) => { setSelectedId(id); frontPanel("job"); };
@@ -338,7 +213,6 @@ export function Work({ focus = null, now = new Date() }: { focus?: WorkFocus | n
     const started = await startJob(body);
     const waitingForYes = Boolean(started.approvalId);
     setNewJobOpen(false);
-    pickFilter(waitingForYes ? "needs-you" : "running");
     await load();
     setToast({ id: Date.now(), text: startedToastLine(waitingForYes, workshopSetUpNow()) });
   };
@@ -382,22 +256,120 @@ export function Work({ focus = null, now = new Date() }: { focus?: WorkFocus | n
     }
   };
 
+  const tell = (words: string): void => setToast({ id: Date.now(), text: words, error: true });
+
+  // ---- standing jobs: the one that is open, a new one, and one that is changed
+  const standing = useJobs(canAct);
+  const openStanding = (id: number): void => { setSelectedId(null); setPanel(null); setMaking(null); standing.setFailed(null); standing.setChosen(id); standing.look(); frontPanel("standing"); };
+  const beginStanding = (form: Partial<StandingForm>): void => { standing.setChosen(null); setPanel(null); setEditing(null); setMaking(form); frontPanel(STANDING_NEW); };
+  const edit = (id: number): void => {
+    const job = standing.view?.jobs.find((j) => j.id === id);
+    if (job === undefined) { tell("It is being read. Try again in a moment."); standing.look(); return; }
+    setPanel(null);
+    setEditing(id);
+    setMaking(formOf(job));
+    frontPanel(CHANGE_TITLE);
+  };
+  const begun = useRef<Partial<StandingForm>>({});
+  if (making !== null) begun.current = making;
+
+  // ---- changes to code: what is needed to ask for one is read when it is asked for
+  const withBuilding = (then: () => void): void => {
+    void api.building().then((v) => { setBuilding(v); then(); }).catch((e: unknown) => tell(said(e)));
+  };
+  const beginChange = (): void => withBuilding(() => { standing.setChosen(null); setMaking(null); setPanel(null); setChanging(true); frontPanel(BUILDING_NEW); });
+
+  const open = (i: WorkItem): void => {
+    const id = i.key.slice(i.key.indexOf(":") + 1);
+    if (i.kind === "job") openJob(id);
+    else if (i.kind === "standing" && !(i.state === "you" && i.opens !== null)) openStanding(Number(id));
+    else if (i.opens !== null) openAddress(i.opens);
+  };
+  const doing = useWorkDoing(tell, { change: (i) => edit(Number(i.key.slice("standing:".length))) });
+  const everything = async (): Promise<void> => {
+    if (!canAct) { tell(WORK_NOT_SENT); return; }
+    try { await holdWork(view?.held === null); } catch (e) { tell(said(e)); }
+  };
+
   // The jobs of a second computer have a place here only where there is one, or where some were kept.
-  const other = workshopSetUp === true || surface.kind === "error" || (jobs ?? []).length > 0 || (approvals ?? []).length > 0;
+  const other = workshopSetUp === true || (jobs ?? []).length > 0 || (approvals ?? []).length > 0;
   const waiting = approvals ?? [];
-  const base = jobs === null ? null : counts(jobs);
-  const total = base === null || jobs === null ? null : { ...base, "needs-you": needsYouCount(jobs, waiting) };
-  const options = filterOptions(total);
-  const rowsLabel = surface.kind === "one" || surface.kind === "many"
-    ? surface.filter === "needs-you"
-      ? WORK_GROUP_JOBS
-      : surface.filter === "finished" ? "Finished jobs" : "Running jobs"
-    : "Jobs";
+  // A job whose question stands here as a question is not a row as well.
+  const items = (view?.items ?? []).filter((i) => !waiting.some((a) => i.key === `job:${a.jobId}`));
+  const { going, standing: by } = groups(items);
+  const held = view?.held !== null && view?.held !== undefined;
+  const why = canAct ? undefined : WORK_OFFLINE_WHY;
+  const chosen = standing.job === null ? selected === null ? null : `job:${selected.id}` : `standing:${standing.job.id}`;
+  const never = view !== null && items.length === 0 && waiting.length === 0;
+
+  const news = [
+    { label: "Ask for something now", line: "It is answered in Chat, and goes on when you leave", icon: MessageSquare, onPress: () => openAddress("/chat") },
+    { label: "Something on repeat", line: "Done again at the time you set", icon: Repeat, onPress: () => beginStanding({}) },
+    { label: "A change to your code", line: "Made on a copy, checked, and put in by you", icon: Hammer, onPress: beginChange },
+    { label: "Compare AIs", line: "The same work for several, and you choose", icon: Columns3, onPress: () => openAddress(COMPARE_PATH) },
+    ...(other ? [{ label: "A job on another computer", line: "Research from files or the web", icon: Monitor, onPress: openNewJob }] : []),
+  ];
+  const more = [
+    { label: "Your code and its key", icon: FolderGit2, onPress: () => withBuilding(() => { setPanel("code"); frontPanel(BUILDING_CODE); }) },
+    ...(spend === null ? [] : [{ label: "Spending and the limit", icon: PiggyBank, onPress: () => setSpendOpen(true) }]),
+    ...(other ? [{ label: "Schedules on another computer", icon: CalendarClock, onPress: () => { setPanel("schedules"); frontPanel("Schedules"); } }] : []),
+  ];
+
+  const group = (g: Group) => (
+    <section key={g.id} aria-label={g.title} className="min-w-0">
+      <SectionHeader title={g.title} count={g.items.length + (g.id === "you" ? waiting.length : 0)} />
+      {g.id === "you" && questions}
+      <WorkRows title={g.title} items={g.items} now={now} onOpen={open} onDo={doing.press} tell={tell} selected={chosen} sorts={g.id === "next"} />
+    </section>
+  );
+  const questions = waiting.length > 0 && (
+    <ul className="my-3 flex flex-col gap-3" aria-label="Questions">
+      {waiting.map((a) => {
+        const busy = answering?.id === a.id
+          ? (answering.answer === "approve" ? "approve" : "refuse")
+          : undefined;
+        const card = approvalCard({
+          jobTitle: a.jobTitle,
+          amountMinor: a.amountPence,
+          reason: a.reason,
+          askedAt: a.createdAt,
+          expiresAt: a.expiresAt,
+          state: "waiting",
+        }, now);
+        const target = targetKey === `approval:${a.id}`;
+        return (
+          <li key={a.id} ref={target ? (el) => { targetCardRef.current = el; } : undefined}
+            tabIndex={target ? -1 : undefined}
+            aria-current={target ? "true" : undefined}
+            className={cx("relative flex flex-col gap-1 rounded-card",
+              target && "ring-2 ring-accent ring-offset-2 ring-offset-canvas")}>
+            <ApprovalCard a={approvalFor(a, jobs?.find((j) => j.id === a.jobId)?.spentPence ?? 0)}
+              top={card.top} deadline={card.note} tone={card.tone} busy={busy}
+              disabled={!canAct} why={why}
+              onApprove={() => void answer(a.id, "approve")}
+              onRefuse={() => void answer(a.id, "decline")}
+              onOpen={jobs?.some((j) => j.id === a.jobId) ? () => openJob(a.jobId) : undefined} />
+          </li>
+        );
+      })}
+    </ul>
+  );
 
   return (
     // On a desk an open sheet stands beside the page, not under it.
     <div className="lg:flex [&>main]:min-w-0">
-      <Page title="Work" line={spend !== null && (
+      <Page title="Work" wide="full" actions={(
+        <>
+          {(held || items.some((i) => ["working", "next", "repeat"].includes(i.state))) && (
+            <Button look={held ? "primary" : "secondary"} icon={held ? CirclePlay : Pause} waiting={all.busy.has("all")} disabled={!canAct} why={why} onClick={() => { void everything(); }}>{held ? "Carry on" : "Pause all"}</Button>
+          )}
+          <MoreMenu label="New work" items={canAct ? news : []} button={{ words: "New", icon: Plus }} />
+          <MoreMenu label="More about work" items={canAct ? more : []} />
+        </>
+      )} line={(
+        <>
+          {view !== null && !never && <p role="status">{countWords(items, held)}{held && " What was done is kept, and nothing starts until you carry on. Chat still answers."}</p>}
+          {spend !== null && (spend.monthPence > 0 || spend.tone !== "ordinary") && (
         <button type="button" onClick={() => setSpendOpen(true)}
           className={cx("inline-block max-w-full min-h-tap py-2 text-left underline decoration-border-strong underline-offset-4 transition-colors duration-fast ease-out hover:text-text active:text-text-secondary",
             spend.tone === "warning" ? "text-attention" : spend.tone === "danger" ? "text-danger" : "text-text-secondary")}>
@@ -405,130 +377,37 @@ export function Work({ focus = null, now = new Date() }: { focus?: WorkFocus | n
             ? <span key={index} className="tabular font-medium text-text">{part.text}</span>
             : <span key={index}>{part.text}</span>)}
         </button>
+          )}
+        </>
       )}>
-        <p role="status" className="sr-only">
-          {surface.kind === "empty" && ended.length > 0 ? justFinishedWords(ended) : workAnnouncement(surface)}
-        </p>
         {staleLineText !== null && (
           <p role="status" className="mb-4 break-words text-md lg:text-sm text-text-secondary">{staleLineText}</p>
         )}
-        <StandingSection beside={beside} online={canAct} now={now} />
-        <BuildingSection beside={beside} online={canAct} />
-        {other && <>
-        <div className="mt-16"><SectionHeader title={WORK_OTHER_TITLE} /></div>
-        <div className="mb-8 mt-3 flex flex-col gap-6 lg:flex-row-reverse lg:items-center lg:justify-between">
-          <div>
-            <Button look="secondary" icon={Plus} onClick={openNewJob}
-              disabled={!canAct} why={!canAct ? WORK_OFFLINE_WHY : undefined}>New job</Button>
-          </div>
-          <Segmented label="Show" small value={filter} onChange={pickFilter} options={options} />
-        </div>
-        {focusState.kind === "gone"
-          && surface.kind !== "offline"
-          && surface.kind !== "loading"
-          && surface.kind !== "error" && (
+        {focusState.kind === "gone" && (
           <p role="status" className="mb-4 text-md lg:text-sm text-text-secondary">{focusState.line}</p>
         )}
-        {surface.kind === "offline" && (
-          <Empty icon={CloudOff} title={surface.title}
-            action={<Button look="secondary" disabled why={surface.why}>
-              {WORK_RETRY_LABEL}
-              <span className="sr-only">{". "}{surface.why}</span>
-            </Button>}>
-            {surface.body}
+        {view === null && !online && (
+          <Empty icon={CloudOff} title={WORK_OFFLINE_TITLE}
+            action={<Button look="secondary" disabled why={WORK_OFFLINE_WHY}>{WORK_RETRY_LABEL}</Button>}>
+            {WORK_OFFLINE_BODY}
           </Empty>
         )}
-        {surface.kind === "loading" && shownLoading && (
-          <div aria-busy="true" className="flex flex-col gap-3">
-            <span className="sr-only">{surface.label}</span>
-            <SkeletonCard />
-            <SkeletonCard />
-            <SkeletonCard />
+        {view === null && online && lost === null && shownLoading && <SkeletonRows rows={3} label="Loading the work" />}
+        {view === null && online && lost !== null && <ErrorState title="Couldn't load the work" reason={lost} onRetry={() => { void lookAtWork(); void load(); }} />}
+        {never && <Nothing onStanding={beginStanding} onChange={beginChange} disabled={!canAct} />}
+        {view !== null && !never && (
+          <div className="work-columns">
+            {(going.length > 0 || waiting.length > 0) && (
+              <div className="flex min-w-0 flex-col gap-10">
+                {waiting.length > 0 && !going.some((g) => g.id === "you") && (
+                  <section aria-label="For you" className="min-w-0"><SectionHeader title="For you" count={waiting.length} />{questions}</section>
+                )}
+                {going.map(group)}
+              </div>
+            )}
+            {by.length > 0 && <div className="flex min-w-0 flex-col gap-10">{by.map(group)}</div>}
           </div>
         )}
-        {surface.kind === "error" && (
-          <ErrorState title={surface.title} reason={surface.reason} onRetry={() => void load()} />
-        )}
-        {surface.kind === "empty" && ended.length === 0 && (
-          <Empty icon={EMPTY_ICONS[surface.filter]} title={surface.title}>
-            {surface.body}
-          </Empty>
-        )}
-        {(surface.kind === "one" || surface.kind === "many") && (
-          <>
-            {surface.approvals.length > 0 && (
-              <section aria-label={WORK_GROUP_APPROVALS} className="mb-6">
-                <SectionHeader title={WORK_GROUP_APPROVALS} count={surface.approvals.length} />
-                <ul className="flex flex-col gap-3" aria-label={WORK_GROUP_APPROVALS}>
-                  {surface.approvals.map((a) => {
-                    const busy = answering?.id === a.id
-                      ? (answering.answer === "approve" ? "approve" : "refuse")
-                      : undefined;
-                    const card = approvalCard({
-                      jobTitle: a.jobTitle,
-                      amountMinor: a.amountPence,
-                      reason: a.reason,
-                      askedAt: a.createdAt,
-                      expiresAt: a.expiresAt,
-                      state: "waiting",
-                    }, now);
-                    const target = targetKey === `approval:${a.id}`;
-                    return (
-                      <li key={a.id} ref={target ? (el) => { targetCardRef.current = el; } : undefined}
-                        tabIndex={target ? -1 : undefined}
-                        aria-current={target ? "true" : undefined}
-                        className={cx("relative flex flex-col gap-1 rounded-card",
-                          target && "ring-2 ring-accent ring-offset-2 ring-offset-canvas")}>
-                        {fresh.has(`approval:${a.id}`) && (
-                          <span className="pointer-events-none absolute -top-2 right-4 z-10"><Tag>New</Tag></span>
-                        )}
-                        <ApprovalCard a={approvalFor(a, jobs?.find((j) => j.id === a.jobId)?.spentPence ?? 0)}
-                          top={card.top} deadline={card.note} tone={card.tone} busy={busy}
-                          disabled={!canAct} why={!canAct ? WORK_OFFLINE_WHY : undefined}
-                          onApprove={() => void answer(a.id, "approve")}
-                          onRefuse={() => void answer(a.id, "decline")}
-                          onOpen={jobs?.some((j) => j.id === a.jobId) ? () => openJob(a.jobId) : undefined} />
-                      </li>
-                    );
-                  })}
-                </ul>
-              </section>
-            )}
-            {surface.rows.length > 0 && (
-              <section aria-label={rowsLabel}>
-                {surface.filter === "needs-you" && (
-                  <SectionHeader title={WORK_GROUP_JOBS} count={surface.rows.length} />
-                )}
-                <ul className="flex flex-col gap-3" aria-label={rowsLabel}>
-                  {surface.rows.map((j) => {
-                    const target = targetKey === `job:${j.id}`;
-                    return (
-                      <li key={j.id} ref={target ? (el) => { targetCardRef.current = el; } : undefined}
-                        tabIndex={target ? -1 : undefined} className="relative">
-                        {fresh.has(`job:${j.id}`) && (
-                          <span className="pointer-events-none absolute -top-2 right-4 z-10"><Tag>New</Tag></span>
-                        )}
-                        {surface.filter === "finished"
-                          ? <FinishedJobCard row={j} now={now} current={target} onOpen={() => openJob(j.id)} />
-                          : <JobCard job={toJob(j)} current={target} waitingLine={queuedWorkshopLine(j.status, workshopSetUp)} onOpen={() => openJob(j.id)} />}
-                      </li>
-                    );
-                  })}
-                </ul>
-              </section>
-            )}
-          </>
-        )}
-        {ended.length > 0 && (
-          <section aria-label={WORK_JUST_FINISHED} className={surface.kind === "empty" ? undefined : "mt-6"}>
-            <SectionHeader title={WORK_JUST_FINISHED} />
-            <ul className="flex flex-col gap-3" aria-label={WORK_JUST_FINISHED}>
-              {ended.map((j) => <li key={j.id}><FinishedJobCard row={j} now={now} onOpen={() => openJob(j.id)} /></li>)}
-            </ul>
-          </section>
-        )}
-        {surface.kind !== "offline" && <div className="mt-12"><SchedulesSection beside={beside} /></div>}
-        </>}
       </Page>
       <div ref={setBeside} className="contents" />
       <NewJobSheet open={newJobOpen && canAct} onClose={() => setNewJobOpen(false)} onStart={start} />
@@ -536,7 +415,44 @@ export function Work({ focus = null, now = new Date() }: { focus?: WorkFocus | n
       <SpendSheet open={spendOpen} summary={spend} offlineNote={spendOfflineNote}
         onClose={() => setSpendOpen(false)} onChanged={() => void load()}
         onOpenJob={(id) => { setSpendOpen(false); openJob(id); }} />
+      {standing.view !== null && (
+        <>
+          <NewSheet open={making !== null} start={begun.current} view={standing.view} edit={editing} onClose={() => { setMaking(null); setEditing(null); }}
+            onMade={(v) => { standing.setView(v); setMaking(null); void lookAtWork(); if (editing === null) { setMade(v.made); if (v.made !== null) standing.setChosen(v.made); } setEditing(null); }} />
+          <OneSheet job={making === null ? standing.job : null} fresh={standing.job !== null && standing.job.id === made} now={now} busy={standing.busy} failed={standing.failed} onClose={() => standing.setChosen(null)}
+            onDo={(what) => { void standing.act(what).then(() => lookAtWork()); }} onEnd={() => setEnding(true)} onEdit={() => { if (standing.job !== null) edit(standing.job.id); }} />
+          <EndDialog open={ending && standing.job !== null} onEnd={() => { setEnding(false); void standing.act("end").then(() => lookAtWork()); }} onCancel={() => setEnding(false)} />
+        </>
+      )}
+      {building !== null && changing && <NewChangeSheet open view={building} onClose={() => setChanging(false)} onView={setBuilding} onMade={() => { setChanging(false); void lookAtWork(); }} />}
+      {building !== null && <CodeSheet open={panel === "code"} view={building} onClose={() => setPanel(null)} onView={setBuilding} />}
+      <Sheet open={panel === "schedules"} title="Schedules" onClose={() => { setPanel(null); void lookAtWork(); }}><SchedulesSection beside={beside} /></Sheet>
+      {doing.drawn}
       <Toast toast={toast} onGone={() => setToast(null)} />
     </div>
+  );
+}
+
+/** Before there is any work: what there could be, each a press away. */
+function Nothing({ onStanding, onChange, disabled }: { onStanding: (form: Partial<StandingForm>) => void; onChange: () => void; disabled: boolean }) {
+  const ways = [
+    ...STARTERS.map((s) => ({ key: s.ask, icon: Repeat, title: s.ask.trim().replace(/:$/, ""), line: s.line, press: () => onStanding({ ...s.form, ask: s.ask }) })),
+    { key: "change", icon: Code, title: "Change one of your own products", line: "Say it in a sentence. An AI makes it on a copy, your checks run, and you put it in", press: onChange },
+  ];
+  return (
+    <section aria-label="Ways to begin" className="flex flex-col gap-4">
+      <p className="max-w-reading text-lg text-text">AGNTI works while you do something else. Give it something to do.</p>
+      <ul className="ways">
+        {ways.map(({ key, icon: Icon, title, line, press }) => (
+          <li key={key} className="flex">
+            <button type="button" onClick={press} disabled={disabled} className="flex min-h-tap w-full flex-col items-start gap-2 rounded-card border border-border p-5 text-left transition-colors duration-fast ease-out hover:border-border-control hover:bg-surface-hover active:bg-surface-selected">
+              <Icon aria-hidden className="size-5 text-text-secondary" strokeWidth={1.75} />
+              <span className="text-lg text-text">{title}</span>
+              <span className="text-sm text-text-secondary">{line}</span>
+            </button>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }

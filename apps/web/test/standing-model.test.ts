@@ -12,13 +12,13 @@ const ais: StandingAi[] = [{ id: "local", name: "Local AI", web: false, notes: t
 test("how a job stands is said in one line", () => {
   assert.deepEqual(stateWords(job(), NOW), { words: "Last ran today at 16:00. Next on Monday the 4th at 07:00.", bad: false });
   assert.equal(stateWords(job({ nextRunAt: iso(30, 7), lastAt: iso(28, 7) }), NOW).words, "Last ran yesterday at 07:00. Next tomorrow at 07:00.");
-  assert.deepEqual(stateWords(job({ problem: "Its limit is reached.", nextRunAt: null }), NOW), { words: "It did not work today at 16:00. Its limit is reached. It does not run by itself until it has worked once. Press Run it now to try again.", bad: true });
+  assert.deepEqual(stateWords(job({ problem: "Its limit is reached.", nextRunAt: null }), NOW), { words: "It did not work today at 16:00. Its limit is reached. It does not run by itself until it has worked once. Press Run now to try again.", bad: true });
   assert.match(stateWords(job({ problem: "No." }), NOW).words, /No\. AGNTI tries again on Monday the 4th at 07:00\.$/);
   assert.match(stateWords(job({ problem: "No.", nextRunAt: iso(29, 16, 20) }), NOW).words, /No\. AGNTI tries again as soon as it can\.$/);
   assert.match(stateWords(job({ problem: "No.", paused: true }), NOW).words, /No\. It is paused, and does not run until you let it\.$/);
   assert.equal(stateWords(job({ nextRunAt: iso(28, 7) }), NOW).words, "Last ran today at 16:00. It was due yesterday at 07:00, and runs as soon as it can.");
   assert.equal(onceWords([job()]), "It runs once now, so you can see what it gives. When it has worked once, it runs by itself.");
-  assert.match(onceWords([job({ running: true })]), /^Another one is running, so press Run it now on this one when that is done\./);
+  assert.match(onceWords([job({ running: true })]), /^Another one is running, so it runs once when that is done/);
   assert.match(stateWords(job({ running: true, problem: "x" }), NOW).words, /working on it now/);
   assert.match(stateWords(job({ paused: true }), NOW).words, /^Paused/);
   assert.match(stateWords(job({ nextRunAt: null, lastAt: null }), NOW).words, /has not run yet/);

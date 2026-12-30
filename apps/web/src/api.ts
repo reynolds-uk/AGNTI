@@ -14,6 +14,8 @@ import { parsePickedAis } from "./picked-model.ts";
 import type { Picked, PickedAis } from "./picked-model.ts";
 import { parseFound, parseMail, parseMailboxes, parseWaiting } from "./mail-model.ts";
 import type { FoundMail, MailboxesView, OneMail, WaitingView } from "./mail-model.ts";
+import { parseWork } from "../../../packages/shared/src/work-item.ts";
+import type { WorkDo, WorkView } from "../../../packages/shared/src/work-item.ts";
 import { parseBuilding, parseChange, parsePages } from "./building-model.ts";
 import type { BuildingView, PageView, WholeChange } from "./building-model.ts";
 import { parseBrief } from "./project-brief-model.ts";
@@ -507,7 +509,14 @@ const isBuilding = (value: unknown): value is Record<string, unknown> => parseBu
 const isPages = (value: unknown): value is Record<string, unknown> => parsePages(value) !== null;
 const isChange = (value: unknown): value is Record<string, unknown> => parseChange(value) !== null;
 
+const isWork = (value: unknown): value is Record<string, unknown> => parseWork(value) !== null;
+
 export const api = {
+  // All work in one list, and what can be done to any of it.
+  work: async (): Promise<WorkView> => parseWork(await call("GET", "/api/work", undefined, isWork))!,
+  workDo: async (key: string, what: WorkDo, words?: string): Promise<WorkView> => parseWork(await call("POST", "/api/work/do", { key, what, ...(words === undefined ? {} : { words }) }, isWork, BRING_IN_TIMEOUT_MS))!,
+  workMove: async (key: string, before: string | null): Promise<WorkView> => parseWork(await call("POST", "/api/work/move", { key, before }, isWork))!,
+  workHold: async (held: boolean): Promise<WorkView> => parseWork(await call("POST", "/api/work/hold", { held }, isWork, CALENDAR_TIMEOUT_MS))!,
   // Changes to a project's code: asked for here, made by an AI on a copy, and put in by the owner only.
   building: async (): Promise<BuildingView> => parseBuilding(await call("GET", "/api/building", undefined, isBuilding))!,
   buildingAsk: async (body: { ask: string; projectId: number; ai: string; from: string | null }): Promise<BuildingView> => parseBuilding(await call("POST", "/api/building", body, isBuilding))!,
@@ -516,7 +525,7 @@ export const api = {
   buildingCode: async (projectId: number, body: { repo: string; branch: string | null; checks: string[] | null }): Promise<BuildingView> => parseBuilding(await call("PUT", `/api/building/code/${projectId}`, body, isBuilding, CALENDAR_TIMEOUT_MS))!,
   buildingCodeAway: async (projectId: number): Promise<BuildingView> => parseBuilding(await call("DELETE", `/api/building/code/${projectId}`, {}, isBuilding))!,
   buildingOne: async (id: string): Promise<WholeChange> => parseChange(await call("GET", `/api/building/${encodeURIComponent(id)}`, undefined, isChange))!,
-  buildingDo: async (id: string, what: "stop" | "put-in" | "branch" | "throw-away"): Promise<WholeChange> => parseChange(await call("POST", `/api/building/${encodeURIComponent(id)}/${what}`, {}, isChange, BRING_IN_TIMEOUT_MS))!,
+  buildingDo: async (id: string, what: "stop" | "pause" | "go" | "again" | "more" | "put-in" | "branch" | "throw-away", more: { words?: string; ai?: string } = {}): Promise<WholeChange> => parseChange(await call("POST", `/api/building/${encodeURIComponent(id)}/${what}`, more, isChange, BRING_IN_TIMEOUT_MS))!,
   buildingPages: async (id: string): Promise<PageView[]> => parsePages(await call("GET", `/api/building/${encodeURIComponent(id)}/pages`, undefined, isPages, BRING_IN_TIMEOUT_MS))!,
   // The calendars, for reading only: an address goes in and never comes out, and there is no call that changes an event.
   calendars: async (): Promise<CalendarsView> => parseCalendars(await call("GET", "/api/calendars", undefined, isCalendars))!,
@@ -554,7 +563,8 @@ export const api = {
     const got = await call("GET", `/api/standing/from/${encodeURIComponent(chatId)}/${turnId}`, undefined, (v): v is Record<string, unknown> => isStanding(v) && readFrom(v.from) !== null);
     return { view: parseStanding(got)!, from: readFrom(got.from)! };
   },
-  standingDo: async (id: number, what: "run" | "pause" | "resume" | "end"): Promise<StandingView> => parseStanding(await call("POST", `/api/standing/${id}/${what}`, {}, isStanding))!,
+  standingChange: async (id: number, body: Omit<StandingBody, "from" | "web">): Promise<StandingView> => parseStanding(await call("POST", `/api/standing/${id}/change`, body, isStanding))!,
+  standingDo: async (id: number, what: "run" | "stop" | "pause" | "resume" | "end"): Promise<StandingView> => parseStanding(await call("POST", `/api/standing/${id}/${what}`, {}, isStanding))!,
   brief: async (id: number) => parseBrief(await call("GET", `/api/projects/${id}/brief`, undefined, isBrief))!,
   // Every project on one page, and the asking for each to be read by the AI the owner chose.
   across: async (): Promise<AcrossView> => parseAcross(await call("GET", "/api/across", undefined, isAcross))!,

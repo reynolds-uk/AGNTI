@@ -31,9 +31,16 @@ function NavBadge({ badge, className }: { badge: string; className?: string }) {
 }
 
 /** The phone tab bar, shared by the app and the gallery. */
-export function FrameTabs({ items, onGo, typing = false, inline = false }: {
+/** Something is being done now. It moves, and what it says is for whoever does not see it. */
+function AtWork({ count, className }: { count: number; className?: string }) {
+  return <span className={cx("inline-flex shrink-0 items-center", className)}><span aria-hidden className="size-2 rounded-pill bg-text pulse" /><span className="sr-only">, {count} working</span></span>;
+}
+
+export function FrameTabs({ items, onGo, working = 0, typing = false, inline = false }: {
   items: readonly FrameNavItem[];
   onGo: (tab: Tab) => void;
+  /** How much is being done now. */
+  working?: number;
   typing?: boolean;
   inline?: boolean;
 }) {
@@ -53,6 +60,7 @@ export function FrameTabs({ items, onGo, typing = false, inline = false }: {
                   item.current ? "font-bold text-text" : "font-medium text-text-tertiary active:text-text-secondary")}>
                 <span className={item.current ? "nav-here" : undefined}>{item.label}</span>
                 {item.badge !== null && <NavBadge badge={item.badge} />}
+                {item.tab === "work" && working > 0 && <AtWork count={working} />}
               </button>
             </li>
           );
@@ -63,9 +71,10 @@ export function FrameTabs({ items, onGo, typing = false, inline = false }: {
 }
 
 /** The side navigation list, shared by the app and the gallery. */
-export function FrameSideNav({ items, onGo, quiet = [], onQuiet }: {
+export function FrameSideNav({ items, onGo, working = 0, quiet = [], onQuiet }: {
   items: readonly FrameNavItem[];
   onGo: (tab: Tab) => void;
+  working?: number;
   quiet?: readonly FrameDestination[];
   onQuiet?: (id: FrameDestination["id"]) => void;
 }) {
@@ -86,6 +95,7 @@ export function FrameSideNav({ items, onGo, quiet = [], onQuiet }: {
                 </span>
                 <span className={cx("sr-only min-w-0 break-words xl:not-sr-only", item.current && "xl:nav-here")}>{item.label}</span>
                 {item.badge !== null && <NavBadge badge={item.badge} />}
+                {item.tab === "work" && working > 0 && <AtWork count={working} className="xl:hidden" />}
               </button>
             </li>
           );

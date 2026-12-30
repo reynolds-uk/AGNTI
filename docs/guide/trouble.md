@@ -24,7 +24,8 @@ It says what is running. **System** in the app says the same in more detail, wit
 | "could pass your monthly limit" | Raise it on **Work**, or choose a plan or a local AI. See [Your monthly limit](limit.md) |
 | An answer knows nothing of your work | Look under your question. "Without your notes" means that the AI [may not read them](privacy.md) |
 | No notices come | Press **Send a test notice** under **System**, **Status**, on the phone. See [Notices](phone.md#notices) |
-| A standing job did not run | Open it on **Work**. It says why, and **Run it now** tries again |
+| A standing job did not run | Open it on **Work**. It says why, and **Run now** tries again |
+| Nothing starts | See if Work says "Everything is paused", and press **Carry on** |
 
 `cd ~/agnti` and then `npm run doctor` checks the settings one by one.
 

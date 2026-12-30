@@ -1,5 +1,5 @@
 // Today's rows: each promise group or activity row the Today screen draws.
-import { ArrowUp, Check, ChevronRight } from "lucide-react";
+import { ArrowUp, Check, ChevronDown, ChevronRight } from "lucide-react";
 import type { ActivityRow } from "../activity-model.ts";
 import type { Brief } from "../brief-model.ts";
 import { BRIEF_STALE_NOTE, briefView } from "../brief-model.ts";
@@ -114,7 +114,7 @@ export function TodayRow({ line, isNew, onOpen, onDone, busy, offline }: {
             className={cx(
               "btn inline-flex size-11 shrink-0 items-center justify-center rounded-pill text-text-secondary",
               "transition-colors duration-fast ease-out",
-              "enabled:hover:bg-surface-hover enabled:hover:text-text enabled:active:bg-surface-selected",
+              "enabled:hover:bg-surface-hover enabled:active:bg-surface-selected",
               "focus-visible:-outline-offset-2 disabled:text-text-disabled aria-disabled:text-text-disabled",
               "disabled:cursor-not-allowed aria-disabled:cursor-not-allowed",
             )}>
@@ -134,16 +134,18 @@ export function PromiseGroupHeader({ group, more, open, onToggle }: {
   onToggle: () => void;
 }) {
   return (
-    <div className="flex min-h-tap items-center justify-between gap-2 [&>h2]:mb-0">
-      <SectionHeader title={group.title} count={group.lines.length + more} />
+    <h2 className="-ml-3 flex">
       <button type="button" aria-expanded={open} onClick={onToggle}
-        className={cx("btn -mr-3 h-11 shrink-0 rounded-pill px-3 text-md font-medium text-text-secondary lg:h-10 lg:text-sm",
+        className={cx("btn inline-flex min-h-tap items-center gap-2 rounded-control px-3 text-md font-semibold text-text lg:min-h-10",
           "transition-colors duration-fast ease-out",
           "enabled:hover:bg-surface-hover enabled:hover:text-text enabled:active:bg-surface-selected",
           "focus-visible:-outline-offset-2")}>
-        {open ? TODAY_GROUP_HIDE : TODAY_GROUP_SHOW}
+        {group.title}
+        <span className="font-mono tabular font-normal text-text-tertiary">{group.lines.length + more}</span>
+        <span className="sr-only">{open ? TODAY_GROUP_HIDE : TODAY_GROUP_SHOW}</span>
+        <ChevronDown aria-hidden className={cx("size-4 text-text-tertiary transition-transform duration-fast", open && "rotate-180")} strokeWidth={1.75} />
       </button>
-    </div>
+    </h2>
   );
 }
 
@@ -259,7 +261,7 @@ export function WeekStrip({ days, onOpen }: { days: readonly WeekDay[]; onOpen: 
 /** The way into Chat from Today: it stands where Chat's own box stands. */
 export function AskBar({ onAsk }: { onAsk: () => void }) {
   return (
-    <div className="ask-bar mt-auto">
+    <div className="ask-bar mt-auto w-full max-w-content">
       <button type="button" onClick={onAsk}
         className="flex min-h-tap w-full items-center justify-between gap-3 rounded-pill bg-field py-1.5 pl-6 pr-2 text-left text-md text-text-tertiary transition-colors duration-fast ease-out hover:bg-surface-selected active:bg-surface-selected">
         {CHAT_COMPOSER_HINT}

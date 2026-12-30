@@ -126,6 +126,8 @@ export async function tick(
   };
 
   const going = jobs.running();
+  /** The owner may have let it go while it was asked. Then what it says now is not taken in. */
+  const gone = (id: string): boolean => !jobs.running().some((j) => j.id === id);
   if (patience !== undefined) for (const key of patience.since.keys()) if (!going.some((j) => j.id === key.slice(key.indexOf(" ") + 1))) patience.since.delete(key);
 
   for (const current of going) {
@@ -135,12 +137,13 @@ export async function tick(
         await d.stop(current.id);
         stopped = true;
       } catch (e) {
+        if (gone(current.id)) continue;
         if (waits(current.id, "stop", e)) { active++; continue; }
         const reason = `the stop was not verified: ${messageOf(e)}`;
         jobs.finish(current.id, "failed", reason);
         lines.push(`${current.id}: failed: ${reason}`);
       }
-      if (stopped) {
+      if (stopped && !gone(current.id)) {
         jobs.finish(current.id, "stopped", null);
         lines.push(`${current.id}: stopped`);
       }
@@ -151,10 +154,13 @@ export async function tick(
     try {
       s = await d.status(current.id);
     } catch (e) {
+      if (gone(current.id)) continue;
       if (waits(current.id, "status", e)) { active++; continue; }
       failed(current.id, e);
       continue;
     }
+
+    if (gone(current.id)) continue;
 
     // The job runner reports an empty line until a job's first step; that is no step, not a blank one.
     const step = plainStep(s.lastStep);
@@ -173,10 +179,13 @@ export async function tick(
     try {
       r = await d.result(current.id);
     } catch (e) {
+      if (gone(current.id)) continue;
       if (waits(current.id, "result", e)) { active++; continue; }
       failed(current.id, e);
       continue;
     }
+
+    if (gone(current.id)) continue;
 
     if (r && (!Number.isSafeInteger(r.pence) || r.pence < 0)) {
       // A spend that cannot be read is an error, never 0; and it must not stop the tick for every other job.

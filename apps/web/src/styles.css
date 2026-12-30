@@ -185,7 +185,7 @@
   .more-menu:popover-open { animation: sheet-in var(--motion-slow) var(--ease-out); }
   @media (min-width: 64rem) {
     .more-menu {
-      inset: auto; position-area: bottom span-right; position-try-fallbacks: flip-block; margin-block: 4px; width: max-content; min-width: 200px; padding: 4px;
+      inset: auto; position-area: bottom span-right; position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline; margin-block: 4px; width: max-content; min-width: 200px; padding: 4px;
       border-radius: var(--radius-card); box-shadow: var(--elevation-menu);
     }
     .more-menu::backdrop { background: transparent; }
@@ -196,6 +196,18 @@
   .search-filter-row { scrollbar-width: none; -ms-overflow-style: none; }
   .search-filter-row::-webkit-scrollbar { display: none; }
 
+
+  /* All work: what is going on, and beside it what stands by, where there is room for both. */
+  .work-columns { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 38rem), 1fr)); gap: 40px 64px; align-items: start; }
+  .ways { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 18rem), 1fr)); gap: 12px; }
+  /* Many projects beside each other on a wide screen. Each row has its line over it, so that the columns read across. */
+  .in-columns > .list-group { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 34rem), 1fr)); column-gap: 32px; }
+  .in-columns > .list-group > .list-row::after { content: ''; position: absolute; z-index: 1; top: 0; left: 16px; right: 16px; height: 1px; background: var(--border); pointer-events: none; }
+  /* The conversations beside the one that is open, as tall as the window. Only a hover shows what can be done to one. */
+  .chats-beside { max-height: calc(100dvh - var(--spacing-top-bar)); scrollbar-width: thin; padding-inline: 16px; margin-inline: -16px; }
+  .drop-before::before, .drop-after::before { content: ''; position: absolute; z-index: 2; inset-inline: 16px; height: 2px; background: var(--text); }
+  .drop-before::before { top: -1px; }
+  .drop-after::before { bottom: -1px; }
 
   /* B2 icon-button tooltip — only on devices that can hover. */
   @media (hover: hover) {
