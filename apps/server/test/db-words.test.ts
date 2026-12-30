@@ -27,7 +27,7 @@ test("the database's own words are for the log, and never for the person", async
       ["/api/system/settings/AGNTI_CONTEXT_WORDS", { value: "900" }, "PUT"],
     ] as const) {
       const r = await fetch(`${s.url}${path}`, { method, headers: { ...H, cookie }, body: JSON.stringify(body) });
-      assert.deepEqual([path, r.status, await r.json()], [path, 400, { error: "This could not be saved as it is. It may be too long. Change it and try again." }]);
+      assert.deepEqual([path, r.status, await r.json()], [path, 500, { error: "something went wrong" }]);
     }
     assert.equal(logged.filter((l) => /secret-table-words/.test(l)).length, 5, "the log has them");
   } finally {
@@ -37,13 +37,19 @@ test("the database's own words are for the log, and never for the person", async
   }
 });
 
-test("a full disk and a record that is busy each have words of their own", () => {
+test("a full disk, a busy record and something too long each have words of their own", () => {
   const db = new DatabaseSync(":memory:");
   db.exec("PRAGMA max_page_count = 3; CREATE TABLE a (x TEXT)");
   let full: unknown;
   try { db.prepare("INSERT INTO a VALUES (?)").run("x".repeat(100_000)); } catch (e) { full = e; }
   assert.deepEqual([dbWords(full)?.status, /no room left/.test(dbWords(full)!.error)], [507, true]);
   db.close();
+  const other = new DatabaseSync(":memory:");
+  other.exec("CREATE TABLE b (x TEXT CHECK (length(x) < 3))");
+  let tooLong: unknown;
+  try { other.prepare("INSERT INTO b VALUES (?)").run("xxxx"); } catch (e) { tooLong = e; }
+  assert.deepEqual([dbWords(tooLong)?.status, /too long/.test(dbWords(tooLong)!.error)], [400, true]);
+  other.close();
   assert.equal(dbWords(Object.assign(new Error("database is locked"), { code: "ERR_SQLITE_ERROR", errcode: 5 }))?.status, 503);
   assert.equal(dbWords(new Error("CHECK constraint failed")), null);
   assert.equal(dbWords(null), null);

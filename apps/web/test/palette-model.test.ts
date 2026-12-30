@@ -21,7 +21,7 @@ import {
 const IDS = [
   "today", "chat", "projects", "work", "new-job",
   "search", "account", "marked-wrong", "system",
-  "system-ais", "system-calendars", "system-setup", "system-settings", "system-health", "system-workers", "system-parts",
+  "system-ais", "system-calendars", "system-mail", "system-setup", "system-settings", "system-health", "system-workers", "system-parts",
   "shortcuts", "gallery",
 ];
 
@@ -85,7 +85,7 @@ test("Open the factory is available only when the factory is set up", () => {
   assert.equal(enter.kind, "run");
   if (enter.kind !== "run") throw new Error("expected run");
   assert.deepEqual(enter.action, { type: "factory" });
-  assert.equal(paletteAnnouncement(rows, 0), "Today. 1 of 19.");
+  assert.equal(paletteAnnouncement(rows, 0), "Today. 1 of 20.");
 });
 
 test("the best match comes first and the fixed order breaks ties", () => {
@@ -172,6 +172,6 @@ test("the query is capped, reset to the first row, and safe for odd input", () =
   assert.equal(rows.length, 1);
   assert.equal(rows[0]?.label, "Search your record for '😀'");
   const announced = paletteAnnouncement(paletteRows(""), 0);
-  assert.equal(announced, "Today. 1 of 18.");
+  assert.equal(announced, "Today. 1 of 19.");
   assert.equal(paletteAnnouncement([], 0), "");
 });

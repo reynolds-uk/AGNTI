@@ -6,6 +6,7 @@
 | Your notes and projects | Yes | What bears on the question | No |
 | Notes marked confidential | No | No | No |
 | [Your calendar](calendar.md), a week of it | Yes | Only a calendar you switched on for that | No |
+| [Your mail](mail.md): who waits, and a few mails you ask about | Yes | Only a mailbox you switched on for that | No |
 | What it said before in the conversation | Yes | Yes | Yes, unless it rests on notes |
 | What another AI said before | Yes | No | No |
 
@@ -23,6 +24,12 @@ When you press [**Web**](chat.md#look-something-up-on-the-web) in Chat, the ques
 
 Allowing an AI to read your notes doesn't show it your calendar. You switch that on for each calendar, under **System**, **Your calendars**. It is then told the title, time and place of what is on from yesterday to a week from now, with each question. Events that any of your calendars marks as private are left out. When you switch it off again, what was said with that calendar in it is no longer passed on to that AI either.
 
+## Your mail
+
+You switch it on for each mailbox in the same way, under **System**, **Your mail**. The AI is then told who waits for an answer and about what, with each question, and the text of up to five mails when a question names who wrote them or what they are about. Mails their sender marked as private are left out, and so are sign-in codes. Google AI is never told of your mail: [here is why](mail.md#who-may-see-it). Switching it off works as it does for a calendar.
+
+## Between one AI and another
+
 What you say to one AI isn't passed to another, also not by way of a project's summary: an AI that may not see one of the conversations a summary was made from isn't shown that summary.
 
 ## When you have software built
@@ -35,4 +42,4 @@ That is between you and the company, under the terms of your plan or key. Some f
 
 ## What AGNTI itself sends
 
-Nothing. There is no usage data and no account with us. It connects to the AIs you chose, to your phone if you set that up, to GitHub if you have software built, and to the addresses of the calendars you added.
+Nothing. There is no usage data and no account with us. It connects to the AIs you chose, to your phone if you set that up, to GitHub if you have software built, to the addresses of the calendars you added, and to the servers of the mailboxes you connected.

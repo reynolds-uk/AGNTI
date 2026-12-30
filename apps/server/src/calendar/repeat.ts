@@ -76,8 +76,18 @@ export function readRule(text: string): Rule | null {
   return rule;
 }
 
-/** What may still be done. Every step takes one, so that no file can keep the computer busy. */
+/** What may still be done, so that no file can keep the computer busy. It is spent on what is looked at, and not on what comes of it. */
 export interface Work { left: number }
+
+/** What it takes to work out one day, week, month or year of a rule: every day it names, in every month, held against every other part. */
+function costOf(rule: Rule): number {
+  const dates = Math.max(1, rule.byMonthDay.length), positions = Math.max(1, rule.bySetPos.length);
+  if (rule.every === "DAILY" || rule.every === "WEEKLY") return 1 + rule.byDay.length + dates + rule.byMonth.length + positions;
+  const year = rule.every === "YEARLY", months = !year ? 1 : rule.byMonth.length > 0 ? rule.byMonth.length : rule.byDay.length === 0 && rule.byMonthDay.length > 0 ? 12 : 1;
+  const every = year && rule.byMonth.length === 0 ? 53 : 5;
+  const days = rule.byDay.reduce((n, d) => n + (d.nth === 0 ? every : 1), 0);
+  return 1 + rule.byDay.length * months + Math.max(1, days) * months * dates + Math.max(1, days, dates) * months * positions;
+}
 
 const dayNumber = (wall: number): number => Math.floor(wall / DAY);
 const weekday = (day: number): number => (((day + 4) % 7) + 7) % 7;
@@ -159,10 +169,11 @@ export function timesOf(rule: Rule, first: number, from: number, to: number, wor
   if (first >= from && first <= last) out.push(first);
   let n = rule.count === null ? passed(rule, start, dayNumber(from)) : 0;
   let left = rule.count === null ? Infinity : rule.count - 1;
+  const cost = costOf(rule);
   for (; left > 0; n++) {
+    if ((work.left -= cost) < 0) return null;
     const p = period(rule, start, n);
     if (p.from * DAY > last) break;
-    if ((work.left -= 1 + p.days.length) < 0) return null;
     let days = [...new Set(p.days)].sort((a, b) => a - b);
     if (rule.bySetPos.length > 0) days = days.filter((_, i) => rule.bySetPos.includes(i + 1) || rule.bySetPos.includes(i - days.length));
     for (const day of days) {

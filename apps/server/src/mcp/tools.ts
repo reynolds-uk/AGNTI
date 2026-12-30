@@ -247,9 +247,9 @@ export function runTool(store: RecordStore, offers: McpOffers, name: unknown, ra
     kind = typeof args.kind === "string" ? KIND_OF_NAME[args.kind] : undefined;
     if (kind === undefined) return refuse("kind must be one of note, fact, decision, promise");
   }
-  // Only what is on offer is searched. Left out afterwards, a note that is not on offer would still decide whether the
-  // words are looked for together or one by one, and so tell that it is there.
-  const hits = store.search(query, { projectId: project, projectIds: offers === "all" ? undefined : [...projects.keys()], limit: 200 });
+  // Only what is on offer is searched and ranked. Left out afterwards, a note that is not on offer would still decide which
+  // others are found and in which order, and so tell that it is there.
+  const hits = store.search(query, { projectId: project, projectIds: offers === "all" ? undefined : [...projects.keys()], limit: 200, alone: true });
   const items = hits
     .map((hit) => hit.item)
     .filter((item) => offered(item, projects, offers))

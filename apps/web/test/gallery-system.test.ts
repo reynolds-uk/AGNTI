@@ -794,8 +794,8 @@ test("the All well overview shows the last door with its Other AI apps line", as
   const reply = state.replies["GET /api/mcp/status"];
   assert.ok(reply && !("wait" in reply) && !("fail" in reply) && reply.status < 400);
   const hub = systemHub(surface.view, reply.body, NOW);
-  assert.equal(hub.doors.length, 8);
-  assert.equal(hub.doors[7]?.key, "apps");
+  assert.equal(hub.doors.length, 9);
+  assert.equal(hub.doors[8]?.key, "apps");
   const apps = hub.doors.find((door) => door.key === "apps");
   assert.equal(apps?.title, "Other AI apps");
   assert.equal(apps?.line, "On · Work projects · 3 reads today");

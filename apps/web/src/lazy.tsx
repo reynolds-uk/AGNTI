@@ -5,6 +5,7 @@ import { replaceAddress } from "./address.ts";
 import { Sheet } from "./overlays.tsx";
 import { BRING_IN_TITLE } from "./start-words.ts";
 import { TWO_WEEKS } from "./calendar-model.ts";
+import { WAITING_TITLE } from "./mail-model.ts";
 import { ITEM_READER_TITLE, itemAddress } from "./item-reader-model.ts";
 import type { ChosenNote } from "./job-notes-model.ts";
 import type { PaletteAction } from "./palette-model.ts";
@@ -26,6 +27,7 @@ const loadChooseAi = () => import("./ais-choose.tsx");
 const loadChats = () => import("./chats.tsx");
 const loadChangePage = () => import("./change-page.tsx");
 const loadCalendarPage = () => import("./calendar-page.tsx");
+const loadMailPage = () => import("./mail-page.tsx");
 const loadBuilding = () => import("./building.tsx");
 const loadMarkedWrong = () => import("./marked-wrong.tsx");
 
@@ -346,6 +348,16 @@ export function CalendarPage() {
     return <Component />;
   }
   return <Page title={TWO_WEEKS}>{state.status === "error" ? <LoadFailed what="your calendar" onRetry={retry} /> : <Loading label="Loading your calendar" rows={6} />}</Page>;
+}
+
+/** Everybody who is waiting for an answer. */
+export function MailPage() {
+  const { state, retry } = useLazyModule(loadMailPage, true);
+  if (state.status === "ready") {
+    const Component = state.module.MailPage;
+    return <Component />;
+  }
+  return <Page title={WAITING_TITLE}>{state.status === "error" ? <LoadFailed what="your mail" onRetry={retry} /> : <Loading label="Loading your mail" rows={6} />}</Page>;
 }
 
 /** Asking for a change to a project's code, from Chat. */

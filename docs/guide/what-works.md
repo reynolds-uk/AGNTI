@@ -33,7 +33,7 @@ Out on the 3rd of January.
 | Version | What it brings | State |
 |---|---|---|
 | **0.2** | [Your calendar](calendar.md), for reading only | Being proved: tested with files made for it, not with a real calendar yet |
-| **0.3** | Your email, for reading only | Planned |
+| **0.3** | [Your mail](mail.md), for reading only | Being proved: tested with a mail server made for it, not with a real mailbox yet |
 | | Jobs on a second computer | Built, and not switched on. Two have run, with a person watching |
 | **1.0** | Everything above, after weeks of real use | |
 

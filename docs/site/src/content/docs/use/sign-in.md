@@ -41,7 +41,7 @@ If a sign-out cannot be written to the disk, the app says so, because the sign-i
 
 ## Tries per minute
 
-The server allows 5 sign-in tries in any minute, counting right and wrong tries alike. A 6th try within the same minute is refused with HTTP `429` and the message `too many tries; wait a minute`, and further tries are refused until the oldest try is a minute old. Face ID and Touch ID have a count of their own, 20 tries in a minute. This slows down anyone guessing at the code. The count is kept in the server's memory, so restarting the server clears it.
+The server allows 5 tries in any minute that are wrong or use a short code from another device. The next one within the same minute is refused with HTTP `429` and the message `too many tries; wait a minute`, until the oldest is a minute old. The count is shared by everybody who can reach the server, so the sign-in code from the data folder works whatever others try: at 16 letters and digits or more it is too long to guess. With a shorter code of your own, every try counts. Face ID and Touch ID have no count, because there is nothing to guess. The count is kept in the server's memory, so restarting the server clears it, and changing the computer's clock does not touch it.
 
 ## When the server asks you to sign in again
 
@@ -55,7 +55,7 @@ When a sign-in try does not work, the screen says why and what to do next. The m
 
 - `That code isn't right. Check it and try again.` The server refused the code. The field is cleared so you can type it again from `sign-in-code.txt`.
 - `That didn't work. Try again, or type a code.` The server did not take what Face ID or Touch ID gave it. Putting its prompt away says nothing.
-- `Too many tries. Wait a minute, then try again.` The server refused the try because 5 tries happened in the last minute. Wait a minute, then try again; the code is kept in the field.
+- `Too many tries. Wait a minute, then try again.` 5 wrong tries, or short codes, came in the last minute. Wait a minute, then try again; the code is kept in the field.
 - `Can't reach your AGNTI. Check you're on your private network.` The browser did not get an answer from the server: it could not reach it or it took too long. Check that you are on the private network and the Record machine is running, then try again.
 - `Sign-in didn't work. Try again.` The server gave some other answer, such as a server error. Try again; if it keeps happening, check the server log on the Record machine.
 

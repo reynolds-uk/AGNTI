@@ -10,7 +10,7 @@ import { DoorError } from "./door-client.ts";
 import type { DoorClient } from "./door-client.ts";
 import { OverLimit } from "./meter.ts";
 import type { Meter } from "./meter.ts";
-import { TOOLS } from "../../../../packages/engines/src/ai-door/tools.ts";
+import { TOOLS, isLoose } from "../../../../packages/engines/src/ai-door/tools.ts";
 import { failureWords } from "./words.ts";
 
 export const LOCAL_NAME = "Local AI";
@@ -31,6 +31,8 @@ export interface Answerer {
   pictures: boolean;
   /** Whether it can be asked to look things up on the web as it is now. */
   web?: boolean;
+  /** Its program could use tools of its own, so it is not told of mail. */
+  loose?: true;
   /** Null for the local AI, which keeps its own words for what went wrong. */
   words: ((e: unknown) => string) | null;
   /** `web` has it look things up on the web as it is now. Without it, nothing is looked up. */
@@ -107,7 +109,7 @@ export function chooseAnswerer(store: AiStore, door: DoorClient, meter: Meter, l
     if (choice === undefined) return { ok: false, id, name: tool, reason: "The AI chosen for Chat is no longer here. Pick another under Your AIs." };
     const name = choice.name;
     return { ok: true, answerer: {
-      id, name, outside: true, notes: choice.notes, model: choice.model, pictures: (TOOLS.find((t) => t.id === tool)?.pictures ?? null) !== null, web: TOOLS.find((t) => t.id === tool)?.web === true, words: (e) => failureWords(e, name),
+      id, name, outside: true, notes: choice.notes, model: choice.model, pictures: (TOOLS.find((t) => t.id === tool)?.pictures ?? null) !== null, web: TOOLS.find((t) => t.id === tool)?.web === true, ...(isLoose(tool) ? { loose: true as const } : {}), words: (e) => failureWords(e, name),
       async *stream(m, s, web) {
         if (await billedByUse(door, tool)) throw new OverLimit(keyWords(name));
         yield* door.ask({ tool, model: choice.model, ...asOneQuestion(m), ...(web === true ? { web } : {}) }, s);

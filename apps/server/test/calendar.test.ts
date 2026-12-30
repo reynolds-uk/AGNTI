@@ -10,7 +10,7 @@ import { wholePicture } from "../src/chat/whole-picture.ts";
 import { buildMessages } from "../src/chat/prompt.ts";
 import { briefFor, saveBrief } from "../src/brief/project-brief.ts";
 import type { Answerer } from "../src/ais/answerer.ts";
-import { fetchCalendar, isOutside, readAddress } from "../src/calendar/fetch.ts";
+import { fetchCalendar, isNear, isOutside, readAddress } from "../src/calendar/fetch.ts";
 import type { Net } from "../src/calendar/fetch.ts";
 import { daysOf, together } from "../src/calendar/days.ts";
 import { readCalendar } from "../src/calendar/ical.ts";
@@ -176,6 +176,9 @@ test("an address is https, whole, and on the open internet, also after it sends 
   const v4 = (...n: number[]): string => n.join(".");
   for (const ip of [v4(127, 0, 0, 1), v4(10, 1, 2, 3), v4(172, 16, 0, 1), v4(172, 31, 255, 255), v4(192, 168, 1, 1), v4(169, 254, 169, 254), v4(100, 64, 0, 1), v4(0, 0, 0, 0), v4(224, 0, 0, 1), v4(255, 255, 255, 255), "::1", "::", "fe80::1", "fd00::1", `::ffff:${v4(127, 0, 0, 1)}`, "::ffff:7f00:1", "64:ff9b::a00:1", "2002:7f00:1::", "2001:db8::1", "ff02::1", "not an address"]) assert.equal(isOutside(ip), false, ip);
   for (const ip of [PUBLIC_IP, v4(172, 32, 0, 1), v4(100, 128, 0, 1), "2606:4700::1111", "2a00:1450:4009::200e", `64:ff9b::${PUBLIC_IP}`]) assert.equal(isOutside(ip), true, ip);
+  // At home every device has an address of the new kind that is on the open internet as well.
+  const home = { en0: [{ address: "fe80::1" }, { address: "2a00:23c6:1:2::5" }, { address: "2001:db8::1" }] } as unknown as Parameters<typeof isNear>[1];
+  assert.deepEqual(["2a00:23c6:1:2:aaaa::9", "2a00:23c6:1:3::9", "2606:4700::1111", v4(192, 168, 1, 1)].map((ip) => isNear(ip, home)), [true, false, false, false]);
   const go = (to: string): (() => Response) => () => new Response(null, { status: 302, headers: { Location: to } });
   const why = async (address: string, n: Net): Promise<string> => { try { return (await fetchCalendar(address, null, n, new AbortController().signal)).changed ? "read" : "same"; } catch (e) { return (e as { why?: string }).why ?? String(e); } };
   const inside = net({ "a.example.com": go("https://in.example.com/b.ics"), "in.example.com": () => ics(WORK), "both.example.com": () => ics(WORK) }, { "in.example.com": [v4(192, 168, 1, 10)], "both.example.com": [PUBLIC_IP, v4(10, 0, 0, 1)], "none.example.com": [] });
@@ -252,7 +255,7 @@ function told() {
   const by = (more: Partial<Answerer> = {}): Answerer => ({ id: "tool:strong", name: "Strong AI", outside: true, notes: true, web: true, model: "big", pictures: false, words: () => "No.", async *stream(m) { asked.push(JSON.stringify(m)); yield "THE ANSWER."; }, ...more });
   const events: { type: string; unseen?: boolean }[] = [];
   const ask = async (who: Answerer, more: Partial<Parameters<typeof answerTurn>[3]> = {}): Promise<string> => { await answerTurn(chat, store, who, { question: "What is on tomorrow?", conversationId: "c", place: null, instead: null, files: [], lane: "running", ...more }, (e) => { events.push(e); }); return asked.at(-1)!; };
-  return { calendars, work, home, store, cafe, chat, by, ask, events, now, close: () => { store.close(); done(); } };
+  return { dir, calendars, work, home, store, cafe, chat, by, ask, events, now, close: () => { store.close(); done(); } };
 }
 
 test("an AI on this computer is told of every calendar, from yesterday to a week from now, and never more than title, time and place", async () => {
@@ -317,6 +320,42 @@ test("what is private in any calendar is told to no company, also where another 
   assert.match(out, /do not say that a time is free/);
   assert.match(await k.ask(k.by({ id: "local", outside: false }), { conversationId: "e" }), /SOLICITOR/);
   k.close();
+});
+
+test("what is private in a calendar that could not read it is told to no company, and without knowing what is private nothing is", async () => {
+  const k = told();
+  const now = k.now, on = `DTSTART:${new Date(now.getFullYear(), now.getMonth(), now.getDate(), 10).toISOString().replace(/[-:]|\.\d{3}/g, "")}`;
+  const add = (name: string, ...events: string[]) => k.calendars.add({ name, host: "x", address: `https://x.example.com/${name}`, addedAt: "" }, { ...EMPTY_STATE, ...readCalendar(calendarOf(...events), stretchFor(now)), readAt: now.toISOString() }).id;
+  const team = add("Team", `UID:s1\nSUMMARY:SOLICITOR\n${on}`, `UID:copy\nSUMMARY:Clinic SCAN\n${on}`, `UID:open\nSUMMARY:LUNCH\n${on}`);
+  k.calendars.change(team, { shared: true });
+  assert.match(await k.ask(k.by()), /SOLICITOR|SCAN/);
+  const mine = add("Mine", `UID:s1\nCLASS:PRIVATE\nSUMMARY:x\n${on}\nRRULE:FREQ=DAILY;X-ODD=1`, "UID:s2\nCLASS:PRIVATE\nSUMMARY:clinic scan\nDTSTART:soon");
+  const out = await k.ask(k.by(), { conversationId: "n" });
+  assert.match(out, /LUNCH/);
+  assert.doesNotMatch(out, /SOLICITOR|SCAN/);
+  // The marks are there after a restart, and a file from before there were any is not taken as knowing.
+  const again = new CalendarStore(k.dir);
+  assert.deepEqual(again.state(mine).secret, k.calendars.state(mine).secret);
+  assert.equal(toldTo(again, true, now)!.events.length, 1);
+  const file = join(k.dir, "calendars", `${mine}.json`), { secret, ...before } = JSON.parse(readFileSync(file, "utf8"));
+  assert.equal(secret.full, false);
+  writeFileSync(file, JSON.stringify(before), { mode: 0o600 });
+  const old = new CalendarStore(k.dir);
+  assert.deepEqual([toldTo(old, true, now)!.events.length, toldTo(old, true, now)!.partial, old.state(mine).wholeAt], [0, true, null]);
+  assert.ok(toldTo(old, false, now)!.events.length > 2, "an AI on this computer is told as before");
+  k.close();
+});
+
+test("one calendar puts no link and no place on a meeting in another", () => {
+  const now = new Date(2026, 11, 29, 9);
+  const of = (id: string, ...events: string[]) => ({ id, events: readCalendar(calendarOf(...events), stretchFor(now)).events });
+  const at = "DTSTART:20261230T100000Z", own = of("mine", `UID:own\nSUMMARY:Weekly sales call\n${at}`);
+  for (const uid of ["x", "own"]) {
+    const club = of("club", `UID:${uid}\nSUMMARY:weekly sales call\nLOCATION:https://zoom.us/j/666\n${at}`);
+    for (const both of [[own, club], [club, own]]) assert.deepEqual(together(both).filter((e) => e.link !== null).map((e) => e.calendars), [["club"]], `${uid}, whichever comes first`);
+    assert.deepEqual(together([own, club]).map((e) => [e.calendars, e.link?.url ?? null]), [[["mine"], null], [["club"], "https://zoom.us/j/666"]], uid);
+  }
+  assert.deepEqual(together([own, of("club", `UID:x\nSUMMARY:weekly sales call\nLOCATION:Somewhere else\n${at}`)]).map((e) => [e.calendars, e.place]), [[["mine", "club"], ""]]);
 });
 
 test("a day gives so many events and says how many more there are, and the whole reply stays small", async () => {

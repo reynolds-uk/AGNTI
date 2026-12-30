@@ -5,7 +5,7 @@
 import { createHash } from "node:crypto";
 import { lstatSync, readFileSync, realpathSync } from "node:fs";
 import { resolve, sep } from "node:path";
-import { hasWords, leftOutLine, scanNote } from "./from-folder.ts";
+import { hasWords, leftOutLine, scanNote, tangled } from "./from-folder.ts";
 import type { ReadAs } from "./from-folder.ts";
 
 export interface ReadItem { file: string; line: number; kind: string; text: string; /** The headings it stands under, in notes from another tool. */ heading?: string }
@@ -276,6 +276,7 @@ export function readPack(dir: string): ReadPack {
     // dropped, a wikilink and an embed read as plain words, "*" and "+" start an item too.
     // A pack without the key is read exactly as before, so a pack AGNTI wrote reads back the same.
     if (manifest.readAs !== null) {
+      if (tangled(text)) throw new Error(`a line in this file has thousands of brackets, so it can't be read: ${entry.path}`);
       const note = scanNote(text, entry.kind, { paragraphs: manifest.readAs === "paragraphs" });
       const items = note.items.map((item) => ({
         file: entry.path, line: item.line, kind: item.kind, text: item.text, ...(item.heading === null ? {} : { heading: item.heading }),

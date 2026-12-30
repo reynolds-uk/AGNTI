@@ -60,6 +60,7 @@ import {
   ChangePage,
   Gallery,
   ItemReader,
+  MailPage,
   Palette,
   PasskeySetupSheet,
   ShellLoading,
@@ -67,7 +68,7 @@ import {
   closeItem,
   useAccountAttention,
 } from "./lazy.tsx";
-import { isCalendarLink, readChatLink, FACTORY_PATH, NOT_FOUND_TITLE, routeFromPath, routeTab } from "./route-model.ts";
+import { isCalendarLink, isMailLink, readChatLink, FACTORY_PATH, NOT_FOUND_TITLE, routeFromPath, routeTab } from "./route-model.ts";
 import { settingHref, systemSectionHref } from "./system-hub-model.ts";
 import type { SystemDoorKey } from "./system-hub-model.ts";
 import { readBuildLink } from "./building-model.ts";
@@ -169,6 +170,7 @@ function MainApp({ path, installHint }: { path: string; installHint: InstallHint
   const [chatFocus, setChatFocus] = useState(false);
   const [buildOpen, setBuildOpen] = useState<string | null>(() => readBuildLink(window.location.pathname));
   const [calendarOpen, setCalendarOpen] = useState(() => isCalendarLink(window.location.pathname));
+  const [mailOpen, setMailOpen] = useState(() => isMailLink(window.location.pathname));
   const [chatOpen, setChatOpen] = useState<string | null>(() => readChatLink(window.location.pathname));
   const [newJobFor, setNewJobFor] = useState<string | null>(null);
   const [newJobAsk, setNewJobAsk] = useState<string | null>(null);
@@ -279,6 +281,7 @@ function MainApp({ path, installHint }: { path: string; installHint: InstallHint
       setChatOpen(readChatLink(window.location.pathname));
       setBuildOpen(readBuildLink(window.location.pathname));
       setCalendarOpen(isCalendarLink(window.location.pathname));
+      setMailOpen(isMailLink(window.location.pathname));
       setShare(nextShare);
       setUnknown(nextProject === null && nextRoute.kind === "not-found");
       setItemId(nextItemId);
@@ -346,6 +349,7 @@ function MainApp({ path, installHint }: { path: string; installHint: InstallHint
     setWorkFocus(null);
     setBuildOpen(null);
     setCalendarOpen(false);
+    setMailOpen(false);
     setSystemOpen(false);
     setAccountRow(null);
     setSearching(false);
@@ -683,7 +687,7 @@ function MainApp({ path, installHint }: { path: string; installHint: InstallHint
               </ScreenGuard>
             ) : (
               <>
-                {frame.content.tab === "today" && <ScreenGuard onToday={goToday}>{calendarOpen ? <CalendarPage /> : <Today onStart={openStart} refreshKey={projectRefresh}
+                {frame.content.tab === "today" && <ScreenGuard onToday={goToday}>{calendarOpen ? <CalendarPage /> : mailOpen ? <MailPage /> : <Today onStart={openStart} refreshKey={projectRefresh}
                   onAsk={() => { moveToTab("chat", true); setChatFocus(true); }} />}</ScreenGuard>}
                 {frame.content.tab === "chat" && <ScreenGuard onToday={goToday}><Chat open={chatOpen} onOpened={() => { setChatOpen(null); if (readChatLink(window.location.pathname) !== null) replaceAddress("/chat"); }} onStart={openStart} onWeb={openWebJob} onAis={() => openSystem("ais")} refreshKey={projectRefresh} /></ScreenGuard>}
                 {frame.content.tab === "projects" && (projectId !== null ? (

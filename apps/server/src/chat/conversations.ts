@@ -18,7 +18,7 @@ const LIST_LIMIT = 50;
 
 export type TurnState = "writing" | "done" | "stopped" | "failed";
 
-/** Who answered a turn, and what it could read. `calendars` are those it may be told of. */
+/** Who answered a turn, and what it could read. `calendars` are those it may be told of, and the mailboxes: a name says which it is. */
 export interface TurnBy { id: string; name: string; model: string | null; notes: boolean; /** It was asked to look on the web, and then it was shown no notes. */ web?: true; calendars?: readonly string[] }
 
 export interface Turn {
@@ -33,7 +33,7 @@ export interface Turn {
   sources: { n: number; id: number }[];
   /** Items behind the words of a project's brief it was shown, by their number alone. */
   rests: number[];
-  /** The calendars it was told of, itself or by way of an earlier turn it was shown. */
+  /** The calendars and mailboxes it was told of, itself or by way of an earlier turn it was shown. */
   calendars: string[];
   /** The earlier turns it was shown, by their number. */
   earlier: number[];
@@ -275,7 +275,7 @@ export function sourceNow(store: RecordStore, id: number): { item: Item; open: b
  * Whether an AI may be shown an earlier turn. The local AI may read what was said in the same place. Another AI is shown only
  * its own: what the local AI answered was built from private notes, and what one company answered is not passed to another.
  * Behind one connection another model can be another company's, so the model counts too. A place is one project, or none.
- * A turn that was told of a calendar is closed to it once the owner no longer lets it see that calendar.
+ * A turn that was told of a calendar or a mailbox is closed to it once the owner no longer lets it see that one.
  */
 export function mayRead(by: TurnBy, projectId: number | null, turn: Pick<Turn, "by" | "projectId"> & { calendars?: readonly string[] }): boolean {
   if (turn.projectId !== projectId) return false;

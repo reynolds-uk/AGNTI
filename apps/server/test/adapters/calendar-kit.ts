@@ -203,6 +203,7 @@ UID:CAFE7SAMPLE-COPY
 DTSTART;TZID=Europe/London:20261229T140000
 DTEND;TZID=Europe/London:20261229T150000
 SUMMARY:Harbour Cafe: The council's visit
+DESCRIPTION:Join with Google Meet: https://meet.google.com/abc-defg-hij
 END:VEVENT
 END:VCALENDAR
 `;

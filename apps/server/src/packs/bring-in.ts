@@ -7,7 +7,7 @@ import type { BringInFile, BringInWhy } from "../../../../packages/shared/src/br
 import { projectName } from "../http/input-limits.ts";
 import { withoutNull } from "../record/record.ts";
 import type { Life, RecordStore } from "../record/record.ts";
-import { passageOf, scanNote } from "./from-folder.ts";
+import { passageOf, scanNote, tangled } from "./from-folder.ts";
 
 /** Room for the words at their limit, written as JSON. */
 export const BRING_IN_MAX_BODY = 12 * 1024 * 1024;
@@ -53,23 +53,6 @@ function sentFiles(value: unknown): { name: string; text: string }[] {
     if (bytes > BRING_IN_LIMITS.bytes) throw new Refused(413, BRING_IN_TOO_LARGE);
     return { name: file.name, text: file.text };
   });
-}
-
-/**
- * Whether reading a file would hold the server up. The reading rules look from each "[" to the end of
- * its line, so a line with thousands of them costs far more than its length. No real note comes near this.
- */
-export function tangled(text: string): boolean {
-  let work = 0;
-  for (const line of text.split("\n")) {
-    let brackets = 0;
-    for (let at = line.indexOf("["); at !== -1; at = line.indexOf("[", at + 1)) brackets++;
-    // An ordinary line, even one full of links, costs too little to count.
-    const cost = brackets * line.length;
-    if (cost > 20_000) work += cost;
-    if (work > 20_000_000) return true;
-  }
-  return false;
 }
 
 const sha = (text: string) => createHash("sha256").update(text).digest("hex");

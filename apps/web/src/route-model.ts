@@ -3,6 +3,7 @@ import type { Tab } from "./frame-model.ts";
 import { parseWorkFocus } from "./work-focus-model.ts";
 import { readBuildLink } from "./building-model.ts";
 import { CALENDAR_PATH } from "./calendar-model.ts";
+import { MAIL_PATH } from "./mail-model.ts";
 import { readProjectPageId, readProjectPageLink } from "./project-page-model.ts";
 
 export type Route =
@@ -41,6 +42,9 @@ export function readChatLink(address: string): string | null {
 /** Whether an address names the calendar's own page, which stands under Today. */
 export const isCalendarLink = (address: string): boolean => address === CALENDAR_PATH || address === `${CALENDAR_PATH}/`;
 
+/** Whether an address names the page of those who are waiting, which stands under Today too. */
+export const isMailLink = (address: string): boolean => address === MAIL_PATH || address === `${MAIL_PATH}/`;
+
 /** The route a pathname asks for, without reading the window. */
 export function routeFromAddress(address: unknown): Route {
   if (typeof address !== "string") return { kind: "not-found", path: "" };
@@ -56,7 +60,7 @@ export function routeFromAddress(address: unknown): Route {
     return { kind: "tab", tab: TAB_ROUTES[address], path: address };
   }
   if (readChatLink(address) !== null) return { kind: "tab", tab: "chat", path: address };
-  if (isCalendarLink(address)) return { kind: "tab", tab: "today", path: address };
+  if (isCalendarLink(address) || isMailLink(address)) return { kind: "tab", tab: "today", path: address };
   if (readBuildLink(address) !== null) return { kind: "tab", tab: "work", path: address };
   if (parseWorkFocus(address) !== null) {
     return { kind: "tab", tab: "work", path: address };

@@ -186,10 +186,11 @@ phone, **Search** in the side bar on a desk, or the command palette (`⌘K` or
 1. Type the words you remember.
 2. Press **Find**.
 
-Search runs in two passes. For two or more characters it first looks for your
-exact words as a phrase in the text, newest first. Then it runs a full-text
+Search runs in two passes. For two or more characters, or a single one such as €
+or a Chinese character, it first looks for your exact words as a phrase in the
+text, newest first. Then it runs a full-text
 match on all the words together, which also finds other word forms, ranked best
-first. If both passes find nothing, it tries any of the words as a fallback.
+first and the newest among equals. If both passes find nothing, it tries any of the words as a fallback.
 Capitals do not matter, and full-text matching finds accented and unaccented
 spellings alike.
 

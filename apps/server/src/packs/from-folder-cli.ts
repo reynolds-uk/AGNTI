@@ -9,7 +9,7 @@ import type { ReadAs } from "./from-folder.ts";
 quietNode();
 
 const { assertOutsideRepository } = await import("../http/server.ts");
-const { leftOutLine, packFromFolder, scanNote } = await import("./from-folder.ts");
+const { leftOutLine, packFromFolder, scanNote, tangled } = await import("./from-folder.ts");
 
 const USAGE =
   "usage: node apps/server/src/packs/from-folder-cli.ts --folder <path> [--project <name>] [--life work|personal] [--confidential] [--paragraphs] [--write]";
@@ -168,6 +168,7 @@ function leftOutLines(folder: string, paths: string[], readAs: ReadAs): string[]
     } catch {
       continue;
     }
+    if (tangled(text)) { lines.push(`${path}: a line in it has thousands of brackets, so it can't be read. Take it out of the folder, or mend that line.`); continue; }
     const note = scanNote(text, "note", { paragraphs: readAs === "paragraphs" });
     const line = leftOutLine(path, note.items.length, note.leftOut, readAs);
     if (line !== null) lines.push(line);

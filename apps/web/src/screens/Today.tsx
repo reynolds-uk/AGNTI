@@ -12,6 +12,8 @@ import type { Approval as ServerApproval } from "../work-api.ts";
 import { getActivity, getBrief, getToday, getTodayFactory } from "../today-api.ts";
 import type { ActivityEvent, Today as TodayData, TodayFactoryLoaded } from "../today-api.ts";
 import { DaySection } from "../calendar-day.tsx";
+import { WaitingSection, useWaiting } from "../mail-waiting.tsx";
+import { FEW } from "../mail-model.ts";
 import { parseDays } from "../calendar-model.ts";
 import type { DaysView } from "../calendar-model.ts";
 import { rememberChosenFactory } from "../factories-model.ts";
@@ -172,6 +174,7 @@ export function Today({
   const [offlineFailure, setOfflineFailure] = useState(false);
   const online = useOnline();
   const desk = useDesk();
+  const waiting = useWaiting(FEW);
   const factory = useLive<TodayFactoryLoaded>({
     online,
     errorFallback: "The factory status could not be loaded.",
@@ -432,6 +435,7 @@ export function Today({
             </div>
           )}
           {known && calendar !== null && calendar.calendars.length > 0 && <DaySection view={calendar} now={givenNow} />}
+          {known && <WaitingSection waiting={waiting} />}
           {weekShown && <WeekStrip days={week} onOpen={openPromise} />}
           {showStart && <FirstDaySection start={start} onStart={onStart} />}
           <div className="grid gap-10 lg:grid-cols-2 lg:gap-x-12">

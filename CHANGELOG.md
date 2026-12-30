@@ -1,0 +1,18 @@
+# Changes
+
+What each version brought, newest first. How far each part has been proved is in [What works today](docs/guide/what-works.md).
+
+## 0.1.0
+
+The first release.
+
+- **Today:** what needs you, what is ready to read, your day and the week ahead.
+- **Every project on one page.** An AI you choose reads each one and says what is going on, what is stuck, what comes next, and where two of your notes do not agree.
+- **Chat with any AI you connect:** a plan you pay for, an AI with a key, or one on your own computer. Answers show which words come from your notes. **Web** looks something up without sending your notes.
+- **Notes, decisions and promises,** with search and every earlier version. Bring in files, or what another AI knows about you.
+- **Standing jobs:** set one in plain words, and what it writes waits for you.
+- **Build software:** an AI makes the change on a copy, your own checks run on it, and you put it in or throw it away.
+- **Your calendar and your mail,** for reading only.
+- **You decide who reads what,** one AI at a time, and one monthly limit covers every AI you pay by use.
+- **On your phone,** with Face ID, over your own private network.
+- **`setup`** builds it, starts it, updates it from version to version, and turns it off again.

@@ -15,6 +15,8 @@ const KNOWN_EXCEPTIONS = [
   "screens/SignIn.tsx",
   // Passkey set-up is sign-in code, changed only by a reviewer.
   "passkey-setup.tsx",
+  // The links in the words of a mail stand in their sentence, as in an answer. It has nothing else to press.
+  "mail-text.tsx",
 ];
 
 function screenFiles(dir: string = SRC): string[] {

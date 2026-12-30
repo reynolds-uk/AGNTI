@@ -8,7 +8,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { PasskeyStore } from "../src/auth/passkeys.ts";
 import { startServer } from "../src/http/server.ts";
-import { DEVICE_CODE_MS, DeviceCode, SESSION_MS, Tries, renewed } from "../src/http/sign-in.ts";
+import { DEVICE_CODE_MS, DeviceCode, OpenChallenges, SESSION_MS, Tries, renewed } from "../src/http/sign-in.ts";
 
 const H = { "Content-Type": "application/json", "X-AGNTI": "1" };
 const RP = "agnti.example.test";
@@ -301,15 +301,61 @@ test("Face ID from the wrong place, for something else, or not shown by the owne
   });
 });
 
-test("Face ID is not offered where AGNTI has no address of its own, and its tries are counted", async () => {
+test("Face ID is not offered where AGNTI has no address of its own", async () => {
   await withServer(async (s) => {
     device(s);
     assert.equal((await post(s, "/api/session/passkey-options")).status, 409);
   }, {});
-  await withServer(async (s) => {
-    device(s);
-    const codes: number[] = [];
-    for (let i = 0; i < 21; i++) codes.push((await post(s, "/api/session/passkey-options")).status);
-    assert.deepEqual([codes.filter((c) => c === 200).length, codes.at(-1)], [20, 429]);
+});
+
+test("whatever others on the network try, the owner's code and Face ID still sign in", async () => {
+  await withServer(async (s, data) => {
+    const answer = device(s);
+    const waiting = await challengeFrom(s);
+    for (let i = 0; i < 5; i++) assert.equal((await enter(s, `WRONG-${i}`)).status, 401);
+    for (let i = 0; i < 150; i++) assert.equal((await post(s, "/api/session/passkey-options")).status, 200);
+    for (let i = 0; i < 30; i++) assert.equal((await post(s, "/api/session/passkey", { ...answer(await challengeFrom(s)), signature: "AAAA" })).status, 401);
+    const mine = await enter(s, ownCode(data));
+    assert.equal(mine.status, 200);
+    assert.equal((await post(s, "/api/session/passkey", answer(waiting))).status, 200, "the one asked for before all of that");
+    const { code } = await (await post(s, "/api/session/device-code", {}, { cookie: cookieOf(mine) })).json() as { code: string };
+    assert.equal((await enter(s, code)).status, 429, "a short code could be guessed, so its tries stay counted");
   });
+});
+
+test("a short code of the owner's own could be guessed, so there every try counts", async () => {
+  await withServer(async (_s, data, again) => {
+    const s = await again(() => { writeFileSync(join(data, "sign-in-code.txt"), "MY-OWN-CODE-123\n"); });
+    for (let i = 0; i < 5; i++) assert.equal((await enter(s, `WRONG-${i}`)).status, 401);
+    assert.equal((await enter(s, ownCode(data))).status, 429);
+  });
+});
+
+test("putting the clock back does not keep used-up tries used up", () => {
+  const [wall, realSteady] = [Date.now, performance.now];
+  let gone = 0;
+  try {
+    performance.now = () => gone;
+    const tries = new Tries(1);
+    assert.deepEqual([tries.take(), tries.take()], [true, false]);
+    Date.now = () => wall() - 365 * DAY;
+    gone = 60_000;
+    assert.equal(tries.take(), true);
+  } finally { Date.now = wall; performance.now = realSteady; }
+});
+
+test("a number for Face ID is good for two minutes and one sign-in, and only when it was made here", () => {
+  let now = 5_000;
+  const open = new OpenChallenges(() => now);
+  const one = open.make();
+  assert.equal(open.good(one), true);
+  assert.equal(new OpenChallenges(() => now).good(one), false, "another server's, or from before a restart");
+  for (const bad of ["", "x", `${one}=`, `${one} `, one.slice(1), `B${one.slice(1)}`, `${one.slice(0, -1)}${one.endsWith("A") ? "B" : "A"}`]) assert.equal(open.good(bad), false, bad);
+  open.spend(one);
+  assert.equal(open.good(one), false);
+  const two = open.make();
+  now += 120_000;
+  assert.equal(open.good(two), false);
+  open.spend(open.make());
+  assert.equal(open.good(one), false, "forgotten, and too old by then");
 });

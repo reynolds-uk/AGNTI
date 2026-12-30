@@ -6,6 +6,8 @@ import { parseStanding } from "./standing-model.ts";
 import type { StandingBody, StandingView } from "./standing-model.ts";
 import { parseCalendars, parseDays } from "./calendar-model.ts";
 import type { CalendarsView, DaysView } from "./calendar-model.ts";
+import { parseFound, parseMail, parseMailboxes, parseWaiting } from "./mail-model.ts";
+import type { FoundMail, MailboxesView, OneMail, WaitingView } from "./mail-model.ts";
 import { parseBuilding, parseChange } from "./building-model.ts";
 import type { BuildingView, WholeChange } from "./building-model.ts";
 import { parseBrief } from "./project-brief-model.ts";
@@ -413,6 +415,11 @@ const isAcross = (value: unknown): value is Record<string, unknown> => parseAcro
 
 const isCalendars = (value: unknown): value is Record<string, unknown> => parseCalendars(value) !== null;
 const isDays = (value: unknown): value is Record<string, unknown> => parseDays(value) !== null;
+const isMailboxes = (value: unknown): value is Record<string, unknown> => parseMailboxes(value) !== null;
+const isFound = (value: unknown): value is Record<string, unknown> => parseFound(value) !== null;
+const isWaiting = (value: unknown): value is Record<string, unknown> => parseWaiting(value) !== null;
+const isMail = (value: unknown): value is Record<string, unknown> => parseMail(value) !== null;
+const isAway = (value: unknown): value is { away: boolean } => typeof value === "object" && value !== null && "away" in value;
 const isStanding = (value: unknown): value is Record<string, unknown> => parseStanding(value) !== null;
 const isBuilding = (value: unknown): value is Record<string, unknown> => parseBuilding(value) !== null;
 const isChange = (value: unknown): value is Record<string, unknown> => parseChange(value) !== null;
@@ -434,6 +441,16 @@ export const api = {
   calendarRead: async (id: string): Promise<CalendarsView> => parseCalendars(await call("POST", `/api/calendars/${pathPart(id)}/read`, {}, isCalendars, CALENDAR_TIMEOUT_MS))!,
   calendarAway: async (id: string): Promise<CalendarsView> => parseCalendars(await call("DELETE", `/api/calendars/${pathPart(id)}`, {}, isCalendars))!,
   calendarDays: async (days: number, projectId: number | null = null): Promise<DaysView> => parseDays(await call("GET", `/api/calendar?days=${days}${projectId === null ? "" : `&project=${projectId}`}`, undefined, isDays))!,
+  // Mail, for reading only: an app password goes in and never comes out, and there is no call that sends, answers or changes a mail.
+  mailboxes: async (): Promise<MailboxesView> => parseMailboxes(await call("GET", "/api/mailboxes", undefined, isMailboxes))!,
+  mailboxFind: async (address: string): Promise<FoundMail> => parseFound(await call("POST", "/api/mailboxes/find", { address }, isFound))!,
+  mailboxAdd: async (body: { address: string; password: string; /** Who the owner was shown to keep it. */ keeper?: string; host?: string; port?: string; user?: string }): Promise<MailboxesView> => parseMailboxes(await call("POST", "/api/mailboxes", body, isMailboxes, CALENDAR_TIMEOUT_MS))!,
+  mailboxChange: async (id: string, body: { password?: string; shared?: boolean }): Promise<MailboxesView> => parseMailboxes(await call("PUT", `/api/mailboxes/${pathPart(id)}`, body, isMailboxes, CALENDAR_TIMEOUT_MS))!,
+  mailboxRead: async (id: string): Promise<MailboxesView> => parseMailboxes(await call("POST", `/api/mailboxes/${pathPart(id)}/read`, {}, isMailboxes, CALENDAR_TIMEOUT_MS))!,
+  mailboxAway: async (id: string): Promise<MailboxesView> => parseMailboxes(await call("DELETE", `/api/mailboxes/${pathPart(id)}`, {}, isMailboxes))!,
+  mailWaiting: async (most: number | null = null): Promise<WaitingView> => parseWaiting(await call("GET", `/api/mail${most === null ? "" : `?most=${most}`}`, undefined, isWaiting))!,
+  mailOne: async (key: string): Promise<OneMail> => parseMail(await call("GET", `/api/mail/${pathPart(key)}`, undefined, isMail))!,
+  mailPut: async (key: string, where: "away" | "back"): Promise<{ away: boolean }> => call("POST", `/api/mail/${pathPart(key)}/${where}`, {}, isAway),
   // Standing jobs: something asked for once and done again and again.
   standing: async (): Promise<StandingView> => parseStanding(await call("GET", "/api/standing", undefined, isStanding))!,
   standingAdd: async (body: StandingBody): Promise<StandingView> => parseStanding(await call("POST", "/api/standing", body, isStanding))!,

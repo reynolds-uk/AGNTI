@@ -12,6 +12,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { spawn } from "node:child_process";
 import { DatabaseSync } from "node:sqlite";
 import { backupRecord } from "../src/record/backup-cli.ts";
 import { restoreRecord } from "../src/record/restore-cli.ts";
@@ -109,7 +110,7 @@ test("restoring over an existing record renames it and keeps it beside the new o
   }
 });
 
-test("refuses while the record is open, shown by a -wal file", () => {
+test("refuses while a program has the record open", (t) => {
   const root = tempRoot();
   try {
     const source = join(root, "source");
@@ -120,13 +121,16 @@ test("refuses while the record is open, shown by a -wal file", () => {
     mkdirSync(target);
     makeRecord(source, "Use oak flooring.");
     const backup = backupRecord(source, backups, new Date("2026-12-15T09:00:00Z"));
-    writeFileSync(join(target, "record.sqlite-wal"), "");
+    makeRecord(target, "Use pine flooring.");
+    const open = new DatabaseSync(join(target, "record.sqlite"));
+    open.prepare("SELECT COUNT(*) FROM records").get();
+    t.after(() => open.close());
 
     assert.throws(
       () => restoreRecord(backup.file, target, new Date("2026-12-16T10:00:00Z")),
       /Stop the server first/,
     );
-    assert.equal(existsSync(join(target, "record.sqlite")), false);
+    assert.deepEqual(decisionTexts(join(target, "record.sqlite")), ["Use pine flooring."]);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
@@ -224,6 +228,55 @@ test("a Face ID that was taken away since the backup does not come back with it"
     s = await startServer({ dataDir: data, port: 0 });
     assert.deepEqual(new PasskeyStore(s.store.db).active(), []);
     await s.close();
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("after a hard stop a damaged record is restored over, and everything of it is kept", async () => {
+  const root = tempRoot();
+  try {
+    const [data, backups] = [join(root, "data"), join(root, "backups")];
+    for (const dir of [data, backups]) mkdirSync(dir);
+    makeRecord(data, "Use oak flooring.");
+    const backup = backupRecord(data, backups, new Date("2026-12-15T09:00:00Z"));
+    const file = join(data, "record.sqlite");
+    const other = spawn(process.execPath, ["--no-warnings", "-e", `const { DatabaseSync } = require("node:sqlite"); const db = new DatabaseSync(${JSON.stringify(file)}); db.exec("INSERT INTO projects (name, created_at) VALUES ('Written last', 'x')"); console.log("up"); setInterval(() => db, 1000);`], { stdio: ["ignore", "pipe", "inherit"] });
+    await new Promise((ok) => other.stdout.once("data", ok));
+    const damaged = Buffer.concat([Buffer.alloc(12_288, 0x41), readFileSync(file).subarray(12_288)]);
+    writeFileSync(file, damaged);
+    assert.throws(() => restoreRecord(backup.file, data, new Date("2026-12-16T10:00:00Z")), /Stop the server first/);
+    assert.deepEqual(readFileSync(file), damaged, "asking changed nothing");
+    const gone = new Promise((ok) => other.once("exit", ok));
+    other.kill("SIGKILL");
+    await gone;
+    const log = readFileSync(`${file}-wal`);
+    assert.ok(log.length > 0);
+    const kept = "record-before-restore-20261216-1000.sqlite";
+    assert.deepEqual(restoreRecord(backup.file, data, new Date("2026-12-16T10:00:00Z")), { ok: true, kept, problems: [] });
+    assert.deepEqual(readdirSync(data).sort(), ["record.sqlite", kept, `${kept}-shm`, `${kept}-wal`].sort());
+    assert.deepEqual([readFileSync(join(data, kept)), readFileSync(join(data, `${kept}-wal`))], [damaged, log]);
+    assert.deepEqual(decisionTexts(file), ["Use oak flooring."]);
+    const s = await startServer({ dataDir: data, port: 0 });
+    assert.deepEqual(s.store.listProjects(), [], "what was in the old log is not in the restored record");
+    await s.close();
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("a restore that fails puts the old record back with its log", () => {
+  const root = tempRoot();
+  try {
+    const [source, backups, data] = ["source", "backups", "data"].map((name) => join(root, name)) as [string, string, string];
+    for (const dir of [source, backups, data]) mkdirSync(dir);
+    makeRecord(source, "Use oak flooring.");
+    makeRecord(data, "Use pine flooring.");
+    writeFileSync(join(data, "record.sqlite-wal"), "left behind");
+    const backup = backupRecord(source, backups, new Date("2026-12-15T09:00:00Z"));
+    assert.throws(() => restoreRecord(backup.file, data, new Date("2026-12-16T10:00:00Z"), () => { throw new Error("no room"); }), /could not be written/);
+    assert.deepEqual(readdirSync(data).sort(), ["record.sqlite", "record.sqlite-wal"]);
+    assert.equal(readFileSync(join(data, "record.sqlite-wal"), "utf8"), "left behind");
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

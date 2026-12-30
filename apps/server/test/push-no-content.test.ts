@@ -44,9 +44,12 @@ test("the brief push carries counts only, never record content", () => {
     });
     jobs.start("cladding-quote");
     jobs.finish("cladding-quote", "passed", "done");
+    jobs.create({ id: "cladding-order", title: "Garden room cladding order", lane: "build", budgetPence: 2000 });
+    jobs.start("cladding-order");
+    jobs.waitFor("cladding-order", "Cladding deposit");
     approvals.create({
       id: "cladding-spend",
-      jobId: "cladding-quote",
+      jobId: "cladding-order",
       amountPence: 1250,
       reason: "Cladding deposit",
       expiresAt: "2026-12-17T10:00:00Z",

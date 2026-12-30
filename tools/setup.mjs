@@ -331,13 +331,14 @@ function update() {
   if (!changed.ok || changed.out.trim() !== "") stop("AGNTI's own code was changed in this folder, so it is left alone. Keep or undo your changes, then run this again.");
   const old = git("rev-parse", "HEAD").out.trim();
   say("Getting the newest code.");
-  const r = git("fetch", "--tags", "--quiet");
+  const r = git("fetch", "--tags", "--force", "--quiet");
   if (!r.ok) stop(`The newest code could not be fetched: ${r.err.split("\n").at(-1)}`);
-  // The newest version that was given out, where there is one. What was written since then waits for the next.
-  const newest = git("tag", "--list", "v[0-9]*", "--sort=-v:refname", "--merged", "@{upstream}").out.split("\n")[0];
-  if (newest && git("merge-base", "--is-ancestor", newest, "HEAD").ok) say(`You have the newest version, ${newest.slice(1)}.`);
+  // The newest version that was given out, where there is one. What was written since then waits for the next. One that was
+  // given out to be tried first (v1.0.0-rc1) is not taken: git would put it after the real one.
+  const newest = git("tag", "--list", "v[0-9]*", "--sort=-v:refname", "--merged", "@{upstream}").out.split("\n").find((t) => /^v\d+\.\d+\.\d+$/.test(t));
+  if (newest && git("merge-base", "--is-ancestor", `refs/tags/${newest}`, "HEAD").ok) say(`You have the newest version, ${newest.slice(1)}.`);
   else {
-    const went = git("merge", "--ff-only", "--quiet", newest || "@{upstream}");
+    const went = git("merge", "--ff-only", "--quiet", newest ? `refs/tags/${newest}` : "@{upstream}");
     if (!went.ok) stop(`The newest code does not fit on what is in this folder: ${went.err.split("\n").at(-1)}`);
     if (newest) say(`This is version ${newest.slice(1)}.`);
   }

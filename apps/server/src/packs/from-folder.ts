@@ -494,6 +494,23 @@ function paragraphText(lines: string[]): string {
 }
 
 /**
+ * Whether reading a file would take minutes. The reading rules look from each "[" to the end of
+ * its line, so a line with thousands of them costs far more than its length. No real note comes near this.
+ */
+export function tangled(text: string): boolean {
+  let work = 0;
+  for (const line of text.split("\n")) {
+    let brackets = 0;
+    for (let at = line.indexOf("["); at !== -1; at = line.indexOf("[", at + 1)) brackets++;
+    // An ordinary line, even one full of links, costs too little to count.
+    const cost = brackets * line.length;
+    if (cost > 20_000) work += cost;
+    if (work > 20_000_000) return true;
+  }
+  return false;
+}
+
+/**
  * The same items, with a count of the lines left out: headings, paragraphs, quoted blocks and
  * lines inside a code block. Lines with no words in them, code fences and front matter are not counted.
  *

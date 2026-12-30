@@ -5,7 +5,7 @@ sidebar:
   order: 17
 ---
 
-AGNTI can offer the record, read-only, to another AI app through the Model Context Protocol at `POST /mcp`. An app can ask four things — search the record, read one item, list projects and newest items — and nothing can be changed through it.
+AGNTI can offer the record, read-only, to another AI app through the Model Context Protocol at `POST /mcp`. An app can ask four things — search the record, read one item, list projects and newest items — and nothing can be changed through it. What is found, and its order, depends only on what is on offer. Items keep their numbers, so an app can tell from the gaps that there are others, and nothing more.
 
 ## What is never offered
 

@@ -27,6 +27,9 @@ async function withClock<T>(start: number, run: (clock: Clock) => Promise<T>): P
   const realNow = Date.now;
   let current = start;
   Date.now = () => current;
+  // The tries are counted by a clock of their own, that nobody can set. It goes along here.
+  const realSteady = performance.now;
+  performance.now = () => current;
   try {
     return await run({
       value: () => current,
@@ -35,6 +38,7 @@ async function withClock<T>(start: number, run: (clock: Clock) => Promise<T>): P
     });
   } finally {
     Date.now = realNow;
+    performance.now = realSteady;
   }
 }
 
@@ -126,7 +130,7 @@ test("a wrong code is refused and counted; the per-minute limit refuses the next
         const sixth = await fetch(`${s.url}/api/session`, {
           method: "POST",
           headers: H,
-          body: JSON.stringify({ code: codeIn(dir.data) }),
+          body: JSON.stringify({ code: "WRONG-5" }),
         });
         assert.equal(sixth.status, 429);
         assert.deepEqual(await sixth.json(), { error: "too many tries; wait a minute" });
@@ -135,7 +139,7 @@ test("a wrong code is refused and counted; the per-minute limit refuses the next
         const early = await fetch(`${s.url}/api/session`, {
           method: "POST",
           headers: H,
-          body: JSON.stringify({ code: codeIn(dir.data) }),
+          body: JSON.stringify({ code: "WRONG-6" }),
         });
         assert.equal(early.status, 429);
         await early.text();

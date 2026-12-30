@@ -210,3 +210,17 @@ test("a word is found however its accents are written", () => {
   assert.deepEqual(found("है हिन्दी"), [word]);
   rec.close();
 });
+
+test("the best match comes first, the newest among equals, and another project's notes do not use up the places", () => {
+  const rec = open();
+  const src = rec.addSource({ kind: "conversation", title: "Chat" });
+  const [here, there] = [rec.addProject("Here"), rec.addProject("There")];
+  const save = (text: string, projectId: number) => rec.save({ kind: "note", text, origin: "said", sourceId: src, projectId }).id;
+  const close = save("The surgery roofs", here);
+  const same = [save("Roofs and a surgery by the sea in a town that has a long name and more besides", here), save("Roofs and a surgery by the sea in a town that has a long name and more besides", here)];
+  rec.db.exec("BEGIN");
+  for (let i = 0; i < 5_001; i++) save(`Surgery ${i} with a roof`, there);
+  rec.db.exec("COMMIT");
+  assert.deepEqual(rec.search("roof surgery", { projectId: here }).map((h) => h.item.id), [close, same[1], same[0]]);
+  rec.close();
+});

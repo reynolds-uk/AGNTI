@@ -328,7 +328,7 @@ test("an update that cannot be built goes back to the version that was there", {
 
   // Once versions are given out, an update goes to the newest of them and leaves what is still being worked on.
   const next = (name) => { writeFileSync(join(from, name), name); git(from, "add", "-A"); git(from, "commit", "-qm", name); return git(from, "rev-parse", "HEAD"); };
-  const first = next("three"); git(from, "tag", "v0.9.0"); const tenth = next("four"); git(from, "tag", "v0.10.0"); next("five");
+  const first = next("three"); git(from, "tag", "v0.9.0"); const tenth = next("four"); git(from, "tag", "v0.10.0"); next("five"); git(from, "tag", "v0.11.0-rc1");
   const given = c.run("update", "--no-open");
   assert.equal(given.status, 0, given.out);
   assert.match(given.out, /This is version 0\.10\.0/);

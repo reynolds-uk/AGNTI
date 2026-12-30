@@ -174,3 +174,7 @@ test("the check finds an item that is too long to load, and names its file and l
   assert.equal(result.ready, false);
   assert.match(result.lines.join("\n"), /problem: notes\.md, line 2: text must be at most 20000 characters/);
 });
+
+test("notes: a line of thousands of brackets is refused with the file's name, and not read for minutes", (t) => {
+  assert.throws(() => readPack(writePack(t, `- ${"[".repeat(200_000)}`, { readAs: "notes" })), /thousands of brackets.*notes\.md/);
+});

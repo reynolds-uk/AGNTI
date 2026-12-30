@@ -15,7 +15,7 @@ Open **System**, then **Your calendars**, and press **Add a calendar**. Paste th
 | **Apple Calendar** | On an iPhone: **Calendars**, the **i** beside the calendar, **Public Calendar**, then **Share Link** |
 | **Another one** | Look for a "secret", "published" or "public" address. Most end in `.ics` |
 
-**Whoever has the address can read the calendar.** Treat it as a password. AGNTI keeps it in a file only you can read, and never shows it again. If somebody else got hold of it, make a new one in your calendar and add that here. For a work calendar, your company may not allow such an address.
+**Whoever has the address can read the calendar.** Treat it as a password. AGNTI keeps it in a file only you can read, and never shows it again. If somebody else got hold of it, make a new one in your calendar and add that here. For a work calendar, your company may not allow such an address, and then you will not find one.
 
 The address must be on the internet and start with `https://` or `webcal://`. AGNTI doesn't read one on your own network.
 
@@ -26,7 +26,7 @@ The address must be on the internet and start with `https://` or `webcal://`. AG
 - **A project's page** has the next events with the project's name in the title or the place.
 - **Join** opens a video meeting on a service AGNTI knows, with its site on the button. Any other link says **Open** and is written out whole, unless it is too long to read. A link that Google or Outlook put round another one is shown as the one inside. Links are shown for today and tomorrow.
 
-An event that is in two of your calendars is shown once. A very full day shows 8 things that take the whole day and 60 others, and says how many more there are. Days and times are by the clock of the computer AGNTI runs on, and Today says so when your phone keeps another time.
+An event that is in two of your calendars is shown once, as the first of them has it. If only one of them has a link, or the links differ, both are shown, so that nobody can put a link on your meeting from another calendar. A very full day shows 8 things that take the whole day and 60 others, and says how many more there are. Days and times are by the clock of the computer AGNTI runs on, and Today says so when your phone keeps another time.
 
 ## How fresh it is
 
@@ -44,7 +44,7 @@ A calendar that can't be read keeps what was read last, and Today says from when
 
 What an AI is told is short: the title, the time and the place of what is on from yesterday to a week from now. It isn't told who is invited, what is written in the event, or the link to join. Inside a project it is told only of events that name the project.
 
-An event that one of your calendars marks as private is left out of what a company is told. So is the same event in your other calendars: AGNTI knows it by the name the calendars give it, or by its title and start. This rests on the mark being in what your calendar sends, so keep a calendar switched off if anything in it must not get out.
+An event that one of your calendars marks as private is left out of what a company is told. So is the same event in your other calendars: AGNTI knows it by the name the calendars give it, or by its title and start. A private event that AGNTI can't read counts too, by its title alone. If a calendar has more private events than AGNTI can write down (20,000), companies are told of no events at all. This rests on the mark being in what your calendar sends, so keep a calendar switched off if anything in it must not get out.
 
 What an answer takes from your calendar has no number and no yellow mark, because it isn't a note.
 

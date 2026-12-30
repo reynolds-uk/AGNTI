@@ -14,7 +14,7 @@ They are open source and run on your own computer too. You mostly talk to them f
 
 ## Does it work with my email and calendar?
 
-It reads your [calendar](calendar.md) and never changes it. That is new, and has not been used with a real calendar yet. Email comes later, for reading only.
+It reads your [calendar](calendar.md), and shows who waits for an answer in your [mail](mail.md). It never changes either, and never sends anything. Both are new, and have not been used with a real calendar or mailbox yet. Mail from Outlook, Hotmail or Microsoft 365 can't be read.
 
 ## Can my team use it?
 

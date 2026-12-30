@@ -19,6 +19,7 @@ import { streamChat, ModelError } from "../model/client.ts";
 import type { Answerer, Chosen } from "../ais/answerer.ts";
 import { LOCAL_ID } from "../ais/store.ts";
 import type { Told } from "../calendar/told.ts";
+import type { MailTold } from "../mail/told.ts";
 
 const CONVERSATION_ID = /^[A-Za-z0-9-]{1,64}$/;
 
@@ -44,6 +45,8 @@ export interface ChatState {
   named?: (id: string) => Chosen;
   /** What an AI may be told of the owner's calendars. */
   calendar?: (outside: boolean, now: Date) => Told | null;
+  /** What an AI may be told of the owner's mail. */
+  mail?: (outside: boolean, now: Date) => MailTold | null;
 }
 
 /** The local AI, or the one the owner chose. */
@@ -283,9 +286,11 @@ export async function answerTurn(chat: ChatState, store: RecordStore, by: Answer
   // Notes or the web, never both. It is held here, whatever the one who asks says of the AI or sends along.
   const web = o.web === true;
   const now = new Date();
-  // An AI that looks on the web, or that may not read notes, is told nothing of a calendar either.
+  // An AI that looks on the web, or that may not read notes, is told nothing of a calendar or of mail either.
   const calendar = by.notes && !web ? chat.calendar?.(by.outside, now) ?? null : null;
-  const who: TurnBy = { id: by.id, name: by.name, model: by.model, notes: by.notes && !web, calendars: calendar?.ids ?? [], ...(web ? { web } : {}) };
+  // And one that could use tools of its own is not told of mail, where any stranger can write what it reads.
+  const mail = by.notes && !web && by.loose !== true ? chat.mail?.(by.outside, now) ?? null : null;
+  const who: TurnBy = { id: by.id, name: by.name, model: by.model, notes: by.notes && !web, calendars: [...calendar?.ids ?? [], ...mail?.ids ?? []], ...(web ? { web } : {}) };
   const files = web ? [] : o.files;
   const most = wordsLimit(by.id);
   let turnId: number | null = null;
@@ -301,7 +306,7 @@ export async function answerTurn(chat: ChatState, store: RecordStore, by: Answer
     const local = by.id === LOCAL_ID;
     // An AI that may not see the notes is not shown them, and the record is not even searched for it.
     const pack = who.notes ? wholePicture(store, {
-      question, projectId: place, who, now, chatId: conversationId, calendar,
+      question, projectId: place, who, now, chatId: conversationId, calendar, mail,
       words: local ? chat.settings?.contextWords ?? 600 : OUTSIDE_WORDS_OF_NOTES,
       before: turns.filter((t) => t.id !== instead && mayRead(who, place, t)).map((t) => t.asked),
     }) : NO_NOTES;

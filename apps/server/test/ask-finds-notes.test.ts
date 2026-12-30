@@ -160,3 +160,15 @@ test("building context for a record of 2,000 notes takes under 200 ms", () => {
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("of two notes that fit about as well, the one said last comes first, though it is the longer", () => {
+  const { dir, rec } = tempRecord();
+  try {
+    const src = rec.addSource({ kind: "conversation", title: "Said" });
+    const save = (text: string) => rec.save({ kind: "note", text, origin: "said", sourceId: src }).id;
+    const before = save("The office rent is 900 pounds a month.");
+    for (let i = 0; i < 5; i++) save(`The garden needs work, part ${i}.`);
+    const now = save("The office rent goes up to 950 pounds a month, the landlord wrote today after we had asked him twice about it.");
+    assert.deepEqual(buildContext(rec, "What is the office rent?").sources.map((s) => s.id), [now, before]);
+  } finally { rec.close(); rmSync(dir, { recursive: true, force: true }); }
+});

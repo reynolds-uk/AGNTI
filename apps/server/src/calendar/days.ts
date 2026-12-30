@@ -1,5 +1,6 @@
 // The events of the calendars, day by day. A day is a day of the computer AGNTI runs on, and so is each time that is written out.
-import type { CalendarEvent } from "./ical.ts";
+import { createHash } from "node:crypto";
+import type { CalendarEvent, Secret } from "./ical.ts";
 import type { EventLink } from "./link.ts";
 
 /** An event, and the calendars it stands in. */
@@ -21,40 +22,45 @@ const clock = (moment: number): string => { const d = new Date(moment); return `
 
 const timeOf = (e: CalendarEvent): string => (e.allDay ? `${e.first} ${e.last}` : `${e.start} ${e.end}`);
 const startOf = (e: CalendarEvent): string => (e.allDay ? e.first : String(e.start));
-const nameOf = (e: CalendarEvent): string => e.title.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+/** A title as it is held against another: without its capitals, signs and spaces. */
+const nameOf = (e: { title: string }): string => e.title.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+
+/** The same, short and unreadable. Null for one that has no words. */
+export const titleMark = (title: string): string | null => { const name = nameOf({ title }); return name === "" ? null : createHash("sha256").update(name).digest("base64url").slice(0, 22); };
 
 /**
  * The events of several calendars, each once. One that two calendars hold is told by the name it goes by in both, or, where a
- * copy was made, by its title and its time. Two that look alike in one calendar are left as they are.
+ * copy was made, by its title and its time. Both must have the same link, or none: whoever writes a calendar could else put a
+ * link on a meeting in another. What is shown is what the first of them says. Two that look alike in one calendar are left as they are.
  */
 export function together(calendars: { id: string; events: readonly CalendarEvent[] }[]): SharedEvent[] {
   const out: SharedEvent[] = [];
   const known = new Map<string, SharedEvent>();
+  const keysOf = (e: CalendarEvent): string[] => [`id ${e.id}`, ...(nameOf(e) === "" ? [] : [`as ${nameOf(e)}`])].map((k) => `${k} ${timeOf(e)} ${e.link?.url ?? ""}`);
   for (const { id, events } of calendars) {
     const mine: SharedEvent[] = [];
     for (const e of events) {
-      const keys = [`id ${e.id} ${timeOf(e)}`, ...(nameOf(e) === "" ? [] : [`as ${nameOf(e)} ${timeOf(e)}`])];
-      const same = keys.map((k) => known.get(k)).find((k) => k !== undefined);
+      const same = keysOf(e).map((k) => known.get(k)).find((k) => k !== undefined);
       if (same === undefined) { mine.push({ ...e, calendars: [id] }); continue; }
       if (!same.calendars.includes(id)) same.calendars.push(id);
-      same.link ??= e.link;
-      if (same.place === "") same.place = e.place;
       same.free &&= e.free;
       same.private ||= e.private;
     }
-    for (const e of mine) { out.push(e); known.set(`id ${e.id} ${timeOf(e)}`, e); if (nameOf(e) !== "") known.set(`as ${nameOf(e)} ${timeOf(e)}`, e); }
+    for (const e of mine) { out.push(e); for (const key of keysOf(e)) known.set(key, e); }
   }
   return out;
 }
 
 /**
  * Whether an event is private in any of these calendars: by the name its series goes by, or, where a copy was made, by its title
- * and when it starts. One calendar can have a mark that the other lost.
+ * and when it starts. One calendar can have a mark that the other lost. Where a private one could not be read, its title alone is
+ * enough. When one calendar does not know all that is private in it, everything is taken for private.
  */
-export function privateIn(calendars: readonly (readonly CalendarEvent[])[]): (e: CalendarEvent) => boolean {
-  const series = new Set<string>(), alike = new Set<string>();
-  for (const events of calendars) for (const e of events) if (e.private) { series.add(e.series); alike.add(`${nameOf(e)} ${startOf(e)}`); }
-  return (e) => e.private || series.has(e.series) || alike.has(`${nameOf(e)} ${startOf(e)}`);
+export function privateIn(calendars: readonly { events: readonly CalendarEvent[]; secret: Secret }[]): (e: CalendarEvent) => boolean {
+  if (calendars.some((c) => c.secret.full)) return () => true;
+  const series = new Set(calendars.flatMap((c) => c.secret.series)), titles = new Set(calendars.flatMap((c) => c.secret.titles)), alike = new Set<string>();
+  for (const { events } of calendars) for (const e of events) if (e.private) { series.add(e.series); alike.add(`${nameOf(e)} ${startOf(e)}`); }
+  return (e) => e.private || series.has(e.series) || alike.has(`${nameOf(e)} ${startOf(e)}`) || (titles.size > 0 && titles.has(titleMark(e.title) ?? ""));
 }
 
 /** The events that touch these days, in the order a day has them. */

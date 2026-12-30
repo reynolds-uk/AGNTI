@@ -113,7 +113,7 @@ function readSources(value: unknown): NoteSource[] {
 function noteBlock(pack: unknown): string {
   const text = textOf(own(pack, "text"));
   const sources = readSources(own(pack, "sources"));
-  // The days of a calendar are told of also when there is no note to go with them.
+  // The days of a calendar and what is in a mailbox are told of also when there is no note to go with them.
   if (text.length === 0 || (sources.length === 0 && itemsOf(own(pack, "calendars")).length === 0)) return "";
 
   const plain =

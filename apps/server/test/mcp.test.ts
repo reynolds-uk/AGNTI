@@ -6,6 +6,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { startServer } from "../src/index.ts";
 import type { Running } from "../src/index.ts";
+import { runTool } from "../src/mcp/tools.ts";
+import { RecordStore } from "../src/record/record.ts";
 
 const KEY = "k".repeat(40) + "-only-for-this-test";
 /** Marks that `withServer` should write the key file and name it. */
@@ -533,4 +535,36 @@ test("a note that is not on offer does not show in what is found for others, not
     assert.deepEqual(await found("roof leaks"), await found("roof nowhere"));
     assert.deepEqual(await found("roof leaks"), [ids.roof, ids.promise, ids.fresh].sort());
   });
+});
+
+test("no hidden note, of whatever kind and however many, changes what others find or its order", () => {
+  type Hidden = { text: string; how: "personal" | "confidential" | "in no project" | "taken back" | "replaced"; many?: number };
+  const found = (query: string, hidden: Hidden | null) => {
+    const s = new RecordStore({ path: ":memory:", now: () => "2026-12-29T10:00:00.000Z" });
+    const [work, home] = [s.addProject("Work", "work"), s.addProject("Home", "personal")];
+    const src = s.addSource({ kind: "conversation", title: "t" });
+    const save = (text: string, projectId?: number, confidential = false) => s.save({ kind: "note", text, origin: "said", sourceId: src, projectId, confidential }).id;
+    save("The lunch with the hospital supplier went well", work);
+    save("The lunch with the parking supplier went well, in the end", work);
+    save("Hospital and parking are both on the list for the summer", work);
+    s.db.exec("BEGIN");
+    for (let i = 0; hidden !== null && i < (hidden.many ?? 1); i++) {
+      const id = save(hidden.text, hidden.how === "personal" ? home : hidden.how === "in no project" ? undefined : work, hidden.how === "confidential");
+      if (hidden.how === "taken back") s.retract(id, 60);
+      if (hidden.how === "replaced") s.retract(s.supersede(id, { kind: "note", text: "Something else", origin: "said", sourceId: src }).id, 60);
+    }
+    s.db.exec("COMMIT");
+    const outcome = runTool(s, "work", "search_record", { query });
+    s.close();
+    assert.ok(outcome.kind === "result" && !outcome.isError);
+    return (outcome.structured as { items: { text: string }[] }).items.map((i) => i.text);
+  };
+  for (const query of ["hospital parking", "hospital parking nowhere", "supplier hospital garden", "lunch"]) {
+    const without = found(query, null);
+    assert.ok(without.length > 0, query);
+    for (const how of ["personal", "confidential", "in no project", "taken back", "replaced"] as const) {
+      for (const text of ["Hospital on Monday", "Parking on Monday", "Lunch at the hospital, parking is free, says the supplier"]) assert.deepEqual(found(query, { text, how }), without, `${query}, beside one that is ${how}: ${text}`);
+    }
+    assert.deepEqual(found(query, { text: "Hospital parking lunch", how: "personal", many: 5_001 }), without, `${query}, beside very many`);
+  }
 });

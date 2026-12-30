@@ -63,6 +63,11 @@ export interface ToolSpec {
   page: string | null;
   /** Said on the screen when there is something the owner should know. */
   note: string | null;
+  /**
+   * Its own tools can't be switched off for sure: it is stopped only once it says that it used one. Strangers can write to the
+   * owner's mailbox, so it is not told of mail.
+   */
+  loose?: true;
 }
 
 /** The commands of this tool read the project, the system's own programs and the folders named here, write in the project, and reach no network. */
@@ -160,6 +165,7 @@ export const TOOLS: readonly ToolSpec[] = [
     page: "https://antigravity.google/docs",
     models: [],
     note: "Its tool keeps a history of its own on your computer.",
+    loose: true,
   },
   {
     id: "opencode",
@@ -193,6 +199,9 @@ export const TOOLS: readonly ToolSpec[] = [
     note: "This plan is made for building software. A lot of everyday chat on it may be seen as the wrong use. Its tool keeps a history of its own on your computer.",
   },
 ];
+
+/** Whether a tool could use tools of its own. Of one the owner added in a file nothing is known, so that counts as yes. */
+export const isLoose = (id: string): boolean => { const tool = TOOLS.find((t) => t.id === id); return tool === undefined || tool.loose === true; };
 
 const ID = /^[a-z][a-z0-9-]{0,31}$/;
 const MAX_FILE = 64 * 1024;

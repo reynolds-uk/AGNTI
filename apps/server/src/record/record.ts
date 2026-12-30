@@ -69,6 +69,11 @@ export interface SearchOptions {
   projectId?: number;
   /** Only these projects, and nothing that is in none. */
   projectIds?: readonly number[];
+  /**
+   * For somebody who may not know what else is in the record. The ranking of the full-text index weighs a word by how many
+   * notes hold it, hidden ones too, so here it is by how many of the words a note has, and then the newest.
+   */
+  alone?: boolean;
   includeSuperseded?: boolean;
   includeConfidential?: boolean;
   limit?: number;
@@ -587,27 +592,26 @@ export class RecordStore {
       take(this.itemsInOrder(rows.map((r) => Number(r.id))), "exact");
     }
 
-    const ftsStmt = this.db.prepare(
-      `SELECT f.rowid AS id FROM records_fts f JOIN records r ON r.id = f.rowid
-       WHERE f.rowid IN (
-         SELECT rowid FROM records_fts
-         WHERE records_fts MATCH ? ORDER BY rowid DESC LIMIT ?
-       )${filter}
-       ORDER BY bm25(records_fts) ASC, f.rowid DESC LIMIT ?`,
-    );
+    // The match stands in the query that ranks: beside a list of ids from another query, bm25() gives 0 for every one.
+    const from = `FROM records_fts f CROSS JOIN records r ON r.id = f.rowid WHERE f.records_fts MATCH ?${filter}`;
+    const byWords = (words: string[]): Item[] => {
+      const each = words.map(() => `SELECT f.rowid AS id ${from}`).join(" UNION ALL ");
+      const rows = this.db.prepare(`SELECT id, COUNT(*) AS n FROM (${each}) GROUP BY id ORDER BY n DESC, id DESC LIMIT ?`).all(...words.flatMap((w) => [w, ...args]), limit) as Row[];
+      return this.itemsInOrder(rows.map((r) => Number(r.id)));
+    };
+    const matched = (match: string): Item[] => {
+      if (o.alone === true) return byWords(match.split(" OR "));
+      const last = this.db.prepare(`SELECT f.rowid AS id ${from} ORDER BY f.rowid DESC LIMIT 1 OFFSET ?`).get(match, ...args, FTS_CANDIDATES - 1) as Row | undefined;
+      const rows = this.db.prepare(`SELECT f.rowid AS id ${from} AND f.rowid >= ? ORDER BY bm25(f.records_fts), f.rowid DESC LIMIT ?`).all(match, ...args, Number(last?.id ?? 0), limit) as Row[];
+      return this.itemsInOrder(rows.map((r) => Number(r.id)));
+    };
     const allWords = toFtsQuery(cleaned, "AND");
-    if (allWords && hits.length < limit) {
-      const rows = ftsStmt.all(allWords, FTS_CANDIDATES, ...args, limit) as Row[];
-      take(this.itemsInOrder(rows.map((r) => Number(r.id))), "words");
-    }
+    if (allWords && hits.length < limit) take(matched(allWords), "words");
     // Any-word matching is a fallback for when all the words together find nothing,
     // so a set of word forms still matches while a two-word search narrows.
     if (hits.length === 0) {
       const anyWord = toFtsQuery(cleaned, "OR");
-      if (anyWord) {
-        const rows = ftsStmt.all(anyWord, FTS_CANDIDATES, ...args, limit) as Row[];
-        take(this.itemsInOrder(rows.map((r) => Number(r.id))), "words");
-      }
+      if (anyWord) take(matched(anyWord), "words");
     }
     return hits;
   }

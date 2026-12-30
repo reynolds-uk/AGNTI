@@ -6,10 +6,13 @@ import {
   constants,
   copyFileSync,
   existsSync,
+  linkSync,
+  mkdtempSync,
   realpathSync,
   renameSync,
   rmSync,
   statSync,
+  writeFileSync,
 } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
@@ -91,6 +94,37 @@ function checkFile(file: string): { ok: boolean; problems: string[] } {
   }
 }
 
+/**
+ * Whether a program has the record open. A program that has it open keeps a lock on it, and one that was stopped hard leaves
+ * its files behind and no lock. Another name for the same file is tried, with a log of its own beside it that says nothing,
+ * so that not a byte of the record or of its log is touched, and a damaged record is answered for as well.
+ */
+function inUse(record: string): boolean {
+  if (!existsSync(record)) return false;
+  let dir: string | null = null;
+  try {
+    dir = mkdtempSync(join(dirname(record), ".restore-"));
+    const same = join(dir, "record.sqlite");
+    linkSync(record, same);
+    writeFileSync(`${same}-wal`, "-");
+    const db = new DatabaseSync(same);
+    try {
+      db.exec("PRAGMA locking_mode = EXCLUSIVE");
+      db.prepare("SELECT 1 FROM sqlite_master").get();
+    } finally {
+      db.close();
+    }
+    return false;
+  } catch (error) {
+    const { code, errcode } = error as { code?: unknown; errcode?: unknown };
+    if (code === "ERR_SQLITE_ERROR") return (Number(errcode) & 0xff) === 5;
+    // A disk that has no second names cannot be asked, and there the files beside the record have to tell.
+    return existsSync(`${record}-wal`);
+  } finally {
+    if (dir !== null) rmSync(dir, { recursive: true, force: true });
+  }
+}
+
 function requireText(value: unknown, what: string): string {
   if (typeof value !== "string" || value.trim() === "") {
     throw new Error(`${what} must be text.`);
@@ -141,32 +175,20 @@ export function restoreRecord(
     throw new Error("The data folder must be outside every repository.");
   }
 
-  if (existsSync(join(folder, "record.sqlite-wal"))) {
-    throw new Error("Stop the server first.");
-  }
+  const dataFile = join(folder, "record.sqlite");
+  if (inUse(dataFile)) throw new Error("Stop the server first.");
 
   const firstCheck = checkFile(backup);
   if (!firstCheck.ok) {
     return { ok: false, kept: null, problems: firstCheck.problems };
   }
 
-  const dataFile = join(folder, "record.sqlite");
   let kept: string | null = null;
-  let keptTarget: string | null = null;
-  if (existsSync(dataFile)) {
-    const name = keptName(when);
-    const target = join(folder, name);
-    if (existsSync(target)) {
-      throw new Error(`The file ${name} already exists. Move it before restoring.`);
-    }
-    try {
-      renameSync(dataFile, target);
-    } catch {
-      throw new Error("The old record could not be moved aside.");
-    }
-    kept = name;
-    keptTarget = target;
-  }
+  // What SQLite had still to write into the old record goes with it. Left behind, it would be written into the restored one.
+  const aside: { from: string; to: string }[] = [];
+  const name = keptName(when);
+  const old = ["", "-wal", "-shm"].map((end) => ({ from: `${dataFile}${end}`, to: join(folder, `${name}${end}`) })).filter((f) => existsSync(f.from));
+  if (old.some((f) => existsSync(f.to))) throw new Error(`The file ${name} already exists. Move it before restoring.`);
 
   /** Takes away what was copied, and puts the old record back under its own name. */
   const putBack = (): void => {
@@ -175,14 +197,27 @@ export function restoreRecord(
     } catch {
       // A copy that cannot be removed is not the old record.
     }
-    if (keptTarget === null || existsSync(dataFile)) return;
-    try {
-      renameSync(keptTarget, dataFile);
-      kept = null;
-    } catch {
-      // The old record stays under its kept name; it is never deleted.
+    for (const f of aside.reverse()) {
+      if (existsSync(f.from)) continue;
+      try {
+        renameSync(f.to, f.from);
+        if (f.from === dataFile) kept = null;
+      } catch {
+        // The old record stays under its kept name; it is never deleted.
+      }
     }
   };
+
+  for (const f of old) {
+    try {
+      renameSync(f.from, f.to);
+    } catch {
+      if (aside.length > 0) putBack();
+      throw new Error("The old record could not be moved aside.");
+    }
+    aside.push(f);
+    if (f.from === dataFile) kept = name;
+  }
 
   try {
     copy(backup, dataFile, constants.COPYFILE_EXCL);

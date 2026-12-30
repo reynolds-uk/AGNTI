@@ -3,6 +3,7 @@
 // work. What cannot be read is left out and counted, never guessed at. The order things stand in does not matter.
 import { createHash } from "node:crypto";
 import { MEETING_FIELDS } from "./adapters/meetings.ts";
+import { titleMark } from "./days.ts";
 import { linkOf, placeWords } from "./link.ts";
 import type { EventLink } from "./link.ts";
 import { readRule, readTime, timesOf } from "./repeat.ts";
@@ -23,18 +24,28 @@ export type CalendarEvent = EventTime & {
   /** Marked private in the calendar it comes from. */
   private: boolean;
 };
+/**
+ * What is private in a calendar beside the events that are kept: the series, whether or not one of them falls in these days, and
+ * the titles of what could not be read or was too much. `full` when there is more than is written down.
+ */
+export interface Secret { series: string[]; titles: string[]; full: boolean }
 export interface CalendarRead {
   name: string | null; events: CalendarEvent[];
   /** What was left out because it could not be read. */
   unread: { repeating: number; single: number };
   /** There was more than is kept. */
   cut: boolean;
+  secret: Secret;
 }
 
 export const MOST_EVENTS = 5_000;
 const MOST_ZONES = 200;
-const MOST_WORK = 400_000;
-const MOST_WORK_EACH = 40_000;
+const MOST_WORK = 2_000_000;
+const MOST_WORK_EACH = 200_000;
+/** For all the zones a file writes itself. An honest one takes a few dozen. */
+const MOST_WORK_ZONES = 200_000;
+/** The most series, and the most titles, that are written down as private. */
+export const MOST_SECRET = 20_000;
 /** What is kept of one line, in bytes. A longer one holds a picture or a file, or is not honest. */
 const MOST_LINE = 100_000;
 /** Events that can fall in the days that are looked at, before their times are worked out. */
@@ -89,7 +100,7 @@ function takeApart(line: string): { name: string; about: Map<string, string>; va
     if (c === 34) { quoted = !quoted; continue; }
     if (quoted || (c !== 58 && c !== 59)) continue;
     const piece = line.slice(from, i);
-    if (name === "") { name = piece.toUpperCase(); if (name === "") return null; }
+    if (name === "") { name = piece.trim().toUpperCase(); if (name === "") return null; }
     else if (about.size < 20) { const cut = piece.indexOf("="); if (cut > 0) about.set(piece.slice(0, cut).toUpperCase(), piece.slice(cut + 1, cut + 300).replace(/"/g, "")); }
     from = i + 1;
     if (c === 58) return { name, about, value: line.slice(from) };
@@ -155,30 +166,41 @@ export function* readingCalendar(file: Buffer, stretch: Stretch): Generator<void
   let name: string | null = null;
   let nameless = 0, kept = 0, dates = 0;
   let cut = false;
-  /** Series that were let go of and are private: one changed meeting can still fall in these days, and is private with them. */
-  const privateGone = new Set<string>();
+  /** Every series with something private in it, written down before anything else is done with it. */
+  const secret = new Set<string>();
+  /** What was let go of though it could fall in these days: its series, and its title. */
+  const lost = new Map<string, string>();
+  let full = false;
+  const note = (raw: Raw, uid: string): void => { if (raw.private) { if (secret.size < MOST_SECRET) secret.add(hashOf(uid)); else full = true; } };
+  const lose = (raw: Raw, uid: string): void => {
+    const title = titleMark(raw.title);
+    if (title !== null) { if (lost.size < MOST_SECRET) lost.set(`${hashOf(uid)} ${title}`, title); else full = true; }
+  };
+  /** The zones that are named by an event that is kept. */
+  const used = new Set<string>();
 
   /** Whether an event can fall in the days that are looked at. Most of a long calendar is over, and is let go of here. */
   const keep = (raw: Raw, written: Written): void => {
-    const start = raw.start === null ? null : readTime(raw.start.value);
-    if (start === null) { if (!raw.cancelled) unread.single++; return; }
-    const repeats = raw.rules.length > 0 || raw.more.length > 0 || raw.unknownRule;
     const uid = raw.uid ?? `\u0000${nameless++} ${raw.title}`;
-    const goes = (): void => { if (raw.private) privateGone.add(hashOf(uid)); };
+    note(raw, uid);
+    const start = raw.start === null ? null : readTime(raw.start.value);
+    if (start === null) { if (!raw.cancelled) unread.single++; return lose(raw, uid); }
+    const repeats = raw.rules.length > 0 || raw.more.length > 0 || raw.unknownRule;
     if (raw.instead === null) {
-      if (start.wall > stretch.to + MARGIN && raw.more.length === 0) return goes();
+      if (start.wall > stretch.to + MARGIN && raw.more.length === 0) return;
       const last = raw.end === null ? null : readTime(raw.end.value);
       const until = Math.max(start.wall, last?.wall ?? start.wall + (raw.length === null ? 0 : readLength(raw.length) ?? 0));
-      if (!repeats && until < stretch.from - MARGIN) return goes();
+      if (!repeats && until < stretch.from - MARGIN) return;
       const ends = raw.rules.map(untilOf);
-      if (repeats && raw.more.length === 0 && ends.length > 0 && ends.every((e) => e !== null && e + until - start.wall < stretch.from - MARGIN)) return goes();
+      if (repeats && raw.more.length === 0 && ends.length > 0 && ends.every((e) => e !== null && e + until - start.wall < stretch.from - MARGIN)) return;
     } else {
       const was = readTime(raw.instead.value)?.wall;
       const near = (wall: number): boolean => wall <= stretch.to + MARGIN && wall >= stretch.from - LONG_AGO;
       if (was !== undefined && !raw.instead.range && !near(was) && !near(start.wall)) return;
     }
-    if (kept >= MOST_KEPT) { cut = true; return goes(); }
+    if (kept >= MOST_KEPT) { cut = true; return lose(raw, uid); }
     kept++;
+    for (const f of [raw.start, raw.end, raw.instead, ...raw.more, ...raw.not]) if (f != null && f.zone !== null && used.size < MOST_ZONES) used.add(f.zone);
     raw.link = linkOf(written);
     raw.place = words(placeWords(written.place), 200);
     if (raw.instead !== null) {
@@ -195,9 +217,11 @@ export function* readingCalendar(file: Buffer, stretch: Stretch): Generator<void
     const at = same.findIndex((o) => later(o, raw) !== null || o.start!.value === raw.start!.value);
     if (at !== -1) same[at] = later(same[at]!, raw) ?? raw;
     else if (same.length < MOST_ALIKE) same.push(raw);
-    else unread[repeats ? "repeating" : "single"]++;
+    else { unread[repeats ? "repeating" : "single"]++; lose(raw, uid); }
   };
 
+  /** One that has no end in the file is not shown, and is still private when it says so. */
+  const unended = (raw: Raw): void => { const uid = raw.uid ?? ""; note(raw, uid); lose(raw, uid); };
   const inside: string[] = [];
   let event: Raw | null = null, zone: RawZone | null = null;
   let written: Written = { place: "", url: "", about: "", meeting: [] };
@@ -217,7 +241,7 @@ export function* readingCalendar(file: Buffer, stretch: Stretch): Generator<void
       const what = value.trim().toUpperCase();
       if (inside.length > 20) continue;
       inside.push(what);
-      if (what === "VEVENT") { event = newRaw(); written = { place: "", url: "", about: "", meeting: [] }; }
+      if (what === "VEVENT") { if (event !== null) unended(event); event = newRaw(); written = { place: "", url: "", about: "", meeting: [] }; }
       else if (what === "VTIMEZONE") zone = { id: "", over: false, parts: [] };
       else if (zone !== null && (what === "STANDARD" || what === "DAYLIGHT")) { if (zone.parts.length >= MOST_ZONE_PARTS) zone.over = true; else zone.parts.push({ start: null, before: null, after: null, rules: [], more: [] }); }
       continue;
@@ -275,7 +299,7 @@ export function* readingCalendar(file: Buffer, stretch: Stretch): Generator<void
         case "RECURRENCE-ID": event.instead = field(value); break;
         case "STATUS": event.cancelled = value.trim().toUpperCase() === "CANCELLED"; break;
         case "TRANSP": event.free = value.trim().toUpperCase() === "TRANSPARENT"; break;
-        case "CLASS": event.private = value.trim().toUpperCase() !== "PUBLIC"; break;
+        case "CLASS": event.private ||= value.trim().toUpperCase() !== "PUBLIC"; break;
         case "SEQUENCE": event.version = Number.parseInt(value, 10) || 0; break;
         case "DTSTAMP": if (event.stamp === "") event.stamp = short(value, 40); break;
         case "LAST-MODIFIED": event.stamp = short(value, 40); break;
@@ -284,25 +308,23 @@ export function* readingCalendar(file: Buffer, stretch: Stretch): Generator<void
     }
   }
   if (!begun) throw new Error("not a calendar");
+  if (event !== null) unended(event);
   yield;
 
   const work: Work = { left: MOST_WORK };
+  // Each zone that is used, by its name: out of the world's list, and else as the file itself writes it.
   const zones = new Map<string, Zone | null>();
-  /** A zone by its name: out of the world's list, and else as the file itself writes it. */
-  const zoneOf = (id: string): Zone | null => {
-    const known = zones.get(id);
-    if (known !== undefined) return known;
-    if (zones.size >= MOST_ZONES) return null;
-    const written = zonesWritten.get(id);
-    const found = namedZone(id) ?? (written === undefined ? null : zoneFrom(written, stretch.to + MARGIN));
-    zones.set(id, found);
-    return found;
-  };
+  const zoneWork: Work = { left: MOST_WORK_ZONES };
+  for (const id of used) {
+    const own = zonesWritten.get(id);
+    zones.set(id, namedZone(id) ?? (own === undefined ? null : yield* zoneFrom(own, stretch, zoneWork)));
+    yield;
+  }
   const read = (f: Field, zone?: Zone | null): { wall: number; day: boolean; zone: Zone; moment: number } | null => {
     const t = readTime(f.value);
     if (t === null) return null;
     if (t.day || f.day) { const wall = Math.floor(t.wall / DAY) * DAY; return { wall, day: true, zone: HERE, moment: momentOf(HERE, wall) }; }
-    const z = t.utc ? UTC : f.zone !== null ? zoneOf(f.zone) : zone ?? HERE;
+    const z = t.utc ? UTC : f.zone !== null ? zones.get(f.zone) ?? null : zone ?? HERE;
     return z === null ? null : { wall: t.wall, day: false, zone: z, moment: momentOf(z, t.wall) };
   };
 
@@ -313,7 +335,7 @@ export function* readingCalendar(file: Buffer, stretch: Stretch): Generator<void
     else { const moment = momentOf(start.zone, start.wall); time = { allDay: false, start: moment, end: moment + length }; }
     const [from, to] = time.allDay ? [momentOf(HERE, start.wall), momentOf(HERE, Date.parse(time.last) + DAY)] : [time.start, time.end];
     if (from >= stretch.to || to < stretch.from || (to === stretch.from && to !== from)) return;
-    if (events.length >= MOST_EVENTS) { cut = true; return; }
+    if (events.length >= MOST_EVENTS) { cut = true; lose(raw, uid); return; }
     events.push({ ...time, id: hashOf(`${uid}\n${time.allDay ? time.first : time.start}`), series: hashOf(uid), title: raw.title, place: raw.place, link: raw.link, free: raw.free, private: raw.private });
   };
   /** How long it lasts. A day that has no end is one day; a time that has none is a moment. Null when the end cannot be read. */
@@ -331,7 +353,7 @@ export function* readingCalendar(file: Buffer, stretch: Stretch): Generator<void
     if (raw.cancelled) return;
     const start = read(raw.start!);
     const length = start === null ? null : lengthOf(raw, start);
-    if (start === null || length === null) unread.single++; else put(uid, raw, start, length);
+    if (start === null || length === null) { unread.single++; lose(raw, uid); } else put(uid, raw, start, length);
   };
 
   let turn = 0;
@@ -346,7 +368,7 @@ export function* readingCalendar(file: Buffer, stretch: Stretch): Generator<void
       const repeats = raw.rules.length > 0 || raw.more.length > 0 || raw.unknownRule;
       const start = read(raw.start!);
       const length = start === null ? null : lengthOf(raw, start);
-      if (start === null || length === null) { unread[repeats ? "repeating" : "single"]++; continue; }
+      if (start === null || length === null) { unread[repeats ? "repeating" : "single"]++; lose(raw, uid); continue; }
       // The times that a changed meeting stands instead of. Where one cannot be read, or means all that follow too, the rest is not to be trusted.
       const instead: ReturnType<typeof read>[] = [];
       for (const c of changes) { instead.push(c.instead!.range ? null : read(c.instead!, start.zone)); if (enough()) yield; }
@@ -354,7 +376,7 @@ export function* readingCalendar(file: Buffer, stretch: Stretch): Generator<void
       if (times === null) {
         // One that ended long ago is missed by nobody.
         const ends = raw.rules.map(untilOf);
-        if (raw.more.length > 0 || ends.length === 0 || ends.some((e) => e === null || e + length >= stretch.from - MARGIN)) unread.repeating++;
+        if (raw.more.length > 0 || ends.length === 0 || ends.some((e) => e === null || e + length >= stretch.from - MARGIN)) { unread.repeating++; lose(raw, uid); }
         continue;
       }
       const moments = new Set(instead.flatMap((t) => (t!.day ? [] : [t!.moment]))), days = new Set(instead.flatMap((t) => (t!.day ? [wallDay(t!.wall)] : [])));
@@ -365,13 +387,16 @@ export function* readingCalendar(file: Buffer, stretch: Stretch): Generator<void
       }
     }
     // It says nothing of its own about being private, or says less than its series does.
-    const secret = all.some((raw) => raw.private) || privateGone.has(hashOf(uid));
-    if (all.some((raw) => !raw.cancelled)) for (const raw of changes) { raw.private ||= secret; putChanged(uid, raw); if (enough()) yield; }
+    const hidden = secret.has(hashOf(uid));
+    if (all.some((raw) => !raw.cancelled)) for (const raw of changes) { raw.private ||= hidden; putChanged(uid, raw); if (enough()) yield; }
   }
   // A meeting out of a series the file does not hold, such as one the owner was asked to alone.
-  for (const [uid, all] of changed) for (const raw of all.values()) { raw.private ||= privateGone.has(hashOf(uid)); putChanged(uid, raw); if (enough()) yield; }
+  for (const [uid, all] of changed) for (const raw of all.values()) { raw.private ||= secret.has(hashOf(uid)); putChanged(uid, raw); if (enough()) yield; }
 
-  return { name, events, unread, cut };
+  const titles = new Set<string>();
+  for (const [key, title] of lost) if (secret.has(key.slice(0, key.indexOf(" ")))) titles.add(title);
+  // When nothing at all is private, it does not matter how much was let go of.
+  return { name, events, unread, cut, secret: { series: [...secret], titles: [...titles], full: full && secret.size > 0 } };
 }
 
 /** The day a rule ends at the latest, by any clock, or null when it says none. */
@@ -420,20 +445,24 @@ function stillOn(rule: Rule, start: { day: boolean; zone: Zone }, wall: number):
   return momentOf(start.zone, wall) <= at;
 }
 
-/** A zone as the file writes it: from when its clocks go forward and back, up to the last day that is looked at. */
-function zoneFrom(raw: RawZone, to: number): Zone | null {
+/** A zone as the file writes it: when its clocks went forward and back last, and do in these days. */
+function* zoneFrom(raw: RawZone, stretch: Stretch, work: Work): Generator<void, Zone | null> {
   const changes: Change[] = [];
-  const work: Work = { left: 5_000 };
   for (const part of raw.parts) {
     const start = part.start === null ? null : readTime(part.start);
     if (start === null || part.before === null || part.after === null) return null;
     const walls = [start.wall];
     for (const text of part.rules) {
       const rule = readRule(text);
-      const times = rule === null ? null : timesOf(rule, start.wall, start.wall, to, work);
+      yield;
+      if (rule === null) return null;
+      // Many begin in 1601. The last time each rule gave before these days is enough, or the last before it ended.
+      const from = Math.max(start.wall, Math.min(stretch.from, rule.until?.at ?? Infinity) - 9 * 366 * DAY * rule.interval);
+      const times = timesOf(rule, start.wall, rule.count === null ? from : start.wall, stretch.to + MARGIN, work);
       if (times === null) return null;
-      walls.push(...times.filter((wall) => stillOn(rule!, { day: false, zone: { offset: () => part.before! } }, wall)));
+      walls.push(...times.filter((wall) => stillOn(rule, { day: false, zone: { offset: () => part.before! } }, wall)));
     }
+    if ((work.left -= 1 + part.more.length) < 0) return null;
     for (const more of part.more) { const t = readTime(more); if (t === null) return null; walls.push(t.wall); }
     for (const wall of walls) changes.push({ wall, before: part.before, after: part.after });
   }

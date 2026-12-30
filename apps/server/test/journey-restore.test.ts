@@ -310,14 +310,16 @@ test("restore refuses a folder that already holds a record and refuses a changed
   );
   assert.equal(readFileSync(join(target, kept), "utf8"), "already kept");
 
-  // The command refuses a folder whose record is still open, shown by its -wal file.
+  // The command refuses a folder whose record is still open, by whatever program.
   const openTarget = join(root, "open-target");
   mkdirSync(openTarget);
-  writeFileSync(join(openTarget, "record.sqlite-wal"), "");
+  const held = new DatabaseSync(join(openTarget, "record.sqlite"));
+  held.exec("PRAGMA journal_mode = WAL; CREATE TABLE a (x)");
   const openRun = runCli(RESTORE_CLI, [backupFile, openTarget]);
   assert.equal(openRun.status, 1, openRun.stdout);
   assert.match(openRun.stderr, /Stop the server first\./);
-  assert.deepEqual(readdirSync(openTarget), ["record.sqlite-wal"]);
+  assert.deepEqual(readdirSync(openTarget).sort(), ["record.sqlite", "record.sqlite-shm", "record.sqlite-wal"]);
+  held.close();
 
   // A backup with one byte changed is refused with a plain reason and the folder stays empty.
   const changedFile = join(root, "changed.sqlite");

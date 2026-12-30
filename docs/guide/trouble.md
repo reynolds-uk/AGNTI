@@ -11,6 +11,7 @@ It says what is running. **System** in the app says the same in more detail, wit
 | What you see | What to do |
 |---|---|
 | The page does not open | Is the computer awake? Run `~/agnti/setup look`, then `~/agnti/setup` |
+| AGNTI does not start, and says "not a database" or "malformed" | Run `~/agnti/setup off`, then put your last backup in place: see [When the record is damaged](backups.md#when-the-record-is-damaged) |
 | It asks for a code you don't have | `~/agnti/setup code` puts it on the clipboard |
 | It opens on the computer and not on the phone | Is Tailscale on, on both? Run `~/agnti/setup phone` again |
 | Chat says that an AI can't be reached | Open it under **Your AIs** and press **Try it**. The words there come from the company's own program |

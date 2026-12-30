@@ -71,6 +71,11 @@ function successFor(url: string, method: string): Response {
   if (url.startsWith("/api/building")) return jsonResponse({ changes: [], host: { name: "Host" } });
   if (url.startsWith("/api/calendar?")) return jsonResponse({ today: "2026-12-29", offset: 0, days: [], calendars: [] });
   if (url.startsWith("/api/calendars")) return jsonResponse({ calendars: [], where: [], allowed: [] });
+  if (url === "/api/mailboxes/find") return jsonResponse({ found: null, refused: null });
+  if (url.startsWith("/api/mailboxes")) return jsonResponse({ mailboxes: [], where: [], allowed: [] });
+  if (url.endsWith("/away")) return jsonResponse({ away: true });
+  if (url === "/api/mail/key-a") return jsonResponse({ mail: { key: "key-a", address: "ann@glass.example" } });
+  if (url.startsWith("/api/mail")) return jsonResponse({ waiting: [], all: 0, mailboxes: [] });
   if (url.startsWith("/api/standing")) return jsonResponse({ jobs: [], ais: [], chat: "local" });
   if (url === "/api/across") return jsonResponse({ projects: [], writing: null, left: 0, writer: null, off: "No AI." });
   if (url === "/api/projects/7/brief") return jsonResponse({ state: "none", lines: [], by: null, madeAt: null, notes: 0, talks: 0, since: 0, problem: null, writer: null, off: "No AI." });
@@ -114,6 +119,15 @@ function exportedCalls(): Array<{ name: string; run: () => Promise<unknown> }> {
     { name: "calendarRead", run: () => api.calendarRead("cal-a") },
     { name: "calendarAway", run: () => api.calendarAway("cal-a") },
     { name: "calendarDays", run: () => api.calendarDays(2, 7) },
+    { name: "mailboxes", run: () => api.mailboxes() },
+    { name: "mailboxFind", run: () => api.mailboxFind("sam@field.example") },
+    { name: "mailboxAdd", run: () => api.mailboxAdd({ address: "sam@field.example", password: "x" }) },
+    { name: "mailboxChange", run: () => api.mailboxChange("mbx-a", { shared: true }) },
+    { name: "mailboxRead", run: () => api.mailboxRead("mbx-a") },
+    { name: "mailboxAway", run: () => api.mailboxAway("mbx-a") },
+    { name: "mailWaiting", run: () => api.mailWaiting(5) },
+    { name: "mailOne", run: () => api.mailOne("key-a") },
+    { name: "mailPut", run: () => api.mailPut("key-a", "away") },
     { name: "standing", run: () => api.standing() },
     { name: "standingAdd", run: () => api.standingAdd({ ask: "What changed?", web: false, every: "day", day: null, hour: 7, minute: 0, projectId: null, ai: "local" }) },
     { name: "standingDo", run: () => api.standingDo(3, "run") },
@@ -174,6 +188,15 @@ test("every exported api call goes only to a relative /api/ path on its own orig
     "POST /api/calendars/cal-a/read",
     "DELETE /api/calendars/cal-a",
     "GET /api/calendar?days=2&project=7",
+    "GET /api/mailboxes",
+    "POST /api/mailboxes/find",
+    "POST /api/mailboxes",
+    "PUT /api/mailboxes/mbx-a",
+    "POST /api/mailboxes/mbx-a/read",
+    "DELETE /api/mailboxes/mbx-a",
+    "GET /api/mail?most=5",
+    "GET /api/mail/key-a",
+    "POST /api/mail/key-a/away",
     "GET /api/standing",
     "POST /api/standing",
     "POST /api/standing/3/run",
@@ -536,7 +559,7 @@ test("a reply that never arrives or never finishes stops at the time limit for e
           assert.equal(error instanceof ApiError, false, entry.name);
           return true;
         });
-        t.mock.timers.tick(["checkNotes", "bringIn", "buildingDo"].includes(entry.name) ? BRING_IN_TIMEOUT_MS : ["calendarAdd", "calendarRead"].includes(entry.name) ? CALENDAR_TIMEOUT_MS : API_TIMEOUT_MS);
+        t.mock.timers.tick(["checkNotes", "bringIn", "buildingDo"].includes(entry.name) ? BRING_IN_TIMEOUT_MS : ["calendarAdd", "calendarRead", "mailboxAdd", "mailboxChange", "mailboxRead"].includes(entry.name) ? CALENDAR_TIMEOUT_MS : API_TIMEOUT_MS);
         await rejection;
         assert.equal(calls, before + 1, entry.name);
       }

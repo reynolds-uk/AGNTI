@@ -55,6 +55,7 @@ import { SystemBack, SystemHubView, SystemSectionView } from "./system-hub.tsx";
 import { SystemRequests } from "./system-requests.tsx";
 import { AisScreen } from "./ais.tsx";
 import { CalendarsScreen } from "./calendars.tsx";
+import { MailboxesScreen } from "./mailboxes.tsx";
 import { SystemApps, useSystemAppsStatus } from "./system-apps.tsx";
 import type { SystemAppsLoad } from "./system-apps.tsx";
 import {
@@ -359,9 +360,10 @@ export function SystemPage({
     heading.focus({ preventScroll: true });
   }, [shown]);
 
-  // The AIs and the calendars have a reading of their own, so they never wait for the rest of System.
+  // The AIs, the calendars and the mail have a reading of their own, so they never wait for the rest of System.
   if (shown === "ais") return <AisScreen />;
   if (shown === "calendars") return <CalendarsScreen />;
+  if (shown === "mail") return <MailboxesScreen />;
   if (state.kind === "loading") {
     return (
       <>

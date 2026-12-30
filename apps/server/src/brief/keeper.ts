@@ -28,7 +28,7 @@ export interface KeeperDeps {
   /** Whether asking this AI costs nothing more: the local one, or a tool that says it is signed in to a plan. */
   onPlan: (id: string) => Promise<boolean>;
   /** The calendars an AI may be told of. What was said with another one in it is not read for a brief. */
-  calendars?: (outside: boolean) => string[];
+  calendars?: (outside: boolean, loose: boolean) => string[];
 }
 
 export interface BriefView {
@@ -148,7 +148,7 @@ export class BriefKeeper {
   private gather(project: { id: number; name: string }, by: Answerer): ReturnType<typeof material> {
     const { store } = this.d;
     const now = this.d.now();
-    const who: TurnBy = { id: by.id, name: by.name, model: by.model, notes: by.notes, calendars: this.d.calendars?.(by.outside) ?? [] };
+    const who: TurnBy = { id: by.id, name: by.name, model: by.model, notes: by.notes, calendars: this.d.calendars?.(by.outside, by.loose === true) ?? [] };
     const items = openItems(store, [project.id], 5_000).map((i) => {
       const heading = / › (.*):\d+$/s.exec(i.passage ?? "")?.[1];
       const file = i.source.kind === "file" || i.source.kind === "pack";

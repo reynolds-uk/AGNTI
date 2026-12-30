@@ -3,6 +3,7 @@
 // inside the house. The address is a secret, so no error here ever holds it.
 import { lookup } from "node:dns/promises";
 import { BlockList, isIP } from "node:net";
+import { networkInterfaces } from "node:os";
 
 export const MOST_BYTES = 15 * 1024 * 1024;
 export const MOST_ADDRESS = 2_000;
@@ -63,7 +64,14 @@ OPEN.addSubnet("2000::", 3, "ipv6");
 /** An address of the old kind written inside one of the new kind, by a network that has only the new. */
 const INSIDE_NEW = /^(?:::ffff:|64:ff9b::)(?:(\d+\.\d+\.\d+\.\d+)|([0-9a-f]{1,4}):([0-9a-f]{1,4}))$/i;
 
-/** Whether a number address is on the open internet. */
+/** Whether an address of the new kind is in a network this computer stands in: at home these are on the open internet too. */
+export function isNear(ip: string, mine = networkInterfaces()): boolean {
+  const near = new BlockList();
+  for (const a of Object.values(mine).flatMap((all) => all ?? [])) if (isIP(a.address) === 6 && OPEN.check(a.address, "ipv6")) near.addSubnet(a.address, 64, "ipv6");
+  return near.check(ip, "ipv6");
+}
+
+/** Whether a number address is on the open internet, and not one of the house. */
 export function isOutside(ip: string): boolean {
   if (isIP(ip) === 4) return !CLOSED.check(ip, "ipv4");
   if (isIP(ip) !== 6) return false;
@@ -73,7 +81,7 @@ export function isOutside(ip: string): boolean {
     const [high, low] = [Number.parseInt(old[2]!, 16), Number.parseInt(old[3]!, 16)];
     return isOutside([high >> 8, high & 255, low >> 8, low & 255].join("."));
   }
-  return OPEN.check(ip, "ipv6") && !CLOSED.check(ip, "ipv6");
+  return OPEN.check(ip, "ipv6") && !CLOSED.check(ip, "ipv6") && !isNear(ip);
 }
 
 export interface Net { fetchFn: typeof fetch; /** Every number address a name stands for. */ look: (host: string) => Promise<string[]> }

@@ -4,7 +4,8 @@ import { randomBytes } from "node:crypto";
 import { readdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { readPrivate, writePrivate } from "../ais/store.ts";
-import type { CalendarEvent } from "./ical.ts";
+import { MOST_SECRET } from "./ical.ts";
+import type { CalendarEvent, Secret } from "./ical.ts";
 import type { Marks } from "./fetch.ts";
 
 export const MOST_CALENDARS = 10;
@@ -17,9 +18,11 @@ export interface Calendar { id: string; name: string; host: string; /** The AIs 
 /** How the last tries went, and what the last good one gave. */
 export interface CalendarState extends Marks {
   triedAt: string | null; readAt: string | null; /** When the whole of it was read, and not only found to be as it was. */ wholeAt: string | null;
-  problem: string | null; fails: number; unread: { repeating: number; single: number }; cut: boolean; events: CalendarEvent[];
+  problem: string | null; fails: number; unread: { repeating: number; single: number }; cut: boolean; events: CalendarEvent[]; secret: Secret;
 }
-export const EMPTY_STATE: CalendarState = { triedAt: null, readAt: null, wholeAt: null, etag: null, lastModified: null, problem: null, fails: 0, unread: { repeating: 0, single: 0 }, cut: false, events: [] };
+/** Nobody knows what is private in a calendar whose events are not here, so that counts as everything. */
+const UNKNOWN: Secret = { series: [], titles: [], full: true };
+export const EMPTY_STATE: CalendarState = { triedAt: null, readAt: null, wholeAt: null, etag: null, lastModified: null, problem: null, fails: 0, unread: { repeating: 0, single: 0 }, cut: false, events: [], secret: UNKNOWN };
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 const text = (v: unknown, max: number): string | null => (typeof v === "string" && v !== "" && v.length <= max ? v : null);
@@ -41,14 +44,20 @@ function readEvent(v: unknown): CalendarEvent | null {
   return typeof v.start === "number" && typeof v.end === "number" ? { allDay: false, start: v.start, end: v.end, ...rest } : null;
 }
 
+function readSecret(v: unknown): Secret | null {
+  const marks = (list: unknown): list is string[] => Array.isArray(list) && list.length <= MOST_SECRET && list.every((m) => typeof m === "string" && m.length <= 30);
+  return isObj(v) && marks(v.series) && marks(v.titles) && typeof v.full === "boolean" ? { series: v.series, titles: v.titles, full: v.full } : null;
+}
+
 function readState(raw: unknown): CalendarState {
   if (!isObj(raw) || !Array.isArray(raw.events)) return structuredClone(EMPTY_STATE);
   const unread = isObj(raw.unread) ? raw.unread : {};
-  const events = raw.events.map(readEvent).filter((e) => e !== null);
+  const events = raw.events.map(readEvent).filter((e) => e !== null), secret = readSecret(raw.secret);
+  const same = events.length === raw.events.length && secret !== null;
   return {
     // When some were kept in another way, or are damaged, the whole of the calendar is read again.
-    triedAt: text(raw.triedAt, 40), readAt: text(raw.readAt, 40), wholeAt: events.length === raw.events.length ? text(raw.wholeAt, 40) : null, etag: text(raw.etag, 300), lastModified: text(raw.lastModified, 300), problem: text(raw.problem, 500),
-    fails: whole(raw.fails), unread: { repeating: whole(unread.repeating), single: whole(unread.single) }, cut: raw.cut === true, events,
+    triedAt: text(raw.triedAt, 40), readAt: text(raw.readAt, 40), wholeAt: same ? text(raw.wholeAt, 40) : null, etag: text(raw.etag, 300), lastModified: text(raw.lastModified, 300), problem: text(raw.problem, 500),
+    fails: whole(raw.fails), unread: { repeating: whole(unread.repeating), single: whole(unread.single) }, cut: raw.cut === true, events, secret: same ? secret : structuredClone(UNKNOWN),
   };
 }
 

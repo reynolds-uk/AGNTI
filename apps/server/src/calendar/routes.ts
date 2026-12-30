@@ -2,7 +2,7 @@
 // and never comes out again: what is shown of it is the host alone. Nothing here changes an event, because nothing in AGNTI can.
 import type { RecordStore } from "../record/record.ts";
 import type { AiStore } from "../ais/store.ts";
-import { isHere } from "../ais/address.ts";
+import { allowedNames } from "../ais/allowed.ts";
 import { projectsNamed } from "../chat/whole-picture.ts";
 import { WHERE } from "./adapters/where.ts";
 import { MOST_A_DAY, dateOf, daysOf, near, together } from "./days.ts";
@@ -26,15 +26,8 @@ function view(d: CalendarDeps, c: Calendar): Record<string, unknown> {
   return { id: c.id, name: c.name, host: c.host, shared: c.shared, reading: d.reader.isReading(c.id), readAt: s.readAt, triedAt: s.triedAt, problem: s.problem, unread: s.unread, cut: s.cut, events: s.events.length };
 }
 
-/** The AIs of companies that may read notes, which are the ones a calendar can be shown to. */
-function allowed(d: CalendarDeps): string[] {
-  if (d.ais.damaged) return [];
-  const { keyed, tools } = d.ais.get();
-  return [...Object.values(tools).filter((t) => t.notes).map((t) => t.name), ...keyed.filter((k) => k.notes && !isHere(k.root)).map((k) => k.name)];
-}
-
 function list(d: CalendarDeps, more: Record<string, unknown> = {}): Record<string, unknown> {
-  return { calendars: d.calendars.list().map((c) => view(d, c)), damaged: d.calendars.damaged, most: MOST_CALENDARS, where: WHERE, allowed: allowed(d), ...more };
+  return { calendars: d.calendars.list().map((c) => view(d, c)), damaged: d.calendars.damaged, most: MOST_CALENDARS, where: WHERE, allowed: allowedNames(d.ais), ...more };
 }
 
 function readName(raw: unknown): string | null {

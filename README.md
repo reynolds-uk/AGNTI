@@ -112,6 +112,7 @@ Plain software chooses what goes with a question, and it numbers each note, so a
 | The question you ask it | Yes | Yes | Yes |
 | Your notes and projects | Yes | What bears on the question | No |
 | Your calendar, a week of it | Yes | Only a calendar you switched on for that | No |
+| Your mail: who waits, and a few mails you ask about | Yes | Only a mailbox you switched on for that | No |
 | Notes marked confidential | No | No | No |
 
 AGNTI sends no usage data. The record is one [SQLite](https://sqlite.org) file, the server has no packages of its own to install, and one command writes everything out as Markdown.
@@ -125,7 +126,7 @@ AGNTI is in development. The first release, 0.1, is out on the 3rd of January.
 | **0.1** | Notes with search and every earlier version. Chat with any AI you connect. Every project on one page. Today. Bringing notes in and taking them out. Letting another AI app read your notes |
 | **0.1, still being proved in real use** | Where each project stands, written by an AI. Bringing in what another AI knows about you. Standing jobs, a monthly limit for AIs you pay by use, building software, and `setup` on a clean Mac |
 | **0.2** | [Your calendar](docs/guide/calendar.md), for reading only. Built, and tested with files made for it, not with a real calendar yet |
-| **0.3** | Your email, for reading only. Jobs on a second computer |
+| **0.3** | [Your mail](docs/guide/mail.md), for reading only: who waits for an answer. Built, and tested with a mail server made for it, not with a real mailbox yet. Jobs on a second computer |
 
 [What works today](docs/guide/what-works.md) has the state of each part.
 

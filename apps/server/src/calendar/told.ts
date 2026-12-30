@@ -27,7 +27,7 @@ export function toldTo(store: CalendarStore, outside: boolean, now: Date): Told 
   if (may.length === 0) return null;
   let kept = 0;
   // A calendar that is not switched on can still know that something is private.
-  const isPrivate = outside ? privateIn(all.map((c) => store.state(c.id).events)) : () => false;
+  const isPrivate = outside ? privateIn(all.map((c) => store.state(c.id))) : () => false;
   const open = may.map(({ id }) => {
     const events = near(store.state(id).events, now, -1, DAYS_ON + 2);
     const shown = events.filter((e) => !isPrivate(e));

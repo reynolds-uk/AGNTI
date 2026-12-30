@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readCalendar, readingCalendar } from "../src/calendar/ical.ts";
+import { titleMark } from "../src/calendar/days.ts";
+import { MOST_SECRET, readCalendar, readingCalendar } from "../src/calendar/ical.ts";
 import type { CalendarEvent } from "../src/calendar/ical.ts";
 import { readRule, timesOf } from "../src/calendar/repeat.ts";
 import { momentOf, namedZone } from "../src/calendar/zones.ts";
@@ -161,6 +162,38 @@ test("a changed meeting of a private series is private too, whatever it says its
   assert.deepEqual(marks(series(";UNTIL=20260101T000000Z").replace("20261201", "20250101"), moved()), [true], "also when the series itself is long over");
   assert.deepEqual(marks(series().replace("RRULE:FREQ=WEEKLY", "RRULE:FREQ=HOURLY"), moved()), [true], "or cannot be read");
   assert.deepEqual(marks(moved()), [false]);
+});
+
+test("what is private is written down before it can be lost, with its title where it could not be read", () => {
+  const secret = (...e: string[]) => readCalendar(calendarOf(...e), DAYS).secret;
+  const mine = "UID:a\nSUMMARY:Clinic scan\nCLASS:PRIVATE", at = "DTSTART:20261230T100000Z";
+  assert.deepEqual(secret(`UID:a\nSUMMARY:Clinic scan\n${at}`), { series: [], titles: [], full: false });
+  const [series] = secret(`${mine}\n${at}`).series;
+  const title = titleMark("clinic  SCAN!");
+  for (const bad of ["DTSTART:2026-12-30T10:00:00", "", `${at}\nRRULE:FREQ=DAILY;X-ODD=1`, `${at}\nEXRULE:FREQ=DAILY`, "DTSTART;TZID=Nowhere:20261230T100000"]) assert.deepEqual(secret(`${mine}\n${bad}`), { series: [series], titles: [title], full: false }, bad);
+  assert.deepEqual(secret(`${mine}\nDTSTART:20200101T100000Z`), { series: [series], titles: [], full: false }, "one that is over needs no title");
+  const others = Array.from({ length: 5 }, (_, i) => `UID:a\nSUMMARY:z${i}\nDTSTART:202701${10 + i}T100000Z`);
+  assert.ok(secret(...others, `${mine}\n${at}`).titles.includes(title!), "the sixth by one name");
+  assert.deepEqual(secret(`${mine}\n${at}\nEND:VALARM\nBEGIN:VEVENT\nUID:b\n${at}`), { series: [series], titles: [title], full: false }, "one without an end");
+  assert.deepEqual(secret(`${mine.replace("CLASS:", "CLASS :")}\n${at}`).series, [series]);
+  const many = secret(...Array.from({ length: MOST_SECRET + 1 }, (_, i) => `UID:${i}\nCLASS:PRIVATE\nDTSTART:20200101T100000Z`));
+  assert.deepEqual([many.series.length, many.full], [MOST_SECRET, true]);
+});
+
+test("the work on a rule is counted by what is looked at, and all the zones of a file share one allowance", () => {
+  const spent = (rule: string): number => { const work = { left: 1e9 }; timesOf(readRule(rule)!, at("2000-01-01T09:00:00Z"), at("2000-01-01T00:00:00Z"), at("2027-02-28T00:00:00Z"), work); return 1e9 - work.left; };
+  // Nothing comes of either, and the second looks at 7 days in 12 months.
+  const months = "BYMONTH=1,2,3,4,5,6,7,8,9,10,11,12", days = "BYDAY=5MO,5TU,5WE,5TH,5FR,5SA,5SU";
+  assert.ok(spent(`FREQ=YEARLY;${months};${days};BYMONTHDAY=1`) > 28 * 7 * 12);
+  assert.ok(spent(`FREQ=YEARLY;${months};${days};BYMONTHDAY=1`) > 50 * spent("FREQ=YEARLY"));
+  const part = (rule: string): string => `BEGIN:STANDARD\nDTSTART:16010101T020000\nTZOFFSETFROM:+0100\nTZOFFSETTO:+0000\nRRULE:${rule}\nEND:STANDARD\n`;
+  const zone = (id: string, rule: string, parts: number): string => `BEGIN:VTIMEZONE\nTZID:${id}\n${part(rule).repeat(parts)}END:VTIMEZONE\n`;
+  const hard = `FREQ=YEARLY;COUNT=99999;${months};${days};BYMONTHDAY=1`, plain = "FREQ=YEARLY;BYDAY=-1SU;BYMONTH=10";
+  const file = (zones: string, ids: string[]): string => calendarOf(...ids.map((id) => `UID:${id}\nDTSTART;TZID=${id}:20261229T090000`)).replace("VERSION:2.0\n", `VERSION:2.0\n${zones}`);
+  const read = (hardUsed: boolean) => readCalendar(file(Array.from({ length: 5 }, (_, i) => zone(`Hard ${i}`, hard, 5)).join("") + zone("Plain", plain, 2), [...(hardUsed ? ["Hard 0", "Hard 1", "Hard 2"] : []), "Plain"]), DAYS);
+  assert.deepEqual([read(true).unread.single, read(true).events.length], [4, 0], "what the hard ones took is not there for the plain one");
+  assert.deepEqual([read(false).unread.single, read(false).events.length], [0, 1], "one that no event uses takes nothing");
+  assert.equal(readCalendar(file(Array.from({ length: 150 }, (_, i) => zone(`Z${i}`, plain, 2)).join(""), Array.from({ length: 150 }, (_, i) => `Z${i}`)), DAYS).events.length, 150, "and many honest ones are no trouble");
 });
 
 test("what is kept of a file has an end: fields, dates and events, and dates that are long over cost nothing", () => {

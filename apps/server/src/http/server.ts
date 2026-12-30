@@ -29,6 +29,11 @@ import { CalendarReader } from "../calendar/reader.ts";
 import { calendarRoute } from "../calendar/routes.ts";
 import { toldTo } from "../calendar/told.ts";
 import type { Net } from "../calendar/fetch.ts";
+import { MailStore } from "../mail/store.ts";
+import { MailReader } from "../mail/reader.ts";
+import { mailRoute } from "../mail/routes.ts";
+import { mailToldTo } from "../mail/told.ts";
+import type { MailNet } from "../mail/net.ts";
 import { chatRoute, questionLimit, wordsLimit } from "../chat/routes.ts";
 import { Conversations } from "../chat/conversations.ts";
 import { modelListSettings, noModelsWords } from "../chat/settings.ts";
@@ -159,6 +164,8 @@ export interface ServerOptions {
   codeHostApi?: string;
   /** How a calendar's address is looked up and fetched, for tests. Optional: unset is the real network. */
   calendarNet?: Net;
+  /** How a mail server is looked up and reached, for tests. Optional: unset is the real network. */
+  mailNet?: MailNet;
   /** The two settings of the AI door, for tests. Optional: unset comes from the environment. */
   aiEnv?: Record<string, string | undefined>;
   /** Release name shown in the account sheet. Optional: unset or a wrong form leaves it unknown. */
@@ -266,7 +273,10 @@ function parseTimeLimit(raw: string | null, fallback: number): number {
   return Number.isSafeInteger(value) && value >= 60 && value <= 7200 ? value : fallback;
 }
 
-function readSignInCode(dataDir: string): Buffer {
+/** So long that nobody can guess it, however often they try. */
+const UNGUESSABLE = 16;
+
+function readSignInCode(dataDir: string): { hash: Buffer; long: boolean } {
   const file = join(dataDir, "sign-in-code.txt");
   const code = (): string => readFileSync(file, "utf8").replace(/[^A-Z0-9]/gi, "").toUpperCase();
   // A file with no letter or digit in it is no code: nobody could ever sign in with it.
@@ -276,7 +286,7 @@ function readSignInCode(dataDir: string): Buffer {
     writeFileSync(file, `${raw.match(/.{1,5}/g)!.join("-")}\n`, { mode: 0o600 });
     chmodSync(file, 0o600);
   }
-  return sha(code());
+  return { hash: sha(code()), long: code().length >= UNGUESSABLE };
 }
 
 export function startServer(opts: ServerOptions): Promise<Running> {
@@ -323,7 +333,11 @@ export function startServer(opts: ServerOptions): Promise<Running> {
   if (calendars.damaged) console.error("the list of calendars cannot be read: calendars/calendars.json in the data folder");
   const calendarReader = new CalendarReader({ store: calendars, net: opts.calendarNet, now: () => new Date(now()) });
   chat.calendar = (outside, at) => toldTo(calendars, outside, at);
-  const keeper = new BriefKeeper({ store, calendars: (outside) => toldTo(calendars, outside, new Date(now()))?.ids ?? [], kept: () => keptFor(chat, store), chosen: () => chosenFor(chat), fallback: () => localAnswerer(chat), now: () => new Date(now()), onPlan: (id) => costsNothingMore(aiDeps.door, id) });
+  const mail = new MailStore(dataDir);
+  if (mail.damaged) console.error("the list of mailboxes cannot be read: mail/mailboxes.json in the data folder");
+  const mailReader = new MailReader({ store: mail, net: opts.mailNet, now: () => new Date(now()) });
+  chat.mail = (outside, at) => mailToldTo(mail, outside, at);
+  const keeper = new BriefKeeper({ store, calendars: (outside, loose) => [...toldTo(calendars, outside, new Date(now()))?.ids ?? [], ...(loose ? null : mailToldTo(mail, outside, new Date(now())))?.ids ?? []], kept: () => keptFor(chat, store), chosen: () => chosenFor(chat), fallback: () => localAnswerer(chat), now: () => new Date(now()), onPlan: (id) => costsNothingMore(aiDeps.door, id) });
   const damagedAis = { ok: false as const, id: "", name: "", reason: "The list of your AIs cannot be read. Look at Your AIs." };
   const namedAi = (id: string): ReturnType<typeof chooseAnswerer> => (aiStore.damaged ? damagedAis : chooseAnswerer(aiStore, aiDeps.door, meter, chat.settings, chat.offReason, id));
   /** The month: what the jobs spent and what the AIs that are paid by use cost, against the one figure. */
@@ -404,7 +418,7 @@ export function startServer(opts: ServerOptions): Promise<Running> {
   };
   const rawRelease = opts.release !== undefined ? opts.release : (process.env.AGNTI_RELEASE ?? null);
   const release = typeof rawRelease === "string" && /^[A-Za-z0-9._-]{1,40}$/.test(rawRelease) ? rawRelease : null;
-  const codeHash = readSignInCode(dataDir);
+  const { hash: codeHash, long: codeIsLong } = readSignInCode(dataDir);
   // A new sign-in code ends every session made with the old one.
   const sessionFile = new SessionFile(join(dataDir, "sessions.json"), () => Date.now(), sha(codeHash.toString("hex")).toString("hex"));
   const sessions = sessionFile.load(); // sha256(token) hex -> expiry ms
@@ -418,8 +432,7 @@ export function startServer(opts: ServerOptions): Promise<Running> {
   // Written at once, so that it carries the mark of today's code, and nothing the code has ended can come back. It comes
   // after the passkeys, so that a start which is cut short here takes them away the next time.
   sessionFile.save(sessions);
-  const codeTries = new Tries(5, () => Date.now());
-  const passkeyTries = new Tries(20, () => Date.now());
+  const codeTries = new Tries(5);
   const deviceCode = new DeviceCode(() => Date.now());
   const undoSeconds = opts.undoSeconds ?? 300;
   let staticRoot: string | null = null;
@@ -439,6 +452,7 @@ export function startServer(opts: ServerOptions): Promise<Running> {
   let keeperTimer: ReturnType<typeof setInterval> | undefined;
   let standingTimer: ReturnType<typeof setInterval> | undefined;
   let calendarTimer: ReturnType<typeof setInterval> | undefined;
+  let mailTimer: ReturnType<typeof setInterval> | undefined;
   // T81-01: the day the morning brief's notice was last dealt with; set when the server starts.
   let briefNoticeDay: string | null = null;
   // T70-01: the status file of the first factory, whichever setting names it; null when there is none.
@@ -818,9 +832,12 @@ export function startServer(opts: ServerOptions): Promise<Running> {
         const keys = onlyKeys(body, ["code"]);
         if (keys) return send(res, 400, { error: keys });
         if (typeof body.code !== "string") return send(res, 400, { error: "code must be text" });
-        if (!codeTries.take()) return send(res, 429, { error: "too many tries; wait a minute" });
         const typed = body.code.replace(/[^A-Z0-9]/gi, "").toUpperCase();
-        const right = typed !== "" && (timingSafeEqual(sha(typed), codeHash) || deviceCode.use(typed));
+        const own = typed !== "" && timingSafeEqual(sha(typed), codeHash);
+        // The tries are everybody's together, so somebody else's wrong ones must not keep the owner out. A code of the owner's
+        // own that is short could be guessed, so there every try counts.
+        if (!(own && codeIsLong) && !codeTries.take()) return send(res, 429, { error: "too many tries; wait a minute" });
+        const right = own || (typed !== "" && deviceCode.use(typed));
         if (!right) return send(res, 401, { error: "that code is not right" });
         return send(res, 200, { signedIn: true }, { "Set-Cookie": newSession(req) });
       }
@@ -855,7 +872,6 @@ export function startServer(opts: ServerOptions): Promise<Running> {
       const keys = onlyKeys(body, checking ? ["credentialId", "clientDataJSON", "authenticatorData", "signature"] : []);
       if (keys) return send(res, 400, { error: keys });
       if (!passkeySignIn.offered()) return send(res, 409, { error: "No Face ID set up yet" });
-      if (!checking && !passkeyTries.take()) return send(res, 429, { error: "too many tries; wait a minute" });
       if (!checking) return send(res, 200, passkeySignIn.options());
       const wrong = passkeySignIn.check(body);
       if (wrong !== null) return send(res, 401, { error: wrong });
@@ -1066,6 +1082,14 @@ export function startServer(opts: ServerOptions): Promise<Running> {
 
     if (path === "/api/calendar" || path === "/api/calendars" || path.startsWith("/api/calendars/")) {
       const answer = await calendarRoute({ store, calendars, reader: calendarReader, ais: aiStore, now }, method, path, url.searchParams, async (keys) => {
+        const body = await readJson(req);
+        return onlyKeys(body, keys) ?? body;
+      });
+      return answer === null ? send(res, 404, { error: "not found" }) : send(res, answer.status, answer.body);
+    }
+
+    if (path === "/api/mail" || path === "/api/mailboxes" || path.startsWith("/api/mail/") || path.startsWith("/api/mailboxes/")) {
+      const answer = await mailRoute({ mail, reader: mailReader, ais: aiStore, now }, method, path, url.searchParams, async (keys) => {
         const body = await readJson(req);
         return onlyKeys(body, keys) ?? body;
       });
@@ -1839,6 +1863,9 @@ export function startServer(opts: ServerOptions): Promise<Running> {
       calendarReader.tick();
       calendarTimer = setInterval(() => calendarReader.tick(), opts.scheduleEveryMs ?? 60_000);
       calendarTimer.unref();
+      mailReader.tick();
+      mailTimer = setInterval(() => mailReader.tick(), opts.scheduleEveryMs ?? 60_000);
+      mailTimer.unref();
       if (opts.link) startLink(opts.link);
       const a = server.address();
       const port = typeof a === "object" && a ? a.port : opts.port;
@@ -1852,6 +1879,7 @@ export function startServer(opts: ServerOptions): Promise<Running> {
             standing.stop();
             builder.stop();
             calendarReader.stop();
+            mailReader.stop();
             chat.running?.cut();
             chat.standing?.cut();
           } catch {
@@ -1878,6 +1906,7 @@ export function startServer(opts: ServerOptions): Promise<Running> {
           clearInterval(keeperTimer);
           clearInterval(standingTimer);
           clearInterval(calendarTimer);
+          clearInterval(mailTimer);
           keeper.stop();
           if (briefTimer !== undefined) {
             clearInterval(briefTimer);
@@ -1888,7 +1917,7 @@ export function startServer(opts: ServerOptions): Promise<Running> {
             server.close(() => { store.close(); done(); });
             server.closeAllConnections();
           };
-          void Promise.all([linkInFlight, keeper.settled(), standing.settled(), builder.settled(), calendarReader.settled()]).then(finish, finish);
+          void Promise.all([linkInFlight, keeper.settled(), standing.settled(), builder.settled(), calendarReader.settled(), mailReader.settled()]).then(finish, finish);
         }),
       });
     });
