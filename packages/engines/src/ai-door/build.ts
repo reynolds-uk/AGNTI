@@ -40,6 +40,8 @@ export interface BuildAsk {
   onTool: () => void;
   signal: AbortSignal;
   env?: Record<string, string | undefined>;
+  /** Folders of programs, where the tool keeps its closer wall. */
+  closer?: string[];
   limits?: { round?: number; check?: number };
 }
 export interface BuildDone { files: ChangedFile[]; checks: CheckResult[]; words: string; rounds: number; /** Why it stopped short, when it did. */ short: string | null; problems: string[]; /** New files that are not in it, because the project leaves such names out. */ left: string[] }
@@ -363,7 +365,7 @@ export async function build(o: BuildAsk): Promise<BuildEnd> {
         wall: spec.wall === "own" ? [] : o.walls.files(place, spec.keeps),
         totalMs: o.limits?.round ?? ROUND_MS, quietMs: QUIET_MS, onPiece: (t) => { words += t; },
         // What it says before it reaches for something is it thinking aloud. Its last words are the answer.
-        build: { root: place, project: own, onTool: () => { words = ""; o.onTool(); } },
+        build: { root: place, project: own, closer: o.closer, onTool: () => { words = ""; o.onTool(); } },
       });
       stopped();
       if (!r.ok && r.why !== "empty") {

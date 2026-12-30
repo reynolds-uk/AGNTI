@@ -1,6 +1,7 @@
 // What changed since you last looked, read from the tables the record already has.
 // No model, no new table, no guessed time for a backup.
 import type { DatabaseSync } from "node:sqlite";
+import { BEGUN } from "../standing/store.ts";
 
 export type ActivityKind =
   | "added"
@@ -143,11 +144,11 @@ export function activitySince(
     FROM standing_jobs s
     LEFT JOIN projects p ON p.id = s.project_id
     WHERE s.last_at IS NOT NULL AND s.ended_at IS NULL
-      AND (s.problem IS NOT NULL OR (s.last_turn IS NOT s.seen_turn AND EXISTS (SELECT 1 FROM chat_turns t WHERE t.id = s.last_turn AND t.chat_id = s.chat_id)))
+      AND ((s.problem IS NOT NULL AND s.problem <> '${BEGUN}') OR (s.last_turn IS NOT s.seen_turn AND EXISTS (SELECT 1 FROM chat_turns t WHERE t.id = s.last_turn AND t.chat_id = s.chat_id)))
   `).all() as Row[];
   for (const row of standingRows) {
     const atMs = ms(row.last_at);
-    const failed = row.problem !== null;
+    const failed = row.problem !== null && row.problem !== BEGUN;
     if (!Number.isFinite(atMs) || (failed && atMs < cutoffMs)) continue;
     events.push({
       at: String(row.last_at),

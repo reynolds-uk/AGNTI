@@ -2,13 +2,13 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { build, ignoredBy, ownChecks } from "../src/ai-door/build.ts";
 import type { BuildAsk, BuildEnd } from "../src/ai-door/build.ts";
 import { TOOLS } from "../src/ai-door/tools.ts";
 import type { ToolSpec } from "../src/ai-door/tools.ts";
-import { macWalls, wallWords } from "../src/ai-door/walls.ts";
+import { answering, closerPrograms, macWalls, tryCloser, wallWords } from "../src/ai-door/walls.ts";
 import type { Walls } from "../src/ai-door/walls.ts";
 import { changeProblems, pathProblem, readChecks, textProblem } from "../../shared/src/change-rules.ts";
 
@@ -231,7 +231,7 @@ test("the rules for a change", () => {
   assert.equal(changeProblems([{ path: "A.md", change: "added", text: "" }, { path: "a.md", change: "added", text: "" }], () => null).length, 1);
 });
 
-test("the wall's words: nothing written outside, no network for the checks, nothing private read", (t) => {
+test("the wall's words: nothing written outside, no network for the checks, nothing private read", async (t) => {
   const HOME = ["", "Users", "sam"].join("/");
   const o = { root: "/private/tmp/j", keeps: [], home: HOME, closed: [HOME + "/.agnti"], programs: ["/opt/homebrew/bin"], more: ["(deny lsopen)"] };
   const checks = wallWords({ ...o, network: false });
@@ -244,9 +244,52 @@ test("the wall's words: nothing written outside, no network for the checks, noth
   assert.ok(!files.includes("(deny network*)") && files.includes(`(regex #"^${HOME}/\\.claude\\.json\\.")`));
   assert.throws(() => wallWords({ ...o, root: '/tmp/a"b', network: true }));
   // Where they do not hold, nothing is built, and the app says why. That is no fault in the code.
-  t.diagnostic(`the walls on this computer: ${macWalls({ closed: [], programs: [dirname(process.execPath)] }).why ?? "they hold"}`);
+  const listener = await answering();
+  t.diagnostic(`the walls on this computer: ${macWalls({ closed: [], programs: [dirname(process.execPath)], answers: listener.port }).why ?? "they hold"}`);
+  listener.server.close();
   const service = wallWords({ ...o, home: "/private/var/agnti-ai", network: false });
   assert.ok(service.includes('(deny file-read-data (subpath "/private/var/agnti-ai"))'));
+});
+
+test("a closer wall of a tool's own is relied on only when it held on real files", async () => {
+  const dir = here();
+  const home = join(dir, "home"), closed = join(dir, "closed");
+  mkdirSync(home);
+  writeFileSync(closed, "password");
+  const codex = TOOLS.find((t) => t.id === "chatgpt")!;
+  // A stand-in that has the wall it is told of, but for the one hole named in a file beside it.
+  const program = join(dir, "codex");
+  writeFileSync(program, `#!${process.execPath}
+const fs = require("node:fs"), a = process.argv.slice(2), at = a.indexOf("--"), hole = fs.readFileSync(${JSON.stringify(join(dir, "hole"))}, "utf8");
+if (hole === "old" || !a.includes("--permissions-profile")) { console.error("unexpected argument"); process.exit(2); }
+const folder0 = a[a.indexOf("-C") + 1]; const c = a.slice(at + 1), last = c.at(-1), folder = a[a.indexOf("-C") + 1];
+if (hole === "falls over" && fs.existsSync(folder0 + "/a")) process.exit(3);
+if (c[0] === "/bin/sh") { if (last === folder || (hole === "write" && last.endsWith("/out"))) process.exit(require("node:child_process").spawnSync(c[0], c.slice(1)).status); }
+if (hole === "read" || (hole === "sign-in" && last.endsWith("opencode/auth.json"))) process.exit(0);
+if (!c[0].endsWith("/knock")) process.exit(1);
+process.exit(hole === "net" ? 0 : 1);
+`, { mode: 0o755 });
+  const knock = join(dir, "knock");
+  writeFileSync(knock, `#!${process.execPath}\nrequire("node:net").connect(+process.argv.at(-1), "127.0.0.1").on("connect", () => process.exit(0)).on("error", () => process.exit(1));\n`, { mode: 0o755 });
+  mkdirSync(join(home, ".local/share/opencode"), { recursive: true });
+  writeFileSync(join(home, ".local/share/opencode/auth.json"), "{}");
+  const say = async (hole: string): Promise<string | null> => { writeFileSync(join(dir, "hole"), hole); return await tryCloser(codex, program, ["/usr/bin", "/bin"], ["/opt/x y"], [closed], home, knock); };
+  assert.equal(await say("none"), null);
+  assert.match((await say("old"))!, /could not be put up/);
+  assert.match((await say("write"))!, /written outside/);
+  assert.match((await say("read"))!, /your files be read/);
+  assert.match((await say("sign-in"))!, /your files be read/, "also a sign-in of another tool, deep in a folder that holds programs");
+  assert.match((await say("falls over"))!, /could not be tried/, "a tool that stops working is not a wall");
+  assert.match((await say("net"))!, /network be reached/);
+  assert.deepEqual(readdirSync(home), [".local"], "nothing is left in the home folder");
+  const words = codex.build!.words({ model: null, system: "", closer: ["/opt/x y"] });
+  assert.equal(words.includes("--sandbox"), false, "the older setting would put the closer wall aside");
+  assert.ok(words.some((w) => w.includes('":minimal"="read"') && w.includes('"/opt/x y"="read"') && w.includes('":workspace_roots"={"."="write"}')));
+  assert.ok(codex.build!.words({ model: null, system: "" }).includes("workspace-write"));
+  for (const w of [words, codex.ask({ model: null, system: "", pictures: [] })]) assert.ok(w.includes("features.apps=false"), "the owner's connected apps are out of reach");
+  assert.ok(codex.build!.never.includes("mcp_tool_call"));
+  assert.equal(closerPrograms(join(homedir(), ".local/bin/node")).some((p) => p.endsWith("/.local")), false);
+  rmSync(dir, { recursive: true, force: true });
 });
 
 test("every tool that builds keeps the project's own settings and the owner's words out of its command", () => {

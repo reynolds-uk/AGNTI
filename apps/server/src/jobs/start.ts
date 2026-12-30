@@ -122,7 +122,8 @@ export function checkStart(x: unknown): { ok: true; input: StartInput } | { ok: 
   return { ok: true, input: { title, lane, ask: ask.trim(), budgetPence, items: given.items } };
 }
 
-function reservedThisMonth(db: DatabaseSync, month: string): number {
+/** What the jobs made this month may spend, whether or not they have. */
+export function reservedThisMonth(db: DatabaseSync, month: string): number {
   const rows = db
     .prepare("SELECT created_at, budget_pence, status, verdict FROM jobs")
     .all() as Record<string, unknown>[];

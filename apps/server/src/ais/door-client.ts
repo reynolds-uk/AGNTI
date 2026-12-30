@@ -86,10 +86,11 @@ export class DoorClient {
     }
   }
 
-  async look(): Promise<DoorState> {
+  /** The tools there are, or the one that is named: that does not wait for the others. */
+  async look(only: string | null = null): Promise<DoorState> {
     if (!this.setUp) return { state: "not-set-up" };
     try {
-      const res = await this.call("/v1/tools", "GET", undefined, AbortSignal.timeout(LIST_MS));
+      const res = await this.call(only === null ? "/v1/tools" : `/v1/tools/${only}`, "GET", undefined, AbortSignal.timeout(LIST_MS));
       const body: unknown = res.ok ? await res.json() : null;
       if (!isObj(body) || !Array.isArray(body.tools)) return { state: "closed" };
       return { state: "open", tools: body.tools.map(readTool).filter((t): t is DoorTool => t !== null).slice(0, 40) };
@@ -122,7 +123,7 @@ export class DoorClient {
     } finally { void reader.cancel().catch(() => {}); }
   }
 
-  async *ask(o: { tool: string; model: string | null; system: string; prompt: string; pictures?: { type: string; data: string }[]; web?: boolean }, signal: AbortSignal): AsyncGenerator<string> {
+  async *ask(o: { tool: string; model: string | null; system: string; prompt: string; pictures?: { type: string; data: string }[]; web?: boolean | "may" }, signal: AbortSignal): AsyncGenerator<string> {
     for await (const e of this.lines("/v1/ask", o, signal)) {
       if (e.done === true) return;
       if (typeof e.piece === "string") yield e.piece;

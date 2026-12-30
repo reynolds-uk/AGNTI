@@ -89,7 +89,7 @@ An answer is not kept as an item in your record: it is never searched, never use
 
 - A question takes up to six files. It and its files hold up to 8,000 characters for the local AI and 200,000 for another AI; a line over the box says when it is too much.
 - Files are read on your device. Only the words, or the smaller picture, are sent to AGNTI, and from there to the AI that answers. If another AI has been chosen since, on this device or another, nothing is sent until you press again. The local AI may read them later in the same conversation; no other AI is given them. Some companies' own tools take no pictures from AGNTI; Chat says so before you ask.
-- An AI that can look things up on the web by itself, as [Your AIs](/run/your-ais/) says of one, can do so while it reads a file. Take care with a file from somebody you do not trust when that AI may also read your notes.
+- An AI that can look things up on the web by itself, as [Your AIs](/run/your-ais/) says of one, does so only for a question with no files and no notes.
 - They stand over your question. Press one to see it as the AI was given it.
 - They go again with your next questions in the same conversation, as far as there is room, because an AI keeps nothing between questions. A picture goes again only to the model that was given it. Start a new conversation to leave them behind.
 - They are kept on the Record machine with the question, and are deleted with the conversation. They are not notes: they are never searched, never a source, and never shown to another app. A backup holds them too, so many pictures make it larger.

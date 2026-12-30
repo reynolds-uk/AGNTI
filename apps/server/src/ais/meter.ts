@@ -15,7 +15,16 @@ export const MOST_LIMIT_PENCE = 100_000;
 const A_PENNY = 10_000;
 const PICTURE_TOKENS = 3_000;
 
-interface Kept { version: 1; limitPence: number; month: string; spent: Record<string, number> }
+/** A count above this is no count. The longest question an AI can read is far shorter. */
+const MOST_TOKENS = 100_000_000;
+const MOST_MONTHS = 24;
+
+type Spent = Record<string, number>;
+/** `earlier` holds the other months, so that a clock that was wrong for a while loses nothing. */
+interface Kept { version: 1; limitPence: number; month: string; spent: Spent; earlier: Record<string, Spent> }
+const whole = (n: unknown): n is number => typeof n === "number" && Number.isSafeInteger(n) && n >= 0;
+const isSpent = (v: unknown): v is Spent => typeof v === "object" && v !== null && !Array.isArray(v) && Object.values(v).every(whole);
+const bytes = (text: string): number => Buffer.byteLength(text, "utf8");
 const pounds = (pence: number): string => `£${(pence / 100).toFixed(2)}`;
 
 export class OverLimit extends ModelError {
@@ -31,19 +40,25 @@ export class Meter {
   /** True when the file is there and cannot be read. Then nothing that costs money is asked. */
   readonly damaged: boolean;
 
-  /** `others` is what this month's jobs have spent, in pence, which counts towards the same figure. */
-  constructor(dataDir: string, now: () => Date, others: () => number) {
+  /**
+   * `others` is what this month's jobs have taken of the figure, in pence. `priced` says whether an AI that is paid by use is
+   * there already: then a file that is gone held a limit nobody knows any more, and it is £0 until the owner sets one.
+   */
+  constructor(dataDir: string, now: () => Date, others: () => number, priced: () => boolean = () => false) {
     this.file = join(dataDir, "ais", "spent.json");
     this.now = now;
     this.others = others;
-    this.kept = { version: 1, limitPence: FIRST_LIMIT_PENCE, month: monthKey(now()), spent: {} };
+    this.kept = { version: 1, limitPence: FIRST_LIMIT_PENCE, month: monthKey(now()), spent: {}, earlier: {} };
     let damaged = false;
     try {
       const v = JSON.parse(readPrivate(this.file, 64 * 1024)) as Partial<Kept> | null;
-      const whole = (n: unknown): n is number => typeof n === "number" && Number.isSafeInteger(n) && n >= 0;
-      if (v?.version !== 1 || !whole(v.limitPence) || typeof v.month !== "string" || typeof v.spent !== "object" || v.spent === null || !Object.values(v.spent).every(whole)) damaged = true;
-      else this.kept = { version: 1, limitPence: v.limitPence, month: v.month, spent: { ...v.spent } };
-    } catch (e) { damaged = (e as { code?: string }).code !== "ENOENT"; }
+      const earlier = v?.earlier ?? {};
+      if (v?.version !== 1 || !whole(v.limitPence) || typeof v.month !== "string" || !isSpent(v.spent) || typeof earlier !== "object" || !Object.values(earlier).every(isSpent)) damaged = true;
+      else this.kept = { version: 1, limitPence: v.limitPence, month: v.month, spent: { ...v.spent }, earlier: { ...earlier } };
+    } catch (e) {
+      damaged = (e as { code?: string }).code !== "ENOENT";
+      if (!damaged && priced()) this.kept.limitPence = 0;
+    }
     this.damaged = damaged;
   }
 
@@ -52,7 +67,10 @@ export class Meter {
   /** This month's page: an older one is turned. */
   private page(): Kept {
     const month = monthKey(this.now());
-    return this.kept.month === month ? this.kept : { ...this.kept, month, spent: {} };
+    if (this.kept.month === month) return this.kept;
+    const { [month]: now = {}, ...rest } = this.kept.earlier;
+    const earlier = Object.fromEntries(Object.entries({ ...rest, [this.kept.month]: this.kept.spent }).sort(([a], [b]) => b.localeCompare(a)).slice(0, MOST_MONTHS));
+    return { ...this.kept, month, spent: now, earlier };
   }
 
   get limitPence(): number { return this.kept.limitPence; }
@@ -70,9 +88,11 @@ export class Meter {
   /** What the AIs have cost this month, in pence. */
   spentPence(): number { return Math.ceil(this.micros() / A_PENNY); }
 
-  private add(id: string, micros: number): void {
+  /** Counted in the month the question was asked in, also when the answer ends in the next. */
+  private add(month: string, id: string, micros: number): void {
     const page = this.page();
-    this.write({ ...page, spent: { ...page.spent, [id]: Math.max(0, (page.spent[id] ?? 0) + Math.round(micros)) } });
+    const more = (s: Spent): Spent => ({ ...s, [id]: Math.min(Number.MAX_SAFE_INTEGER, Math.max(0, (s[id] ?? 0) + Math.round(micros))) });
+    this.write(page.month === month ? { ...page, spent: more(page.spent) } : { ...page, earlier: { ...page.earlier, [month]: more(page.earlier[month] ?? {}) } });
   }
 
   /** Lets one question through, or refuses it before anything is sent. */
@@ -80,28 +100,32 @@ export class Meter {
     const free = ai.price.in === 0 && ai.price.out === 0;
     if (free) { yield* ask(() => {}); return; }
     if (this.damaged) throw new OverLimit(`What was spent this month cannot be read, so ${ai.name} is not asked. Look at ais/spent.json in AGNTI's data folder.`);
-    const sent = messages.reduce((n, m) => n + m.content.length + 20, 0);
+    const sent = messages.reduce((n, m) => n + bytes(m.content) + 20, 0);
     const pictures = messages.reduce((n, m) => n + (m.pictures?.length ?? 0), 0) * PICTURE_TOKENS;
-    // Two letters to a token is more tokens than any ordinary writing makes.
+    // Two bytes to a token is more tokens than ordinary writing makes, in any language.
     const worst = Math.ceil(ai.price.in * (sent / 2 + pictures) + ai.price.out * most);
     const limit = this.limitPence * A_PENNY;
     const before = this.micros() + this.others() * A_PENNY;
     if (before + worst > limit) throw new OverLimit(overWords(ai.name, this.limitPence, Math.ceil(before / A_PENNY)));
     const month = monthKey(this.now());
-    this.add(ai.id, worst);
+    this.add(month, ai.id, worst);
     let used: Used | null = null;
     let nothing = false;
+    let written = 0;
+    let finished = false;
     try {
-      yield* ask((u) => { used = u; });
+      for await (const piece of ask((u) => { used = u; })) { written += bytes(piece); yield piece; }
+      finished = true;
     } catch (e) {
-      // Refused or never reached: no answer was made, so none is charged for.
-      nothing = e instanceof ModelError && (e.status !== null || e.message === "model is unreachable") && used === null;
+      // Refused, or never reached: it was given nothing to answer. Whatever else goes wrong, it may have answered and may charge.
+      nothing = e instanceof ModelError && ((e.status !== null && e.status >= 400 && e.status < 500) || e.notSent) && used === null && written === 0;
       throw e;
     } finally {
       const u = used as Used | null;
-      const real = nothing ? 0 : u === null ? ai.price.in * (sent / 3 + pictures) + ai.price.out * most : ai.price.in * u.in + ai.price.out * u.out;
-      // What was set aside last month went with last month's page.
-      this.add(ai.id, monthKey(this.now()) === month ? real - worst : real);
+      // A count is believed only at the end of a whole answer, and when it can be right for the words that went and came. Without one, the dearest stays counted.
+      const told = finished && u !== null && u.in > 0 && u.out > 0 && u.in <= MOST_TOKENS && u.out <= MOST_TOKENS;
+      const real = nothing ? 0 : !told ? worst : ai.price.in * Math.max(u.in, sent / 8) + ai.price.out * Math.max(u.out, written / 8);
+      this.add(month, ai.id, real - worst);
     }
   }
 }
@@ -109,5 +133,5 @@ export class Meter {
 export function overWords(name: string, limitPence: number, spentPence: number): string {
   return limitPence === 0
     ? `${name} is paid for by use, and your monthly limit is £0. Raise it under Work, or choose a plan you pay for or the AI on your own computer.`
-    : `Asking ${name} could pass your monthly limit of ${pounds(limitPence)}: ${pounds(spentPence)} is spent. Raise it under Work, or choose a plan you pay for or the AI on your own computer.`;
+    : `Asking ${name} could pass your monthly limit of ${pounds(limitPence)}: ${pounds(spentPence)} is spent or set aside. Raise it under Work, or choose a plan you pay for or the AI on your own computer.`;
 }

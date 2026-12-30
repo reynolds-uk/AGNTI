@@ -98,6 +98,8 @@ import { diagnosticsSummary } from "../settings/diagnostics.ts";
 import { projectName, recordText, searchQuery, contextWords, projectFilter, hasWords } from "./input-limits.ts";
 import { projectPage } from "../record/project-page.ts";
 import { monthSpend } from "../record/spend.ts";
+import { reservedThisMonth } from "../jobs/start.ts";
+import { monthKey } from "../jobs/money.ts";
 import { Meter, MOST_LIMIT_PENCE } from "../ais/meter.ts";
 import { createMcpMeter, mcpSettings, originAllowed, tokenMatches } from "../mcp/gate.ts";
 import { handleMcp } from "../mcp/protocol.ts";
@@ -282,6 +284,7 @@ export function startServer(opts: ServerOptions): Promise<Running> {
   // W7: read chat settings once, when the server starts; app changes refresh them.
   const chat = createChatState(process.env);
   chat.kept = new Conversations(store, now);
+  new StandingStore(store.db, () => new Date(now())).cut();
   chat.kept.closeUnfinished();
   const refreshChat = (): void => {
     const fresh = createChatState(process.env);
@@ -291,7 +294,10 @@ export function startServer(opts: ServerOptions): Promise<Running> {
   // The AIs the owner has connected. Their keys are in files of their own beside the record.
   const aiStore = new AiStore(dataDir);
   if (aiStore.damaged) console.error("the list of AIs cannot be read: ais/ais.json in the data folder");
-  const meter = new Meter(dataDir, () => new Date(now()), () => monthSpend(store.db, new Date(now())).monthPence);
+  const meter = new Meter(dataDir, () => new Date(now()), () => {
+    const today = new Date(now());
+    return Math.max(monthSpend(store.db, today).monthPence, reservedThisMonth(store.db, monthKey(today)));
+  }, () => aiStore.damaged || aiStore.get().keyed.some((k) => k.price !== null && (k.price.in > 0 || k.price.out > 0)));
   if (meter.damaged) console.error("what was spent cannot be read: ais/spent.json in the data folder");
   const aiDeps: AiDeps = {
     store: aiStore, meter, door: new DoorClient(opts.aiEnv ?? process.env), now, log: (line) => console.log(line),

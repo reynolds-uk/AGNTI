@@ -209,7 +209,7 @@ export interface AskOptions {
   prompt: string;
   pictures?: DoorPicture[];
   /** Look things up on the web as it is now. That takes longer, so more time is given. */
-  web?: boolean;
+  web?: boolean | "may";
   onPiece: (text: string) => void;
   signal?: AbortSignal;
   totalMs?: number;
@@ -218,7 +218,7 @@ export interface AskOptions {
   /** Words put before the program: the system's own wall round it. */
   wall?: string[];
   /** For a change to a project: the folder it works in, and one round that for its temporary files. Its own tools are then expected. */
-  build?: { root: string; project: string; onTool: (name: string) => void };
+  build?: { root: string; project: string; closer?: string[]; onTool: (name: string) => void };
 }
 
 export type AskResult = { ok: true } | { ok: false; why: AskFailure | "stopped"; /** The tool's own words. */ said?: string };
@@ -246,7 +246,7 @@ export function ask(o: AskOptions): Promise<AskResult> {
       const named = o.tool.pictures === null ? [] : pictures.map((p, i) => join(folder, `picture-${i + 1}.${ENDING[p.type]}`));
       if (o.tool.pictures === "files") named.forEach((path, i) => writeFileSync(path, Buffer.from(pictures[i]!.data, "base64"), { mode: 0o600 }));
       if (o.build !== undefined && o.tool.build === undefined) throw new Error("it does not build");
-      const words = o.build === undefined ? o.tool.ask({ model: o.model, system: o.system, pictures: named, web: o.web === true }) : o.tool.build!.words({ model: o.model, system: o.system });
+      const words = o.build === undefined ? o.tool.ask({ model: o.model, system: o.system, pictures: named, web: o.web ?? false }) : o.tool.build!.words({ model: o.model, system: o.system, closer: o.build.closer });
       const [program, ...argv] = [...(o.wall ?? []), o.program, ...words];
       child = spawn(program!, argv, {
         cwd: o.build?.project ?? folder, env: { ...toolEnv(o.tool, o.folders, folder, o.env), ...(o.build === undefined ? {} : o.tool.build!.env) }, stdio: ["pipe", "pipe", "pipe"], detached: true,
@@ -290,6 +290,9 @@ export function ask(o: AskOptions): Promise<AskResult> {
           chars += text.length;
           if (text !== "") o.onPiece(text);
           if (chars >= MAX_ANSWER) { finished = true; settle({ ok: true }); return; }
+        } else if (h.kind === "searched") {
+          // It was told not to. What it looked for may hold what it was given.
+          if (o.web !== true && o.web !== "may") { settle({ ok: false, why: "used-a-tool" }); return; }
         } else if (h.kind === "reached") {
           if (o.build === undefined || (o.tool.build!.never.includes(h.tool) && h.refused !== true)) { settle({ ok: false, why: "used-a-tool" }); return; }
           o.build.onTool(h.tool);
@@ -345,9 +348,8 @@ export function ask(o: AskOptions): Promise<AskResult> {
 }
 
 /** Runs one of the tool's own short commands and gives what it printed. */
-export function shortRun(tool: ToolSpec, program: string, argv: string[], folders: string[], ms = 15_000, wall: string[] = []): Promise<{ ok: boolean; output: string }> {
+export function shortRun(tool: ToolSpec, program: string, argv: string[], folders: string[], ms = 15_000, wall: string[] = [], tmp = tmpdir()): Promise<{ ok: boolean; output: string }> {
   return new Promise((resolve) => {
-    const tmp = tmpdir();
     let child: ChildProcess;
     const [first, ...rest] = [...wall, program, ...argv];
     try { child = spawn(first!, rest, { cwd: tmp, env: toolEnv(tool, folders, tmp), stdio: ["ignore", "pipe", "pipe"], detached: true }); } catch { resolve({ ok: false, output: "" }); return; }

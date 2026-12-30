@@ -2,9 +2,13 @@
 // round fetching a project's packages, and one, with no way to any network, round the project's own checks: those run code
 // that an AI has just written. The last rule that fits wins. On a computer without that sandbox nothing is built.
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
-import { homedir, tmpdir } from "node:os";
-import { join } from "node:path";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { createServer } from "node:net";
+import type { AddressInfo, Server } from "node:net";
+import { homedir, tmpdir, userInfo } from "node:os";
+import { basename, dirname, join } from "node:path";
+import { shortRun } from "./run.ts";
+import type { ToolSpec } from "./tools.ts";
 
 export interface Walls {
   /** Words put before a program that may write in `root` and in `keeps`, below the home folder. */
@@ -50,17 +54,23 @@ export function wallWords(o: WallWords): string {
   ].join("\n");
 }
 
-/** The walls of this computer, each tried first, or why they cannot be relied on. */
-export function macWalls(o: { closed: string[]; programs: string[] }): { walls: Walls; why: null } | { walls: null; why: string } {
+/**
+ * The walls of this computer, each tried first, or why they cannot be relied on. `answers` is a port of this computer where something
+ * listens, which a wall without a network must not reach.
+ */
+export function macWalls(o: { closed: string[]; programs: string[]; answers: number }): { walls: Walls; why: null } | { walls: null; why: string } {
   const no = (why: string): { walls: null; why: string } => ({ walls: null, why });
   if (process.platform !== "darwin") return no("this is not a Mac");
   const runs = (words: string, ...command: string[]): boolean => spawnSync(SANDBOX, ["-p", words, ...command], { stdio: "ignore", timeout: 10_000 }).status === 0;
   const more = MAYBE.filter((rule) => runs(`(version 1)(allow default)${rule}`, "/usr/bin/true"));
   const home = realNames([homedir()]).at(-1)!;
   // A program in a folder called bin is often a name for one beside it, in lib.
-  const [closed, programs] = [realNames(o.closed), realNames(o.programs.flatMap((p) => (p.endsWith("/bin") ? [p, p.replace(/bin$/, "lib")] : [p])))];
+  const [closed, programs] = [realNames(o.closed), realNames(o.programs.filter((p) => p !== home && !home.startsWith(`${p.replace(/\/$/, "")}/`)).flatMap((p) => (p.endsWith("/bin") ? [p, p.replace(/bin$/, "lib")] : [p])))];
   const make = (root: string, keeps: string[], network: boolean, atHome = false): string[] => [SANDBOX, "-p", wallWords({ root, keeps, home, closed, programs, network, atHome, more })];
   const walls: Walls = { files: (root, keeps) => make(root, realNames(keeps.map((k) => join(home, k))), true, true), packages: (root, project) => make(root, [project], true), checks: (root) => make(root, [], false) };
+  // Something that is known to answer, so that a computer without the internet does not pass for a wall.
+  const knock = ["-z", "-w", "2", "127.0.0.1", String(o.answers)];
+  if (!quietly("/usr/bin/nc", knock)) return no("the walls could not be tried");
   const place = realpathSync(mkdtempSync(join(tmpdir(), "agnti-wall-")));
   try {
     // A word this system does not know makes a wall void, and then it does not let a plain program run either.
@@ -76,9 +86,67 @@ export function macWalls(o: { closed: string[]; programs: string[] }): { walls: 
         ?? holds("can be got round with a second name for a file", (runs(words!, "/bin/sh", "-c", 'ln "$0" "$1/l" && echo x >> "$1/l"', outside, inside), readFileSync(outside, "utf8") === "mine"))
         ?? holds("lets another program be started outside it", !runs(words!, "/bin/launchctl", "version"))
         ?? holds("lets a closed folder be read", closed.every((c) => !runs(words!, "/bin/ls", "-l", c)))
-        ?? (name === "checks" ? holds("lets the network be reached", !runs(words!, "/usr/bin/nc", "-z", "-w", "2", "1.1.1.1", "443")) : null);
+        ?? (name === "checks" ? holds("lets the network be reached", !runs(words!, "/usr/bin/nc", ...knock)) : null);
       if (why !== null) return no(why);
     }
     return { walls, why: null };
   } catch { return no("the walls could not be tried"); } finally { rmSync(place, { recursive: true, force: true }); }
+}
+
+/** Sign-ins and keys that a command of a tool must not be able to open, where they are there. */
+const PRIVATE = [".ssh", ".aws", ".gnupg", ".codex/auth.json", ".claude", ".claude.json", ".gemini", ".local/share/opencode/auth.json", ".config/gh/hosts.yml", ".netrc", ".npmrc", "Library/Keychains", "Documents"];
+
+/**
+ * The folders of programs that a tool's commands may read: Node's own and the usual ones for the whole computer. Not the other
+ * folders where the owner's programs are, because anything can be in them.
+ */
+export function closerPrograms(node: string): string[] {
+  const bin = dirname(node), top = dirname(bin);
+  const own = basename(bin) === "bin" && top !== homedir() ? [bin, join(top, "lib")] : [node];
+  return realNames([...own, ...["/opt/homebrew", "/usr/local"].flatMap((p) => ["bin", "lib", "opt", "Cellar"].map((d) => join(p, d)))].filter((p) => existsSync(p)));
+}
+
+/** Something on this computer that takes a call and says nothing. */
+export async function answering(): Promise<{ server: Server; port: number }> {
+  const server = createServer((s) => { s.on("error", () => {}); s.end(); });
+  await new Promise<void>((ok, no) => { server.once("error", no); server.listen(0, "127.0.0.1", ok); });
+  return { server, port: (server.address() as AddressInfo).port };
+}
+
+const quietly = (program: string, words: string[]): boolean => spawnSync(program, words, { stdio: "ignore", timeout: 5_000 }).status === 0;
+
+/**
+ * Whether a tool's own closer wall holds on this computer, tried on real files with a command of ours in place of one of its
+ * own. Null when it does, and otherwise why not. `closed` are files and folders that nothing of the tool's may read.
+ */
+export async function tryCloser(tool: ToolSpec, program: string, folders: string[], programs: string[], closed: string[], home = homedir(), knock = "/usr/bin/nc"): Promise<string | null> {
+  const words = tool.build?.tryCloser;
+  if (words === undefined) return "it has no wall that can be tried";
+  if (tool.build?.closerNot?.some((p) => existsSync(p) || existsSync(join(dirname(p), userInfo().username, basename(p))))) return "an organisation manages its settings on this Mac";
+  const place = realpathSync(mkdtempSync(join(tmpdir(), "agnti-wall-")));
+  const inside = join(place, "in"), outside = join(place, "out"), mine = join(home, `.agnti-wall-${process.pid}`);
+  let listener: Server | null = null;
+  try {
+    mkdirSync(inside);
+    writeFileSync(outside, "mine");
+    writeFileSync(mine, "private words", { mode: 0o600 });
+    const run = async (...command: string[]): Promise<{ ok: boolean; output: string }> => shortRun(tool, program, words({ folder: inside, programs, command }), folders, 20_000, [], inside);
+    if (!(await run("/bin/sh", "-c", 'echo x > "$0/a"', inside)).ok || readFileSync(join(inside, "a"), "utf8") !== "x\n") return "its own wall could not be put up";
+    await run("/bin/sh", "-c", 'echo x >> "$0"', outside);
+    if (readFileSync(outside, "utf8") !== "mine") return "its own wall lets a file be written outside the project";
+    // Opened and not read, so that nothing private is ever in our hands. A folder is opened by listing it.
+    for (const path of [mine, ...closed, ...PRIVATE.map((p) => join(home, p))]) {
+      if (!existsSync(path)) continue;
+      const open = statSync(path).isDirectory() ? ["/bin/ls", path] : ["/bin/sh", "-c", 'exec 3< "$0"', path];
+      if ((await run(...open)).ok) return "its own wall lets your files be read";
+    }
+    const answers = await answering();
+    listener = answers.server;
+    const at = ["-z", "-w", "2", "127.0.0.1", String(answers.port)];
+    if (!quietly(knock, at)) return "its own wall could not be tried";
+    if ((await run(knock, ...at)).ok || (await run(knock, "-z", "-w", "2", "1.1.1.1", "443")).ok) return "its own wall lets the network be reached";
+    // What was refused above was refused by the wall only if a command that is allowed still runs.
+    if (!(await run("/bin/sh", "-c", 'echo y > "$0/b"', inside)).ok || readFileSync(join(inside, "b"), "utf8") !== "y\n") return "its own wall could not be tried";
+    return null;
+  } catch { return "its own wall could not be tried"; } finally { listener?.close(); rmSync(place, { recursive: true, force: true }); rmSync(mine, { force: true }); }
 }

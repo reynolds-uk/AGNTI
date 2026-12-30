@@ -12,6 +12,8 @@ git clone https://github.com/reynolds-uk/AGNTI ~/agnti
 ~/agnti/setup
 ```
 
+On a Mac without git, the first line offers to install it. Say yes, wait until it has finished, and run both lines again.
+
 On a Mac, keep the folder out of Documents, Desktop and Downloads. macOS stops background programs from running there.
 
 ## What the second line does

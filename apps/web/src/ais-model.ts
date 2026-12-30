@@ -105,7 +105,7 @@ export function notesSentence(ai: Ai): string {
 }
 export const notesQuestion = (ai: Ai): string => `Let ${ai.name} read your notes?`;
 export const notesQuestionBody = (ai: Ai): string =>
-  `It is then told where your projects stand, what you did lately and the notes that bear on your question: up to 6,000 words go to ${ai.outside ? ai.by : ai.name} each time. Notes marked confidential are never sent. You can turn this off, but not take back what was sent.`;
+  `It is then told where your projects stand, what you did lately and the notes that bear on your question: up to 6,000 words go to ${ai.outside ? ai.by : ai.name} each time, and up to 20,000 words of a project when it writes where that project stands. Notes marked confidential are never sent. You can turn this off, but not take back what was sent.`;
 
 export const modelWords = (ai: Ai): string => ai.model ?? (ai.kind === "tool" ? "Its own choice" : "None yet");
 

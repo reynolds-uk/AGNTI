@@ -6,6 +6,7 @@ import { COMPANIES } from "./adapters/companies.ts";
 import type { Company } from "./adapters/companies.ts";
 import { isHere, readAddress, siteOf } from "./address.ts";
 import { LOCAL_NAME, TOOL_PREFIX, askKeyed, chooseAnswerer, streamKeyed } from "./answerer.ts";
+import { OverLimit } from "./meter.ts";
 import type { Meter } from "./meter.ts";
 import type { DoorClient, DoorState, DoorTool } from "./door-client.ts";
 import { LOCAL_ID, MAX_KEYED, readPrice } from "./store.ts";
@@ -87,12 +88,15 @@ function readKey(raw: unknown): { ok: true; key: string | null } | { ok: false; 
 }
 
 /** One tiny question with a key, before the key is kept. What went wrong, or null. */
-async function tryKey(ai: Keyed, key: string): Promise<string | null> {
+async function tryKey(d: AiDeps, ai: Keyed, key: string): Promise<string | null> {
   try {
     let said = "";
-    for await (const p of streamKeyed(ai, key, QUESTION, AbortSignal.timeout(TRY_MS), () => {})) said += p;
+    for await (const p of askKeyed(d.store, d.meter, ai, key, QUESTION, AbortSignal.timeout(TRY_MS))) said += p;
     return said.trim() === "" ? `${ai.name} gave no answer with the new key.` : null;
-  } catch (e) { return failureWords(e, ai.name); }
+  } catch (e) {
+    // Over the limit it is not tried. The key is kept, and what is wrong with it shows at the first question.
+    return e instanceof OverLimit ? null : failureWords(e, ai.name);
+  }
 }
 
 type Listed = { kind: "models"; models: string[]; /** What each costs, from the few that say so in their list. */ prices: Record<string, Price> } | { kind: "no-list" } | { kind: "refused"; error: string };
@@ -193,7 +197,7 @@ async function change(d: AiDeps, id: string, body: Record<string, unknown>): Pro
     const listed = await askForModels(ai.root, k.key, COMPANIES.find((c) => c.id === ai.company), ai.name, d.fetchFn ?? fetch);
     if (listed.kind === "refused") return bad(listed.error);
     // A list of models may be open to anyone, so it does not show that a key is right. An answer does.
-    const wrong = ai.model === null ? null : await tryKey(ai, k.key);
+    const wrong = ai.model === null ? null : await tryKey(d, ai, k.key);
     if (wrong !== null) return bad(`${wrong} The old key was kept.`);
     // It may have been taken away while the key was tried. A key is never kept for an AI that is gone.
     if (!d.store.get().keyed.some((x) => x.id === id)) return bad("no such AI", 404);

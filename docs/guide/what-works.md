@@ -32,7 +32,6 @@ Out on the 3rd of January.
 | Version | What it brings | State |
 |---|---|---|
 | **0.2** | Your calendar, for reading only | Planned |
-| | Building with ChatGPT after `setup` | Planned |
 | **0.3** | Your email, for reading only | Planned |
 | | Jobs on a second computer | Built, and not switched on. Two have run, with a person watching |
 | **1.0** | Everything above, after weeks of real use | |

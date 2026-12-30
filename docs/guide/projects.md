@@ -11,7 +11,7 @@ The Projects screen says how many need you, and shows three lines for each: **No
 
 ## One project
 
-A project's page says what it is for, where it stands, what was decided and what does not agree. Every line opens the note it rests on.
+A project's page says what it is for, where it stands, what was decided and what does not agree. A line opens the notes it rests on. One that rests on a conversation alone has no note to open.
 
 An AI writes these lines from your notes and conversations. The first time, you ask for it. After that it is written again at most once a day, and only when something is new. An AI that is paid for by use is never asked by itself.
 

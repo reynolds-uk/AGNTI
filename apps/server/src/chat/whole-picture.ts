@@ -7,7 +7,7 @@ import type { ContextPack, ContextSource } from "../record/context.ts";
 import { isFramingWord, questionWords } from "./question-words.ts";
 import { mayRead } from "./conversations.ts";
 import type { TurnBy } from "./conversations.ts";
-import { readBrief } from "../brief/project-brief.ts";
+import { briefFor } from "../brief/project-brief.ts";
 import type { BriefLine, ProjectBrief } from "../brief/project-brief.ts";
 import { activePromiseActions } from "../record/promise-actions.ts";
 import { dueDate } from "../../../../packages/shared/src/due.ts";
@@ -259,7 +259,7 @@ export function wholePicture(store: RecordStore, o: PictureOptions): Picture {
   const budget = Math.max(50, Math.trunc(o.words));
   const sheet = new Sheet(budget);
   const rests = new Set<number>();
-  const briefOf = (id: number): ProjectBrief | null => { const b = readBrief(store, id); if (b !== null && b.lines.length > 0) for (const i of b.restsOn) rests.add(i); return b; };
+  const briefOf = (id: number): ProjectBrief | null => { const b = briefFor(store, id, o.who); if (b !== null && b.lines.length > 0) for (const i of b.restsOn) rests.add(i); return b; };
   sheet.put(PICTURE_HEADER);
   const empty = sheet.words;
   const projects = store.listProjectSummaries();

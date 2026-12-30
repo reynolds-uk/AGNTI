@@ -18,7 +18,7 @@ export interface ToolSpec {
   /** Program names looked for in the door's folders, or one absolute path. */
   bins: string[];
   /** The words after the program's name. `model` is null for the tool's own choice. */
-  ask: (o: { model: string | null; system: string; pictures: string[]; web?: boolean }) => string[];
+  ask: (o: { model: string | null; system: string; pictures: string[]; web?: boolean | "may" }) => string[];
   /** Whether it can be asked to look things up on the web as it is now, through its own company. */
   web?: true;
   /** Whether the instructions go in the words above; otherwise they go at the top of what is written to the tool. */
@@ -38,7 +38,14 @@ export interface ToolSpec {
   planOnly?: { models: string; list: string[] };
   /** How it is asked to change the files of a project. A tool without this does not build. */
   build?: {
-    words: (o: { model: string | null; system: string }) => string[];
+    words: (o: { model: string | null; system: string; /** Folders of programs its commands may read, where its wall is the closer one below. */ closer?: string[] }) => string[];
+    /**
+     * For one with a wall of its own, where the door runs as a person: a closer wall, in which its commands read nothing of the
+     * person's, and the words that run one command inside it. It is tried before each change it is relied on for.
+     */
+    /** Files that, where they are there, mean that the closer wall cannot be relied on. */
+    closerNot?: string[];
+    tryCloser?: (o: { folder: string; programs: string[]; command: string[] }) => string[];
     env: Record<string, string>;
     /**
      * Who keeps it in the project. "own": it puts the system's wall round each command it runs, with no way to the internet, and
@@ -58,6 +65,15 @@ export interface ToolSpec {
   note: string | null;
 }
 
+/** The commands of this tool read the project, the system's own programs and the folders named here, write in the project, and reach no network. */
+const closerWall = (programs: string[]): string[] => [
+  "-c", "default_permissions=\"agnti\"",
+  "-c", `permissions.agnti.filesystem={":root"="deny",":minimal"="read",":tmpdir"="write",":workspace_roots"={"."="write"}${programs.map((p) => `,${JSON.stringify(p)}="read"`).join("")}}`,
+];
+
+/** What it could reach beside the question by itself: the owner's connected apps, plugins from a list elsewhere, and commands set to run on their own. */
+const ALONE = ["-c", "features.apps=false", "-c", "features.remote_plugin=false", "-c", "features.hooks=false", "-c", "features.multi_agent=false"];
+
 export const TOOLS: readonly ToolSpec[] = [
   {
     id: "chatgpt",
@@ -67,18 +83,21 @@ export const TOOLS: readonly ToolSpec[] = [
     web: true,
     ask: ({ model, pictures, web }) => [
       "exec", ...pictures.map((p) => `--image=${p}`), "--json", "--sandbox", "read-only", "--ephemeral", "--ignore-user-config", "--ignore-rules",
-      "--skip-git-repo-check", "-c", "features.shell_tool=false", "-c", "features.unified_exec=false", "-c", "approval_policy=\"never\"",
-      // Left alone, it looks in its company's own store of pages. Asked to, it reads the web as it is now.
-      ...(web === true ? ["-c", "web_search=\"live\""] : []),
+      "--skip-git-repo-check", "-c", "features.shell_tool=false", "-c", "features.unified_exec=false", ...ALONE, "-c", "approval_policy=\"never\"",
+      // Left alone, it looks things up in its company's own store of pages, with words of its own making, so that is off unless it is allowed.
+      "-c", `web_search="${web === true ? "live" : web === "may" ? "cached" : "disabled"}"`,
       ...(model === null ? [] : ["--model", model]), "-",
     ],
     build: {
-      words: ({ model }) => [
-        "exec", "--json", "--sandbox", "workspace-write", "--ephemeral", "--ignore-user-config", "--ignore-rules", "--skip-git-repo-check",
+      words: ({ model, closer }) => [
+        "exec", "--json", ...(closer === undefined ? ["--sandbox", "workspace-write"] : closerWall(closer)), "--ephemeral", "--ignore-user-config", "--ignore-rules", "--skip-git-repo-check",
         // Left alone, its commands could also write in the folder that every program on the computer shares.
-        "-c", "sandbox_workspace_write.exclude_slash_tmp=true", "-c", "approval_policy=\"never\"", ...(model === null ? [] : ["--model", model]), "-",
+        ...(closer === undefined ? ["-c", "sandbox_workspace_write.exclude_slash_tmp=true"] : []), "-c", "approval_policy=\"never\"", "-c", "web_search=\"disabled\"", ...ALONE, ...(model === null ? [] : ["--model", model]), "-",
       ],
-      env: {}, wall: "own", never: [], keeps: [".codex"],
+      // An organisation's settings can put the older wall in the closer one's place, and the trial would not show it.
+      closerNot: ["/etc/codex", "/Library/Managed Preferences/com.openai.codex.plist"],
+      tryCloser: ({ folder, programs, command }) => [...closerWall(programs), "sandbox", "--permissions-profile", "agnti", "--include-managed-config", "-C", folder, "--", ...command],
+      env: {}, wall: "own", never: ["mcp_tool_call"], keeps: [".codex"],
     },
     systemInArgs: false,
     env: {},
@@ -89,7 +108,7 @@ export const TOOLS: readonly ToolSpec[] = [
     signIn: { how: "code", argv: ["login", "--device-auth"], hosts: ["auth.openai.com", "chatgpt.com"] },
     page: "https://learn.chatgpt.com/docs",
     models: [],
-    note: "It may look things up on the web by itself, through OpenAI.",
+    note: "It may look things up on the web by itself, through OpenAI, but only for a question with no notes and no files.",
   },
   {
     id: "claude",

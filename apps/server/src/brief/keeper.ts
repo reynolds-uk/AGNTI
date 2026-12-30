@@ -8,7 +8,7 @@ import { ERROR_WORDS } from "../chat/events.ts";
 import { closedTurns, Conversations, mayRead } from "../chat/conversations.ts";
 import type { TurnBy } from "../chat/conversations.ts";
 import { dayOf, openItems } from "../chat/whole-picture.ts";
-import { newSince, readBrief, readLines, material, saveBrief } from "./project-brief.ts";
+import { NOT_FROM_THE_WEB, briefFor, newSince, readBrief, readLines, material, saveBrief } from "./project-brief.ts";
 import type { ProjectBrief } from "./project-brief.ts";
 
 export const OUTSIDE_READS = 20_000;
@@ -86,7 +86,7 @@ export class BriefKeeper {
     if (!w.ok) return { ok: false, status: 409, error: w.reason };
     // The choice was changed while it was looked at whether the first one costs nothing.
     if (only !== null && (this.ending || w.by.id !== only)) return { ok: false, status: 409, error: "another AI was chosen" };
-    const read = this.gather(project, w.by, readBrief(this.d.store, projectId));
+    const read = this.gather(project, w.by);
     if (read.from.size === 0) return { ok: false, status: 409, error: NOTHING_KEPT };
     const control = new AbortController();
     this.problems.delete(projectId);
@@ -143,7 +143,7 @@ export class BriefKeeper {
 
   stop(): void { this.ending = true; this.line = null; this.writing?.control.abort(); }
 
-  private gather(project: { id: number; name: string }, by: Answerer, last: ProjectBrief | null): ReturnType<typeof material> {
+  private gather(project: { id: number; name: string }, by: Answerer): ReturnType<typeof material> {
     const { store } = this.d;
     const now = this.d.now();
     const who: TurnBy = { id: by.id, name: by.name, model: by.model, notes: by.notes };
@@ -152,7 +152,7 @@ export class BriefKeeper {
       const file = i.source.kind === "file" || i.source.kind === "pack";
       return { id: i.id, at: dayOf(i.at, now), kind: i.kind, origin: i.origin, text: i.text, place: file ? `${i.source.title}${heading === undefined ? "" : `, "${heading}"`}` : "The owner kept" };
     });
-    const rows = store.db.prepare("SELECT DISTINCT chat_id FROM chat_turns WHERE project_id = ? ORDER BY id DESC LIMIT 60").all(project.id) as { chat_id: string }[];
+    const rows = store.db.prepare(`SELECT DISTINCT chat_id FROM chat_turns WHERE project_id = ? AND ${NOT_FROM_THE_WEB} ORDER BY id DESC LIMIT 60`).all(project.id) as { chat_id: string }[];
     const kept = this.d.kept();
     const turns = rows.flatMap(({ chat_id }) => {
       const all = kept.turns(chat_id);
@@ -161,7 +161,7 @@ export class BriefKeeper {
       return all.filter((t) => t.projectId === project.id && t.state === "done" && !closed.has(t.id) && mayRead(who, project.id, t));
     }).map((t) => ({ id: t.id, at: dayOf(t.askedAt, now), asked: t.asked, answer: t.answer.replace(/ ?\[\d+(?:, ?\d+)*\]/g, "") }));
     const top = (sql: string): number => Number((store.db.prepare(sql).get(project.id) as { n: number | null }).n ?? 0);
-    return material(project.name, dayWords(now), last?.lines ?? [], items, turns, by.outside ? OUTSIDE_READS : LOCAL_READS, {
+    return material(project.name, dayWords(now), briefFor(store, project.id, who)?.lines ?? [], items, turns, by.outside ? OUTSIDE_READS : LOCAL_READS, {
       item: top("SELECT MAX(id) AS n FROM records WHERE project_id = ?"), turn: top("SELECT MAX(id) AS n FROM chat_turns WHERE project_id = ?"),
     });
   }

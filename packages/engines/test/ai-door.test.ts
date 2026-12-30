@@ -325,7 +325,7 @@ test("a tool that would turn to a free model is asked nothing until it is signed
 
 test("only the tool that can look at the web is told to, and only when it is asked", () => {
   const args = (id: string, web?: boolean): string => TOOLS.find((t) => t.id === id)!.ask({ model: null, system: "s", pictures: [], ...(web === undefined ? {} : { web }) }).join(" ");
-  assert.doesNotMatch(args("chatgpt"), /web_search="live"/);
+  assert.match(args("chatgpt"), /-c web_search="disabled"/);
   assert.match(args("chatgpt", true), /-c web_search="live"/);
   for (const t of TOOLS.filter((t) => t.web !== true)) assert.equal(args(t.id, true), args(t.id), t.id);
 });

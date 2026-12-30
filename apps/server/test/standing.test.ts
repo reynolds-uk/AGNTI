@@ -193,7 +193,7 @@ test("pausing, going on and ending", async () => {
   k.store.close();
 });
 
-test("ending one that is running stops it, and closing AGNTI leaves its time to come", async () => {
+test("ending one that is running stops it, and closing AGNTI puts it off by an hour", async () => {
   const k = kit();
   k.box.hold = new Promise(() => {});
   await k.make();
@@ -208,10 +208,14 @@ test("ending one that is running stops it, and closing AGNTI leaves its time to 
   k.box.now = new Date(2027, 0, 4, 7);
   k.runner.tick();
   while (k.chat.standing === undefined || k.chat.standing.text === "") await new Promise((ok) => setImmediate(ok));
+  assert.equal(k.jobs.due(), null, "its next time is written down before the answer is there");
   k.runner.stop();
   k.chat.standing!.cut();
   await k.runner.settled();
-  assert.notEqual(k.jobs.due(), null);
+  assert.equal(k.jobs.due(), null, "it does not start again at once, however often AGNTI does");
+  k.jobs.cut();
+  k.box.now = new Date(2027, 0, 4, 8);
+  assert.match(k.jobs.due()!.problem!, /restarted/, "it is tried once more, an hour later");
   k.store.close();
 });
 
@@ -258,5 +262,80 @@ test("when the program that runs the AI is away, it is tried again soon and said
   assert.equal(await run(), new Date(2027, 0, 18, 7).toISOString());
   k.box.plan = "signed out";
   assert.match((await k.make()).body.error, /signed out/);
+  k.store.close();
+});
+
+test("however often AGNTI goes down halfway, a job is asked once more and then waits for its next time", async () => {
+  const k = kit();
+  await k.make();
+  await k.runner.settled();
+  k.box.now = new Date(2027, 0, 4, 7);
+  // It is begun, and nothing more is written: not even the question.
+  k.jobs.take(k.jobs.due()!);
+  assert.equal(k.jobs.list()[0]!.problem, null, "while it is being done there is nothing to tell");
+  assert.deepEqual(activitySince(k.store.db, new Date(2026, 11, 29).toISOString(), k.box.now).filter((e) => e.kind === "job-stopped"), []);
+  k.jobs.cut();
+  let job = k.jobs.list()[0]!;
+  assert.deepEqual([job.nextRunAt, job.problem], [new Date(2027, 0, 4, 8).toISOString(), "AGNTI was restarted while this was being done."]);
+  k.box.now = new Date(2027, 0, 4, 8);
+  k.jobs.take(k.jobs.due()!);
+  k.jobs.cut();
+  job = k.jobs.list()[0]!;
+  assert.equal(job.nextRunAt, new Date(2027, 0, 11, 7).toISOString());
+  // Nothing is ever written down at the end, and AGNTI stays up.
+  k.jobs.ran(job.id, null, null);
+  const ran = k.jobs.ran.bind(k.jobs);
+  k.jobs.ran = () => { throw new Error("the disk is full"); };
+  const before = k.asked.length;
+  for (let h = 7; h < 20; h++) { k.box.now = new Date(2027, 0, 11, h); k.runner.tick(); await k.runner.settled(); }
+  assert.equal(k.asked.length - before, 2);
+  k.jobs.ran = ran;
+  k.box.now = new Date(2027, 0, 18, 7);
+  k.runner.tick();
+  await k.runner.settled();
+  assert.deepEqual([k.jobs.list()[0]!.problem, k.jobs.list()[0]!.nextRunAt], [null, new Date(2027, 0, 25, 7).toISOString()]);
+  k.store.close();
+});
+
+test("two AGNTIs on one record do not both do a job, and a clock that is wrong neither repeats nor loses one", async () => {
+  const k = kit();
+  await k.make({ every: "day", day: undefined });
+  await k.runner.settled();
+  k.box.now = new Date(2026, 11, 30, 7);
+  const job = k.jobs.due()!;
+  assert.deepEqual([k.jobs.take(job).ok, k.jobs.take(job).ok], [true, false]);
+  k.store.db.prepare("UPDATE standing_jobs SET next_run_at = ?, problem = NULL").run(job.nextRunAt);
+  // Put back by twenty seconds while it is asked.
+  k.box.hold = new Promise((ok) => { setImmediate(() => { k.box.now = new Date(2026, 11, 30, 6, 59, 40); ok(); }); });
+  k.runner.tick();
+  await k.runner.settled();
+  assert.equal(k.jobs.list()[0]!.nextRunAt, new Date(2026, 11, 31, 7).toISOString());
+  // Years ahead for one run, and then right again.
+  k.box.hold = null;
+  k.box.now = new Date(2036, 0, 1, 8);
+  k.runner.tick();
+  await k.runner.settled();
+  k.box.now = new Date(2026, 11, 31, 6);
+  k.runner.tick();
+  assert.equal(k.jobs.list()[0]!.nextRunAt, new Date(2026, 11, 31, 7).toISOString());
+  k.store.close();
+});
+
+test("what the owner typed or added in the conversation of a web job is not in its next run", async () => {
+  const k = kit();
+  await k.make({ web: true });
+  await k.runner.settled();
+  const { chatId } = k.jobs.list()[0]!;
+  const kept = keptFor(k.chat, k.store);
+  const by = { id: "tool:strong", name: "Strong AI", model: "big", notes: false };
+  const typed = kept.ask(chatId, "Our PRIVATE offer is 40,000", by, null, [], null, [], [{ name: "offer.txt", type: "text", words: "HIDDEN words" }])!;
+  kept.end(typed, "done", "A PRIVATE offer, noted.");
+  // Tried again in Chat, after that: it was shown what was typed.
+  const again = kept.ask(chatId, "What changed at the three cafes?", by, null, [], null, [typed])!;
+  kept.end(again, "done", "Nothing, and your PRIVATE offer stands.");
+  await k.call("POST", `/api/standing/${k.jobs.list()[0]!.id}/run`);
+  await k.runner.settled();
+  assert.match(k.asked.at(-1)!.all, /It is quiet/, "it knows what it said before");
+  assert.doesNotMatch(k.asked.at(-1)!.all, /PRIVATE|HIDDEN/);
   k.store.close();
 });

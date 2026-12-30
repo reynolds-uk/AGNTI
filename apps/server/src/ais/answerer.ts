@@ -6,7 +6,9 @@ import type { ChatSettings } from "../chat/settings.ts";
 import { isHere } from "./address.ts";
 import { LOCAL_ID } from "./store.ts";
 import type { AiStore, Keyed } from "./store.ts";
+import { DoorError } from "./door-client.ts";
 import type { DoorClient } from "./door-client.ts";
+import { OverLimit } from "./meter.ts";
 import type { Meter } from "./meter.ts";
 import { TOOLS } from "../../../../packages/engines/src/ai-door/tools.ts";
 import { failureWords } from "./words.ts";
@@ -31,7 +33,8 @@ export interface Answerer {
   web?: boolean;
   /** Null for the local AI, which keeps its own words for what went wrong. */
   words: ((e: unknown) => string) | null;
-  stream: (messages: ChatMessage[], signal: AbortSignal, web?: boolean) => AsyncGenerator<string>;
+  /** `web` has it look things up on the web as it is now. "may" leaves it what its company looks up by itself. Without it, nothing is looked up. */
+  stream: (messages: ChatMessage[], signal: AbortSignal, web?: boolean | "may") => AsyncGenerator<string>;
 }
 export type Chosen = { ok: true; answerer: Answerer } | { ok: false; id: string; name: string; reason: string };
 
@@ -79,6 +82,15 @@ export function askKeyed(store: AiStore, meter: Meter, ai: Keyed, key: string | 
   return meter.through({ id: ai.id, name: ai.name, price: ai.price ?? { in: 0, out: 0 } }, messages, OUTSIDE_MAX_TOKENS, (used) => streamKeyed(ai, key, messages, signal, learnt, used));
 }
 
+export const keyWords = (name: string): string => `${name}'s own tool is signed in with a key, so AGNTI cannot see or stop what it costs. Sign it in to your plan, or add the key itself under Your AIs, where your monthly limit counts it.`;
+/** Whether the company's tool says that it is paid for by use. One that does not say how it is paid for is still asked when the owner asks it. */
+async function billedByUse(door: DoorClient, tool: string): Promise<boolean> {
+  const state = await door.look(tool);
+  // Without its word on how it is paid for, nothing is sent.
+  if (state.state !== "open") throw new DoorError(state.state);
+  return state.tools.find((t) => t.id === tool)?.billed === "use";
+}
+
 export const priceWords = (name: string): string => `Say what ${name} costs under Your AIs, so that AGNTI can stop at your monthly limit.`;
 
 /** The AI chosen for Chat, or the one that is named. */
@@ -96,7 +108,10 @@ export function chooseAnswerer(store: AiStore, door: DoorClient, meter: Meter, l
     const name = choice.name;
     return { ok: true, answerer: {
       id, name, outside: true, notes: choice.notes, model: choice.model, pictures: (TOOLS.find((t) => t.id === tool)?.pictures ?? null) !== null, web: TOOLS.find((t) => t.id === tool)?.web === true, words: (e) => failureWords(e, name),
-      stream: (m, s, web) => door.ask({ tool, model: choice.model, ...asOneQuestion(m), ...(web === true ? { web: true } : {}) }, s),
+      async *stream(m, s, web) {
+        if (await billedByUse(door, tool)) throw new OverLimit(keyWords(name));
+        yield* door.ask({ tool, model: choice.model, ...asOneQuestion(m), ...(web === true || web === "may" ? { web } : {}) }, s);
+      },
     } };
   }
   const ai = ais.keyed.find((k) => k.id === id);

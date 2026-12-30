@@ -360,6 +360,26 @@ test("only the local AI and a plan are asked without a press", async () => {
   assert.equal(await costsNothingMore(door([tool(own, null, false)]), `tool:${own}`), false);
 });
 
+test("a company's tool that is signed in with a key is asked nothing, because no limit could stop it", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "agnti-key-"));
+  try {
+    const store = new AiStore(dir);
+    store.change((s) => { s.tools.first = { name: "First", model: null, notes: false, tried: null }; });
+    let billed = "use", asked = 0;
+    const door = { look: async () => ({ state: "open", tools: [{ id: "first", billed, signedIn: true }] }), async *ask() { asked++; yield "x"; } } as unknown as DoorClient;
+    const chosen = chooseAnswerer(store, door, new Meter(dir, () => new Date(), () => 0), null, "", "tool:first");
+    if (!chosen.ok) throw new Error("it is there");
+    const say = async (): Promise<string> => { let all = ""; for await (const p of chosen.answerer.stream([{ role: "user", content: "x" }], new AbortController().signal)) all += p; return all; };
+    await assert.rejects(say(), (e) => /cannot see or stop what it costs/.test(chosen.answerer.words!(e)));
+    assert.equal(asked, 0);
+    billed = "plan";
+    assert.equal(await say(), "x");
+    door.look = async () => ({ state: "closed" });
+    await assert.rejects(say(), (e) => /is not running/.test(chosen.answerer.words!(e)), "nor when nobody can say how it is paid for");
+    assert.equal(asked, 1);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
 test("the program that runs the tools looks at the web only through a tool that can", async () => {
   const dir = mkdtempSync(join(tmpdir(), "agnti-web-"));
   const token = "t".repeat(40);
@@ -369,14 +389,20 @@ test("the program that runs the tools looks at the web only through a tool that 
   const { web: _, ...rest } = can;
   const open = await startDoor({ token, tools: [can, { ...rest, id: "cannot" }], folders: [dir, "/usr/bin", "/bin"] });
   const client = new DoorClient({ AGNTI_AI_DOOR_URL: `http://127.0.0.1:${open.port}`, AGNTI_AI_DOOR_TOKEN_PATH: join(dir, "door.token") });
-  const say = async (tool: string, web: boolean): Promise<string> => { let all = ""; for await (const piece of client.ask({ tool, model: null, system: "s", prompt: "p", web }, new AbortController().signal)) all += piece; return all; };
+  const say = async (tool: string, web: boolean | "may"): Promise<string> => { let all = ""; for await (const piece of client.ask({ tool, model: null, system: "s", prompt: "p", web }, new AbortController().signal)) all += piece; return all; };
   try {
     assert.equal((await say("can", true)).trim(), "Said by the tool.");
     await say("can", false);
+    await say("can", "may");
     await assert.rejects(say("cannot", true));
     const words = readFileSync(join(dir, "words"), "utf8").trim().split("\n");
-    assert.equal(words.length, 2, "the one that cannot was never started");
-    assert.deepEqual(words.map((w) => w.includes("web_search")), [true, false]);
+    assert.equal(words.length, 3, "the one that cannot was never started");
+    assert.deepEqual(words.map((w) => /web_search="(\w+)"/.exec(w)?.[1]), ["live", "disabled", "cached"]);
+    // One that looks something up all the same is stopped: what it looked for may hold what it was given.
+    const looked = `${JSON.stringify({ type: "item.completed", item: { type: "web_search", query: "boathouse" } })}\n${SAID}`;
+    writeFileSync(join(dir, "ai"), `#!/bin/sh\ncat > /dev/null\ncat <<'X'\n${looked}\nX\n`, { mode: 0o755 });
+    await assert.rejects(say("can", false), /used-a-tool/);
+    assert.equal((await say("can", "may")).trim(), "Said by the tool.");
   } finally { await open.close(); rmSync(dir, { recursive: true, force: true }); }
 });
 

@@ -20,7 +20,8 @@ Install a tool as its own page says, as the user the door runs as: with `./setup
 
 **What this does not do:**
 
-- `codex` may still look things up on the web by itself, through OpenAI.
+- `codex` looks things up on the web, through OpenAI, only when it is asked to or allowed to. AGNTI allows it only for a question with no notes and no files. One that looks something up all the same is stopped.
+- `codex` is started without the apps you connected to ChatGPT, plugins and hooks. A call to one stops it.
 - `agy` and `opencode` keep a history of their own in the door user's folder. AGNTI has no switch for that.
 - The switches differ from one company to another, and a tool runs with the rights of the door's user. Run the door as a user that cannot open AGNTI's data folder and has nothing private of its own.
 - A run is stopped by looking up what it started. A helper that hides both who started it and its environment may not be found.
@@ -29,13 +30,13 @@ Install a tool as its own page says, as the user the door runs as: with `./setup
 
 `POST /v1/build` has a tool change a project (`build.ts`). It is given the code packed, the owner's words and the checks. It gives back whole files and how each check went, and puts nothing anywhere.
 
-- **Codex** puts the system's sandbox round each command it runs, with no network and nothing written outside the folder it is given. That sandbox cannot stand inside another one, so Codex does not build where the door puts a wall round every tool, as `./setup` has it.
+- **Codex** puts the system's sandbox round each command it runs, with no network and nothing written outside the folder it is given. That sandbox cannot stand inside another one, so for a change to a project the door puts no wall of its own round Codex. Where the door runs as a person, as `./setup` has it, Codex is given a closer sandbox: its commands read the project, Node's own folders and those of the whole computer's programs. The door tries that sandbox with `codex sandbox` on real files before each change, among them the sign-ins of the other tools where they are there, and Codex does not build where it does not hold. Where an organisation keeps settings for Codex on the Mac, it does not build either. Settings that come from an organisation with the sign-in are not looked for.
 - **Claude Code and OpenCode** are given their file tools and no way to run a command, inside a wall of ours (`walls.ts`). One that ran a command all the same is stopped.
 - **Checks** run in `/bin/sh` on a copy, inside a wall with no network. Packages are fetched with `--ignore-scripts`, without the project's own choice of a program for git, yarn or pnpm to run, in a wall that leaves the home folder unread. Nothing uses a copy twice.
 - Files that steer a tool (`.claude`, `.codex`, `opencode.json` and the like) are taken out of the copy first.
 - Without the Mac's sandbox nothing is built.
 
-**What this does not do:** a check can ask the system's own services for things that its wall does not know about. A tool's own program reaches the internet, because it must reach its company. The commands Codex runs can read what the door's user can read, its sign-in and the door's password file among it, and what they read goes to the company as part of the work. Give the door a user with nothing private of its own.
+**What this does not do:** a check can ask the system's own services for things that its wall does not know about. A tool's own program reaches the internet, because it must reach its company. Where the door has a user of its own, the commands Codex runs can read what that user can read, its sign-in and the door's password file among it, and what they read goes to the company as part of the work. Give the door a user with nothing private of its own.
 
 ## Start it
 

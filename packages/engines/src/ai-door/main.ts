@@ -6,11 +6,11 @@
 //   AGNTI_AI_DOOR_WALL         optional: a file with the wall to put round each tool, for the Mac's own sandbox
 //   AGNTI_AI_DOOR_CLOSED       optional: folders that nothing it starts may open
 import { lstatSync, readFileSync, realpathSync } from "node:fs";
-import { delimiter, dirname, isAbsolute } from "node:path";
+import { basename, delimiter, dirname, isAbsolute } from "node:path";
 import { startDoor } from "./door.ts";
 import { clearLeftovers, defaultFolders } from "./run.ts";
 import { TOOLS, extraTools } from "./tools.ts";
-import { macWalls } from "./walls.ts";
+import { answering, closerPrograms, macWalls } from "./walls.ts";
 
 function fail(words: string): never { console.error(words); process.exit(1); }
 
@@ -33,11 +33,14 @@ const extra = extraTools(process.env.AGNTI_AI_DOOR_TOOLS ?? null);
 for (const words of extra.problems) console.error(words);
 const stamp = (): string => new Date().toISOString();
 clearLeftovers();
-const built = macWalls({ closed, programs: [...folders, dirname(dirname(realpathSync(process.execPath)))] });
+const node = realpathSync(process.execPath);
+const listener = await answering();
+const built = macWalls({ closed, programs: [...folders, basename(dirname(node)) === "bin" ? dirname(node) : node], answers: listener.port });
+listener.server.close();
 const door = await startDoor({
   token, port, tools: [...TOOLS, ...extra.tools], folders,
   wall: wall === "" ? [] : ["/usr/bin/sandbox-exec", "-f", wall],
-  walls: built.walls, wallsNot: built.why,
+  walls: built.walls, wallsNot: built.why, programs: closerPrograms(node), closed: [path, ...closed],
   log: (line) => console.log(`${stamp()} ${line}`),
 }).catch(() => fail(`The door could not open on port ${port}. Something else may be using it.`));
 console.log(`${stamp()} the AI door is open on 127.0.0.1:${door.port}`);

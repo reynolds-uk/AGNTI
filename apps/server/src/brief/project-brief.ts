@@ -5,7 +5,8 @@ import type { DatabaseSync } from "node:sqlite";
 import type { RecordStore } from "../record/record.ts";
 import type { ChatMessage } from "../model/client.ts";
 import { countWords } from "../record/context.ts";
-import { restingOn, sourceNow } from "../chat/conversations.ts";
+import { mayRead, restingOn, sourceNow } from "../chat/conversations.ts";
+import type { TurnBy } from "../chat/conversations.ts";
 
 export const PARTS = ["goal", "now", "decided", "stuck", "next", "clash"] as const;
 export type BriefPart = (typeof PARTS)[number];
@@ -88,6 +89,24 @@ export function readBrief(store: RecordStore, projectId: number): ProjectBrief |
   };
 }
 
+/**
+ * The brief as one AI may be told it. Its lines can repeat what was said in any conversation that was read for it, so an AI
+ * that may not be shown one of those is not shown the brief either.
+ */
+export function briefFor(store: RecordStore, projectId: number, who: TurnBy): ProjectBrief | null {
+  const brief = readBrief(store, projectId);
+  if (brief === null) return null;
+  const { turns } = seenOf((store.db.prepare("SELECT seen FROM project_briefs WHERE project_id = ?").get(projectId) as Row).seen);
+  const rows = store.db.prepare("SELECT t.project_id, t.ai, t.ai_model, t.ai_notes FROM json_each(?) j JOIN chat_turns t ON t.id = j.value").all(JSON.stringify(turns)) as Row[];
+  return rows.every((r) => mayRead(who, projectId, {
+    projectId: r.project_id === null ? null : Number(r.project_id),
+    by: { id: String(r.ai), name: "", model: r.ai_model === null ? null : String(r.ai_model), notes: Number(r.ai_notes) === 1 },
+  })) ? brief : null;
+}
+
+/** The conversations of standing jobs that look on the web. What stands on a page is not what the owner or a note said, so a brief is not made from it. */
+export const NOT_FROM_THE_WEB = "chat_id NOT IN (SELECT chat_id FROM chat_turns WHERE chat_id LIKE 'standing-%' AND ai_notes = 0)";
+
 /** Takes what may no longer be shown out of the file as well. */
 export function clearClosedLines(store: RecordStore): void {
   for (const { project_id: id } of store.db.prepare("SELECT project_id FROM project_briefs WHERE lines <> '[]'").all() as Row[]) {
@@ -101,21 +120,22 @@ export const behindTurn = (db: DatabaseSync, id: number): number[] => behindTurn
 
 /**
  * A question was tried again: what rested on the old answer goes, and the new turn stands for the old, so that a later
- * deletion finds it. `behind` is what stood behind the old answer: a line may repeat its words and name something else.
+ * deletion finds it. `behind` is what stood behind the old answer: a line may repeat its words and name something else. When
+ * another AI was asked this time, nothing is left of the brief, because that AI may not be told what the first one was.
  */
-export function turnAgain(db: DatabaseSync, old: number, turnId: number, behind: number[]): void {
+export function turnAgain(db: DatabaseSync, old: number, turnId: number, behind: number[], sameAi: boolean): void {
   for (const r of db.prepare("SELECT project_id, lines, seen FROM project_briefs").all() as Row[]) {
     const seen = seenOf(r.seen);
     if (!seen.turns.includes(old)) continue;
     db.prepare("UPDATE project_briefs SET lines = ?, seen = ? WHERE project_id = ?").run(
-      JSON.stringify(linesOf(r.lines).filter((l) => !l.turns.includes(old))), JSON.stringify({ items: [...new Set([...seen.items, ...behind])], turns: seen.turns.map((t) => (t === old ? turnId : t)) }), Number(r.project_id));
+      JSON.stringify(sameAi ? linesOf(r.lines).filter((l) => !l.turns.includes(old)) : []), JSON.stringify({ items: [...new Set([...seen.items, ...behind])], turns: seen.turns.map((t) => (t === old ? turnId : t)) }), Number(r.project_id));
   }
 }
 
 /** How much was kept or said in a project since its brief was written. */
 export function newSince(db: DatabaseSync, brief: Pick<ProjectBrief, "projectId" | "uptoItem" | "uptoTurn">): number {
   const items = db.prepare("SELECT COUNT(*) AS n FROM records WHERE project_id = ? AND id > ? AND retracted_at IS NULL AND confidential = 0").get(brief.projectId, brief.uptoItem) as Row;
-  const turns = db.prepare("SELECT COUNT(*) AS n FROM chat_turns WHERE project_id = ? AND id > ? AND state = 'done'").get(brief.projectId, brief.uptoTurn) as Row;
+  const turns = db.prepare(`SELECT COUNT(*) AS n FROM chat_turns WHERE project_id = ? AND id > ? AND state = 'done' AND ${NOT_FROM_THE_WEB}`).get(brief.projectId, brief.uptoTurn) as Row;
   return Number(items.n) + Number(turns.n);
 }
 

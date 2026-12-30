@@ -6,6 +6,10 @@ import { nextTime } from "../../../../packages/shared/src/standing-rule.ts";
 import type { StandingRule } from "../../../../packages/shared/src/standing-rule.ts";
 
 export const MOST_STANDING = 30;
+export const AGAIN_MS = 60 * 60_000;
+/** Stands where a problem would while a job is being done. It is nothing to tell the owner. */
+export const BEGUN = "begun";
+export const CUT_WORDS = "AGNTI was restarted while this was being done.";
 
 export interface StandingJob {
   id: number; title: string; ask: string; projectId: number | null; web: boolean; rule: StandingRule;
@@ -23,7 +27,7 @@ function toJob(r: Row): StandingJob {
     id: Number(r.id), title: String(r.title), ask: String(r.ask), projectId: r.project_id === null ? null : Number(r.project_id), web: Number(r.web) === 1,
     rule: { every: r.every as StandingRule["every"], day: r.day === null ? null : Number(r.day), hour: Number(r.hour), minute: Number(r.minute) },
     ai: String(r.ai), aiName: String(r.ai_name), chatId: String(r.chat_id), nextRunAt: text(r.next_run_at), paused: Number(r.paused) === 1,
-    createdAt: String(r.created_at), lastTurn: r.last_turn === null ? null : Number(r.last_turn), lastAt: text(r.last_at), problem: text(r.problem),
+    createdAt: String(r.created_at), lastTurn: r.last_turn === null ? null : Number(r.last_turn), lastAt: text(r.last_at), problem: r.problem === BEGUN ? null : text(r.problem),
   };
 }
 
@@ -57,12 +61,43 @@ export class StandingStore {
     return r === undefined ? null : toJob(r);
   }
 
+  /**
+   * Written down before anything is asked: that it was begun, and when it runs next. Whatever stops AGNTI halfway, the job is
+   * not asked again a minute later, but once more in an hour, and after that at its next time. False when its time was taken
+   * already, by another AGNTI on the same record. Gives back when it was begun.
+   */
+  take(job: StandingJob): { ok: boolean; came: number } {
+    const now = this.now().getTime();
+    const came = job.nextRunAt === null ? Number.NaN : Date.parse(job.nextRunAt);
+    // A mark that is still there is from a run that never came to its end, and counts as one that failed.
+    const failed = job.problem !== null || this.db.prepare("SELECT 1 FROM standing_jobs WHERE id = ? AND problem = ?").get(job.id, BEGUN) !== undefined;
+    // One that is run by hand before its time keeps that time.
+    if (!(came <= now)) return { ok: this.db.prepare("UPDATE standing_jobs SET problem = ? WHERE id = ?").run(BEGUN, job.id).changes > 0, came: now };
+    const next = Math.min(nextTime(job.rule, this.now()).getTime(), failed ? Infinity : now + AGAIN_MS);
+    return { ok: this.db.prepare("UPDATE standing_jobs SET problem = ?, next_run_at = ? WHERE id = ? AND next_run_at = ?").run(BEGUN, new Date(next).toISOString(), job.id, job.nextRunAt).changes > 0, came: now };
+  }
+
+  /** Called once at the start: a job that AGNTI went down in says so. */
+  cut(): void {
+    this.db.prepare("UPDATE standing_jobs SET problem = ?, last_at = ? WHERE problem = ?").run(CUT_WORDS, this.now().toISOString(), BEGUN);
+  }
+
+  /** A next time further off than its rule allows was worked out while the clock was wrong. */
+  mend(): void {
+    for (const job of this.list()) {
+      if (job.nextRunAt === null) continue;
+      const next = nextTime(job.rule, this.now());
+      if (Date.parse(job.nextRunAt) > nextTime(job.rule, next).getTime()) this.db.prepare("UPDATE standing_jobs SET next_run_at = ? WHERE id = ?").run(next.toISOString(), job.id);
+    }
+  }
+
   /** How it went, and after how long it is tried again when that is sooner than its next time. A time that was missed while the computer was off is made up once, not once for each. */
-  ran(id: number, turn: number | null, problem: string | null, againMs: number | null = null): void {
+  ran(id: number, turn: number | null, problem: string | null, againMs: number | null = null, came = 0): void {
     const job = this.get(id);
     if (job === null) return;
     const started = job.nextRunAt !== null || problem === null;
-    const next = nextTime(job.rule, this.now()).getTime();
+    // A clock that was put back while it was asked does not bring the same time round again.
+    const next = nextTime(job.rule, new Date(Math.max(this.now().getTime(), came))).getTime();
     const at = againMs === null ? next : Math.min(next, this.now().getTime() + againMs);
     this.db.prepare("UPDATE standing_jobs SET last_turn = COALESCE(?, last_turn), last_at = ?, problem = ?, next_run_at = ? WHERE id = ?")
       .run(turn, this.now().toISOString(), problem === null ? null : problem.slice(0, 500), started ? new Date(at).toISOString() : null, id);

@@ -10,7 +10,7 @@ import { buildMessages, LOCAL_MAX_QUESTION, MAX_QUESTION, outsidePrompt } from "
 import { chatOffWords, chatSettings } from "./settings.ts";
 import type { ChatSettings } from "./settings.ts";
 import { Conversations, CUT_BY_RESTART, earlierFor, MAX_ANSWER, mayRead } from "./conversations.ts";
-import type { TurnBy } from "./conversations.ts";
+import type { Turn, TurnBy } from "./conversations.ts";
 import type { TurnFile } from "./files.ts";
 import { hasPicture, MAX_FILES, OUTSIDE_WORDS, readFiles, withFiles, wordsIn } from "./files.ts";
 import { encodeEvent, ERROR_WORDS } from "./events.ts";
@@ -251,6 +251,16 @@ export interface TurnAsk {
   web?: boolean;
 }
 
+/** A standing job on the web is told only what it wrote itself. What the owner typed or added in its conversation since could end up in a search. */
+function ownRuns(turns: Turn[], question: string): Turn[] {
+  const own = new Set<number>();
+  return turns.filter((t) => {
+    const is = t.asked === question && t.files.length === 0 && t.earlier.every((id) => own.has(id));
+    if (is) own.add(t.id);
+    return is;
+  });
+}
+
 /** Asks one question of one AI, and keeps it with its answer. "full" when the conversation takes no more, and then nothing was asked. */
 export async function answerTurn(chat: ChatState, store: RecordStore, by: Answerer, o: TurnAsk, emit: (event: Parameters<typeof encodeEvent>[0]) => void): Promise<"full" | { turnId: number | null; state: "done" | "stopped" | "failed"; problem: string | null }> {
   const { question, conversationId, place, instead, files } = o;
@@ -264,7 +274,7 @@ export async function answerTurn(chat: ChatState, store: RecordStore, by: Answer
   try {
     kept = keptFor(chat, store);
     const who: TurnBy = { id: by.id, name: by.name, model: by.model, notes: by.notes };
-    const turns = kept.turns(conversationId);
+    const turns = o.web === true ? ownRuns(kept.turns(conversationId), question) : kept.turns(conversationId);
     const local = by.id === LOCAL_ID;
     // An AI that may not see the notes is not shown them, and the record is not even searched for it.
     const pack = by.notes ? wholePicture(store, {
@@ -300,8 +310,10 @@ export async function answerTurn(chat: ChatState, store: RecordStore, by: Answer
     if (by.id !== LOCAL_ID) emit({ type: "by", name: by.name, outside: by.outside, notes: by.notes });
     emit({ type: "sources", sources });
 
+    // What an AI looks up by itself is in words of its own making, so one that was given notes or files looks nothing up.
+    const mayLookUp = !by.notes && files.length === 0 && turns.every((t) => t.files.length === 0 || !earlier.turns.includes(t.id));
     try {
-      for await (const piece of by.stream(messages, control.signal, o.web)) {
+      for await (const piece of by.stream(messages, control.signal, o.web === true ? true : mayLookUp ? "may" : false)) {
         if (control.signal.aborted) break;
         const fits = piece.slice(0, MAX_ANSWER - answer.length);
         answer += fits;

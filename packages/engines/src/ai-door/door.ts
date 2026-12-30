@@ -12,7 +12,9 @@ import { MIN_PASSWORD, callProof, doorProof, isNonce, newNonce, same } from "./p
 import type { SignInCode } from "./run.ts";
 import type { ToolSpec } from "./tools.ts";
 import { build } from "./build.ts";
+import { tryCloser } from "./walls.ts";
 import type { Walls } from "./walls.ts";
+import { realpathSync, statSync } from "node:fs";
 import { MAX_CHANGE_CHARS, readChecks, readFiles } from "../../../shared/src/change-rules.ts";
 
 // A question with its files in any language, and six pictures.
@@ -43,6 +45,8 @@ export interface DoorOptions {
   walls?: Walls | null;
   /** Why there are none. */
   wallsNot?: string | null;
+  /** Folders of programs that a tool's commands may read, and files and folders that they may not. */
+  programs?: string[]; closed?: string[];
 }
 
 /** A challenge is good for one call, soon after it was given. */
@@ -80,10 +84,31 @@ export function startDoor(o: DoorOptions): Promise<{ server: Server; port: numbe
   const running = new Set<AbortController>();
   let building: AbortController | null = null;
   const wall = o.wall ?? [];
+  const programs = o.programs ?? [];
   // A tool with a wall of its own cannot stand inside another one, so where every tool must, it does not build.
   const cannotBuild = (tool: ToolSpec): string | null => (tool.build === undefined ? "it does not build"
     : o.walls === undefined || o.walls === null ? o.wallsNot ?? "there is no wall to keep it in"
-    : tool.build.wall === "own" && wall.length > 0 ? "its own wall cannot stand inside the one that setup puts round it" : null);
+    : tool.build.wall === "own" && wall.length > 0 ? (closer.get(tool.id) ?? { why: "its own wall has not been tried yet" }).why : null);
+  /** Where the door runs as a person, whether the closer wall of a tool held when it was tried, for the program as it is now. */
+  const closer = new Map<string, { of: string; why: string | null }>();
+  const trying = new Map<string, Promise<void>>();
+  /** One trial at a time: a second one waits for the first and is told the same. */
+  const tried = (tool: ToolSpec, program: string, again = false): Promise<void> => {
+    const now = trying.get(tool.id) ?? tryIt(tool, program, again).finally(() => { trying.delete(tool.id); });
+    trying.set(tool.id, now);
+    return now;
+  };
+  const tryIt = async (tool: ToolSpec, program: string, again: boolean): Promise<void> => {
+    if (tool.build?.wall !== "own" || wall.length === 0 || o.walls === undefined || o.walls === null) return;
+    let of = "";
+    try { const real = realpathSync(program), i = statSync(real); of = `${real}:${i.size}:${i.mtimeMs}`; } catch { /* tried again next time */ }
+    // Only a wall that held is remembered. One that did not may have been a computer that was too busy.
+    const kept = closer.get(tool.id);
+    if (!again && of !== "" && kept?.of === of && kept.why === null) return;
+    const why = await tryCloser(tool, program, o.folders, programs, o.closed ?? []).catch(() => "its own wall could not be tried");
+    closer.set(tool.id, { of, why });
+    log(`${tool.id}'s own wall: ${why ?? "it holds"}`);
+  };
   // Known from the moment it is started, so that it can always be stopped.
   let signing: { id: string; family: Family; shown: Promise<SignInCode | null> } | null = null;
   const byId = (id: unknown): ToolSpec | undefined => o.tools.find((t) => t.id === id);
@@ -102,6 +127,8 @@ export function startDoor(o: DoorOptions): Promise<{ server: Server; port: numbe
       : await signedIn(tool, program, o.folders, wall).catch(() => ({ signedIn: null, billed: null, plan: null }));
     const offered = program === null || tool.planOnly === undefined || s.signedIn === false ? [] : await planModels(tool, program, o.folders, wall).catch(() => []);
     if (tool.planOnly !== undefined && offered.length > 0) s.signedIn = true;
+    // The list does not wait for this. Until it is known, the tool does not build.
+    if (program !== null && s.signedIn !== false) void tried(tool, program).catch(() => {});
     const found: DoorTool = {
       id: tool.id, name: tool.name, company: tool.company, installed: program !== null, ...s, models: tool.planOnly === undefined ? [...tool.models] : offered, needsModel: tool.planOnly !== undefined, page: tool.page, note: tool.note, builds: cannotBuild(tool) === null, buildsNot: cannotBuild(tool),
       signIn: tool.signIn.how === "code" ? { how: "code" } : { how: "command", command: tool.signIn.command },
@@ -109,6 +136,9 @@ export function startDoor(o: DoorOptions): Promise<{ server: Server; port: numbe
     seen.set(tool.id, { at: Date.now(), tool: found });
     return found;
   };
+
+  /** Whether it can build is known a little later than the rest. */
+  const asItIs = (t: DoorTool): DoorTool => { const spec = byId(t.id)!; return { ...t, builds: cannotBuild(spec) === null, buildsNot: cannotBuild(spec) }; };
 
   const askRoute = async (body: Record<string, unknown> | null, res: ServerResponse): Promise<void> => {
     if (body === null) { send(res, 400, { error: "the question could not be read" }); return; }
@@ -127,9 +157,9 @@ export function startDoor(o: DoorOptions): Promise<{ server: Server; port: numbe
       return;
     }
     if (pictures.length > 0 && tool.pictures === null) { send(res, 409, { error: "it takes no pictures" }); return; }
-    if (body.web !== undefined && typeof body.web !== "boolean") { send(res, 400, { error: "web must be yes or no" }); return; }
-    const web = body.web === true;
-    if (web && tool.web !== true) { send(res, 409, { error: "it cannot look at the web from here" }); return; }
+    if (body.web !== undefined && typeof body.web !== "boolean" && body.web !== "may") { send(res, 400, { error: "web must be yes or no" }); return; }
+    const web = body.web === true || body.web === "may" ? body.web : false;
+    if (web === true && tool.web !== true) { send(res, 409, { error: "it cannot look at the web from here" }); return; }
     res.writeHead(200, { "Content-Type": "application/x-ndjson", "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" });
     const line = (value: unknown): void => { if (!res.destroyed && !res.writableEnded) res.write(`${JSON.stringify(value)}\n`); };
     const program = findProgram(tool, o.folders);
@@ -194,7 +224,11 @@ export function startDoor(o: DoorOptions): Promise<{ server: Server; port: numbe
         const why = now.signedIn !== true ? "signed-out" : model === null || !now.models.includes(model) ? "needs-model" : null;
         if (why !== null) { seen.delete(tool.id); line({ error: why }); return; }
       }
+      // What starts the program can stay the same while the program changes, and so can an organisation's settings. So it is tried each time.
+      await tried(tool, program, true);
+      if (cannotBuild(tool) !== null) { seen.delete(tool.id); line({ error: "cannot-build" }); return; }
       const end = await build({
+        ...(tool.build!.wall === "own" && wall.length > 0 ? { closer: programs } : {}),
         tool, program, folders: o.folders, model, walls: o.walls!, ask: body.ask, earlier: body.earlier, code: Buffer.from(body.code, "base64"), start, checks,
         onStep: (step, round) => line({ step, round }), onTool: () => line({ did: true }), signal: control.signal,
       });
@@ -274,7 +308,9 @@ export function startDoor(o: DoorOptions): Promise<{ server: Server; port: numbe
         send(res, 401, { error: "not allowed" });
         return;
       }
-      if (req.method === "GET" && path === "/v1/tools") { send(res, 200, { tools: await Promise.all(o.tools.map(look)) }); return; }
+      if (req.method === "GET" && path === "/v1/tools") { send(res, 200, { tools: (await Promise.all(o.tools.map(look))).map(asItIs) }); return; }
+      const one = req.method === "GET" && path.startsWith("/v1/tools/") ? byId(path.slice("/v1/tools/".length)) : undefined;
+      if (one !== undefined) { send(res, 200, { tools: [asItIs(await look(one))] }); return; }
       if (req.method === "POST" && path === "/v1/ask") { await askRoute(readBody(text), res); return; }
       if (req.method === "POST" && path === "/v1/build") { await buildRoute(readBody(text), res); return; }
       const sign = /^\/v1\/tools\/([a-z0-9-]{1,32})\/sign-in$/.exec(path);

@@ -62,7 +62,7 @@ What the checks say goes back to the AI, which gets three tries.
 ## What it can't do yet
 
 - Building works on a Mac only.
-- After `setup`, Claude and OpenCode Go can build and ChatGPT can't yet. ChatGPT builds where the AI tools run as a user of their own.
+- ChatGPT keeps its own wall round what it runs. After `setup`, AGNTI tries that wall on your Mac too, and lets ChatGPT build only if it holds. This has not been tried on a real Mac yet. Claude and OpenCode Go don't depend on it.
 - AGNTI tries its walls on your Mac each time it starts. If one doesn't hold, nothing is built, and the sheet says why.
 - A project that fetches its packages with Bun can't be built.
 - Your code must be on GitHub, and a change is text: no pictures and no renamed files.

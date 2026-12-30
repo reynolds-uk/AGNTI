@@ -9,6 +9,8 @@ export type Heard =
   /** The whole answer so far, from a tool that repeats it. */
   | { kind: "whole"; text: string }
   | { kind: "done" }
+  /** It looked something up through its own company. */
+  | { kind: "searched" }
   | { kind: "failed"; words: string }
   | { kind: "reached"; tool: string; /** It was not allowed to. */ refused?: true };
 
@@ -22,8 +24,8 @@ function parse(line: string): Obj | null {
   try { return obj(JSON.parse(text)); } catch { return null; }
 }
 
-/** What a tool may do by itself while answering: think, plan and look on the web through its own company. */
-const QUIET_ITEMS = new Set(["agent_message", "reasoning", "todo_list", "web_search", "error"]);
+/** What a tool may do by itself while answering: think and plan. */
+const QUIET_ITEMS = new Set(["agent_message", "reasoning", "todo_list", "error"]);
 
 export type LineReader = (line: string) => Heard[];
 
@@ -39,6 +41,7 @@ function codex(): LineReader {
     if (!type.startsWith("item.")) return [];
     const item = obj(e.item);
     const what = str(item.type);
+    if (what === "web_search") return [{ kind: "searched" }];
     if (!QUIET_ITEMS.has(what)) return [{ kind: "reached", tool: what || "unknown" }];
     if (type !== "item.completed" || what !== "agent_message" || str(item.text) === "") return [];
     const text = (any ? "\n\n" : "") + str(item.text);

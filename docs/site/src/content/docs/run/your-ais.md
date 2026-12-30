@@ -29,7 +29,7 @@ If the AI you chose cannot answer, Chat says why, in the company's own words whe
 
 The local AI is told where your projects stand and reads the notes that match your question. Every other AI starts with **Keep private**: it is sent what you type in Chat and nothing from your record.
 
-**It may read them** lets one AI have what AGNTI knows of your work that bears on each question: where your projects stand, what you did lately and notes, up to 6,000 words. It may also [write where a project stands](/use/projects/#where-it-stands), from that project's notes. You are asked first, for each AI. What was sent cannot be taken back.
+**It may read them** lets one AI have what AGNTI knows of your work that bears on each question: where your projects stand, what you did lately and notes, up to 6,000 words. It may also [write where a project stands](/use/projects/#where-it-stands), from up to 20,000 words of that project. You are asked first, for each AI. What was sent cannot be taken back.
 
 | Always true | |
 |---|---|
@@ -54,7 +54,7 @@ An AI you added with a key is billed for each use. AGNTI keeps one figure for th
 
 1. When you add an AI with a key, say what it costs: the two prices for a million tokens on the company's price page. A company that lists its prices fills them in for you. Without a price the AI is not asked, apart from the short question that tries it.
 2. Before each question, AGNTI works out the dearest the answer could be and sets that much aside. If it does not fit under the limit, nothing is sent and Chat says so.
-3. Afterwards, what the company says was used takes its place. When the company does not say, the dearest stays counted.
+3. Afterwards, what the company says was used takes its place. When the company does not say, the dearest stays counted. An AI that thinks at length can cost more than could be worked out before, so one question can pass the limit, and the next is refused.
 
 | | |
 |---|---|
@@ -63,7 +63,7 @@ An AI you added with a key is billed for each use. AGNTI keeps one figure for th
 | Dollars | Companies charge in dollars. AGNTI counts a dollar as a pound, so it stops a little early |
 | When it starts again | On the first of the month, in UTC |
 
-The count is kept in `ais/spent.json` beside your record. If that file cannot be read, nothing that costs money is asked. The limit rests on the prices you gave, so change them when the company does. Set a limit on the company's own site as well if it has one.
+The count is kept in `ais/spent.json` beside your record. If that file cannot be read, nothing that costs money is asked. If it is gone, the limit is £0 until you set it again. A company's own tool that is signed in with a key, not a plan, is not asked at all, because nothing could stop what it costs. The limit rests on the prices you gave, so change them when the company does. Set a limit on the company's own site as well if it has one.
 
 ## Where a key is kept
 

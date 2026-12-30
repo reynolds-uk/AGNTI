@@ -6,10 +6,10 @@ import type { ChatState } from "../chat/route.ts";
 import { answerTurn, keptFor } from "../chat/route.ts";
 import type { Answerer, Chosen, Paid } from "../ais/answerer.ts";
 import { ruleWords } from "../../../../packages/shared/src/standing-rule.ts";
+import { AGAIN_MS } from "./store.ts";
 import type { StandingJob, StandingStore } from "./store.ts";
 
 const AWAY_MS = 10 * 60_000;
-const AGAIN_MS = 60 * 60_000;
 
 export interface StandingDeps {
   store: RecordStore; chat: ChatState; jobs: StandingStore;
@@ -69,6 +69,7 @@ export class StandingRunner {
   /** Called every minute. */
   tick(): void {
     if (this.now !== null || this.ending) return;
+    this.d.jobs.mend();
     const due = this.d.jobs.due();
     if (due !== null) this.start(due.id);
   }
@@ -82,10 +83,12 @@ export class StandingRunner {
 
   private async run(job: StandingJob): Promise<void> {
     const { jobs, chat, store } = this.d;
+    const { ok, came } = jobs.take(job);
+    if (!ok) return;
     const fit = await this.fit(job.ai, job.web);
     if (this.ending || jobs.get(job.id) === null) return;
     if (!fit.ok) {
-      jobs.ran(job.id, null, fit.error, fit.away ? AWAY_MS : null);
+      jobs.ran(job.id, null, fit.error, fit.away ? AWAY_MS : null, came);
       // Trying again every few minutes says so once.
       if (job.problem !== fit.error) this.d.tell("failed", job);
       return;
@@ -100,11 +103,11 @@ export class StandingRunner {
     if (end === "full") { chatId = jobs.fresh(job.id); end = await once(chatId); }
     if (end === "full") throw new Error("a new conversation is full");
     if (!named || chatId !== job.chatId) keptFor(chat, store).rename(chatId, job.title);
-    // AGNTI is stopping: the job's time has not been used up, and it runs when AGNTI is back.
+    // AGNTI is stopping. The job is tried once more in an hour, as it was written down before it was asked.
     if (this.ending) return;
     const problem = end.state === "done" ? null : end.state === "stopped" ? "It was stopped before it was done." : end.problem ?? "It did not work.";
     // A plan that was at its limit may answer an hour later. That is tried once, and then its next time is waited for.
-    jobs.ran(job.id, end.turnId, problem, end.state === "failed" && job.problem === null ? AGAIN_MS : null);
+    jobs.ran(job.id, end.turnId, problem, end.state === "failed" && job.problem === null ? AGAIN_MS : null, came);
     if (end.state !== "stopped") this.d.tell(problem === null ? "ready" : "failed", job);
   }
 }

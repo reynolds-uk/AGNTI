@@ -123,7 +123,7 @@ AGNTI is in development. The first release, 0.1, is out on the 3rd of January.
 |---|---|
 | **0.1** | Notes with search and every earlier version. Chat with any AI you connect. Every project on one page. Today. Bringing notes in and taking them out. Letting another AI app read your notes |
 | **0.1, still being proved in real use** | Where each project stands, written by an AI. Bringing in what another AI knows about you. Standing jobs, a monthly limit for AIs you pay by use, building software, and `setup` on a clean Mac |
-| **0.2** | Your calendar, for reading only. Building with ChatGPT after `setup` |
+| **0.2** | Your calendar, for reading only |
 | **0.3** | Your email, for reading only. Jobs on a second computer |
 
 [What works today](docs/guide/what-works.md) has the state of each part.

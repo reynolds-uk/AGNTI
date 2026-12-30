@@ -24,11 +24,12 @@ The answer waits on **Today** until you open it. It is a conversation of its own
 
 ## Notes or the web, never both
 
-A job that looks on the web is given none of your notes, because what an AI knows can end up in what it searches for. Looking at the web works through ChatGPT for now.
+A job that looks on the web is given none of your notes, because what an AI knows can end up in what it searches for. It is told only its own earlier answers, not what you typed after them. A job on your notes looks nothing up. What a web job found is left out of a project's summary. Looking at the web works through ChatGPT for now.
 
 ## When things go wrong
 
 - If a run fails, the job says why and tries once more an hour later. Then it waits for its next time.
+- If AGNTI stops or is restarted halfway, the job is tried once more an hour later. If the run before it had failed too, it waits for its next time.
 - If the computer was off, the job runs once when AGNTI is back, however many times it missed.
 - **Pause** and **End it** are on the job itself. What it wrote stays in Chat.
 

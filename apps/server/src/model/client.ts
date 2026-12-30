@@ -45,6 +45,8 @@ export class ModelError extends Error {
   status: number | null;
   /** A refusal's own words, for deciding what to do next. Never logged or shown: they may repeat a part of the key. */
   detail: string;
+  /** True when no connection was made, so the AI was given nothing to answer. */
+  notSent = false;
   constructor(kind: ModelError["kind"], message: string, status: number | null = null, detail = "") {
     super(message);
     this.name = "ModelError";
@@ -54,6 +56,15 @@ export class ModelError extends Error {
     // Kept out of anything that prints the whole error.
     Object.defineProperty(this, "detail", { enumerable: false });
   }
+}
+
+const unsent = (words: string): ModelError => Object.assign(new ModelError("unreachable", words), { notSent: true });
+
+/** What goes wrong before there is a connection. After that, an AI may have read the question, and may charge for it. */
+const NEVER_MET = /^(ECONNREFUSED|ENOTFOUND|EAI_AGAIN|ENETUNREACH|EHOSTUNREACH|EADDRNOTAVAIL|UND_ERR_CONNECT_TIMEOUT|CERT_|DEPTH_ZERO_SELF_SIGNED_CERT|SELF_SIGNED_CERT|UNABLE_TO_|ERR_TLS_|ERR_SSL_)/;
+function neverMet(e: unknown): boolean {
+  const cause = (e as { cause?: unknown } | null)?.cause as { code?: unknown } | undefined;
+  return typeof cause?.code === "string" && NEVER_MET.test(cause.code);
 }
 
 type Opened =
@@ -176,7 +187,7 @@ async function open(
   signal?: AbortSignal,
 ): Promise<Opened> {
   const settings = readSettings(s);
-  if (settings === null) throw new ModelError("unreachable", "model settings are not usable");
+  if (settings === null) throw unsent("model settings are not usable");
   const ctrl = new AbortController();
   const gapMs = settings.gapMs;
   let timeoutMessage: string | null = null;
@@ -268,7 +279,7 @@ async function open(
     if (e instanceof ModelError) throw e;
     if (timeoutMessage !== null) throw new ModelError("timeout", timeoutMessage);
     if (callerAborted(signal)) return { ok: false };
-    throw new ModelError("unreachable", "model is unreachable");
+    throw neverMet(e) ? unsent("model is unreachable") : new ModelError("unreachable", "model is unreachable");
   }
 }
 

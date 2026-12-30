@@ -194,6 +194,8 @@ export class Conversations {
         .run(chatId, titleOf(question), at, at);
       let again = false;
       const behind = instead === null ? [] : behindTurn(this.db, instead);
+      const was = instead === null ? undefined : this.db.prepare("SELECT ai, ai_model, ai_notes FROM chat_turns WHERE id = ?").get(instead) as Row | undefined;
+      const sameAi = was !== undefined && was.ai === by.id && was.ai_model === by.model && (Number(was.ai_notes) === 1) === by.notes;
       if (instead !== null) {
         again = this.db.prepare(`DELETE FROM chat_turns WHERE id = ? AND chat_id = ? AND asked = ?
           AND id = (SELECT MAX(id) FROM chat_turns WHERE chat_id = ?)`).run(instead, chatId, question, chatId).changes > 0;
@@ -207,7 +209,7 @@ export class Conversations {
         VALUES (?, ?, ?, 'writing', ?, ?, ?, ?, ?, ?, ?)`)
         .run(chatId, projectId, question, by.id, by.name, by.model, by.notes ? 1 : 0, JSON.stringify([...sources.map(({ n: number, id }) => ({ n: number, id })), ...rests]), JSON.stringify(earlier), at);
       const turnId = Number(made.lastInsertRowid);
-      if (again && instead !== null) turnAgain(this.db, instead, turnId, behind);
+      if (again && instead !== null) turnAgain(this.db, instead, turnId, behind, sameAi);
       const put = this.db.prepare("INSERT INTO chat_files (turn_id, n, name, type, words, picture) VALUES (?, ?, ?, ?, ?, ?)");
       files.forEach((f, i) => put.run(turnId, i + 1, f.name, f.type, f.type === "text" ? f.words : null, f.type === "text" ? null : f.picture));
       this.db.exec("COMMIT");
