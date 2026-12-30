@@ -86,15 +86,19 @@ function ownFolder(path, what) {
   if ((info.mode & 0o077) !== 0) chmodSync(path, 0o700);
 }
 
-const free = (port) => new Promise((done) => {
+/** The address AGNTI listens at, as this computer can reach it itself. */
+const hostOf = (s) => (!s.AGNTI_HOST || ["0.0.0.0", "::", "localhost"].includes(s.AGNTI_HOST) ? "127.0.0.1" : s.AGNTI_HOST);
+const inAddress = (host) => (host.includes(":") ? `[${host}]` : host);
+
+const free = (port, host = "127.0.0.1") => new Promise((done) => {
   const probe = createServer();
   probe.once("error", () => done(false));
-  probe.listen(port, "127.0.0.1", () => probe.close(() => done(true)));
+  probe.listen(port, host, () => probe.close(() => done(true)));
 });
 
-async function health(port) {
+async function health(port, host = hostOf(settings())) {
   try {
-    const r = await fetch(`http://127.0.0.1:${port}/api/health`, { signal: AbortSignal.timeout(3000), redirect: "error" });
+    const r = await fetch(`http://${inAddress(host)}:${port}/api/health`, { signal: AbortSignal.timeout(3000), redirect: "error" });
     const body = await r.json();
     return body?.ok === true && Number.isInteger(body.schema) ? body : null;
   } catch { return null; }
@@ -111,6 +115,9 @@ function nodePath() {
   }
   return real;
 }
+
+/** Finds Node again when the one it was set up with has gone, as happens with programs that keep a folder for each version. */
+const RUN = join(APP, "tools/setup/run.sh");
 
 /** Runs one of npm's commands and shows what it said only when it fails. */
 function npm(words, args) {
@@ -185,11 +192,11 @@ async function aiTools(m, node) {
     const problem = await m.start(DOOR, {
       // It puts this wall round each tool itself. It does not stand inside it: a wall cannot be put up inside another, and the
       // checks of a project it changes need a closer one, with no network.
-      args: [node, join(APP, "packages/engines/src/ai-door/main.ts")],
+      args: [RUN, node, join(APP, "packages/engines/src/ai-door/main.ts")],
       folder: AIS, log: join(AIS, "ais.log"),
       env: {
         HOME, USER: process.env.USER || process.env.LOGNAME || "", PATH: "/usr/bin:/bin:/usr/sbin:/sbin",
-        ...doorSettings({ port, password: token, tools: join(AIS, "tools.json"), folders: [...defaultFolders(HOME), ...mine], wall: WALL, closed: [DATA] }),
+        ...doorSettings({ port, password: token, tools: join(AIS, "tools.json"), folders: [...new Set([...defaultFolders(HOME), ...mine, dirname(realpathSync(process.execPath))])], wall: WALL, closed: [DATA] }),
       },
     });
     if (problem !== null) return await off(`The part that runs the companies' AI tools did not start (${problem})`);
@@ -208,7 +215,7 @@ const lastWords = () => { try { return readFileSync(LOG, "utf8").trimEnd().split
 
 async function start(m, node, port, schema, due = false) {
   const problem = await m.start(LABEL, {
-    args: [node, "--no-warnings=ExperimentalWarning", `--env-file=${SETTINGS}`, join(APP, "apps/server/src/main.ts")],
+    args: [RUN, node, "--no-warnings=ExperimentalWarning", `--env-file=${SETTINGS}`, join(APP, "apps/server/src/main.ts")],
     folder: DATA, log: LOG, env: { HOME, PATH: "/usr/bin:/bin:/usr/sbin:/sbin" },
   });
   if (problem !== null) stop(`AGNTI did not start, and is not running now: ${problem}.`);
@@ -220,7 +227,7 @@ async function start(m, node, port, schema, due = false) {
   if (!up) stop(`AGNTI did not answer, so it may not be running. The end of its log:\n\n${lastWords()}\n\nThe whole log is ${LOG}`);
 }
 
-const address = (s) => (s.AGNTI_ORIGINS ?? "").split(",").map((o) => o.trim()).find(Boolean) ?? `http://127.0.0.1:${s.AGNTI_PORT ?? FIRST_PORT}`;
+const address = (s) => (s.AGNTI_ORIGINS ?? "").split(",").map((o) => o.trim()).find(Boolean) ?? `http://${inAddress(hostOf(s))}:${s.AGNTI_PORT ?? FIRST_PORT}`;
 
 function toClipboard(text) {
   const ways = PLATFORM === "darwin" ? [["pbcopy", []]] : [["wl-copy", []], ["xclip", ["-selection", "clipboard"]]];
@@ -275,10 +282,10 @@ async function setUp({ browser = true } = {}) {
   if (!Number.isInteger(port) || port < 1 || port > 65_535) stop("AGNTI_PORT is not a port number.");
   const running = m !== null && m.running(LABEL);
   if (holders(m).length > 0) stop("Another program has your record open: AGNTI started another way, or a backup. Stop it, or wait for it to end, and run ./setup again. Nothing was changed.");
-  if (!(running && String(port) === before.AGNTI_PORT) && !await free(port)) {
+  if (!(running && String(port) === before.AGNTI_PORT) && !await free(port, hostOf(before))) {
     if (await health(port)) stop("AGNTI is already running in another window. Stop it there with Ctrl+C, and run ./setup again. Nothing was changed.");
     if (wanted !== undefined) stop(`Another program is using port ${port}, which AGNTI is set to use. Stop it, or choose another with AGNTI_PORT=<number> ./setup. Nothing was changed.`);
-    while (!await free(port)) if (++port > FIRST_PORT + 20) stop("No free port was found.");
+    while (!await free(port, hostOf(before))) if (++port > FIRST_PORT + 20) stop("No free port was found.");
   }
   const due = await checkRecordFits(schema);
   const built = quiet("git", ["-C", APP, "rev-parse", "--short", "HEAD"]);
@@ -301,7 +308,9 @@ async function setUp({ browser = true } = {}) {
   if (door.url) save({ AGNTI_AI_DOOR_URL: door.url, AGNTI_AI_DOOR_TOKEN_PATH: door.token });
   else if (settings().AGNTI_AI_DOOR_TOKEN_PATH === join(AIS, "password")) save({ AGNTI_AI_DOOR_URL: null, AGNTI_AI_DOOR_TOKEN_PATH: null });
   await start(m, node, port, schema, due);
-  say("   It is running, and starts by itself when you sign in to this computer");
+  const stays = m.stays?.();
+  say(`   It is running, and starts by itself when ${stays === true ? "this computer starts" : "you sign in to this computer"}`);
+  if (stays === false) say("   It stops when you sign out. On a server, run this once, and it keeps running and starts with the computer:\n      sudo loginctl enable-linger $USER");
   if (door.off) say(`   ${door.off}`);
   if (notes().phone && notes().phonePort !== port) say("   AGNTI is on another port now, so your phone cannot reach it. Run ./setup phone");
 
@@ -333,7 +342,7 @@ function update() {
     if (newest) say(`This is version ${newest.slice(1)}.`);
   }
   // What was fetched may hold a newer ./setup, so that one goes on from here, and goes back to the old code if it cannot be built.
-  process.exitCode = spawnSync(join(APP, "setup"), process.argv.slice(3), { stdio: "inherit", env: { ...process.env, SETUP_CAME_FROM: old } }).status ?? 1;
+  process.exitCode = spawnSync(join(APP, "setup"), process.argv.slice(2).filter((w) => w !== "update"), { stdio: "inherit", env: { ...process.env, SETUP_CAME_FROM: old } }).status ?? 1;
 }
 
 /** Builds the app. After an update, code that cannot be built is not left for the next start to run. */
@@ -372,6 +381,7 @@ async function forPhone(off) {
     return;
   }
   if (!isOn) stop("AGNTI is not set up to run by itself here yet. Run ./setup first.");
+  if (hostOf(s) !== "127.0.0.1") stop(`AGNTI is set to listen at ${s.AGNTI_HOST} only, and your phone would come in at 127.0.0.1. Take the line AGNTI_HOST out of ${SETTINGS}, run ./setup, and then this again.`);
   // AGNTI's own address from before, when its port has changed since, is not somebody else's.
   if (phonePort !== undefined && phonePort !== port) phone.close(phonePort);
   const there = phone.look(port);

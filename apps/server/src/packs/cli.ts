@@ -13,7 +13,7 @@ const { assertOutsideRepository } = await import("../http/server.ts");
 const { RecordStore } = await import("../record/record.ts");
 const { keepBeforeChange } = await import("../record/keep-before-change.ts");
 const { exportPack } = await import("./export.ts");
-const { importPack } = await import("./import.ts");
+const { importPack, parsePack } = await import("./import.ts");
 const { leftOutLines, readPack } = await import("./read-pack.ts");
 
 type Store = InstanceType<typeof RecordStore>;
@@ -254,6 +254,16 @@ export function runPackCheckCli(packFolder: string): PackCheckResult {
 
   try {
     const pack = readPack(packDir);
+    // Read as it is when it is loaded, so that "ready to load" is so. What is wrong is named by its file and line.
+    try {
+      parsePack(pack);
+    } catch (error) {
+      const at = /^file (\d+), item (\d+): (.*)$/s.exec(error instanceof Error ? error.message : "");
+      const file = at === null ? undefined : pack.files[Number(at[1]) - 1];
+      const item = file?.items[Number(at?.[2]) - 1];
+      if (file === undefined || item === undefined) throw error;
+      throw new Error(`${file.path}, line ${item.line}: ${at![3]}`);
+    }
     const files = pack.files.length;
     const items = pack.files.reduce((total, file) => total + file.items.length, 0);
     return {

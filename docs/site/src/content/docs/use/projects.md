@@ -210,7 +210,7 @@ with `sign in first` and saves nothing.
 | Address | What it answers |
 |---|---|
 | `GET /api/projects` | The projects in name order, each with its `id`, `name`, `life`, `counts` of current items by kind and `total`. The project the sample left empty is not among them. |
-| `GET /api/projects/:id` | One project's page: the project with its counts, its promises with a due day that are not marked done, earliest first, the five newest current items, its running and waiting jobs, and `lastChanged`. `sample` is `true` while the project holds the sample. |
+| `GET /api/projects/:id` | One project's page: the project with its counts, its promises with a due day that are not marked done, earliest first, the five newest current items, its running and waiting jobs, `lastChanged`, and the `zone` of the computer that AGNTI runs on, whose day decides what is due. `sample` is `true` while the project holds the sample. |
 | `GET /api/projects/:id/items` | One project with its counts and up to 200 of its current items, newest first, each with its source. |
 | `GET /api/projects/:id/brief` | Where the project stands: its `lines`, each with its `part` and the items it rests on, who wrote it and when, how much is new since, and who would write it now. The same is in `brief` on the project's page. |
 | `POST /api/projects/:id/brief` | Has it written, and answers `202` at once. It is refused with 409 while another project's is being written, when no AI can write it and when there is nothing to read. |

@@ -11,6 +11,7 @@ import { CHAT_COMPOSER_HINT, composerOpen } from "../chat-composer-model.ts";
 import { answerSurface } from "../answer-state.ts";
 import type { AnswerSource } from "../answer.tsx";
 import { AddFiles } from "../chat-files.tsx";
+import { WebSwitch } from "../chat-web.tsx";
 import type { Reply } from "../chat-store.ts";
 import { answerPlainText, COPY_ANSWER_LABEL } from "../copy-model.ts";
 import { copyAnnouncement, useCopyButton } from "../copy.ts";
@@ -36,6 +37,7 @@ export function ChatComposer({
   actions,
   files,
   onFiles,
+  web,
   onBuild,
 }: {
   box: RefObject<HTMLTextAreaElement | null>;
@@ -54,6 +56,8 @@ export function ChatComposer({
   /** What stands in place of the kinds while files are in the box: a question takes files, a note does not. */
   files: { count: number; line: string; over: boolean };
   onFiles: (files: File[]) => void;
+  /** The switch for the web. Left out when nobody can look there. */
+  web?: { on: boolean; onChange: (on: boolean) => void };
   /** Has the words made into a change to a project's code. Only where a project has its code here. */
   onBuild?: () => void;
 }) {
@@ -191,6 +195,7 @@ export function ChatComposer({
                 </div>
               )}
             </div>
+            {web && kind === null && <WebSwitch on={web.on} onChange={web.onChange} />}
             {onBuild && kind === null && <Button look="quiet" onClick={onBuild}>{BUILD_THIS_LABEL}</Button>}
           </div>
       )}

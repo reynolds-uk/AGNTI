@@ -1,7 +1,7 @@
 // T87-13: a second reader of the web app's calls to the server in api.ts.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { api, ApiError, API_TIMEOUT_MS, BRING_IN_TIMEOUT_MS } from "../src/api.ts";
+import { api, ApiError, API_TIMEOUT_MS, BRING_IN_TIMEOUT_MS, CALENDAR_TIMEOUT_MS } from "../src/api.ts";
 import type { Item, Project } from "../src/api.ts";
 import type { Filter, JobRow } from "../src/work-model.ts";
 import { onSignedOut } from "../src/signed-out.ts";
@@ -69,6 +69,8 @@ function project(overrides: Partial<Project> = {}): Project {
 function successFor(url: string, method: string): Response {
   if (url.startsWith("/api/building/0")) return jsonResponse({ change: { id: "x", title: "A change", state: "ready" } });
   if (url.startsWith("/api/building")) return jsonResponse({ changes: [], host: { name: "Host" } });
+  if (url.startsWith("/api/calendar?")) return jsonResponse({ today: "2026-12-29", offset: 0, days: [], calendars: [] });
+  if (url.startsWith("/api/calendars")) return jsonResponse({ calendars: [], where: [], allowed: [] });
   if (url.startsWith("/api/standing")) return jsonResponse({ jobs: [], ais: [], chat: "local" });
   if (url === "/api/across") return jsonResponse({ projects: [], writing: null, left: 0, writer: null, off: "No AI." });
   if (url === "/api/projects/7/brief") return jsonResponse({ state: "none", lines: [], by: null, madeAt: null, notes: 0, talks: 0, since: 0, problem: null, writer: null, off: "No AI." });
@@ -106,6 +108,12 @@ function exportedCalls(): Array<{ name: string; run: () => Promise<unknown> }> {
     { name: "buildingCodeAway", run: () => api.buildingCodeAway(1) },
     { name: "buildingOne", run: () => api.buildingOne("00000000-0000-4000-8000-000000000000") },
     { name: "buildingDo", run: () => api.buildingDo("00000000-0000-4000-8000-000000000000", "stop") },
+    { name: "calendars", run: () => api.calendars() },
+    { name: "calendarAdd", run: () => api.calendarAdd({ address: "https://calendar.example/a.ics", name: "" }) },
+    { name: "calendarChange", run: () => api.calendarChange("cal-a", { shared: true }) },
+    { name: "calendarRead", run: () => api.calendarRead("cal-a") },
+    { name: "calendarAway", run: () => api.calendarAway("cal-a") },
+    { name: "calendarDays", run: () => api.calendarDays(2, 7) },
     { name: "standing", run: () => api.standing() },
     { name: "standingAdd", run: () => api.standingAdd({ ask: "What changed?", web: false, every: "day", day: null, hour: 7, minute: 0, projectId: null, ai: "local" }) },
     { name: "standingDo", run: () => api.standingDo(3, "run") },
@@ -160,6 +168,12 @@ test("every exported api call goes only to a relative /api/ path on its own orig
     "DELETE /api/building/code/1",
     "GET /api/building/00000000-0000-4000-8000-000000000000",
     "POST /api/building/00000000-0000-4000-8000-000000000000/stop",
+    "GET /api/calendars",
+    "POST /api/calendars",
+    "PUT /api/calendars/cal-a",
+    "POST /api/calendars/cal-a/read",
+    "DELETE /api/calendars/cal-a",
+    "GET /api/calendar?days=2&project=7",
     "GET /api/standing",
     "POST /api/standing",
     "POST /api/standing/3/run",
@@ -522,7 +536,7 @@ test("a reply that never arrives or never finishes stops at the time limit for e
           assert.equal(error instanceof ApiError, false, entry.name);
           return true;
         });
-        t.mock.timers.tick(["checkNotes", "bringIn"].includes(entry.name) ? BRING_IN_TIMEOUT_MS : API_TIMEOUT_MS);
+        t.mock.timers.tick(["checkNotes", "bringIn", "buildingDo"].includes(entry.name) ? BRING_IN_TIMEOUT_MS : ["calendarAdd", "calendarRead"].includes(entry.name) ? CALENDAR_TIMEOUT_MS : API_TIMEOUT_MS);
         await rejection;
         assert.equal(calls, before + 1, entry.name);
       }

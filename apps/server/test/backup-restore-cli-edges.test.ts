@@ -24,6 +24,9 @@ import { restoreRecord } from "../src/record/restore-cli.ts";
 import { runCli, type CliRun } from "./run-cli.ts";
 import { MIGRATIONS } from "../src/record/schema.ts";
 
+// The days and hours below are those of London, wherever this runs.
+process.env.TZ = "Europe/London";
+
 const BACKUP_CLI = fileURLToPath(new URL("../src/record/backup-cli.ts", import.meta.url));
 const RESTORE_CLI = fileURLToPath(new URL("../src/record/restore-cli.ts", import.meta.url));
 const FIXED_NOW = new Date("2026-12-15T09:00:00Z");

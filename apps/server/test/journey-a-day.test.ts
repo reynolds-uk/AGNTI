@@ -33,6 +33,9 @@ import { TODAY_EMPTY_TITLE, todayLines, todaySurface } from "../../web/src/today
 import { workSurface } from "../../web/src/work-model.ts";
 import type { JobRow } from "../../web/src/work-model.ts";
 
+// The days and hours below are those of London, wherever this runs.
+process.env.TZ = "Europe/London";
+
 const H = { "Content-Type": "application/json", "X-AGNTI": "1" };
 const START = "2026-12-25T07:00:00.000Z";
 const NEXT_MORNING = "2026-12-26T07:00:00.000Z";
@@ -349,6 +352,7 @@ test("(1) at 07:00 a first sign-in on an empty record opens Today on the welcome
     running: [],
     stuck: [],
     commitments: [],
+    zone: new Intl.DateTimeFormat().resolvedOptions().timeZone,
   });
 
   const brief = await get<Brief & { madeAt: string }>("/api/brief");

@@ -3,6 +3,9 @@ import assert from 'node:assert/strict';
 import { morningBrief } from '../src/brief/morning.ts';
 import type { BriefInput } from '../src/brief/morning.ts';
 
+// The days and hours below are those of London, wherever this runs.
+process.env.TZ = "Europe/London";
+
 const QUIET = { headline: 'Nothing needs you this morning.', sections: [] };
 
 function briefInput(overrides: Partial<BriefInput> = {}): BriefInput {

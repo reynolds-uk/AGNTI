@@ -5,6 +5,7 @@ import { statfsSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
+import { stampHere } from "../../../../packages/shared/src/day.ts";
 import { writeBackupMarker } from "./backup-marker.ts";
 
 quietNode();
@@ -32,17 +33,7 @@ export const HELP = [
 ].join("\n");
 
 function backupName(now: Date): string {
-  const parts = new Intl.DateTimeFormat("en-GB", {
-    timeZone: "Europe/London",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-    hourCycle: "h23",
-  }).formatToParts(now);
-  const get = (type: string) => parts.find((part) => part.type === type)?.value ?? "";
-  return `record-${get("year")}${get("month")}${get("day")}-${get("hour")}${get("minute")}.sqlite`;
+  return `record-${stampHere(now)}.sqlite`;
 }
 
 export function enoughSpace(recordBytes: number, freeBytes: number): boolean {

@@ -19,6 +19,9 @@ import { briefPushText, sendBriefPush } from "../src/notify/brief-push.ts";
 import type { BriefNotice } from "../src/notify/brief-push.ts";
 import { attention } from "../src/attention/today.ts";
 
+// The days and hours below are those of London, wherever this runs.
+process.env.TZ = "Europe/London";
+
 const NOW = "2026-12-16T09:00:00.000Z";
 const UNREADABLE = { status: 500, body: { error: "the record cannot be read" } };
 

@@ -22,7 +22,8 @@ function noticeDb(): DatabaseSync {
   const db = new DatabaseSync(":memory:");
   db.exec(`
     CREATE TABLE settings (name TEXT PRIMARY KEY, value TEXT NOT NULL, changed_at TEXT NOT NULL);
-    CREATE TABLE approvals (id TEXT PRIMARY KEY, state TEXT NOT NULL, expires_at TEXT NOT NULL);
+    CREATE TABLE jobs (id TEXT PRIMARY KEY, status TEXT NOT NULL);
+    CREATE TABLE approvals (id TEXT PRIMARY KEY, state TEXT NOT NULL, expires_at TEXT NOT NULL, job_id TEXT);
   `);
   return db;
 }

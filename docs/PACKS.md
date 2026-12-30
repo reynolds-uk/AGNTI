@@ -37,7 +37,7 @@ Run the command on the Record machine:
 node apps/server/src/packs/cli.ts check <pack folder>
 ```
 
-It checks `pack.json` and reads the pack without opening any record, so nothing is written. It prints the pack's name and counts, then either `ready to load` or one `problem: <message>` line for each problem:
+It checks `pack.json` and reads the pack without opening any record, so nothing is written. An item that is too long to load is named by its file and line. It prints the pack's name and counts, then either `ready to load` or one `problem: <message>` line for each problem:
 
 ```
 pack <name>: <files> files, <items> items

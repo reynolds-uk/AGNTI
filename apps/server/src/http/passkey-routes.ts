@@ -1,7 +1,7 @@
 import type { JsonWebKey } from "node:crypto";
 import { Challenges } from "../auth/challenges.ts";
 import { PasskeyStore } from "../auth/passkeys.ts";
-import { checkAssertion, readRegistration } from "../auth/passkey.ts";
+import { CREDENTIAL_ID, checkAssertion, readRegistration } from "../auth/passkey.ts";
 import { ApprovalStore } from "../jobs/approvals.ts";
 import { JobStore } from "../jobs/jobs.ts";
 
@@ -15,6 +15,9 @@ export interface PasskeyDeps {
 }
 
 type Response = { status: number; body: object };
+
+/** The job was stopped while it waited, so its approval has nothing left to start. */
+export const JOB_NOT_WAITING = "This job was stopped, so there is nothing left to answer.";
 
 const utf8 = new TextDecoder("utf-8", { fatal: true });
 const BASE64URL = /^[A-Za-z0-9_-]+={0,2}$/;
@@ -104,6 +107,7 @@ export function approvalOptions(d: PasskeyDeps, approvalId: string): Response {
   if (approval.state !== "waiting" || Date.parse(approval.expiresAt) <= Date.now()) {
     return fail(409, "This approval is not waiting");
   }
+  if (d.jobs.get(approval.jobId)?.status !== "needs-you") return fail(409, JOB_NOT_WAITING);
 
   const active = d.passkeys.active();
   if (active.length === 0) return fail(409, "No Face ID set up yet");
@@ -140,8 +144,9 @@ export function answerWithPasskey(
   const approval = d.approvals.get(approvalId);
   if (!approval) return fail(404, "Approval not found");
   if (approval.state !== "waiting") return fail(409, "This approval was already answered");
+  if (d.jobs.get(approval.jobId)?.status !== "needs-you") return fail(409, JOB_NOT_WAITING);
 
-  const passkey = d.passkeys.get(input.credentialId);
+  const passkey = CREDENTIAL_ID.test(input.credentialId) ? d.passkeys.get(input.credentialId) : null;
   if (!passkey) return fail(401, "Face ID did not match");
 
   const challenge = readChallenge(clientDataJSON);

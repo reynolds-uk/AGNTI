@@ -59,7 +59,7 @@ export async function standingRoute(d: StandingRouteDeps, method: string, path: 
     if (typeof b.ai !== "string" || !choices(d).some((c) => c.id === b.ai)) return no("Choose an AI for it.");
     if (d.jobs.list().length >= MOST_STANDING) return no(`There can be ${MOST_STANDING} standing jobs. End one first.`, 409);
     const fit = await d.runner.fit(b.ai, b.web === true);
-    if (!fit.ok) return no(fit.error, 409);
+    if (!fit.ok) return no(fit.away ? `${fit.error} Try again in a moment.` : fit.error, 409);
     const job = d.jobs.add({ title: title === "" ? nameOf(ask) : title, ask, projectId: typeof b.projectId === "number" ? b.projectId : null, web: b.web === true, rule, ai: b.ai, aiName: fit.by.name === "" ? LOCAL_NAME : fit.by.name });
     // It is run at once, so that the owner sees what it gives before it ever runs by itself.
     const started = d.runner.start(job.id);

@@ -45,7 +45,7 @@ An approval is a spend that needs your yes: a job with a budget above £0 waits 
 
 ## Schedule
 
-A schedule is a job that starts by itself on a rule: `daily HH:MM` or `weekdays HH:MM` in UK time, or `every Nh` for 1 to 24 real hours, such as `daily 06:30` or `every 2h`. The server checks active schedules every minute, a budget above £0 still waits for your yes, and a schedule can be paused, resumed or ended but never deleted.
+A schedule is a job that starts by itself on a rule: `daily HH:MM` or `weekdays HH:MM` on the clock of the computer that AGNTI runs on, or `every Nh` for 1 to 24 real hours, such as `daily 06:30` or `every 2h`. The server checks active schedules every minute, a budget above £0 still waits for your yes, and a schedule can be paused, resumed or ended but never deleted.
 
 ## Brief
 

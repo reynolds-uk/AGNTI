@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { gzipSync } from "node:zlib";
 import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -10,7 +11,8 @@ import { TOOLS } from "../../../packages/engines/src/ai-door/tools.ts";
 import { diffFile } from "../../../packages/shared/src/line-diff.ts";
 import { packedFiles } from "../src/building/packed.ts";
 import { readBack } from "../src/building/runner.ts";
-import { readRepo, isBranch } from "../src/building/adapters/code-host.ts";
+import { CodeHost, readRepo, isBranch } from "../src/building/adapters/code-host.ts";
+import type { Tried } from "../src/building/adapters/code-host.ts";
 import { AI, KEY, MODEL, REPO, SPELT, buildingTool, codeHost } from "./adapters/building-kit.ts";
 
 const SHOP = { "price.js": "module.exports = (n) => n;\n", "test.js": "require('node:assert').ok(require('./price.js')(2) > 0);\n", "run.sh": "echo hi\n", "old.md": "old\n" };
@@ -108,6 +110,27 @@ test("it goes on from an earlier change, is thrown away, and is news until it is
   } finally { await k.close(); }
 });
 
+test("an answer that is lost on the way does not make AGNTI put the same thing in twice, or say that the code has moved on", async () => {
+  const k = await kit(DOUBLE);
+  try {
+    await k.ready();
+    const one = await k.ask();
+    await k.over(one);
+    k.host.box.lose = true;
+    const put = await k.call("POST", `/api/building/${one}/put-in`, {});
+    assert.deepEqual([put.status, put.body.change?.state], [200, "in"]);
+    // AGNTI may also go down just after the branch was written, and somebody else may put something on top.
+    const place = new CodeHost(() => KEY, { api: k.host.api });
+    const at = { repo: REPO, branch: "main" };
+    let tried: Tried | null = null;
+    const placed = await place.put({ ...at, commit: await place.head(REPO, "main"), title: "x", words: "", files: [{ path: "new.md", change: "added", text: "x", mode: "100644" }] }, null, (t) => { tried = t; });
+    k.host.push("other.md", "x");
+    assert.deepEqual(await place.landed(at, tried!), placed);
+    assert.equal(await place.landed(at, { sha: "0".repeat(40), branch: "main" }), null);
+    assert.equal(await place.landed(at, { ...tried!, branch: "agnti/never-made" }), null);
+  } finally { await k.close(); }
+});
+
 test("a file that is there and was left out of the code handed over is never written over", async () => {
   const k = await kit(`fs.writeFileSync("secret-list.md", "mine\\n"); words("Added.");`);
   try {
@@ -197,10 +220,23 @@ test("what the AI's side says is measured against the real code", () => {
   for (const bad of [null, {}, done([{ path: "x", change: "added", text: null }]), { ...done([]), words: 1 }]) assert.throws(() => readBack(bad, packed));
 });
 
+test("taking out a picture is shown as taking it out", () => {
+  const dir = mkdtempSync(join(tmpdir(), "agnti-packed-"));
+  mkdirSync(join(dir, "top"));
+  writeFileSync(join(dir, "top", "logo.png"), Buffer.from([0x89, 0x50, 0xff, 0xfe, 0]));
+  spawnSync("tar", ["-czf", join(dir, "c.tgz"), "-C", dir, "top"]);
+  const back = readBack({ files: [{ path: "logo.png", change: "deleted", text: null }], checks: [], words: "", problems: [] }, readFileSync(join(dir, "c.tgz")));
+  rmSync(dir, { recursive: true, force: true });
+  assert.deepEqual([back.diff!.files[0]!.change, back.diff!.files[0]!.binary], ["deleted", true]);
+});
+
 test("the lines that differ, and the names of projects and branches", () => {
   const f = diffFile("a", "1\n2\n3\n4\n5\n6\n7\n8\n9\n", "1\n2\n3\n4\nfive\n6\n7\n8\n9\n10\n");
   assert.deepEqual([f.added, f.removed, f.hunks.map((h) => h.header)], [2, 1, ["@@ -2,8 +2,9 @@"]]);
   assert.deepEqual(f.hunks[0]!.lines.filter((l) => l.kind !== "context").map((l) => [l.kind, l.text, l.oldLine, l.newLine]), [["removed", "5", 5, null], ["added", "five", null, 5], ["added", "10", null, 10]]);
+  assert.deepEqual(diffFile("a", "1\n2\n", "1\n2").hunks[0]!.lines.map((l) => `${l.kind} ${l.text}`), ["context 1", "removed 2", "added 2  (no new line at the end)"]);
+  assert.deepEqual(diffFile("a", "1", "1").hunks, []);
+  assert.equal(diffFile("a", "1  (no new line at the end)\n", "1").removed, 1, "words that look like the mark are not the mark");
   assert.deepEqual([diffFile("a", null, "x\n").change, diffFile("a", "x\n", null).change, diffFile("a", null, "").hunks], ["new", "deleted", []]);
   for (const v of SPELT) assert.equal(readRepo(v), "sam/shop", v);
   for (const v of ["shop", "https://example.com/sam/shop", "sam/..", "sam/shop x", "", null, "../sam/shop"]) assert.equal(readRepo(v), null, String(v));

@@ -23,6 +23,9 @@ import { checkRecord } from "../src/record/integrity.ts";
 import { runPackCli } from "../src/packs/cli.ts";
 import { runCli } from "./run-cli.ts";
 
+// The days and hours below are those of London, wherever this runs.
+process.env.TZ = "Europe/London";
+
 const ROOT = fileURLToPath(new URL("../../../", import.meta.url));
 const BACKUP_CLI = join(ROOT, "apps/server/src/record/backup-cli.ts");
 const RESTORE_CLI = join(ROOT, "apps/server/src/record/restore-cli.ts");

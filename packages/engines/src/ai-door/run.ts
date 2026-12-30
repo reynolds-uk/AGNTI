@@ -209,7 +209,7 @@ export interface AskOptions {
   prompt: string;
   pictures?: DoorPicture[];
   /** Look things up on the web as it is now. That takes longer, so more time is given. */
-  web?: boolean | "may";
+  web?: boolean;
   onPiece: (text: string) => void;
   signal?: AbortSignal;
   totalMs?: number;
@@ -292,7 +292,7 @@ export function ask(o: AskOptions): Promise<AskResult> {
           if (chars >= MAX_ANSWER) { finished = true; settle({ ok: true }); return; }
         } else if (h.kind === "searched") {
           // It was told not to. What it looked for may hold what it was given.
-          if (o.web !== true && o.web !== "may") { settle({ ok: false, why: "used-a-tool" }); return; }
+          if (o.web !== true) { settle({ ok: false, why: "used-a-tool" }); return; }
         } else if (h.kind === "reached") {
           if (o.build === undefined || (o.tool.build!.never.includes(h.tool) && h.refused !== true)) { settle({ ok: false, why: "used-a-tool" }); return; }
           o.build.onTool(h.tool);
@@ -347,36 +347,46 @@ export function ask(o: AskOptions): Promise<AskResult> {
   });
 }
 
+/** `wall` stands before the program. `signal` ends it early. */
+export interface Short { wall?: string[]; signal?: AbortSignal }
+
 /** Runs one of the tool's own short commands and gives what it printed. */
-export function shortRun(tool: ToolSpec, program: string, argv: string[], folders: string[], ms = 15_000, wall: string[] = [], tmp = tmpdir()): Promise<{ ok: boolean; output: string }> {
+export function shortRun(tool: ToolSpec, program: string, argv: string[], folders: string[], o: Short & { ms?: number; folder?: string } = {}): Promise<{ ok: boolean; output: string }> {
   return new Promise((resolve) => {
+    const { wall = [], signal } = o;
+    if (signal?.aborted) { resolve({ ok: false, output: "" }); return; }
+    // A folder of its own is what a helper is known by that goes on after the command has ended.
+    const tmp = o.folder ?? mkdtempSync(join(tmpdir(), `agnti-ask-${process.pid}-`));
+    const tidy = (): void => { if (o.folder === undefined) try { rmSync(tmp, { recursive: true, force: true }); } catch { /* the system clears its own temporary folder */ } };
     let child: ChildProcess;
     const [first, ...rest] = [...wall, program, ...argv];
-    try { child = spawn(first!, rest, { cwd: tmp, env: toolEnv(tool, folders, tmp), stdio: ["ignore", "pipe", "pipe"], detached: true }); } catch { resolve({ ok: false, output: "" }); return; }
-    const family = new Family(child);
+    try { child = spawn(first!, rest, { cwd: tmp, env: toolEnv(tool, folders, tmp), stdio: ["ignore", "pipe", "pipe"], detached: true }); } catch { tidy(); resolve({ ok: false, output: "" }); return; }
+    const family = new Family(child, tmp);
     let output = "";
     const add = (chunk: Buffer): void => { if (output.length < 100_000) output += chunk.toString("utf8"); };
-    const timer = setTimeout(() => end(false), ms);
+    const timer = setTimeout(() => end(false), o.ms ?? 15_000);
+    const stopped = (): void => end(false);
+    signal?.addEventListener("abort", stopped, { once: true });
     child.stdout!.on("data", add);
     child.stderr!.on("data", add);
     let told = false;
-    function end(ok: boolean): void { if (told) return; told = true; clearTimeout(timer); family.stop(); letGo(child); resolve({ ok, output }); }
+    function end(ok: boolean): void { if (told) return; told = true; clearTimeout(timer); signal?.removeEventListener("abort", stopped); family.stop(); letGo(child); tidy(); resolve({ ok, output }); }
     child.on("error", () => end(false));
     child.on("close", (code) => end(code === 0));
     child.on("exit", (code) => { setTimeout(() => end(code === 0), 500).unref(); });
   });
 }
 
-export async function signedIn(tool: ToolSpec, program: string, folders: string[], wall: string[] = []): Promise<SignedIn> {
+export async function signedIn(tool: ToolSpec, program: string, folders: string[], o: Short = {}): Promise<SignedIn> {
   if (tool.status === null) return { signedIn: null, billed: null, plan: null };
-  const { ok, output } = await shortRun(tool, program, tool.status.argv, folders, 15_000, wall);
+  const { ok, output } = await shortRun(tool, program, tool.status.argv, folders, o);
   return readStatus(tool.status.reader, output, ok);
 }
 
 /** The models of the owner's plan, as the tool lists them. There are none while nobody is signed in to it. */
-export async function planModels(tool: ToolSpec, program: string, folders: string[], wall: string[] = []): Promise<string[]> {
+export async function planModels(tool: ToolSpec, program: string, folders: string[], o: Short = {}): Promise<string[]> {
   if (tool.planOnly === undefined) return [];
-  const { ok, output } = await shortRun(tool, program, tool.planOnly.list, folders, 9_000, wall);
+  const { ok, output } = await shortRun(tool, program, tool.planOnly.list, folders, { ...o, ms: 9_000 });
   const { models } = tool.planOnly;
   return ok ? [...new Set(plain(output.replace(/\r?\n/g, " ")).split(/\s+/).filter((m) => m.startsWith(models) && /^[\w./:-]{1,100}$/.test(m)))].slice(0, 50) : [];
 }

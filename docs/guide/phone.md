@@ -17,7 +17,7 @@ To undo it, run `~/agnti/setup phone off`.
 
 ## Lost a device?
 
-Open the account menu on another device and sign the others out. The lost one is shut out at once.
+Open the account menu on another device and sign the others out. Then press **Remove** beside the lost one, so that its Face ID does not sign it in again.
 
 ## Notices
 

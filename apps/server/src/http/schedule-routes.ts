@@ -1,6 +1,8 @@
 // Schedules as request handlers: plain functions that return a status and a body.
 import { ScheduleStore } from "../jobs/schedules.ts";
 import type { Schedule } from "../jobs/schedules.ts";
+import { fromDb } from "../record/db-words.ts";
+import { withoutNull } from "../record/record.ts";
 import { parseSchedule } from "../../../../packages/shared/src/schedule.ts";
 
 type Response = { status: number; body: object };
@@ -106,7 +108,7 @@ export function addSchedule(s: ScheduleStore, body: unknown): Response {
   const budgetPence = own(input, "budgetPence");
   const rawRule = own(input, "rule");
   if (typeof title !== "string") return fail(400, "title must be text");
-  const cleanTitle = title.trim();
+  const cleanTitle = withoutNull(title).trim();
   const titleLength = characters(cleanTitle);
   if (titleLength < 1 || titleLength > 120) {
     return fail(400, "title must be between 1 and 120 characters");
@@ -116,7 +118,7 @@ export function addSchedule(s: ScheduleStore, body: unknown): Response {
     return fail(400, "lane must be research or build");
   }
   if (typeof ask !== "string") return fail(400, "ask must be text");
-  const cleanAsk = ask.trim();
+  const cleanAsk = withoutNull(ask).trim();
   const askLength = characters(cleanAsk);
   if (askLength < 1 || askLength > 4000) {
     return fail(400, "ask must be between 1 and 4000 characters");
@@ -129,7 +131,8 @@ export function addSchedule(s: ScheduleStore, body: unknown): Response {
   }
   if (typeof rawRule !== "string") return fail(400, "rule must be text");
   const rule = rawRule.trim();
-  const parsedRule = parseSchedule(rule);
+  // The table keeps a rule of 40 characters. A longer one is one with a lot of space in it.
+  const parsedRule = parseSchedule(rule.length > 40 ? "" : rule);
   if (!parsedRule.ok) return fail(400, parsedRule.error);
 
   let active;
@@ -146,6 +149,7 @@ export function addSchedule(s: ScheduleStore, body: unknown): Response {
   try {
     schedule = s.add({ title: cleanTitle, lane, ask: cleanAsk, budgetPence, rule });
   } catch (error) {
+    if (fromDb(error)) throw error;
     return fail(400, errorText(error, "the schedule could not be saved"));
   }
   return { status: 201, body: { schedule } };

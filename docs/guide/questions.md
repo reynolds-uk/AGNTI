@@ -14,7 +14,7 @@ They are open source and run on your own computer too. You mostly talk to them f
 
 ## Does it work with my email and calendar?
 
-Not yet. Both come after the first release, for reading only.
+It reads your [calendar](calendar.md) and never changes it. That is new, and has not been used with a real calendar yet. Email comes later, for reading only.
 
 ## Can my team use it?
 

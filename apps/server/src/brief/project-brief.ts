@@ -5,7 +5,7 @@ import type { DatabaseSync } from "node:sqlite";
 import type { RecordStore } from "../record/record.ts";
 import type { ChatMessage } from "../model/client.ts";
 import { countWords } from "../record/context.ts";
-import { mayRead, restingOn, sourceNow } from "../chat/conversations.ts";
+import { calendarsIn, mayRead, restingOn, sourceNow } from "../chat/conversations.ts";
 import type { TurnBy } from "../chat/conversations.ts";
 
 export const PARTS = ["goal", "now", "decided", "stuck", "next", "clash"] as const;
@@ -97,15 +97,18 @@ export function briefFor(store: RecordStore, projectId: number, who: TurnBy): Pr
   const brief = readBrief(store, projectId);
   if (brief === null) return null;
   const { turns } = seenOf((store.db.prepare("SELECT seen FROM project_briefs WHERE project_id = ?").get(projectId) as Row).seen);
-  const rows = store.db.prepare("SELECT t.project_id, t.ai, t.ai_model, t.ai_notes FROM json_each(?) j JOIN chat_turns t ON t.id = j.value").all(JSON.stringify(turns)) as Row[];
+  const rows = store.db.prepare("SELECT t.project_id, t.ai, t.ai_model, t.ai_notes, t.sources FROM json_each(?) j JOIN chat_turns t ON t.id = j.value").all(JSON.stringify(turns)) as Row[];
   return rows.every((r) => mayRead(who, projectId, {
-    projectId: r.project_id === null ? null : Number(r.project_id),
+    projectId: r.project_id === null ? null : Number(r.project_id), calendars: calendarsIn(r.sources),
     by: { id: String(r.ai), name: "", model: r.ai_model === null ? null : String(r.ai_model), notes: Number(r.ai_notes) === 1 },
   })) ? brief : null;
 }
 
 /** The conversations of standing jobs that look on the web. What stands on a page is not what the owner or a note said, so a brief is not made from it. */
 export const NOT_FROM_THE_WEB = "chat_id NOT IN (SELECT chat_id FROM chat_turns WHERE chat_id LIKE 'standing-%' AND ai_notes = 0)";
+
+/** The same for one question of Chat: it was looked up there, or was shown an answer that was. */
+const NOT_LOOKED_UP = `sources NOT LIKE '%"web"%' AND NOT EXISTS (SELECT 1 FROM json_each(chat_turns.earlier) j JOIN chat_turns w ON w.id = j.value WHERE w.sources LIKE '%"web"%')`;
 
 /** Takes what may no longer be shown out of the file as well. */
 export function clearClosedLines(store: RecordStore): void {
@@ -135,7 +138,7 @@ export function turnAgain(db: DatabaseSync, old: number, turnId: number, behind:
 /** How much was kept or said in a project since its brief was written. */
 export function newSince(db: DatabaseSync, brief: Pick<ProjectBrief, "projectId" | "uptoItem" | "uptoTurn">): number {
   const items = db.prepare("SELECT COUNT(*) AS n FROM records WHERE project_id = ? AND id > ? AND retracted_at IS NULL AND confidential = 0").get(brief.projectId, brief.uptoItem) as Row;
-  const turns = db.prepare(`SELECT COUNT(*) AS n FROM chat_turns WHERE project_id = ? AND id > ? AND state = 'done' AND ${NOT_FROM_THE_WEB}`).get(brief.projectId, brief.uptoTurn) as Row;
+  const turns = db.prepare(`SELECT COUNT(*) AS n FROM chat_turns WHERE project_id = ? AND id > ? AND state = 'done' AND ${NOT_FROM_THE_WEB} AND ${NOT_LOOKED_UP}`).get(brief.projectId, brief.uptoTurn) as Row;
   return Number(items.n) + Number(turns.n);
 }
 

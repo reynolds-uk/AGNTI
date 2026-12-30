@@ -4,6 +4,8 @@ import type { Item, Kind } from "./api.ts";
 import type { AnswerSource } from "./answer.tsx";
 import { readSaidFiles } from "./chat-files-model.ts";
 import type { ChatFile, SaidFile } from "./chat-files-model.ts";
+import { isWebAi } from "./chat-web-model.ts";
+import type { WebAi } from "./chat-web-model.ts";
 import { recordChanged } from "./record-changed.ts";
 import { signedOut } from "./signed-out.ts";
 
@@ -37,6 +39,8 @@ export interface Said {
   turnId?: number;
   /** What went with the question. Their names alone are written to this device. */
   files?: SaidFile[];
+  /** It is looked up on the web, by this AI. */
+  web?: Pick<WebAi, "id" | "name">;
   /** It rests on a note made confidential or taken back since, so it is not written to this device. */
   closed?: true;
 }
@@ -54,6 +58,8 @@ export interface ChatSnapshot {
   project: ChatProject | null;
   /** Some of this conversation is not on this device, so it is read from AGNTI even when nothing is on the screen. */
   partial?: true;
+  /** The next question here is looked up on the web. */
+  web?: true;
 }
 
 const KEY = "agnti.chat.v1";
@@ -141,6 +147,7 @@ function isSaid(value: unknown): value is Said {
     && (value.asked === undefined || typeof value.asked === "boolean")
     && (value.turnId === undefined || isKey(value.turnId))
     && (value.files === undefined || readSaidFiles(value.files) !== undefined)
+    && (value.web === undefined || isWebAi(value.web))
     && (value.closed === undefined || value.closed === true);
 }
 
@@ -239,6 +246,7 @@ function restore(value: unknown): ChatSnapshot | null {
     offWords: value.offWords,
     project: projectOf(value.project),
     ...((value as { partial?: unknown }).partial === true ? { partial: true as const } : {}),
+    ...((value as { web?: unknown }).web === true ? { web: true as const } : {}),
   };
 }
 
@@ -289,6 +297,8 @@ export function createChatStore(storage: ChatStorage | null) {
   const controls = new Map<number, AbortController>();
   /** The files of the questions asked from this screen, by the question's key: kept in memory alone, to be sent again if need be. */
   const held = new Map<number, ChatFile[]>();
+  /** Whether the web was on in the conversations that were left. */
+  const webLeft = new Map<string, boolean>();
 
   function capped(s: ChatSnapshot): ChatSnapshot {
     if (s.said.length <= MAX_SAID) return s;
@@ -333,6 +343,7 @@ export function createChatStore(storage: ChatStorage | null) {
     controls.clear();
     held.clear();
     forget();
+    webLeft.set(snapshot.conversationId, snapshot.web === true);
     publish({ ...fresh(), offWords: snapshot.offWords });
   }
 
@@ -343,7 +354,10 @@ export function createChatStore(storage: ChatStorage | null) {
     const stays = new Set(said.map((s) => s.key));
     for (const key of [...held.keys()]) if (!stays.has(key)) held.delete(key);
     forget();
-    publish({ said, conversationId, offWords: snapshot.offWords, project });
+    webLeft.set(snapshot.conversationId, snapshot.web === true);
+    // One that was left on another device is as its last question was. A standing job was not asked by hand, so there it is off.
+    const web = webLeft.get(conversationId) ?? (!conversationId.startsWith("standing-") && said.findLast((s) => s.asked === true)?.web !== undefined);
+    publish({ said, conversationId, offWords: snapshot.offWords, project, ...(web ? { web: true } : {}) });
   }
 
   return {

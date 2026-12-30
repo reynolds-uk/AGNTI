@@ -4,6 +4,7 @@ import { ErrorState, Page, SkeletonRows, useShowSkeleton } from "./ui.tsx";
 import { replaceAddress } from "./address.ts";
 import { Sheet } from "./overlays.tsx";
 import { BRING_IN_TITLE } from "./start-words.ts";
+import { TWO_WEEKS } from "./calendar-model.ts";
 import { ITEM_READER_TITLE, itemAddress } from "./item-reader-model.ts";
 import type { ChosenNote } from "./job-notes-model.ts";
 import type { PaletteAction } from "./palette-model.ts";
@@ -24,6 +25,7 @@ const loadChooseNotes = () => import("./choose-notes.tsx");
 const loadChooseAi = () => import("./ais-choose.tsx");
 const loadChats = () => import("./chats.tsx");
 const loadChangePage = () => import("./change-page.tsx");
+const loadCalendarPage = () => import("./calendar-page.tsx");
 const loadBuilding = () => import("./building.tsx");
 const loadMarkedWrong = () => import("./marked-wrong.tsx");
 
@@ -334,6 +336,16 @@ export function ChangePage({ id }: { id: string }) {
     return <Component id={id} />;
   }
   return <Page title="A change">{state.status === "error" ? <LoadFailed what="the change" onRetry={retry} /> : <Loading label="Loading the change" rows={4} />}</Page>;
+}
+
+/** The next two weeks. */
+export function CalendarPage() {
+  const { state, retry } = useLazyModule(loadCalendarPage, true);
+  if (state.status === "ready") {
+    const Component = state.module.CalendarPage;
+    return <Component />;
+  }
+  return <Page title={TWO_WEEKS}>{state.status === "error" ? <LoadFailed what="your calendar" onRetry={retry} /> : <Loading label="Loading your calendar" rows={6} />}</Page>;
 }
 
 /** Asking for a change to a project's code, from Chat. */

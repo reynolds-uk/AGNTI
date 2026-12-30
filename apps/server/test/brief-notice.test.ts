@@ -166,6 +166,19 @@ test("the notice is a kind and nothing else: no title of a job, no count, no add
   assert.doesNotMatch(JSON.stringify(briefs()), /tiles|Order|\d/);
 });
 
+test("a promise that was done or moved away sends no notice, and one that was moved to this day does", async (t) => {
+  const { server, clock, briefs, call } = await start(t, at(4, 6, 30));
+  const promise = async (text: string): Promise<number> => (await call("POST", "/api/records", { kind: "commitment", text })).body.item.id;
+  const done = await promise("Send the quote today"), moved = await promise("Ring the joiner today");
+  assert.equal((await call("POST", `/api/records/${done}/done`)).status, 201);
+  assert.equal((await call("POST", `/api/records/${moved}/due`, { when: "tomorrow" })).status, 201);
+  clock.at = at(4, 7, 1);
+  assert.equal(server.briefTick(), false);
+  assert.deepEqual(briefs(), []);
+  clock.at = at(5, 7, 1);
+  assert.equal(server.briefTick(), true);
+});
+
 test("with nothing in the brief no notice is sent, and a line added later that morning does not send one", async (t) => {
   const { server, clock, briefs, needYes } = await start(t, at(4, 6, 30));
   clock.at = at(4, 7, 1);

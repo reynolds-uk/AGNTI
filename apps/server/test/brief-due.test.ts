@@ -2,6 +2,9 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { briefDue } from "../src/brief/brief-due.ts";
 
+// The days and hours below are those of London, wherever this runs.
+process.env.TZ = "Europe/London";
+
 test("not due at 06:59 UK time", () => {
   assert.equal(briefDue(null, new Date("2027-01-15T06:59:00Z")), false);
 });

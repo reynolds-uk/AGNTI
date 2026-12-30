@@ -6,13 +6,15 @@ import type { Said } from "./chat-store.ts";
 import { START_NO_MODEL_BEFORE } from "./start-words.ts";
 import { chatRecordGuide } from "./chat-suggest-model.ts";
 import type { ChatRecordGuide } from "./chat-suggest-model.ts";
+import { readWebAis } from "./chat-web-model.ts";
+import type { WebAi } from "./chat-web-model.ts";
 
 /** The AI that answers, when it is not the local one. */
 export interface ChatAi { name: string; outside: boolean; notes: boolean }
 
 export type ChatStatus =
   /** `words`: the most a question and its files hold together. `pictures`: false when the AI that answers can be given none. */
-  | { on: true; id?: string; model: string; ai?: ChatAi; limit?: number; words?: number; pictures?: boolean }
+  | { on: true; id?: string; model: string; ai?: ChatAi; limit?: number; words?: number; pictures?: boolean; /** Those that can look on the web, the one that answers among them when it can. */ web?: WebAi[] }
   | { on: false; reason: string }
   | { on: "unknown"; reason: string };
 
@@ -37,6 +39,7 @@ function parseStatus(value: unknown): ChatStatus | null {
       ...(hasOwn(value, "id") && typeof value.id === "string" ? { id: value.id } : {}),
       ...(hasOwn(value, "words") && typeof value.words === "number" && Number.isSafeInteger(value.words) && value.words > 0 ? { words: value.words } : {}),
       ...(hasOwn(value, "pictures") && typeof value.pictures === "boolean" ? { pictures: value.pictures } : {}),
+      ...(hasOwn(value, "web") && readWebAis(value.web).length > 0 ? { web: readWebAis(value.web) } : {}),
     };
     if (isObject(ai) && typeof ai.name === "string") {
       // Only a plain no means the notes are kept from it.

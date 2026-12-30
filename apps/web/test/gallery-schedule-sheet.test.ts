@@ -5,6 +5,9 @@ import { fileURLToPath } from "node:url";
 import { NOW, states } from "../src/gallery/schedule-sheet-data.ts";
 import { scheduleSheet } from "../src/schedule-model.ts";
 
+// The days and hours below are those of London, wherever this runs.
+process.env.TZ = "Europe/London";
+
 type GalleryState = (typeof states)[number];
 
 const STATE_NAMES = [

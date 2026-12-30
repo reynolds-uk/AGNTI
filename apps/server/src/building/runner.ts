@@ -16,6 +16,7 @@ export interface BuildDeps { builds: BuildStore; host: CodeHost; door: DoorClien
 const WORDS: Record<string, (said: string | null) => string> = {
   packages: (s) => `The packages this project needs could not be fetched.${s === null ? "" : `\n\n${s}`}`,
   "no-package-program": (s) => `This project fetches its packages with ${s ?? "a program"}, which is not on the computer AGNTI runs on.`,
+  "new-yarn": () => "This project fetches its packages with a newer Yarn (version 2 or later), which AGNTI cannot do safely yet.",
   bun: () => "This project fetches its packages with Bun, which AGNTI cannot do safely yet.",
   "code-unreadable": () => "The project's code could not be unpacked, or is too large.",
   "too-many-files": () => "This project has too many files to work on from here.",
@@ -29,13 +30,20 @@ const failed = (e: unknown, name: string, repo: string): string => {
   return "Something went wrong in AGNTI itself, and the change was not made.";
 };
 
+/** A picture or the like has no lines to show. That it goes is said all the same. */
+function shown(files: { path: string; before: string | null; after: string | null }[], notText: (path: string) => boolean): Diff {
+  const diff = diffOf(files);
+  return { ...diff, files: diff.files.map((f, i) => (notText(f.path) ? { ...f, binary: true, change: files[i]!.after === null ? "deleted" as const : "changed" as const } : f)) };
+}
+
 /** What came back, against the code as it was. Throws when it is not a change at all. */
 export function readBack(value: unknown, code: Buffer): Pick<Change, "files" | "diff" | "checks" | "words" | "problems" | "left"> & { short: string | null } {
   const v = (typeof value === "object" && value !== null ? value : {}) as Record<string, unknown>;
   const files = readFiles(v.files), checks = readResults(v.checks);
   if (files === null || checks === null || typeof v.words !== "string" || !Array.isArray(v.problems)) throw new DoorError("failed");
   const names = new Set(files.map((f) => f.path));
-  const was = packedFiles(code, (p) => names.has(p));
+  const all: string[] = [];
+  const was = packedFiles(code, (p) => { all.push(p); return names.has(p); });
   const before = (path: string): string | null => was.get(path)?.text ?? null;
   const kept = files.flatMap((f: ChangedFile) => {
     const old = was.get(f.path);
@@ -44,11 +52,11 @@ export function readBack(value: unknown, code: Buffer): Pick<Change, "files" | "
     if ((change === "deleted" && old === undefined) || (old !== undefined && old.text !== null && old.text === f.text)) return [];
     return [{ path: f.path, change, text: f.text, mode: old?.mode ?? "100644" as const }];
   });
-  const problems = [...changeProblems(kept, before), ...kept.filter((f) => was.get(f.path)?.text === null).map((f) => `${f.path}: it was not a text file before.`), ...v.problems.filter((p): p is string => typeof p === "string").map((p) => p.slice(0, 2_000))];
+  const problems = [...changeProblems(kept, before, all), ...kept.filter((f) => was.get(f.path)?.text === null).map((f) => `${f.path}: it was not a text file before.`), ...v.problems.filter((p): p is string => typeof p === "string").map((p) => p.slice(0, 2_000))];
   return {
     files: kept, checks, words: v.words.replace(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f]/g, "").slice(0, 4_000), problems: [...new Set(problems)].slice(0, 20), short: typeof v.short === "string" ? v.short : null,
     left: (Array.isArray(v.left) ? v.left : []).filter((p): p is string => typeof p === "string").slice(0, 20).map((p) => p.replace(/[\p{Cc}\p{Cf}]/gu, "").slice(0, 200)),
-    diff: kept.reduce((n, f) => n + (f.text?.length ?? 0), 0) > MAX_CHANGE_CHARS ? null : diffOf(kept.map((f) => ({ path: f.path, before: before(f.path), after: f.text }))),
+    diff: kept.reduce((n, f) => n + (f.text?.length ?? 0), 0) > MAX_CHANGE_CHARS ? null : shown(kept.map((f) => ({ path: f.path, before: before(f.path), after: f.text })), (p) => was.get(p)?.text === null),
   };
 }
 

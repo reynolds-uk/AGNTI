@@ -21,14 +21,14 @@ export async function codeHost(files: Record<string, string>) {
   const trees = new Map<string, Record<string, string>>();
   const blobs = new Map<string, string>();
   const refs = new Map<string, string>();
-  const box = { canWrite: true, /** Files that are there and are left out of the packed code. */ unpacked: [] as string[], seen: [] as string[], keys: new Set<string>() };
+  const box = { canWrite: true, /** Files that are there and are left out of the packed code. */ unpacked: [] as string[], seen: [] as string[], keys: new Set<string>(), /** The next time a branch is written, it is done and the answer is lost. */ lose: false };
   const commit = (tree: Record<string, string>, parent: string | null, message: string): string => { const id = sha([tree, parent, message]); commits.set(id, { tree, parent, message }); trees.set(sha(tree), tree); return id; };
   refs.set("main", commit(files, null, "first"));
   const server = createServer((req, res) => {
     let raw = "";
     req.on("data", (c) => { raw += c; }).on("end", () => {
       const url = req.url ?? "", body = raw === "" ? {} : JSON.parse(raw);
-      const say = (status: number, value: unknown): void => { res.writeHead(status, { "Content-Type": "application/json" }); res.end(JSON.stringify(value)); };
+      const say = (status: number, value: unknown): void => { if (box.lose && (req.method === "PATCH" || url.endsWith("/git/refs"))) { box.lose = false; res.destroy(); return; } res.writeHead(status, { "Content-Type": "application/json" }); res.end(JSON.stringify(value)); };
       const packed = /^\/packed\/([0-9a-f]{40})$/.exec(url);
       if (packed) {
         box.keys.add(`packed:${req.headers.authorization ?? "none"}`);
@@ -58,7 +58,12 @@ export async function codeHost(files: Record<string, string>) {
         trees.set(sha(tree), tree);
         say(201, { sha: sha(tree) });
       } else if (at === "/git/commits") say(201, { sha: commit(trees.get(body.tree)!, body.parents[0], body.message) });
-      else if (at === "/git/refs") { const name = body.ref.slice("refs/heads/".length); if (refs.has(name)) say(422, {}); else { refs.set(name, body.sha); say(201, {}); } }
+      else if (at.startsWith("/compare/")) {
+        const [from, to] = at.slice(9).split("...") as [string, string];
+        let c: string | null = to;
+        while (c !== null && c !== from) c = commits.get(c)?.parent ?? null;
+        say(200, { status: c === null ? "diverged" : from === to ? "identical" : "ahead" });
+      } else if (at === "/git/refs") { const name = body.ref.slice("refs/heads/".length); if (refs.has(name)) say(422, {}); else { refs.set(name, body.sha); say(201, {}); } }
       else if (one?.[1] === "refs/heads" && req.method === "PATCH") { if (body.force === true || commits.get(body.sha)!.parent !== refs.get(one[2]!)) say(422, {}); else { refs.set(one[2]!, body.sha); say(200, {}); } }
       else say(404, {});
     });

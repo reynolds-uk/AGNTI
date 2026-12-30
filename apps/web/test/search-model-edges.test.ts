@@ -471,3 +471,7 @@ test("a browser session that throws while checking leaves the default store empt
     restoreGlobal("sessionStorage", savedStorage);
   }
 });
+
+test("a capital that is two characters in small letters marks its own word and no other", () => {
+  assert.deepEqual(markWords("In İstanbul it is late", "İstanbul").filter((p) => p.match).map((p) => p.text), ["İstanbul"]);
+});

@@ -57,6 +57,8 @@ export function BringInSheet({ open, onClose, projectId = null, onSaved, files }
   const refusal = useRef<HTMLParagraphElement>(null);
   const picked = useRef<readonly PickedFile[]>([]);
   const ticket = useRef(0);
+  /** What is in the record already of an answer about several projects, when a press got only part of the way. */
+  const inNow = useRef({ notes: 0, projects: 0 });
   const selectId = useId();
   const answerId = useId();
   const questionId = useId();
@@ -64,6 +66,7 @@ export function BringInSheet({ open, onClose, projectId = null, onSaved, files }
 
   const reset = () => {
     ticket.current += 1;
+    inNow.current = { notes: 0, projects: 0 };
     picked.current = [];
     setChosen(null);
     setBusy(null);
@@ -80,6 +83,7 @@ export function BringInSheet({ open, onClose, projectId = null, onSaved, files }
     if (list.length === 0 || busy === "saving") return;
     setParts(several);
     const mine = ++ticket.current;
+    inNow.current = { notes: 0, projects: 0 };
     picked.current = list;
     setSaved(null);
     setChosen(null);
@@ -162,7 +166,6 @@ export function BringInSheet({ open, onClose, projectId = null, onSaved, files }
     setProblem(null);
     try {
       if (parts !== null) {
-        let brought = 0, projectsMade = 0;
         // One after another. When one is refused, those before it are in, and trying again leaves them as they are.
         for (const [i, title] of parts.entries()) {
           const file = chosen.files[i];
@@ -170,13 +173,13 @@ export function BringInSheet({ open, onClose, projectId = null, onSaved, files }
           // Another AI may write a name with other capitals.
           const there = projects.find((p) => p.name.toLowerCase() === title.toLowerCase()) ?? null;
           const reply = await api.bringIn({ files: [file], confidential, ...(there === null ? { projectName: title, life: "work" as const } : { projectId: there.id }) });
-          brought += reply.notes;
-          if (reply.notes > 0) projectsMade += 1;
+          if (reply.notes > 0) { inNow.current.notes += reply.notes; inNow.current.projects += 1; }
         }
         picked.current = [];
         setChosen(null);
         setAnswer("");
-        setSaved({ files: [], notes: brought, projectId: null, projectName: projectsMade === 1 ? "one project" : `${projectsMade} projects`, firstId: null, confidential });
+        const { notes: brought, projects: into } = inNow.current;
+        setSaved({ files: [], notes: brought, projectId: null, projectName: into === 1 ? "one project" : `${into} projects`, firstId: null, confidential });
         onSaved?.();
         return;
       }

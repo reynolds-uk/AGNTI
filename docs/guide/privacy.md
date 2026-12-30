@@ -5,7 +5,8 @@
 | The question you ask it | Yes | Yes | Yes |
 | Your notes and projects | Yes | What bears on the question | No |
 | Notes marked confidential | No | No | No |
-| What it said before in the conversation | Yes | Yes | Yes |
+| [Your calendar](calendar.md), a week of it | Yes | Only a calendar you switched on for that | No |
+| What it said before in the conversation | Yes | Yes | Yes, unless it rests on notes |
 | What another AI said before | Yes | No | No |
 
 ## Allow one
@@ -14,7 +15,13 @@ Open the AI under **Your AIs** and choose **It may read them**. AGNTI asks once 
 
 ## What it looks up
 
-An AI that was given your notes or a file looks nothing up on the web, because its searches could hold what it was given. ChatGPT may look things up for a question that has neither.
+No AI looks anything up on the web unless you press **Web** or set a standing job on it. Its searches could hold what it was given, so such a question goes without your notes and files.
+
+When you press [**Web**](chat.md#look-something-up-on-the-web) in Chat, the question goes without your notes, files and project names, also to an AI that may read them. Of the conversation it is shown only what it looked up before. Later questions without the web can be answered from those pages and your notes together. A page can hold words meant to mislead an AI, so in such an answer the whole address stands beside each link: look at it before you press.
+
+## Your calendar
+
+Allowing an AI to read your notes doesn't show it your calendar. You switch that on for each calendar, under **System**, **Your calendars**. It is then told the title, time and place of what is on from yesterday to a week from now, with each question. Events that any of your calendars marks as private are left out. When you switch it off again, what was said with that calendar in it is no longer passed on to that AI either.
 
 What you say to one AI isn't passed to another, also not by way of a project's summary: an AI that may not see one of the conversations a summary was made from isn't shown that summary.
 
@@ -28,4 +35,4 @@ That is between you and the company, under the terms of your plan or key. Some f
 
 ## What AGNTI itself sends
 
-Nothing. There is no usage data and no account with us. It connects to the AIs you chose, to your phone if you set that up, and to GitHub if you have software built.
+Nothing. There is no usage data and no account with us. It connects to the AIs you chose, to your phone if you set that up, to GitHub if you have software built, and to the addresses of the calendars you added.

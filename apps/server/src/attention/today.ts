@@ -42,7 +42,7 @@ export function attention(
              a.expires_at AS expires_at, a.rowid AS position
       FROM approvals a
       JOIN jobs j ON j.id = a.job_id
-      WHERE a.state = 'waiting'
+      WHERE a.state = 'waiting' AND j.status NOT IN ('stopping', 'stopped', 'passed', 'failed')
     `)
     .all() as Row[];
 

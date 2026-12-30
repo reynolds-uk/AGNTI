@@ -81,13 +81,15 @@ function fits(pattern: string, name: string): boolean {
 
 /** What the project's own list of things to leave alone says: whole names, folders and endings, as nearly all such lists have them. */
 export function ignoredBy(list: string): (path: string) => boolean {
-  const rules = list.split(/\r?\n/).slice(0, 2_000).map((l) => l.trim()).filter((l) => l !== "" && l.length <= 300 && !l.startsWith("#") && !l.startsWith("!")).map((l) => {
+  const rules = list.split(/\r?\n/).slice(0, 2_000).map((l) => l.trim()).filter((l) => l !== "" && l.length <= 300 && !l.startsWith("#")).map((line) => {
+    const back = line.startsWith("!"), l = back ? line.slice(1) : line;
     const parts = l.split("/").filter((p) => p !== "");
-    return { parts, top: l.replace(/\/$/, "").includes("/") };
+    return { parts, back, top: l.replace(/\/$/, "").includes("/") };
   }).filter((r) => r.parts.length > 0);
   return (path) => {
     const names = path.split("/");
-    return rules.some((r) => {
+    // The last rule that fits decides, so that one can take back what another says.
+    return rules.findLast((r) => {
       if (!r.top) return names.some((n) => fits(r.parts[0]!, n));
       // Which of the pattern's parts can be next, after each name. All of them used up means that a folder above, or the file itself, fits.
       let at = new Set([0]);
@@ -98,7 +100,7 @@ export function ignoredBy(list: string): (path: string) => boolean {
         at = new Set([...at].flatMap((i) => (r.parts[i] === "**" ? [i] : fits(r.parts[i]!, n) ? [i + 1] : [])));
       }
       return false;
-    });
+    })?.back === false;
   };
 }
 
@@ -186,12 +188,16 @@ function run(wall: string[], command: string[], o: { cwd: string; env: Record<st
   });
 }
 
+/** What says which packages a project needs. */
+const LISTS = ["package.json", "package-lock.json", "npm-shrinkwrap.json", "pnpm-lock.yaml", "yarn.lock", "bun.lock"];
 type Manager = { name: string; first: string[]; again: string[]; run: string };
 /** Packages are fetched without running anything that comes with them. */
 function manager(project: string): Manager | null {
   const has = (f: string): boolean => existsSync(join(project, f));
   if (!has("package.json")) return null;
   if (has("pnpm-lock.yaml")) return { name: "pnpm", first: ["install", "--frozen-lockfile", "--ignore-scripts", "--ignore-pnpmfile"], again: ["install", "--no-frozen-lockfile", "--ignore-scripts", "--ignore-pnpmfile"], run: "pnpm run" };
+  // A newer Yarn runs programs that are kept in the project itself, whatever it is told.
+  if (has("yarn.lock") && (/^__metadata:/m.test(readPlain(join(project, "yarn.lock"))?.toString("utf8") ?? "") || has(".yarnrc.yml"))) throw new Stop("new-yarn");
   if (has("yarn.lock")) return { name: "yarn", first: ["install", "--frozen-lockfile", "--ignore-scripts"], again: ["install", "--ignore-scripts"], run: "yarn run" };
   // Bun runs a program that the project's own settings name, whatever it is told about scripts.
   if (has("bun.lock") || has("bun.lockb")) throw new Stop("bun");
@@ -280,11 +286,18 @@ export async function build(o: BuildAsk): Promise<BuildEnd> {
       if (!now.isDirectory() || now.ino !== real.ino || now.dev !== real.dev) throw new Stop("failed");
       return ran;
     };
-    const named = (): string => ["package.json", "package-lock.json", "npm-shrinkwrap.json", "pnpm-lock.yaml", "yarn.lock", "bun.lock"].map((f) => { const d = readPlain(join(project, f)); return d === null ? "" : hashOf(d); }).join();
+    const named = (): string => LISTS.map((f) => { const d = readPlain(join(project, f)); return d === null ? "" : hashOf(d); }).join();
     let have = named();
     if (packages !== null) {
       o.onStep("packages", 0);
-      const got = await fetchPackages(packages.first);
+      let got = await fetchPackages(packages.first);
+      // A list of exact versions that is behind the project's own list is common, and no reason to stop. It is put back as it was:
+      // the owner did not ask for it to be changed.
+      if (!got.ok) {
+        const lists = LISTS.map((f) => [f, readPlain(join(project, f))] as const);
+        got = await fetchPackages(packages.again);
+        for (const [f, was] of lists) if (was !== null) put(project, f, was); else rmSync(join(project, f), { force: true });
+      }
       if (!got.ok) throw new Stop("packages", got.output);
     }
 
@@ -347,7 +360,7 @@ export async function build(o: BuildAsk): Promise<BuildEnd> {
         else files.push({ path, change: "deleted", text: null });
       }
       files.sort((a, b) => (a.path < b.path ? -1 : 1));
-      return { files, problems: [...problems, ...changeProblems(files, before)], left };
+      return { files, problems: [...problems, ...changeProblems(files, before, base.keys())], left };
     };
 
     const system = buildSystem({ checks, commands: spec.wall === "own" });

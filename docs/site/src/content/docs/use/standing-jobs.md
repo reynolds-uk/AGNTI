@@ -15,7 +15,7 @@ A standing job is something you ask for once and AGNTI does again and again. "Ev
 4. Choose when it runs: every day, every weekday, one day a week or one date a month, at a time on the clock of the computer AGNTI runs on. A date goes up to the 28th, so that every month has it.
 5. Press **Start it**.
 
-It runs once straight away, so you see what it gives. It only takes its place in the week after a run that worked. If the first run fails, the job says why and waits for you to press **Run it now**.
+It runs once straight away, so you see what it gives. If another job is running just then, it waits for you to press **Run it now**. It only takes its place in the week after a run that worked. If the first run fails, the job says why and waits for you to press **Run it now**.
 
 ## Read what it wrote
 
@@ -40,7 +40,7 @@ Press a job to see it. **Run it now** runs it outside its times. **Pause** stops
 
 - One job runs at a time, and Chat goes on working meanwhile.
 - If the computer was off when a job was due, the job runs once when AGNTI starts, however many times it missed.
-- If a run fails, the job says why, tries once more an hour later, and then waits for its next time. If the program that runs the AI cannot be reached, it tries every ten minutes.
+- If a run fails, the job says why, tries once more an hour later, and then waits for its next time. If the program that runs the AI cannot be reached, it tries every ten minutes. A job that has never worked does neither, and waits for you to press **Run it now**.
 - There can be 30 at once.
 
 ## Not yet

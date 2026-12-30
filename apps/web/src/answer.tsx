@@ -9,6 +9,8 @@ import { answerAnnouncement, answerSurface } from "./answer-state.ts";
 import { answerPlainText } from "./copy-model.ts";
 import { useCopyButton } from "./copy.ts";
 import { shortDay } from "./dates.ts";
+import { LookingLine, WebPages } from "./chat-web.tsx";
+import { LOOKING_LINE } from "./chat-web-model.ts";
 import { WrongButton } from "./feedback-button.tsx";
 import { openItem } from "./item-reader.tsx";
 
@@ -112,7 +114,7 @@ export function CopyButton({ text, sources, used }: { text: string; sources: Ans
   );
 }
 
-export function Answer({ text, sources, used, writing, error, onStop, onRetry, onCite, about, links = false, numbers = true, by = "the AI" }: {
+export function Answer({ text, sources, used, writing, error, onStop, onRetry, onCite, about, links = false, numbers = true, by = "the AI", web = false }: {
   text: string;
   sources: AnswerSource[];
   used: number[];
@@ -126,6 +128,8 @@ export function Answer({ text, sources, used, writing, error, onStop, onRetry, o
   numbers?: boolean;
   /** Who wrote it, as it is said in the middle of a sentence. */
   by?: string;
+  /** It is looked up on the web. */
+  web?: boolean;
 }): JSX.Element {
   const online = useOnline();
   const latest = useRef(onCite);
@@ -143,22 +147,24 @@ export function Answer({ text, sources, used, writing, error, onStop, onRetry, o
 
   return (
     <div className="flex w-full min-w-0 flex-col items-stretch text-left">
-      <p role="status" className="sr-only">{answerAnnouncement(surface)}</p>
-      {text.trim() !== "" && <AnswerText text={text} sources={visibleSources} onCite={cite} writing={writing} links={links} numbers={numbers} />}
-      {surface.kind === "loading" && surface.view.kind === "thinking" && (
+      <p role="status" className="sr-only">{web && surface.kind === "loading" ? LOOKING_LINE : answerAnnouncement(surface)}</p>
+      {text.trim() !== "" && <AnswerText text={text} sources={visibleSources} onCite={cite} writing={writing} links={links} numbers={numbers} sites={web} />}
+      {web && surface.kind === "loading" && <div className="mt-2"><LookingLine started={surface.view.kind === "writing"} /></div>}
+      {!web && surface.kind === "loading" && surface.view.kind === "thinking" && (
         <div className="mt-2">
           <SkeletonRows rows={1} label={surface.label} />
         </div>
       )}
-      {surface.kind === "loading" && (surface.view.kind === "writing" || onStop) && (
+      {surface.kind === "loading" && (surface.view.kind === "writing" && !web || onStop) && (
         <div className="mt-2 flex items-center gap-2">
-          {surface.view.kind === "writing" && (
+          {surface.view.kind === "writing" && !web && (
             <LoaderCircle aria-hidden className="size-4 shrink-0 motion-safe:animate-spin" strokeWidth={2} />
           )}
           {onStop && <Button look="quiet" onClick={onStop}>Stop</Button>}
         </div>
       )}
       {done && shown.length > 0 && (links ? <NoteList items={shown} by={by} /> : <SourceList items={shown} />)}
+      {done && web && <WebPages text={text} by={by} />}
       {done && (
         <div className="mt-2 flex flex-wrap items-center gap-2">
           <CopyButton text={text} sources={sources} used={used} />

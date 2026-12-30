@@ -42,14 +42,15 @@ interface LineProps {
   onCite?: (cite: number) => void;
   links: boolean;
   numbers: boolean;
+  sites: boolean;
 }
 
 /** Words drawn one way. No italic face ships with the app, so softer words are a little heavier instead. */
-function Words({ run, links }: { run: Run; links: boolean }) {
+function Words({ run, links, sites }: { run: Run; links: boolean; sites: boolean }) {
   const look = cx(run.strong ? "font-semibold" : run.em && "font-medium", run.struck && "line-through");
   if (run.code) return <code className={cx("rounded-inner bg-surface-selected px-1 font-mono text-sm break-words", look)}>{run.text}</code>;
   if (run.href !== undefined) {
-    const place = addressShown(run.text, run.href);
+    const place = addressShown(run.text, run.href, sites);
     if (!links) return <span className={look || undefined}>{run.text === run.href || place === "" ? run.href : `${run.text} (${run.href})`}</span>;
     return (
       <>
@@ -64,7 +65,7 @@ function Words({ run, links }: { run: Run; links: boolean }) {
   return look ? <span className={look}>{run.text}</span> : <>{run.text}</>;
 }
 
-function Line({ text, writing, sources, onCite, links, numbers }: LineProps & { text: string; writing: boolean }) {
+function Line({ text, writing, sources, onCite, links, numbers, sites }: LineProps & { text: string; writing: boolean }) {
   const base = useId();
   const byNumber = new Map(sources.map((s) => [s.n, s]));
   const highest = sources.reduce((max, s) => (s.n > max ? s.n : max), 0);
@@ -86,7 +87,7 @@ function Line({ text, writing, sources, onCite, links, numbers }: LineProps & { 
     return part.mark && words !== null ? <mark key={key} className="marked">{words}</mark> : words;
   };
   const renderPart = (part: Part, key: string) => {
-    if ("text" in part) return <Words key={key} run={part} links={links} />;
+    if ("text" in part) return <Words key={key} run={part} links={links} sites={sites} />;
     const source = byNumber.get(part.cite);
     if (!source) return null;
     const kind = KIND_WORD[source.kind] ?? "Source";
@@ -229,18 +230,20 @@ function Blocks({ blocks, writing, ...line }: LineProps & { blocks: Block[]; wri
  * true only in Chat: an address in what a job read on the web is only words. A long conversation is drawn again for every few
  * words that arrive, so an answer that has not changed is not read again. `onCite` must stay the same function.
  */
-export const AnswerText = memo(function AnswerText({ text, sources, onCite, writing = false, links = false, numbers = true }: {
+export const AnswerText = memo(function AnswerText({ text, sources, onCite, writing = false, links = false, numbers = true, sites = false }: {
   text: string;
   sources: AnswerSource[];
   onCite?: (cite: number) => void;
   writing?: boolean;
   links?: boolean;
   numbers?: boolean;
+  /** For an answer from the web: the name of the site stands beside a link, and not the whole address. */
+  sites?: boolean;
 }) {
   return (
     <div className={cx("flex min-w-0 max-w-reading flex-col", links ? "answer-words gap-4" : "gap-3 text-md")}>
-      <Blocks blocks={answerShape(text)} writing={writing} sources={sources} onCite={onCite} links={links} numbers={numbers} />
+      <Blocks blocks={answerShape(text)} writing={writing} sources={sources} onCite={onCite} links={links} numbers={numbers} sites={sites} />
     </div>
   );
-}, (a, b) => a.text === b.text && a.writing === b.writing && a.links === b.links && a.numbers === b.numbers && a.onCite === b.onCite
+}, (a, b) => a.text === b.text && a.writing === b.writing && a.links === b.links && a.numbers === b.numbers && a.sites === b.sites && a.onCite === b.onCite
   && a.sources.length === b.sources.length && a.sources.every((s, i) => s.id === b.sources[i]!.id && s.n === b.sources[i]!.n));

@@ -44,12 +44,14 @@ export function markWords(text: string, query: string): TextPart[] {
   const source = typeof text === "string" ? text : "";
   if (source === "") return [];
   const entered = typeof query === "string" ? query : "";
-  const terms = [...new Set(entered.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [])].slice(0, 16);
+  // "İ" in small letters is two characters, and the second would cut the word in two.
+  const small = (words: string): string => words.toLowerCase().replace(/[\u0300-\u0331]/g, "");
+  const terms = [...new Set(small(entered).match(/[\p{L}\p{N}]+/gu) ?? [])].slice(0, 16);
   if (terms.length === 0) return [{ text: source, match: false }];
   const parts: TextPart[] = [];
   let at = 0;
   for (const word of source.matchAll(/[\p{L}\p{N}]+/gu)) {
-    const token = word[0].toLowerCase();
+    const token = small(word[0]);
     if (!terms.some((term) => token.startsWith(term))) continue;
     const start = word.index ?? 0;
     if (start > at) parts.push({ text: source.slice(at, start), match: false });

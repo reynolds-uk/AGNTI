@@ -4,9 +4,10 @@ import { createServer } from "node:http";
 import type { IncomingMessage, ServerResponse, Server } from "node:http";
 import { performance } from "node:perf_hooks";
 import { randomBytes, createHash, timingSafeEqual } from "node:crypto";
-import { readFileSync, writeFileSync, existsSync, mkdirSync, statSync, realpathSync } from "node:fs";
+import { readFileSync, writeFileSync, chmodSync, existsSync, mkdirSync, statSync, realpathSync } from "node:fs";
 import { join, resolve, extname, sep, relative } from "node:path";
 import { RecordStore } from "../record/record.ts";
+import { dbWords, fromDb } from "../record/db-words.ts";
 import { keepBeforeChange } from "../record/keep-before-change.ts";
 import type { Kind } from "../record/record.ts";
 import { firstDayFacts } from "./first-day.ts";
@@ -22,7 +23,12 @@ import { BuildStore } from "../building/store.ts";
 import { BuildRunner } from "../building/runner.ts";
 import { buildingNews, buildingRoute } from "../building/routes.ts";
 import { CodeHost } from "../building/adapters/code-host.ts";
-import { costsNothingMore, howPaid } from "../ais/answerer.ts";
+import { costsNothingMore, howPaid, webAis } from "../ais/answerer.ts";
+import { CalendarStore } from "../calendar/store.ts";
+import { CalendarReader } from "../calendar/reader.ts";
+import { calendarRoute } from "../calendar/routes.ts";
+import { toldTo } from "../calendar/told.ts";
+import type { Net } from "../calendar/fetch.ts";
 import { chatRoute, questionLimit, wordsLimit } from "../chat/routes.ts";
 import { Conversations } from "../chat/conversations.ts";
 import { modelListSettings, noModelsWords } from "../chat/settings.ts";
@@ -39,7 +45,7 @@ import { readItem } from "../record/read-item.ts";
 import { checkRecord } from "../record/integrity.ts";
 import { Challenges } from "../auth/challenges.ts";
 import { PasskeyStore } from "../auth/passkeys.ts";
-import { answerWithPasskey, approvalOptions, register, registrationOptions } from "./passkey-routes.ts";
+import { JOB_NOT_WAITING, answerWithPasskey, approvalOptions, register, registrationOptions } from "./passkey-routes.ts";
 import type { PasskeyDeps } from "./passkey-routes.ts";
 import { readToken } from "../jobs/link.ts";
 import type { LinkSettings } from "../jobs/link.ts";
@@ -50,6 +56,7 @@ import { expireDue } from "../jobs/expire.ts";
 import { dispatchFor, runnerJobs } from "../jobs/runner-adapter.ts";
 import { parseRules } from "../../../../packages/shared/src/model-rules.ts";
 import type { Rule } from "../../../../packages/shared/src/model-rules.ts";
+import { CREDENTIAL_ID } from "../auth/passkey.ts";
 import { MAX_SESSIONS, SessionFile } from "./sessions.ts";
 import { DeviceCode, PasskeySignIn, SESSION_MS, Tries, renewed } from "./sign-in.ts";
 import { RequestCounts } from "./request-counts.ts";
@@ -61,7 +68,7 @@ import { workApprovalAddress, workJobAddress } from "../../../web/src/work-focus
 import { jobDetail, startRoute } from "./job-routes.ts";
 import { activitySince } from "../attention/activity.ts";
 import { markPromiseDone, movePromiseDue, promiseBriefBody, promiseTodayBody } from "../record/promise-actions.ts";
-import { briefFromRecord } from "../brief/from-record.ts";
+import type { Brief } from "../brief/morning.ts";
 import { briefNoticeDue, briefNoticeStart, briefNoticeStep } from "../brief/brief-notice.ts";
 import { addSchedule, endSchedule, listSchedules, pauseSchedule } from "./schedule-routes.ts";
 import { PackedFiles } from "./packed.ts";
@@ -107,6 +114,7 @@ import { AiStore, LOCAL_ID } from "../ais/store.ts";
 import { DoorClient } from "../ais/door-client.ts";
 import { aiRoute, chooseAnswerer } from "../ais/routes.ts";
 import type { AiDeps } from "../ais/routes.ts";
+import { zoneHere } from "../../../../packages/shared/src/day.ts";
 
 type PushNotice = "approval" | "job-finished" | "job-failed" | "brief" | "factory-idle" | "factory-needs-you";
 
@@ -149,6 +157,8 @@ export interface ServerOptions {
   mcpEnv?: Record<string, string | undefined>;
   /** Where the code host answers, for tests. Optional: unset is its real address. */
   codeHostApi?: string;
+  /** How a calendar's address is looked up and fetched, for tests. Optional: unset is the real network. */
+  calendarNet?: Net;
   /** The two settings of the AI door, for tests. Optional: unset comes from the environment. */
   aiEnv?: Record<string, string | undefined>;
   /** Release name shown in the account sheet. Optional: unset or a wrong form leaves it unknown. */
@@ -173,6 +183,9 @@ export function checkOrigins(origins: string[]): string[] {
 
 /** The sign-in a request came with has ended since. */
 class SignedOut extends Error {}
+
+/** What was sent could not be read. Its words are for the person. */
+class Unreadable extends Error {}
 
 export interface Running {
   server: Server;
@@ -255,12 +268,15 @@ function parseTimeLimit(raw: string | null, fallback: number): number {
 
 function readSignInCode(dataDir: string): Buffer {
   const file = join(dataDir, "sign-in-code.txt");
-  if (!existsSync(file)) {
+  const code = (): string => readFileSync(file, "utf8").replace(/[^A-Z0-9]/gi, "").toUpperCase();
+  // A file with no letter or digit in it is no code: nobody could ever sign in with it.
+  if (!existsSync(file) || code() === "") {
     // Long enough not to guess; grouped so it is easy to type on a phone.
     const raw = randomBytes(15).toString("base64url").toUpperCase().replace(/[^A-Z0-9]/g, "X").slice(0, 20);
     writeFileSync(file, `${raw.match(/.{1,5}/g)!.join("-")}\n`, { mode: 0o600 });
+    chmodSync(file, 0o600);
   }
-  return sha(readFileSync(file, "utf8").trim().replace(/[^A-Z0-9]/gi, "").toUpperCase());
+  return sha(code());
 }
 
 export function startServer(opts: ServerOptions): Promise<Running> {
@@ -303,7 +319,11 @@ export function startServer(opts: ServerOptions): Promise<Running> {
     store: aiStore, meter, door: new DoorClient(opts.aiEnv ?? process.env), now, log: (line) => console.log(line),
     ownModel: () => ({ settings: chat.settings, offReason: chat.offReason }),
   };
-  const keeper = new BriefKeeper({ store, kept: () => keptFor(chat, store), chosen: () => chosenFor(chat), fallback: () => localAnswerer(chat), now: () => new Date(now()), onPlan: (id) => costsNothingMore(aiDeps.door, id) });
+  const calendars = new CalendarStore(dataDir);
+  if (calendars.damaged) console.error("the list of calendars cannot be read: calendars/calendars.json in the data folder");
+  const calendarReader = new CalendarReader({ store: calendars, net: opts.calendarNet, now: () => new Date(now()) });
+  chat.calendar = (outside, at) => toldTo(calendars, outside, at);
+  const keeper = new BriefKeeper({ store, calendars: (outside) => toldTo(calendars, outside, new Date(now()))?.ids ?? [], kept: () => keptFor(chat, store), chosen: () => chosenFor(chat), fallback: () => localAnswerer(chat), now: () => new Date(now()), onPlan: (id) => costsNothingMore(aiDeps.door, id) });
   const damagedAis = { ok: false as const, id: "", name: "", reason: "The list of your AIs cannot be read. Look at Your AIs." };
   const namedAi = (id: string): ReturnType<typeof chooseAnswerer> => (aiStore.damaged ? damagedAis : chooseAnswerer(aiStore, aiDeps.door, meter, chat.settings, chat.offReason, id));
   /** The month: what the jobs spent and what the AIs that are paid by use cost, against the one figure. */
@@ -321,6 +341,7 @@ export function startServer(opts: ServerOptions): Promise<Running> {
   if (builds.damaged) console.error("the list of projects' code cannot be read: building/code.json in the data folder");
   const codeHost = new CodeHost(() => builds.key(), { api: opts.codeHostApi });
   const builder = new BuildRunner({ builds, host: codeHost, door: aiDeps.door, now, tell: (went, c) => notify(went === "ready" ? "job-finished" : "job-failed", `/build/${c.id}`) });
+  chat.named = namedAi;
   chat.pick = () => aiStore.damaged
     ? { ok: false, id: "", name: "", reason: "The list of your AIs cannot be read, so Chat does not know which one you chose. Look under Your AIs in System." }
     : chooseAnswerer(aiStore, aiDeps.door, meter, chat.settings, chat.offReason);
@@ -387,10 +408,16 @@ export function startServer(opts: ServerOptions): Promise<Running> {
   // A new sign-in code ends every session made with the old one.
   const sessionFile = new SessionFile(join(dataDir, "sessions.json"), () => Date.now(), sha(codeHash.toString("hex")).toString("hex"));
   const sessions = sessionFile.load(); // sha256(token) hex -> expiry ms
-  // Written at once, so that it carries the mark of today's code, and nothing the code has ended can come back.
-  sessionFile.save(sessions);
   // A code is changed when somebody else may have seen it, and they may have added a passkey of their own.
-  if (sessionFile.codeChanged) for (const p of passkeys.active()) passkeys.retire(p.credentialId);
+  // One whose id could never be taken away on the screen is not kept either.
+  const retired = passkeys.active().filter((p) => sessionFile.codeChanged || !CREDENTIAL_ID.test(p.credentialId));
+  for (const p of retired) passkeys.retire(p.credentialId);
+  if (sessionFile.codeChanged && retired.length > 0) {
+    console.log("The sign-in code was changed, or the file with the sign-ins (sessions.json) is missing or damaged. To be safe, every device has to sign in with the code again, and Face ID or Touch ID must be set up again on each.");
+  }
+  // Written at once, so that it carries the mark of today's code, and nothing the code has ended can come back. It comes
+  // after the passkeys, so that a start which is cut short here takes them away the next time.
+  sessionFile.save(sessions);
   const codeTries = new Tries(5, () => Date.now());
   const passkeyTries = new Tries(20, () => Date.now());
   const deviceCode = new DeviceCode(() => Date.now());
@@ -411,6 +438,7 @@ export function startServer(opts: ServerOptions): Promise<Running> {
   let briefTimer: ReturnType<typeof setInterval> | undefined;
   let keeperTimer: ReturnType<typeof setInterval> | undefined;
   let standingTimer: ReturnType<typeof setInterval> | undefined;
+  let calendarTimer: ReturnType<typeof setInterval> | undefined;
   // T81-01: the day the morning brief's notice was last dealt with; set when the server starts.
   let briefNoticeDay: string | null = null;
   // T70-01: the status file of the first factory, whichever setting names it; null when there is none.
@@ -596,16 +624,16 @@ export function startServer(opts: ServerOptions): Promise<Running> {
       if (size <= maxBytes) chunks.push(c); // past the limit: read and drop the rest, then refuse
     });
     req.on("end", () => {
-      if (size > maxBytes) return fail(new Error("too large"));
-      if ((size > 0 || type.length > 0) && !isJson) return fail(new Error("send JSON"));
+      if (size > maxBytes) return fail(new Unreadable("too large"));
+      if ((size > 0 || type.length > 0) && !isJson) return fail(new Unreadable("send JSON"));
       let v: unknown;
       try {
         v = JSON.parse(Buffer.concat(chunks).toString("utf8") || "{}");
       } catch {
-        return fail(new Error("send JSON"));
+        return fail(new Unreadable("send JSON"));
       }
       if (v === null || typeof v !== "object" || Array.isArray(v)) {
-        return fail(new Error("send a JSON object"));
+        return fail(new Unreadable("send a JSON object"));
       }
       ok(v as Record<string, unknown>);
     });
@@ -973,7 +1001,8 @@ export function startServer(opts: ServerOptions): Promise<Running> {
       const chosen = chat.pick!();
       if (!chosen.ok) return send(res, 200, { on: false, reason: chosen.reason });
       const { id, name, outside, notes, model, pictures } = chosen.answerer;
-      return send(res, 200, { on: true, id, model: model ?? name, limit: questionLimit(id), words: wordsLimit(id), pictures, ...(id === LOCAL_ID ? {} : { ai: { name, outside, notes } }) });
+      const web = webAis(aiStore.get()).map((a) => ({ ...a, limit: questionLimit(a.id) }));
+      return send(res, 200, { on: true, id, model: model ?? name, limit: questionLimit(id), words: wordsLimit(id), pictures, ...(id === LOCAL_ID ? {} : { ai: { name, outside, notes } }), ...(web.length === 0 ? {} : { web }) });
     }
 
     if (path === "/api/ais" || path.startsWith("/api/ais/")) {
@@ -1000,7 +1029,7 @@ export function startServer(opts: ServerOptions): Promise<Running> {
 
     if (path === "/api/chat" && method === "POST") {
       const body = await readJson(req, CHAT_MAX_BODY);
-      const keys = onlyKeys(body, ["question", "conversationId", "projectId", "instead", "files", "to"]);
+      const keys = onlyKeys(body, ["question", "conversationId", "projectId", "instead", "files", "to", "web"]);
       if (keys) return send(res, 400, { error: keys });
       await handleChat({ req, store, chat }, body, res);
       return;
@@ -1035,6 +1064,14 @@ export function startServer(opts: ServerOptions): Promise<Running> {
       return answer === null ? send(res, 404, { error: "not found" }) : send(res, answer.status, answer.body);
     }
 
+    if (path === "/api/calendar" || path === "/api/calendars" || path.startsWith("/api/calendars/")) {
+      const answer = await calendarRoute({ store, calendars, reader: calendarReader, ais: aiStore, now }, method, path, url.searchParams, async (keys) => {
+        const body = await readJson(req);
+        return onlyKeys(body, keys) ?? body;
+      });
+      return answer === null ? send(res, 404, { error: "not found" }) : send(res, answer.status, answer.body);
+    }
+
     if (path === "/api/feedback" && method === "POST") {
       const body = await readJson(req);
       const keys = onlyKeys(body, ["kind", "about", "note"]);
@@ -1057,6 +1094,7 @@ export function startServer(opts: ServerOptions): Promise<Running> {
         if (e instanceof Error && e.name === "FeedbackLimit") {
           return send(res, 429, { error: e.message });
         }
+        if (fromDb(e)) throw e;
         const words = e instanceof Error ? e.message : "check the feedback";
         return send(res, 400, { error: words });
       }
@@ -1285,8 +1323,8 @@ export function startServer(opts: ServerOptions): Promise<Running> {
     if (path === "/api/passkeys" && method === "GET") {
       return send(res, 200, { passkeys: passkeys.active().map((p) => ({ id: p.credentialId, name: p.name, addedAt: p.createdAt, usedAt: p.lastUsedAt })) });
     }
-    const passkeyOne = path.match(/^\/api\/passkeys\/([A-Za-z0-9_-]{1,1400})$/);
-    if (passkeyOne && method === "DELETE") {
+    const passkeyOne = path.match(/^\/api\/passkeys\/([^/]+)$/);
+    if (passkeyOne && CREDENTIAL_ID.test(passkeyOne[1]!) && method === "DELETE") {
       const body = await readJson(req);
       const keys = onlyKeys(body, []);
       if (keys) return send(res, 400, { error: keys });
@@ -1347,6 +1385,7 @@ export function startServer(opts: ServerOptions): Promise<Running> {
       const approval = approvals.get(id);
       if (!approval) return send(res, 404, { error: "no such approval" });
       if (approval.state !== "waiting") return send(res, 409, { error: "this was already answered" });
+      if (jobs.get(approval.jobId)?.status !== "needs-you") return send(res, 409, { error: JOB_NOT_WAITING });
       const answered = approvals.answer(id, answer, "session");
       if (answered.state === "approved") {
         jobs.release(answered.jobId);
@@ -1492,7 +1531,7 @@ export function startServer(opts: ServerOptions): Promise<Running> {
       const page = projectPage(store, project.id, new Date(now()));
       if (!page) return send(res, 404, { error: "no such project" });
       const brief = keeper.view(project.id);
-      return send(res, 200, { ...page, brief, ...(holdsSample(store.db, project.id) ? { sample: true } : {}) });
+      return send(res, 200, { ...page, zone: zoneHere(), brief, ...(holdsSample(store.db, project.id) ? { sample: true } : {}) });
     }
 
     // Every project on one page. Asking for it to be written is the owner's own press, so an AI paid by use may do it too.
@@ -1710,10 +1749,10 @@ export function startServer(opts: ServerOptions): Promise<Running> {
       return serveStatic(req, res, rawPath);
     } catch (e) {
       if (e instanceof SignedOut) { if (!res.headersSent) send(res, 401, { error: "sign in first" }); return; }
-      const msg = (e as Error).message ?? "error";
-      const client = /JSON|too large|CHECK constraint|UNIQUE|send /.test(msg);
-      if (!res.headersSent) send(res, client ? 400 : 500, { error: client ? msg : "something went wrong" });
-      if (!client) console.error(e);
+      // Only words that were written for the person are passed on.
+      const told = e instanceof Unreadable ? { status: 400, error: e.message } : dbWords(e) ?? { status: 500, error: "something went wrong" };
+      if (!res.headersSent) send(res, told.status, { error: told.error });
+      if (!(e instanceof Unreadable)) console.error(e);
     }
   });
 
@@ -1776,7 +1815,10 @@ export function startServer(opts: ServerOptions): Promise<Running> {
         let hasLines = false;
         if (gate === "send") {
           try {
-            hasLines = briefFromRecord(store.db, at).sections.some((section) => section.lines.length > 0);
+            // The very brief that Today shows: a promise that was done or moved to another day counts as it is there.
+            const { status, body } = promiseBriefBody(store.db, at);
+            if (status !== 200) return false;
+            hasLines = (body as Brief).sections.some((section) => section.lines.length > 0);
           } catch {
             // A brief that cannot be made is not announced. Try again at the next minute.
             return false;
@@ -1794,6 +1836,9 @@ export function startServer(opts: ServerOptions): Promise<Running> {
       keeperTimer.unref();
       standingTimer = setInterval(() => standing.tick(), opts.scheduleEveryMs ?? 60_000);
       standingTimer.unref();
+      calendarReader.tick();
+      calendarTimer = setInterval(() => calendarReader.tick(), opts.scheduleEveryMs ?? 60_000);
+      calendarTimer.unref();
       if (opts.link) startLink(opts.link);
       const a = server.address();
       const port = typeof a === "object" && a ? a.port : opts.port;
@@ -1806,6 +1851,7 @@ export function startServer(opts: ServerOptions): Promise<Running> {
           try {
             standing.stop();
             builder.stop();
+            calendarReader.stop();
             chat.running?.cut();
             chat.standing?.cut();
           } catch {
@@ -1831,6 +1877,7 @@ export function startServer(opts: ServerOptions): Promise<Running> {
           }
           clearInterval(keeperTimer);
           clearInterval(standingTimer);
+          clearInterval(calendarTimer);
           keeper.stop();
           if (briefTimer !== undefined) {
             clearInterval(briefTimer);
@@ -1841,7 +1888,7 @@ export function startServer(opts: ServerOptions): Promise<Running> {
             server.close(() => { store.close(); done(); });
             server.closeAllConnections();
           };
-          void Promise.all([linkInFlight, keeper.settled(), standing.settled(), builder.settled()]).then(finish, finish);
+          void Promise.all([linkInFlight, keeper.settled(), standing.settled(), builder.settled(), calendarReader.settled()]).then(finish, finish);
         }),
       });
     });

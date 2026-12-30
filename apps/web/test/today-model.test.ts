@@ -4,6 +4,9 @@ import { clock, money } from "../src/dates.ts";
 import { todayLines } from "../src/today-model.ts";
 import type { TodayInput } from "../src/today-model.ts";
 
+// The days and hours below are those of London, wherever this runs.
+process.env.TZ = "Europe/London";
+
 const now = new Date("2026-12-16T12:00:00.000Z");
 const hoursFromNow = (hours: number) => new Date(now.getTime() + hours * 60 * 60 * 1000).toISOString();
 

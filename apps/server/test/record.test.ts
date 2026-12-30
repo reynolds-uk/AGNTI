@@ -184,3 +184,29 @@ test("Undo is refused once the window has passed", () => {
   assert.equal(rec.retract(item.id, 30), false);
   assert.equal(rec.search("mulch").length, 1);
 });
+
+test("one character finds a note where one character is a word or a sign, and a letter of the alphabet does not flood", () => {
+  const rec = open();
+  const src = rec.addSource({ kind: "conversation", title: "Chat" });
+  const ids = ["黒猫を飼っている", "The rent is €900", "Plan B is the barge"].map((text) => rec.save({ kind: "note", text, origin: "said", sourceId: src }).id);
+  const found = (q: string) => rec.search(q).map((h) => h.item.id);
+  assert.deepEqual(found("猫"), [ids[0]]);
+  assert.deepEqual(found("€"), [ids[1]]);
+  assert.deepEqual(found("b"), [ids[2]]);
+  assert.deepEqual(found("t"), []);
+  assert.deepEqual(found("%"), []);
+  assert.deepEqual(found(" "), []);
+  rec.close();
+});
+
+test("a word is found however its accents are written", () => {
+  const rec = open();
+  const src = rec.addSource({ kind: "conversation", title: "Chat" });
+  const save = (text: string) => rec.save({ kind: "note", text, origin: "said", sourceId: src }).id;
+  const [city, sent, word] = [save("istanbul is nice"), save("My résumé was sent"), save("यह हिन्दी में है")];
+  const found = (q: string) => rec.search(q).map((h) => h.item.id);
+  assert.deepEqual(found("İstanbul"), [city]);
+  assert.deepEqual(found("résumé sent".normalize("NFD")), [sent]);
+  assert.deepEqual(found("है हिन्दी"), [word]);
+  rec.close();
+});

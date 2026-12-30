@@ -110,7 +110,7 @@ test("a due day in the first century is a real calendar day", () => {
   assert.ok(parsed);
   assert.equal(parsed?.key, "0099-01-01");
   assert.equal(parsed?.date.getFullYear(), 99);
-  assert.equal(captureDueLine("0099-01-01", NOW), "Due 1st January");
+  assert.equal(captureDueLine("0099-01-01", NOW), "Due 1st January 99");
 });
 
 test("due lines name this month's day, another month's day and a promise dated yesterday", () => {
@@ -132,32 +132,32 @@ test("due lines name this month's day, another month's day and a promise dated y
 test("a promise dated yesterday keeps its words and its day", () => {
   assert.equal(
     captureRecordText(draft({ kind: "promise", text: "Send the quote", due: "2026-12-27" }), NOW),
-    "Send the quote, by the 27th",
+    "Send the quote, by 27th December 2026",
   );
   assert.equal(
     captureRecordText(draft({ kind: "promise", text: "Send the quote.", due: "2026-12-27" }), NOW),
-    "Send the quote. By the 27th",
+    "Send the quote. By 27th December 2026",
   );
   assert.equal(
     captureRecordText(draft({ kind: "promise", text: "Send the quote!", due: "2026-12-27" }), NOW),
-    "Send the quote! By the 27th",
+    "Send the quote! By 27th December 2026",
   );
   assert.equal(
     captureRecordText(draft({ kind: "promise", text: "Send the quote?", due: "2026-12-27" }), NOW),
-    "Send the quote? By the 27th",
+    "Send the quote? By 27th December 2026",
   );
   assert.equal(
     captureRecordText(draft({ kind: "promise", text: "Send the quote…", due: "2026-12-27" }), NOW),
-    "Send the quote… By the 27th",
+    "Send the quote… By 27th December 2026",
   );
   assert.equal(
     captureRecordText(draft({ kind: "promise", text: "  Send the quote  ", due: "2026-12-27" }), NOW),
-    "Send the quote, by the 27th",
+    "Send the quote, by 27th December 2026",
   );
   assert.equal(
     captureRecordText(draft({ kind: "promise", text: "Send the quote", due: "2026-12-28" }), NOW),
-    "Send the quote, by the 28th",
-    "midnight on the due day still names that day",
+    "Send the quote, by 28th December 2026",
+    "midnight on the due day still names that day, on a computer that is a day ahead too",
   );
   assert.equal(
     captureRecordText(draft({ kind: "promise", text: "Send the quote", due: "2026-02-30" }), NOW),
@@ -176,7 +176,7 @@ test("a promise dated yesterday keeps its words and its day", () => {
   assert.equal(checked.ok, true);
   if (checked.ok) {
     assert.equal(checked.body.kind, "commitment");
-    assert.equal(checked.body.text, "Send the quote, by the 27th");
+    assert.equal(checked.body.text, "Send the quote, by 27th December 2026");
   }
 });
 

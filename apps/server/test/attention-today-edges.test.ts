@@ -9,6 +9,9 @@ import { ApprovalStore } from "../src/jobs/approvals.ts";
 import { JobStore } from "../src/jobs/jobs.ts";
 import { attention } from "../src/attention/today.ts";
 
+// The days and hours below are those of London, wherever this runs.
+process.env.TZ = "Europe/London";
+
 const NOW = "2026-12-16T09:00:00.000Z";
 
 function open() {

@@ -75,24 +75,22 @@ export function correctItem(
   }
   if (newText === old.text && newKind === old.kind && !moved) return { status: 409, body: { error: CORRECT_UNCHANGED } };
   try {
-    const sourceId = store.addSource({
-      kind: "conversation",
-      title: CORRECT_SOURCE_TITLE,
-      locator: `record:${id}:corrected`,
-    });
-    const item = store.supersede(id, {
+    // The source is kept with the item or not at all.
+    const item = store.inTransaction(() => store.supersede(id, {
       kind: newKind,
       text: newText,
       origin: "said",
-      sourceId,
+      sourceId: store.addSource({ kind: "conversation", title: CORRECT_SOURCE_TITLE, locator: `record:${id}:corrected` }),
       eventDate: old.eventDate ?? undefined,
       confidential: old.confidential,
       // Undefined leaves the item in the project it was in (the store carries it over).
       projectId: moved ? projectId : undefined,
-    });
+    }));
     return { status: 201, body: { item, replaced: id } };
-  } catch {
-    // Another request replaced or took back the item between the checks and the write.
+  } catch (e) {
+    // Another request replaced or took back the item between the checks and the write. Anything else is not that.
+    const now = store.get(id);
+    if (now !== null && now.supersededBy === null && now.retractedAt === null) throw e;
     return { status: 409, body: { error: CORRECT_NOT_CURRENT } };
   }
 }

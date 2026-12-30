@@ -159,6 +159,7 @@ test("Today opens empty: today, brief, approvals, jobs and packs all pass throug
       running: [],
       stuck: [],
       commitments: [],
+      zone: new Intl.DateTimeFormat().resolvedOptions().timeZone,
     });
 
     const brief = await getJson<Brief>(server.url, "/api/brief", cookie);

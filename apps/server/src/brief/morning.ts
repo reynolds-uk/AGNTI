@@ -1,3 +1,5 @@
+import { dayKey } from '../../../../packages/shared/src/day.ts';
+
 export interface BriefInput {
   now: string;
   approvals: { jobTitle: string; amountPence: number; expiresAt: string }[];
@@ -35,49 +37,11 @@ function quietBrief(): Brief {
   return { headline: 'Nothing needs you this morning.', sections: [] };
 }
 
-const londonDateFormatter = new Intl.DateTimeFormat('en-GB', {
-  timeZone: 'Europe/London',
-  year: 'numeric',
-  month: '2-digit',
-  day: '2-digit',
-});
-
-const londonTimeFormatter = new Intl.DateTimeFormat('en-GB', {
-  timeZone: 'Europe/London',
-  hour: '2-digit',
-  minute: '2-digit',
-  hourCycle: 'h23',
-});
-
-function londonDate(ms: number): string {
-  if (!Number.isFinite(ms)) return '';
-  const when = new Date(ms);
-  if (Number.isNaN(when.getTime())) return '';
-  const parts = londonDateFormatter.formatToParts(when);
-  let year = '';
-  let month = '';
-  let day = '';
-  for (const part of parts) {
-    if (part.type === 'year') year = part.value;
-    else if (part.type === 'month') month = part.value;
-    else if (part.type === 'day') day = part.value;
-  }
-  return `${year}-${month}-${day}`;
-}
-
-function londonTime(iso: string): string {
-  const ms = Date.parse(iso);
-  if (!Number.isFinite(ms)) return iso;
-  const when = new Date(ms);
-  if (Number.isNaN(when.getTime())) return iso;
-  const parts = londonTimeFormatter.formatToParts(when);
-  let hour = '';
-  let minute = '';
-  for (const part of parts) {
-    if (part.type === 'hour') hour = part.value;
-    else if (part.type === 'minute') minute = part.value;
-  }
-  return `${hour}:${minute}`;
+/** "09:05", on this computer's clock. */
+function clockTime(iso: string): string {
+  const at = new Date(iso);
+  if (Number.isNaN(at.getTime())) return iso;
+  return `${String(at.getHours()).padStart(2, '0')}:${String(at.getMinutes()).padStart(2, '0')}`;
 }
 
 function dueDate(due: unknown): string | null {
@@ -90,9 +54,7 @@ function dueDate(due: unknown): string | null {
     if (Number.isNaN(date.getTime())) return null;
     return date.toISOString().slice(0, 10) === trimmed ? trimmed : null;
   }
-  const ms = Date.parse(trimmed);
-  if (!Number.isFinite(ms)) return null;
-  return londonDate(ms) || null;
+  return dayKey(new Date(trimmed)) || null;
 }
 
 function formatPence(pence: unknown): string | null {
@@ -166,7 +128,7 @@ export function morningBrief(i: BriefInput): Brief {
     const amount = formatPence(own(entry, 'amountPence'));
     if (jobTitle === null || expiresAt === null || amount === null) continue;
     approvalLines.push(
-      `${amount} for ${jobTitle}, by ${londonTime(expiresAt)}`,
+      `${amount} for ${jobTitle}, by ${clockTime(expiresAt)}`,
     );
   }
   if (approvalLines.length > 0) {
@@ -208,7 +170,7 @@ export function morningBrief(i: BriefInput): Brief {
     sections.push({ title: 'Ran by schedule', lines: scheduledLines });
   }
 
-  const today = nowValid ? londonDate(nowMs) : '';
+  const today = nowValid ? dayKey(new Date(nowMs)) : '';
   const dueLines: string[] = [];
   const overdueLines: string[] = [];
   if (today !== '') {

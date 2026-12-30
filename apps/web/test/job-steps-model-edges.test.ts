@@ -2,6 +2,9 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { stepLines } from "../src/job-steps-model.ts";
 
+// The days and hours below are those of London, wherever this runs.
+process.env.TZ = "Europe/London";
+
 const now = new Date("2026-12-16T09:00:00Z");
 
 test("an empty at text gives a dash", () => {

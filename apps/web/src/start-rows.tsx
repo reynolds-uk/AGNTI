@@ -1,5 +1,5 @@
 // The rows of the start, of an empty Chat and of an empty Projects: one look and one behaviour for all three.
-import { Check, ChevronRight, Compass, FileUp, KeyRound, MessageSquare, PenLine } from "lucide-react";
+import { CalendarDays, Check, ChevronRight, Compass, FileUp, KeyRound, MessageSquare, PenLine } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { FIRST_DAY_OPTIONAL_LABEL } from "./first-day-model.ts";
 import type { FirstDayAction, FirstDayKey, FirstDayRow } from "./first-day-model.ts";
@@ -16,6 +16,7 @@ const ICONS: Record<FirstDayKey, LucideIcon> = {
   sample: Compass,
   "first-question": MessageSquare,
   passkey: KeyRound,
+  calendar: CalendarDays,
 };
 
 const LOOK = "relative flex min-h-14 w-full items-center gap-3 px-4 py-3 text-left";

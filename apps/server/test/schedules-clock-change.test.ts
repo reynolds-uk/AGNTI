@@ -9,6 +9,9 @@ import { JobStore } from "../src/jobs/jobs.ts";
 import { ScheduleStore } from "../src/jobs/schedules.ts";
 import { runDue } from "../src/jobs/scheduler.ts";
 
+// The days and hours below are those of London, wherever this runs.
+process.env.TZ = "Europe/London";
+
 const START = "2027-03-27T00:00:00.000Z";
 
 function open() {

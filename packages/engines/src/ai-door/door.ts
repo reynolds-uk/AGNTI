@@ -91,6 +91,8 @@ export function startDoor(o: DoorOptions): Promise<{ server: Server; port: numbe
     : tool.build.wall === "own" && wall.length > 0 ? (closer.get(tool.id) ?? { why: "its own wall has not been tried yet" }).why : null);
   /** Where the door runs as a person, whether the closer wall of a tool held when it was tried, for the program as it is now. */
   const closer = new Map<string, { of: string; why: string | null }>();
+  /** Ends what looks at the tools when the door is closed. */
+  const ending = new AbortController();
   const trying = new Map<string, Promise<void>>();
   /** One trial at a time: a second one waits for the first and is told the same. */
   const tried = (tool: ToolSpec, program: string, again = false): Promise<void> => {
@@ -105,7 +107,7 @@ export function startDoor(o: DoorOptions): Promise<{ server: Server; port: numbe
     // Only a wall that held is remembered. One that did not may have been a computer that was too busy.
     const kept = closer.get(tool.id);
     if (!again && of !== "" && kept?.of === of && kept.why === null) return;
-    const why = await tryCloser(tool, program, o.folders, programs, o.closed ?? []).catch(() => "its own wall could not be tried");
+    const why = await tryCloser(tool, program, o.folders, programs, o.closed ?? [], undefined, undefined, ending.signal).catch(() => "its own wall could not be tried");
     closer.set(tool.id, { of, why });
     log(`${tool.id}'s own wall: ${why ?? "it holds"}`);
   };
@@ -124,8 +126,8 @@ export function startDoor(o: DoorOptions): Promise<{ server: Server; port: numbe
     const program = findProgram(tool, o.folders);
     // One tool that will not start is one tool that cannot say; it does not take the others with it.
     const s = program === null ? { signedIn: false, billed: null, plan: null }
-      : await signedIn(tool, program, o.folders, wall).catch(() => ({ signedIn: null, billed: null, plan: null }));
-    const offered = program === null || tool.planOnly === undefined || s.signedIn === false ? [] : await planModels(tool, program, o.folders, wall).catch(() => []);
+      : await signedIn(tool, program, o.folders, { wall, signal: ending.signal }).catch(() => ({ signedIn: null, billed: null, plan: null }));
+    const offered = program === null || tool.planOnly === undefined || s.signedIn === false ? [] : await planModels(tool, program, o.folders, { wall, signal: ending.signal }).catch(() => []);
     if (tool.planOnly !== undefined && offered.length > 0) s.signedIn = true;
     // The list does not wait for this. Until it is known, the tool does not build.
     if (program !== null && s.signedIn !== false) void tried(tool, program).catch(() => {});
@@ -157,26 +159,28 @@ export function startDoor(o: DoorOptions): Promise<{ server: Server; port: numbe
       return;
     }
     if (pictures.length > 0 && tool.pictures === null) { send(res, 409, { error: "it takes no pictures" }); return; }
-    if (body.web !== undefined && typeof body.web !== "boolean" && body.web !== "may") { send(res, 400, { error: "web must be yes or no" }); return; }
-    const web = body.web === true || body.web === "may" ? body.web : false;
-    if (web === true && tool.web !== true) { send(res, 409, { error: "it cannot look at the web from here" }); return; }
+    if (body.web !== undefined && typeof body.web !== "boolean") { send(res, 400, { error: "web must be yes or no" }); return; }
+    const web = body.web === true;
+    if (web && tool.web !== true) { send(res, 409, { error: "it cannot look at the web from here" }); return; }
     res.writeHead(200, { "Content-Type": "application/x-ndjson", "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" });
     const line = (value: unknown): void => { if (!res.destroyed && !res.writableEnded) res.write(`${JSON.stringify(value)}\n`); };
     const program = findProgram(tool, o.folders);
     if (program === null) { line({ error: "not-installed" }); res.end(); return; }
-    if (tool.planOnly !== undefined) {
-      // Asked without a sign-in, or without a model of the plan, this tool would hand the question to a free model.
-      if ((await look(tool)).signedIn !== true) seen.delete(tool.id);
-      const now = await look(tool);
-      const why = now.signedIn !== true ? "signed-out" : model === null || !now.models.includes(model) ? "needs-model" : null;
-      if (why !== null) { seen.delete(tool.id); line({ error: why }); log(`asked ${tool.id}: ${why}`); res.end(); return; }
-    }
     if (running.size >= MAX_ASKS) { line({ error: "busy" }); res.end(); return; }
     const control = new AbortController();
     running.add(control);
     const gone = (): void => { if (!res.writableEnded) control.abort(); };
     res.on("close", gone);
+    // Looking on the web can take minutes without a word, and a line that is silent for so long is given up at the other end.
+    const alive = setInterval(() => line({ alive: true }), ALIVE_MS);
     try {
+      if (tool.planOnly !== undefined) {
+        // Asked without a sign-in, or without a model of the plan, this tool would hand the question to a free model.
+        if ((await look(tool)).signedIn !== true) seen.delete(tool.id);
+        const now = await look(tool);
+        const why = now.signedIn !== true ? "signed-out" : model === null || !now.models.includes(model) ? "needs-model" : null;
+        if (why !== null) { seen.delete(tool.id); line({ error: why }); log(`asked ${tool.id}: ${why}`); res.end(); return; }
+      }
       const result = await ask({
         tool, program, folders: o.folders, model, system: body.system, prompt: body.prompt, pictures, web, wall,
         onPiece: (text) => line({ piece: text }), signal: control.signal,
@@ -190,6 +194,7 @@ export function startDoor(o: DoorOptions): Promise<{ server: Server; port: numbe
       log(`asked ${tool.id}: ${result.ok ? "answered" : result.why}`);
       res.end();
     } finally {
+      clearInterval(alive);
       running.delete(control);
       res.off("close", gone);
     }
@@ -294,7 +299,8 @@ export function startDoor(o: DoorOptions): Promise<{ server: Server; port: numbe
       if ((host !== "127.0.0.1" && host !== "localhost") || req.headers.origin !== undefined) { send(res, 403, { error: "not allowed" }); return; }
       const path = (req.url ?? "").split("?")[0];
       const hello = /^\/v1\/hello\/([^/]+)$/.exec(path);
-      if (req.method === "GET" && hello && isNonce(hello[1])) {
+      // The header is one that a web page cannot send here, so a page cannot use up the challenges either.
+      if (req.method === "GET" && hello && isNonce(hello[1]) && req.headers["x-agnti"] === "1") {
         // The oldest go first, so that asking for many keeps no memory.
         while (challenges.size >= MAX_CHALLENGES) challenges.delete(challenges.keys().next().value!);
         const challenge = newNonce();
@@ -303,8 +309,10 @@ export function startDoor(o: DoorOptions): Promise<{ server: Server; port: numbe
         return;
       }
       const challenge = req.headers["x-agnti-challenge"];
+      // Whoever has no challenge is not listened to at all.
+      if (!isNonce(challenge) || !fresh(challenge)) { res.once("finish", () => req.destroy()); send(res, 401, { error: "not allowed" }); return; }
       const text = await readText(req, path === "/v1/build" ? MAX_BUILD_BODY : MAX_BODY);
-      if (!isNonce(challenge) || !fresh(challenge) || text === null || !same(callProof(o.token, challenge, req.method ?? "", path, text), req.headers["x-agnti-proof"])) {
+      if (text === null || !same(callProof(o.token, challenge, req.method ?? "", path, text), req.headers["x-agnti-proof"])) {
         send(res, 401, { error: "not allowed" });
         return;
       }
@@ -330,6 +338,7 @@ export function startDoor(o: DoorOptions): Promise<{ server: Server; port: numbe
         server, port: typeof at === "object" && at !== null ? at.port : 0,
         close: () => new Promise((done) => {
           endSigning();
+          ending.abort();
           building?.abort();
           for (const c of running) c.abort();
           server.close(() => done());

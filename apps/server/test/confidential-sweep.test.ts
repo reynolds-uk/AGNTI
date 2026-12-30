@@ -12,6 +12,9 @@ import { newMorningBriefState, runMorningBrief } from "../src/http/stage4-routes
 import type { Brief } from "../src/brief/morning.ts";
 import type { BriefNotice, BriefPush } from "../src/notify/brief-push.ts";
 
+// The days and hours below are those of London, wherever this runs.
+process.env.TZ = "Europe/London";
+
 const H = { "Content-Type": "application/json", "X-AGNTI": "1" };
 const NOW = "2026-12-26T09:00:00.000Z";
 const BRIEF_NOW = "2026-12-26T07:00:00.000Z";

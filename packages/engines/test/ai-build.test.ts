@@ -31,7 +31,7 @@ function tool(dir: string, body: string): { tool: ToolSpec; program: string } {
   writeFileSync(program, `#!${process.execPath}
 const fs = require("node:fs");
 const say = (e) => console.log(JSON.stringify(e));
-const used = (tool, status = "completed") => say({ type: "tool_use", part: { tool, state: { status } } });
+const used = (tool, status = "completed", error) => say({ type: "tool_use", part: { tool, state: { status, error } } });
 const words = (text) => say({ type: "text", part: { text } });
 const count = ${JSON.stringify(join(dir, "count"))};
 const ROUND = (fs.existsSync(count) ? Number(fs.readFileSync(count, "utf8")) : 0) + 1; fs.writeFileSync(count, String(ROUND));
@@ -117,7 +117,8 @@ test("an AI that ran a command it was refused is stopped; one that only tried is
   const dir = here();
   const code = project(dir, SHOP);
   assert.deepEqual((await run(dir, code, `used("bash");`)).end, { ok: false, why: "used-a-tool" });
-  const tried = await run(dir, code, `used("bash", "error"); fs.writeFileSync("price.js", "module.exports = (n) => n * 2;\\n"); words("Done.");`);
+  assert.deepEqual((await run(dir, code, `used("bash", "error", "rm: permission denied");`)).end, { ok: false, why: "used-a-tool" }, "it ran, and went wrong");
+  const tried = await run(dir, code, `used("bash", "error", "The user has specified a rule which prevents you from using this specific tool call."); fs.writeFileSync("price.js", "module.exports = (n) => n * 2;\\n"); words("Done.");`);
   assert.ok(tried.end.ok);
   assert.equal(tried.end.done.files.length, 1);
   rmSync(dir, { recursive: true, force: true });
@@ -186,6 +187,18 @@ test("a try that could not be taken is still said when the AI then does nothing,
   assert.ok(swap.end.ok, JSON.stringify(swap.end));
   assert.deepEqual([swap.end.done.rounds, swap.end.done.problems, swap.end.done.files.map((f) => f.path)], [2, [], ["price.js"]]);
   assert.deepEqual((await run(dir, project(here(), { ...SHOP, "bun.lock": "" }), "")).end, { ok: false, why: "bun" });
+  assert.deepEqual((await run(dir, project(here(), { ...SHOP, "package.json": "{}", "yarn.lock": "# x\n\n__metadata:\n  version: 8\n" }), "")).end, { ok: false, why: "new-yarn" });
+  rmSync(dir, { recursive: true, force: true });
+});
+
+test("a list of exact versions that is behind is no reason to stop, and is not changed on the way", async () => {
+  const dir = here();
+  // Stands in for the package program: the strict way fails, the other one works and writes the list again.
+  writeFileSync(join(dir, "npm.sh"), `shift; echo "$1" >> ${dir}/said; [ "$1" = ci ] && exit 1; echo changed > package-lock.json; exit 0\n`);
+  const code = project(dir, { ...SHOP, "package.json": "{}", "package-lock.json": "old\n" });
+  const { end } = await run(dir, code, `fs.writeFileSync("price.js", "module.exports = (n) => n * 2;\\n"); words("Done.");`, { walls: { ...open, packages: () => ["/bin/sh", join(dir, "npm.sh")] } });
+  assert.ok(end.ok, JSON.stringify(end));
+  assert.deepEqual([readFileSync(join(dir, "said"), "utf8"), end.done.files.map((f) => f.path)], ["ci\ninstall\n", ["price.js"]]);
   rmSync(dir, { recursive: true, force: true });
 });
 
@@ -214,6 +227,8 @@ test("the checks a project names, the lists it leaves alone, and the owner's own
   assert.deepEqual(ownChecks("{ broken", "npm run"), []);
   const skip = ignoredBy("# words\n*.log\n/top\nout/\na/**/z\n!keep.log\n.env*\n");
   assert.deepEqual(["x.log", "a/x.log", "top", "a/top", "a/out/x", "a/b/c/z", "a/z", ".env.mine", "log", "keep.js"].map(skip), [true, true, true, false, true, true, true, true, false, false]);
+  const again = ignoredBy("*.gen.ts\n!src/api.gen.ts\nbuild/\n");
+  assert.deepEqual(["a.gen.ts", "src/api.gen.ts", "build"].map(again), [true, false, true]);
   const slow = ignoredBy("*a*a*a*a*a*a*b\n");
   assert.equal(slow("a".repeat(5_000)), false, "no pattern can make it think for long");
   assert.deepEqual(readChecks([" npm test ", "", "npm test"]), ["npm test"]);
@@ -223,11 +238,15 @@ test("the checks a project names, the lists it leaves alone, and the owner's own
 
 test("the rules for a change", () => {
   for (const p of ["src/a.ts", "Read me (old).md", "app/[id]/page.tsx", "a/@types/x.d.ts", "é.md"]) assert.equal(pathProblem(p), null, p);
-  for (const p of ["../x", "/x", "a//b", "a/./b", ".git/config", "A/.GIT/x", ".github/workflows/a.yml", "node_modules/x", ".husky/pre-commit", "x\u202ey", "a\\b", ".Claude/settings.json", "x/opencode.json", ".gitattributes", "a/.npmrc", ".yarnrc.yml", "a\nb", ""]) assert.notEqual(pathProblem(p), null, JSON.stringify(p));
+  for (const p of ["../x", "/x", "a//b", "a/./b", ".git/config", "A/.GIT/x", ".github/workflows/a.yml", "node_modules/x", ".husky/pre-commit", "x\u202ey", "a\\b", ".Claude/settings.json", "x/opencode.json", ".gitattributes", "a/.npmrc", ".yarnrc.yml", "a\nb", "", "pay\u00adwall.ts", "config\u034f.ts", "utils.ts\u{e0041}", ".hu\u017fky/pre-commit", ".cur\u017for/rules"]) assert.notEqual(pathProblem(p), null, JSON.stringify(p));
   assert.equal(textProblem("plain\ttext\r\n", null), null);
   for (const t of ["a\u0000b", "a\u202eb", "a\u200bb", "a\u{e0041}b", "// ok\revil()", "a\u3164b", "a\ufe0fb", "a\ufeffb"]) assert.notEqual(textProblem(t, null), null);
   for (const t of ["\ufeffstart", "\u2764\ufe0f \u{1f468}\u200d\u{1f4bb} 1\ufe0f\u20e3", "a\r\nb"]) assert.equal(textProblem(t, null), null, JSON.stringify(t));
   assert.equal(textProblem("a\u200bb", "was\u200b"), null, "one that was there is the owner's own");
+  const accent = (form: "NFC" | "NFD"): string => "caf\u00e9.ts".normalize(form);
+  assert.match(changeProblems([{ path: accent("NFC"), change: "added", text: "" }], () => null, [accent("NFD")])[0]!, /take the place of/);
+  assert.match(changeProblems([{ path: "readme.md", change: "added", text: "" }], () => null, ["README.md"])[0]!, /take the place of/);
+  assert.deepEqual(changeProblems([{ path: accent("NFD"), change: "changed", text: "x" }], () => "", [accent("NFD")]), []);
   assert.equal(changeProblems([{ path: "A.md", change: "added", text: "" }, { path: "a.md", change: "added", text: "" }], () => null).length, 1);
 });
 

@@ -38,7 +38,7 @@ async function start(t: T, undoSeconds?: number) {
   assert.equal(response.status, 200);
   await response.text();
   const cookie = (response.headers.get("set-cookie") ?? "").split(";")[0];
-  return { url: server.url, cookie };
+  return { url: server.url, cookie, store: server.store };
 }
 
 async function call(url: string, method: string, path: string, cookie: string | null, body?: unknown) {
@@ -218,4 +218,60 @@ test("a promise is refused by the route and left exactly as it was", async (t) =
   assert.equal(reply.body.error, CORRECT_PROMISE);
   const history = await call(url, "GET", `/api/records/${id}/history`, cookie);
   assert.deepEqual(history.body.history.map((x: any) => x.id), [id]);
+});
+
+// One character to read, two to keep.
+const ACCENT = "e\u0301";
+
+test("words that are short to read and too long to keep are refused in plain words, and leave nothing behind", async (t) => {
+  const { url, cookie, store } = await start(t);
+  const long = ACCENT.repeat(10_001);
+  const made = await call(url, "POST", "/api/records", cookie, { kind: "note", text: "Call the joiner." });
+  const sources = () => Number((store.db.prepare("SELECT COUNT(*) AS n FROM sources").get() as { n: number }).n);
+  const before = sources();
+  for (const path of ["/api/records", `/api/records/${made.body.item.id}/replace`]) {
+    const r = await call(url, "POST", path, cookie, { text: long });
+    assert.deepEqual([r.status, r.body.error], [400, "Text must be 1 to 20,000 characters. Some, such as emoji, count as several."], path);
+  }
+  assert.equal(sources(), before);
+  assert.equal((await call(url, "POST", "/api/records", cookie, { text: ACCENT.repeat(10_000) })).status, 201);
+});
+
+test("a correction that cannot be written says so, not that the item was replaced, and leaves no source behind", () => {
+  const store = open();
+  const source = store.addSource({ kind: "conversation", title: "Chat" });
+  const old = store.save({ kind: "note", text: "One.", origin: "said", sourceId: source });
+  store.db.exec("CREATE TRIGGER no_room BEFORE INSERT ON records BEGIN SELECT RAISE(ABORT, 'no room'); END");
+  const sources = () => Number((store.db.prepare("SELECT COUNT(*) AS n FROM sources").get() as { n: number }).n);
+  const before = sources();
+  assert.throws(() => correctItem(store, old.id, "Two.", undefined), /no room/);
+  assert.equal(sources(), before);
+  assert.equal(store.get(old.id)!.supersededBy, null);
+  store.close();
+});
+
+test("Undo on a note that was corrected since takes back the note as it is now", async (t) => {
+  const { url, cookie } = await start(t);
+  const first = (await call(url, "POST", "/api/records", cookie, { text: "The quince tree goes by the wall." })).body.item.id as number;
+  const second = (await call(url, "POST", `/api/records/${first}/replace`, cookie, { text: "The quince tree goes by the gate." })).body.item.id as number;
+  const third = (await call(url, "POST", `/api/records/${second}/replace`, cookie, { text: "The quince tree goes by the pond." })).body.item.id as number;
+  const undo = await call(url, "POST", `/api/records/${first}/undo`, cookie, {});
+  assert.deepEqual([undo.status, undo.body], [200, { undone: true }]);
+  assert.deepEqual((await call(url, "GET", "/api/search?q=quince", cookie)).body.hits, []);
+  for (const id of [first, second, third]) assert.notEqual((await call(url, "GET", `/api/records/${id}`, cookie)).body.item.retractedAt, null);
+  assert.equal((await call(url, "POST", `/api/records/${first}/undo`, cookie, {})).status, 200, "pressed twice");
+});
+
+test("Undo that comes too late takes back neither the note nor its correction", () => {
+  let at = Date.parse(NOW);
+  const store = open(() => new Date(at).toISOString());
+  const source = store.addSource({ kind: "conversation", title: "Chat" });
+  const old = store.save({ kind: "note", text: "One.", origin: "said", sourceId: source });
+  at += 299_000;
+  const fixed = correctItem(store, old.id, "Two.", undefined);
+  assert.equal(fixed.status, 201);
+  at += 2_000;
+  assert.equal(store.retract(old.id, 300), false);
+  assert.deepEqual(store.history(old.id).map((i) => i.retractedAt), [null, null]);
+  store.close();
 });

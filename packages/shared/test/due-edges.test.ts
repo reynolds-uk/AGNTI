@@ -10,9 +10,10 @@ test("by the 31st in a 30-day month returns null", () => {
   assert.equal(dueDate("by the 31st", now, tz), null);
 });
 
+// It was read as two weeks away.
 test("next Friday said on a Friday", () => {
   const now = new Date("2026-07-03T12:00:00Z");
-  assert.equal(dueDate("next Friday", now, tz), "2026-07-17");
+  assert.equal(dueDate("next Friday", now, tz), "2026-07-10");
 });
 
 test("on Friday said on a Friday", () => {

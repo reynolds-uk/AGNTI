@@ -2,6 +2,9 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { parseSchedule, nextRun } from "../src/schedule.ts";
 
+// The days and hours below are those of London, wherever this runs.
+process.env.TZ = "Europe/London";
+
 const errorMessage =
   'Write a schedule as "daily 06:30", "weekdays 07:00" or "every 2h".';
 

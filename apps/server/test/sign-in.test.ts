@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createHash, createSign, generateKeyPairSync } from "node:crypto";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { request } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -116,10 +116,76 @@ test("a new sign-in code ends every session and every passkey, for good, and a r
     assert.deepEqual([await isIn(next, mine), await signsIn(next)], [false, false]);
     next = await again(() => { writeFileSync(join(data, "sign-in-code.txt"), `${first}\n`); });
     assert.equal(await isIn(next, mine), false, "the old code back again brings no session back");
-    // Sign-ins kept by an earlier version say nothing of their code, and are taken up.
-    const older = ["kept", "by", "an", "earlier", "version"].join("-");
-    next = await again(() => { writeFileSync(join(data, "sessions.json"), JSON.stringify({ [createHash("sha256").update(older).digest("hex")]: Date.now() + DAY })); });
-    assert.equal(await isIn(next, `agnti_session=${older}`), true);
+  });
+});
+
+test("sign-ins that say nothing of their code, or cannot be read, are not taken up, and Face ID is set up again", async () => {
+  const hash = (token: string): string => createHash("sha256").update(token).digest("hex");
+  const kept = "a-token-that-was-kept";
+  for (const [what, spoil] of [
+    ["missing", (file: string) => rmSync(file)],
+    ["damaged", (file: string) => writeFileSync(file, "{\"madeWith")],
+    ["empty", (file: string) => writeFileSync(file, "")],
+    ["not a list", (file: string) => writeFileSync(file, "[]")],
+    ["without a mark", (file: string) => writeFileSync(file, JSON.stringify({ [hash(kept)]: Date.now() + DAY }))],
+  ] as const) {
+    await withServer(async (s, data, again) => {
+      const answer = device(s);
+      const said: string[] = [];
+      const log = console.log;
+      console.log = (line: string) => { said.push(line); };
+      let next: Running;
+      try { next = await again(() => { spoil(join(data, "sessions.json")); }); } finally { console.log = log; }
+      assert.equal(await isIn(next, `agnti_session=${kept}`), false, what);
+      assert.equal((await post(next, "/api/session/passkey-options")).status, 409, what);
+      assert.equal((await post(next, "/api/session/passkey", answer("x"))).status, 409, what);
+      assert.equal(said.filter((line) => /Face ID or Touch ID must be set up again/.test(line)).length, 1, what);
+      // What is set up after that stays, through a restart and an update alike.
+      device(next, "new");
+      next = await again();
+      assert.equal((await post(next, "/api/session/passkey-options")).status, 200, what);
+    });
+  }
+});
+
+test("a first start, and a start with no Face ID set up, say nothing of setting it up again", async () => {
+  const said: string[] = [];
+  const log = console.log;
+  console.log = (line: string) => { said.push(line); };
+  try {
+    await withServer(async (_s, data, again) => { await again(() => { rmSync(join(data, "sessions.json")); }); });
+  } finally { console.log = log; }
+  assert.deepEqual(said.filter((line) => /Face ID/.test(line)), []);
+});
+
+test("a code file with no code in it gets a new one, that only its owner can read", async () => {
+  for (const nothing of ["", "\n", " -- \n"]) {
+    await withServer(async (_s, data, again) => {
+      const file = join(data, "sign-in-code.txt");
+      const next = await again(() => { rmSync(file); writeFileSync(file, nothing, { mode: 0o644 }); });
+      assert.match(ownCode(data), /^[A-Z0-9]{5}(-[A-Z0-9]{5}){3}$/, JSON.stringify(nothing));
+      assert.equal(statSync(file).mode & 0o777, 0o600);
+      assert.equal((await enter(next, ownCode(data))).status, 200);
+    });
+  }
+});
+
+test("a passkey whose id is empty or too long to take away signs nobody in, and is gone at the next start", async () => {
+  await withServer(async (s, data, again) => {
+    for (const id of ["", "A".repeat(1401)]) {
+      const { publicKey, privateKey } = generateKeyPairSync("ec", { namedCurve: "P-256" });
+      new PasskeyStore(s.store.db).add({ credentialId: id, publicKeyJwk: JSON.stringify(publicKey.export({ format: "jwk" })), signCount: 0, name: "planted" });
+      const client = Buffer.from(JSON.stringify({ type: "webauthn.get", challenge: await challengeFrom(s), origin: ORIGIN }));
+      const auth = Buffer.concat([createHash("sha256").update(RP).digest(), Buffer.from([0x05, 0, 0, 0, 0])]);
+      const signature = createSign("sha256").update(Buffer.concat([auth, createHash("sha256").update(client).digest()])).sign(privateKey);
+      const r = await post(s, "/api/session/passkey", { credentialId: id, clientDataJSON: client.toString("base64url"), authenticatorData: auth.toString("base64url"), signature: signature.toString("base64url") });
+      assert.equal(r.status, 401, `an id of ${id.length}`);
+    }
+    device(s, "phone");
+    const next = await again();
+    const cookie = cookieOf(await enter(next, ownCode(data)));
+    const { passkeys } = await (await fetch(`${next.url}/api/passkeys`, { headers: { cookie } })).json() as { passkeys: { name: string }[] };
+    assert.deepEqual(passkeys.map((p) => p.name), ["phone"]);
   });
 });
 

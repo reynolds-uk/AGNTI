@@ -34,8 +34,11 @@ export function recordText(v: unknown): Checked<string> {
   const error = 'Text must be 1 to 20,000 characters';
   if (typeof v !== 'string') return { ok: false, error };
   const trimmed = withoutNull(v).trim();
-  const length = characterCount(trimmed);
-  if (length < 1 || length > 20000) return { ok: false, error };
+  if (trimmed === "") return { ok: false, error };
+  // Counted as the records table counts: a family emoji is seven.
+  if (Array.from(trimmed).length > 20000) {
+    return { ok: false, error: characterCount(trimmed) > 20000 ? error : `${error}. Some, such as emoji, count as several.` };
+  }
   return { ok: true, value: trimmed };
 }
 

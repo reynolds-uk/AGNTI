@@ -7,6 +7,10 @@ const FLAG_USER_VERIFIED = 0x04;
 const FLAG_ATTESTED_DATA = 0x40;
 const HEADER_LENGTH = 37;
 const ATTESTS_LENGTH = 55;
+/** The longest id the standard allows, in bytes. */
+const MOST_ID = 1023;
+/** An id as it is kept. One of any other shape could not be taken away on the screen, so it is good for nothing. */
+export const CREDENTIAL_ID = /^[A-Za-z0-9_-]{1,1400}$/;
 const utf8 = new TextDecoder("utf-8", { fatal: true });
 
 interface ClientData {
@@ -111,6 +115,7 @@ export function readRegistration(
   const credentialLength = (authData[53]! << 8) | authData[54]!;
   const credentialEnd = ATTESTS_LENGTH + credentialLength;
   if (credentialEnd > authData.length) throw new Error("credential id runs past the end");
+  if (credentialLength < 1 || credentialLength > MOST_ID) throw new Error("credential id is empty or too long");
   const credentialId = encodeBase64url(authData.subarray(ATTESTS_LENGTH, credentialEnd));
 
   const { value: cose } = decodeFirst(authData, credentialEnd);

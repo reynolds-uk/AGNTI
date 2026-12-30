@@ -20,7 +20,7 @@ export interface StandingDeps {
 }
 
 export const paidWords = (name: string): string => `${name} is signed in with a key, so AGNTI cannot see or stop what it costs. Sign it in to your plan under Your AIs, or choose another AI for this job.`;
-export const awayWords = (name: string): string => `The program that runs ${name} could not be reached. AGNTI tries again by itself.`;
+export const awayWords = (name: string): string => `The program that runs ${name} could not be reached.`;
 export const signedOutWords = (name: string): string => `${name} is signed out. Sign in again under Your AIs.`;
 export const noNotesWords = (name: string): string => `${name} may not read your notes, so it would have nothing to go on. Allow it under Your AIs, or choose another AI for this job.`;
 export const noWebWords = (name: string): string => `${name} cannot look at the web from here. Choose another AI for this job.`;
@@ -108,6 +108,6 @@ export class StandingRunner {
     const problem = end.state === "done" ? null : end.state === "stopped" ? "It was stopped before it was done." : end.problem ?? "It did not work.";
     // A plan that was at its limit may answer an hour later. That is tried once, and then its next time is waited for.
     jobs.ran(job.id, end.turnId, problem, end.state === "failed" && job.problem === null ? AGAIN_MS : null, came);
-    if (end.state !== "stopped") this.d.tell(problem === null ? "ready" : "failed", job);
+    if (end.state !== "stopped") this.d.tell(problem === null ? "ready" : "failed", { ...job, chatId });
   }
 }

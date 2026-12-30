@@ -10,13 +10,13 @@ export const quiet = (program, args, { input, env } = {}) => {
 };
 export const wait = (ms) => new Promise((done) => setTimeout(done, ms));
 
-/** Waits until `is` says yes, looking twice a second. */
+/** Waits until `is` says yes, looking twice a second, for so many seconds and one last look. */
 export async function until(is, seconds) {
-  for (let i = 0; i < seconds * 2; i++) {
+  for (const end = performance.now() + seconds * 1000; ;) {
     if (await is()) return true;
+    if (performance.now() >= end) return false;
     await wait(500);
   }
-  return false;
 }
 
 function mac({ home, uid }) {
@@ -67,6 +67,13 @@ function linux({ home }) {
         if (!r.ok) return r.err || "the service manager refused it";
       }
       return null;
+    },
+    /** Whether it goes on when the person signs out. Asked for first, because many computers let a person say so for themselves. */
+    stays() {
+      const says = () => /^yes$/m.test(quiet("loginctl", ["show-user", String(process.getuid()), "--property=Linger", "--value"]).out);
+      if (says()) return true;
+      quiet("loginctl", ["--no-ask-password", "enable-linger"]);
+      return says();
     },
     async remove(label) {
       if (existsSync(file(label))) ctl("disable", "--now", label);

@@ -19,6 +19,9 @@ import { pathToFileURL } from "node:url";
 import { RecordStore } from "../src/index.ts";
 import { exportAll, plainDate, safeFileStem } from "../src/record/export-all.ts";
 
+// The days and hours below are those of London, wherever this runs.
+process.env.TZ = "Europe/London";
+
 const EXPORT_URL = new URL("../src/record/export-all.ts", import.meta.url).href;
 
 function clock() {
@@ -1045,7 +1048,7 @@ test("confidential items are left out and counted, and included when asked", (t)
   }
 });
 
-test("plainDate writes day ordinals in UTC and unknown for no date", () => {
+test("plainDate writes day ordinals and unknown for no date", () => {
   assert.equal(plainDate(null), "unknown date");
   assert.equal(plainDate(""), "unknown date");
   assert.equal(plainDate("2026-12-01T00:00:00.000Z"), "the 1st of December 2026");

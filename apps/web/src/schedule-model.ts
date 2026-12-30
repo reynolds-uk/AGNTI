@@ -1,6 +1,6 @@
 // The schedule form and the plain-language summary of a saved schedule.
 
-import { money, ordinal } from "./dates.ts";
+import { clock, money, ordinal } from "./dates.ts";
 import type { ScheduleRow } from "./schedules-api.ts";
 import { monthlyCostPence } from "../../../packages/shared/src/schedule-cost.ts";
 
@@ -108,6 +108,7 @@ export function checkScheduleForm(f: ScheduleForm): { ok: true; body: ScheduleBo
   return { ok: true, body: { title, lane, ask, budgetPence, rule } };
 }
 
+const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const two = (n: number) => String(n).padStart(2, "0");
 
 export function ruleWords(rule: string): string {
@@ -119,37 +120,10 @@ export function ruleWords(rule: string): string {
   return schedule.hours === 1 ? "Every hour" : `Every ${schedule.hours} hours`;
 }
 
-const ukDay = new Intl.DateTimeFormat("en-GB", {
-  timeZone: "Europe/London",
-  weekday: "short",
-  day: "numeric",
-  hour: "2-digit",
-  minute: "2-digit",
-  hourCycle: "h23",
-});
-
 function nextRunWords(nextRunAt: unknown): string {
-  if (typeof nextRunAt !== "string" || nextRunAt.trim() === "") return "time not known";
-  const date = new Date(nextRunAt);
+  const date = new Date(typeof nextRunAt === "string" ? nextRunAt : Number.NaN);
   if (!Number.isFinite(date.getTime())) return "time not known";
-  let weekday = "";
-  let day = 0;
-  let hour = "";
-  let minute = "";
-  try {
-    for (const part of ukDay.formatToParts(date)) {
-      if (part.type === "weekday") weekday = part.value;
-      else if (part.type === "day") day = Number(part.value);
-      else if (part.type === "hour") hour = part.value;
-      else if (part.type === "minute") minute = part.value;
-    }
-  } catch {
-    return "time not known";
-  }
-  if (weekday === "" || !Number.isFinite(day) || day < 1 || hour === "" || minute === "") {
-    return "time not known";
-  }
-  return `${weekday} ${ordinal(day)}, ${hour}:${minute}`;
+  return `${WEEKDAYS[date.getDay()]} ${ordinal(date.getDate())}, ${clock(date)}`;
 }
 
 function safeRuleWords(rule: unknown): string {
@@ -181,20 +155,9 @@ export function costLine(rule: string, budgetPence: number, now: Date): string |
   if (!parsed.ok) return null;
 
   try {
-    const year = Number(new Intl.DateTimeFormat("en-GB", {
-      timeZone: "Europe/London",
-      year: "numeric",
-    }).format(now));
-    const month = Number(new Intl.DateTimeFormat("en-GB", {
-      timeZone: "Europe/London",
-      month: "numeric",
-    }).format(now));
-    const monthName = new Intl.DateTimeFormat("en-GB", {
-      timeZone: "Europe/London",
-      month: "long",
-    }).format(now);
+    const monthName = new Intl.DateTimeFormat("en-GB", { month: "long" }).format(now);
 
-    const cost = monthlyCostPence(parsed.schedule, budgetPence, year, month);
+    const cost = monthlyCostPence(parsed.schedule, budgetPence, now.getFullYear(), now.getMonth() + 1);
     return `Up to ${money(cost)} in ${monthName}, if every run spends its budget`;
   } catch {
     return null;

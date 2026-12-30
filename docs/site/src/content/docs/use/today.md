@@ -29,7 +29,7 @@ The rest of the screen has up to six groups, in this order, only drawn when it h
 - **Coming up**: promises due in the next seven days, earliest first, with `Due ...`. On a wide screen the week ahead shows these instead.
 - **No date**: promises with no due day, each with `No due day`. This group starts folded, with **Show** and **Hide**.
 
-A promise's due day is worked out from the day it was saved, not the day Today is opened. The server takes the current, non-confidential promises that have a day, the soonest first and at most fifty, and after them the newest without one, up to ten promises in all. A promise that falls due is shown however many newer ones there are. Today groups them.
+A promise's due day is worked out from the day it was saved, not the day Today is opened. [The words that are read as a day](/use/record/#days-in-a-promise) are listed with the record. Which day it is today goes by the clock of the computer that AGNTI runs on, also when your phone is in another time zone: the reply of `/api/today` names that `zone`. The server takes the current, non-confidential promises that have a day, the soonest first and at most fifty, and after them the newest without one, up to ten promises in all. A promise that falls due is shown however many newer ones there are. Today groups them.
 
 Selecting an approval or stuck job opens Work at that card. A promise row opens a sheet titled **Promise actions** with **Open**, which opens the promise as an item, and **Later**.
 

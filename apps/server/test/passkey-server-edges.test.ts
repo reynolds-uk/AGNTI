@@ -733,8 +733,9 @@ test("a registration returns the sign count at zero, the maximum and an arbitrar
   );
 });
 
-test("a credential id at the 65535-byte limit is accepted", () => {
-  const credentialId = new Uint8Array(65_535);
+test("a credential id at the standard's limit of 1023 bytes is accepted, and one at the 65535 the field can hold is not", () => {
+  assert.throws(() => readRegistration(makeRegistration({ credentialId: new Uint8Array(65_535) }).input, expect), /too long/);
+  const credentialId = new Uint8Array(1_023);
   const registration = makeRegistration({ credentialId });
   const result = readRegistration(registration.input, expect);
   assert.equal(result.credentialId, Buffer.from(credentialId).toString("base64url"));

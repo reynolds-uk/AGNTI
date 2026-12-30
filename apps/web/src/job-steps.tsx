@@ -1,4 +1,4 @@
-// The steps taken by a job: newest first, with UK times.
+// The steps taken by a job: newest first.
 import { ListChecks } from "lucide-react";
 import { Button, ListGroup, ListRow, SectionHeader } from "./ui.tsx";
 import { stepsSurface } from "./job-steps-model.ts";

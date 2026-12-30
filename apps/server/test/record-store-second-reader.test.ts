@@ -101,7 +101,7 @@ test("replacing an item that was taken back is refused and writes nothing", (t) 
   assertKept(rec, [item]);
 });
 
-test("taking back an item that was replaced keeps both versions and their words", (t) => {
+test("taking back an item that was replaced takes back what it became, and keeps both versions and their words", (t) => {
   const rec = openRecord(t);
   const { source } = seed(rec);
   const old = rec.save(note(source, "old roof words"));
@@ -112,9 +112,9 @@ test("taking back an item that was replaced keeps both versions and their words"
   assert.equal(kept.supersededBy, current.id);
   assert.ok(kept.retractedAt);
   assert.equal(kept.text, old.text);
-  assert.equal(rec.get(current.id)!.retractedAt, null);
+  assert.ok(rec.get(current.id)!.retractedAt);
   assert.deepEqual(rec.history(current.id).map((item) => item.id), [old.id, current.id]);
-  assert.deepEqual(rec.search("roof").map((hit) => hit.item.id), [current.id]);
+  assert.deepEqual(rec.search("roof"), []);
   assertKept(rec, [old, current]);
 });
 

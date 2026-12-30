@@ -13,7 +13,10 @@ export class SessionFile {
   now: () => number;
   /** What the sign-ins were made with. Those made with anything else are not taken up again. */
   madeWith: string | null;
-  /** True once a file made with another sign-in code was found, and left unused. */
+  /**
+   * True when nothing shows that the sign-ins were made with today's code: they were made with another, or the file is
+   * missing, damaged or has no mark. It is then left unused. Every start writes the mark, so a restart never comes here.
+   */
   codeChanged = false;
 
   constructor(path: string, now: () => number, madeWith: string | null = null) {
@@ -24,6 +27,7 @@ export class SessionFile {
 
   load(): Map<string, number> {
     const sessions = new Map<string, number>();
+    this.codeChanged = this.madeWith !== null;
     let raw: string;
     try {
       raw = readFileSync(this.path, "utf8");
@@ -37,8 +41,8 @@ export class SessionFile {
       return sessions;
     }
     if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) return sessions;
-    const kept = (parsed as Record<string, unknown>).madeWith;
-    if (this.madeWith !== null && kept !== undefined && kept !== this.madeWith) { this.codeChanged = true; return sessions; }
+    if (this.madeWith !== null && (parsed as Record<string, unknown>).madeWith !== this.madeWith) return sessions;
+    this.codeChanged = false;
     const now = this.now();
     for (const [key, value] of Object.entries(parsed as Record<string, unknown>)) {
       if (!HEX_KEY.test(key)) continue;
@@ -63,7 +67,8 @@ export class SessionFile {
     for (const [key, expiry] of valid.slice(0, MAX_SESSIONS)) entries[key] = expiry;
     const temp = join(dirname(this.path), `.${basename(this.path)}.${randomBytes(8).toString("hex")}.tmp`);
     try {
-      writeFileSync(temp, JSON.stringify(entries) + "\n", { mode: 0o600 });
+      // On the disk before it takes the old one's place, so that a power cut does not leave it empty.
+      writeFileSync(temp, JSON.stringify(entries) + "\n", { mode: 0o600, flush: true });
       renameSync(temp, this.path);
       return true;
     } catch {

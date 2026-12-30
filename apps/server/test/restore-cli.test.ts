@@ -15,7 +15,11 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { backupRecord } from "../src/record/backup-cli.ts";
 import { restoreRecord } from "../src/record/restore-cli.ts";
-import { RecordStore } from "../src/index.ts";
+import { RecordStore, startServer } from "../src/index.ts";
+import { PasskeyStore } from "../src/auth/passkeys.ts";
+
+// The days and hours below are those of London, wherever this runs.
+process.env.TZ = "Europe/London";
 
 function makeRecord(dataDir: string, text: string): void {
   const rec = new RecordStore({ path: join(dataDir, "record.sqlite") });
@@ -177,6 +181,49 @@ test("a backup that is not a database is refused and leaves the data folder unch
     assert.throws(() => restoreRecord(badExtension, target, new Date("2026-12-16T10:00:00Z")));
     assert.deepEqual(readdirSync(target), []);
     assert.equal(readFileSync(bogus, "utf8"), "this is not a database");
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("a restored copy that fails its check is taken away, and the old record is put back", () => {
+  const root = tempRoot();
+  try {
+    for (const old of [true, false]) {
+      const [source, backups, target] = ["source", "backups", "data"].map((name) => join(root, `${name}-${old}`)) as [string, string, string];
+      for (const dir of [source, backups, target]) mkdirSync(dir);
+      makeRecord(source, "Use oak flooring.");
+      if (old) makeRecord(target, "Use pine flooring.");
+      writeFileSync(join(target, "sessions.json"), "{}");
+      const backup = backupRecord(source, backups, new Date("2026-12-15T09:00:00Z"));
+      const result = restoreRecord(backup.file, target, new Date("2026-12-16T10:00:00Z"), (from, to) => { writeFileSync(to, readFileSync(from).subarray(0, 5000)); });
+      assert.equal(result.ok, false);
+      assert.equal(result.kept, null);
+      assert.ok(result.problems.length > 0);
+      assert.deepEqual(readdirSync(target).sort(), old ? ["record.sqlite", "sessions.json"] : ["sessions.json"]);
+      if (old) assert.deepEqual(decisionTexts(join(target, "record.sqlite")), ["Use pine flooring."]);
+    }
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("a Face ID that was taken away since the backup does not come back with it", async () => {
+  const root = tempRoot();
+  try {
+    const [data, backups] = [join(root, "data"), join(root, "backups")];
+    mkdirSync(backups);
+    let s = await startServer({ dataDir: data, port: 0 });
+    new PasskeyStore(s.store.db).add({ credentialId: "lost-phone", publicKeyJwk: "{}", signCount: 0, name: "Lost phone" });
+    await s.close();
+    const backup = backupRecord(data, backups, new Date("2026-12-15T09:00:00Z"));
+    s = await startServer({ dataDir: data, port: 0 });
+    new PasskeyStore(s.store.db).retire("lost-phone");
+    await s.close();
+    assert.equal(restoreRecord(backup.file, data, new Date("2026-12-16T10:00:00Z")).ok, true);
+    s = await startServer({ dataDir: data, port: 0 });
+    assert.deepEqual(new PasskeyStore(s.store.db).active(), []);
+    await s.close();
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

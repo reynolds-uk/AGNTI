@@ -206,7 +206,7 @@ One row per question in a conversation, with its answer. Deleting a conversation
 | `problem` | Why it failed, in plain words, up to 500 characters. |
 | `ai`, `ai_name`, `ai_model` | Which AI answered, what it was called then, and its model. |
 | `ai_notes` | 1 when that AI could read your notes, else 0. |
-| `sources` | The notes it was shown: a list of each one's number in the answer and its item. The notes' words are not copied here. |
+| `sources` | The notes it was shown: a list of each one's number in the answer and its item. The notes' words are not copied here. The word `web` stands here alone when the answer was looked up on the web. |
 | `earlier` | The earlier turns of the conversation it was shown, by their number. |
 | `used` | The numbers the answer cites. |
 | `asked_at`, `ended_at` | When it was asked and when the answer ended. |

@@ -11,6 +11,9 @@ import { ScheduleStore } from "../src/jobs/schedules.ts";
 import { stage4Route } from "../src/http/stage4-routes.ts";
 import type { Stage4Deps } from "../src/http/stage4-routes.ts";
 
+// The days and hours below are those of London, wherever this runs.
+process.env.TZ = "Europe/London";
+
 const NOW = new Date("2026-12-16T12:00:00Z");
 const H = { "Content-Type": "application/json", "X-AGNTI": "1" };
 
@@ -245,6 +248,7 @@ test("unexpected query words on the server's brief and today routes are ignored"
       running: [],
       stuck: [],
       commitments: [],
+      zone: "Europe/London",
     });
   } finally {
     if (server) await server.close();

@@ -313,7 +313,7 @@ test("a promise overdue by a second and one overdue by a year are both marked ov
   };
 
   assert.deepEqual(todayLines(input, justAfterMidnight).map((line) => line.words), [
-    "Last year · Overdue · Due 16th December",
+    "Last year · Overdue · Due 16th December 2025",
     "Last night · Overdue · Due the 15th",
     "Today · Due today",
   ]);

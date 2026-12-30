@@ -3,7 +3,7 @@ interface ZonedParts {
   hour: number;
 }
 
-function zonedParts(value: Date | string, tz: string): ZonedParts | null {
+function zonedParts(value: Date | string, tz?: string): ZonedParts | null {
   const ms =
     typeof value === "string"
       ? value.trim() === ""
@@ -44,8 +44,8 @@ function zonedParts(value: Date | string, tz: string): ZonedParts | null {
   return { date: `${year}-${month}-${day}`, hour: Number(hour) };
 }
 
-/** The calendar date of an instant in a time zone, or null when it cannot be read. */
-export function briefDay(value: Date | string, tz = "Europe/London"): string | null {
+/** The calendar date of an instant on this computer's clock, or in the zone that is named; null when it cannot be read. */
+export function briefDay(value: Date | string, tz?: string): string | null {
   return zonedParts(value, tz)?.date ?? null;
 }
 
@@ -53,7 +53,7 @@ export function briefDue(
   lastSentIso: string | null,
   now: Date,
   atHour = 7,
-  tz = "Europe/London",
+  tz?: string,
 ): boolean {
   const current = zonedParts(now, tz);
   if (current === null || current.hour < atHour) return false;

@@ -4,7 +4,7 @@ export type ChatEvent =
   /** The number the question is kept under. `unseen`: the AI that answers was not shown the question before it. */
   | { type: "turn"; id: number; unseen: boolean }
   /** Who is answering, sent only when it is not the local AI. */
-  | { type: "by"; name: string; outside: boolean; notes: boolean }
+  | { type: "by"; name: string; outside: boolean; notes: boolean; /** It looks on the web. */ web?: true }
   | { type: "sources"; sources: unknown[] }
   | { type: "delta"; text: string }
   | { type: "done"; used: number[] }
@@ -50,8 +50,9 @@ function cleanEvent(input: unknown): ChatEvent | null {
       const name = field(obj, "name");
       const outside = field(obj, "outside");
       const notes = field(obj, "notes");
+      const web = field(obj, "web");
       if (!name.ok || typeof name.value !== "string") return null;
-      return { type: "by", name: name.value, outside: outside.ok && outside.value === true, notes: notes.ok && notes.value === true };
+      return { type: "by", name: name.value, outside: outside.ok && outside.value === true, notes: notes.ok && notes.value === true, ...(web.ok && web.value === true ? { web: true } : {}) };
     }
     case "sources": {
       const sources = field(obj, "sources");

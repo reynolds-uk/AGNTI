@@ -32,7 +32,8 @@ export function parseStanding(v: unknown): StandingView | null {
 export const STANDING_TITLE = "Standing jobs";
 export const STANDING_NEW = "New standing job";
 export const STANDING_OFFER = "You ask for something once, and AGNTI does it again at the time you set. What it writes waits for you on Today.";
-export const STANDING_ONCE = "It runs once now, so you can see what it gives. After that it runs by itself.";
+/** Said before it is made. Only one runs at a time, and one that never worked does not run by itself. */
+export const onceWords = (jobs: readonly StandingJob[]): string => `${jobs.some((j) => j.running) ? "Another one is running, so press Run it now on this one when that is done." : "It runs once now, so you can see what it gives."} When it has worked once, it runs by itself.`;
 export const STANDING_END_BODY = "It will not run again. What it wrote stays in Chat.";
 
 export const DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"].map((label, i) => ({ value: String((i + 1) % 7), label }));
@@ -95,13 +96,23 @@ const at = (iso: string, now: Date): string => {
   return `${day} at ${clock(d)}`;
 };
 
+/** What comes after a run that did not work. */
+function thenWords(j: StandingJob, now: Date): string {
+  if (j.nextRunAt === null) return "It does not run by itself until it has worked once. Press Run it now to try again.";
+  if (j.paused) return "It is paused, and does not run until you let it.";
+  return Date.parse(j.nextRunAt) <= now.getTime() ? "AGNTI tries again as soon as it can." : `AGNTI tries again ${at(j.nextRunAt, now)}.`;
+}
+
 /** How it stands, in one line, and whether that is bad news. */
 export function stateWords(j: StandingJob, now: Date): { words: string; bad: boolean } {
   if (j.running) return { words: `${j.aiName} is working on it now.`, bad: false };
-  if (j.problem !== null) return { words: `It did not work ${j.lastAt === null ? "" : at(j.lastAt, now)}. ${j.problem}`.replace(" .", "."), bad: true };
+  if (j.problem !== null) return { words: `It did not work ${j.lastAt === null ? "" : at(j.lastAt, now)}. ${j.problem} ${thenWords(j, now)}`.replace(" .", "."), bad: true };
   if (j.paused) return { words: "Paused. It does not run until you let it.", bad: false };
-  if (j.nextRunAt === null) return { words: "It has not run yet. Run it once to start it.", bad: false };
-  return { words: `Last ran ${j.lastAt === null ? "" : at(j.lastAt, now)}. Next ${at(j.nextRunAt, now)}.`, bad: false };
+  if (j.nextRunAt === null) return { words: "It has not run yet. Press Run it now to start it.", bad: false };
+  const last = `Last ran ${j.lastAt === null ? "" : at(j.lastAt, now)}.`;
+  // Its time has passed while another one was running, or while the computer was off.
+  if (Date.parse(j.nextRunAt) <= now.getTime()) return { words: `${last} It was due ${at(j.nextRunAt, now)}, and runs as soon as it can.`, bad: false };
+  return { words: `${last} Next ${at(j.nextRunAt, now)}.`, bad: false };
 }
 
 /** "Every Monday at 07:00, from the web", by the AI chosen for it */

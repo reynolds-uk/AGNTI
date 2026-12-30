@@ -3,6 +3,9 @@ import assert from "node:assert/strict";
 
 import { checkScheduleForm, costLine, ruleWords, scheduleLine } from "../src/schedule-model.ts";
 
+// The days and hours below are those of London, wherever this runs.
+process.env.TZ = "Europe/London";
+
 const validForm = {
   title: "Read the record",
   lane: "research",

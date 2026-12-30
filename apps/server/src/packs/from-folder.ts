@@ -620,7 +620,8 @@ export function scanNote(text: string, kind = "note", { paragraphs = false }: { 
     if (item) {
       flush();
       let first = item[1].trim();
-      const box = /^\[[^\]]\]\s*(.*)$/.exec(first);
+      // A link whose words are one letter, "[a](...)", is no box.
+      const box = /^\[[^\]]\](?![(\[])\s*(.*)$/.exec(first);
       if (box) first = `${paragraphs && hasWords(box[1]) ? (/^\[ \]/.test(first) ? "To do: " : /^\[x\]/i.test(first) ? "Done: " : "") : ""}${box[1].trim()}`;
       current = {
         line: i + 1,

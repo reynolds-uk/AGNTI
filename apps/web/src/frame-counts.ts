@@ -3,6 +3,7 @@ import { needsYouCount } from "./work-model.ts";
 import type { JobRow } from "./work-model.ts";
 import type { Approval } from "./work-api.ts";
 import type { Tab } from "./frame-model.ts";
+import { dayThere } from "./day-there.ts";
 
 /** The largest count a frame badge shows before it reads as over the limit. */
 export const FRAME_BADGE_LIMIT = 9;
@@ -178,7 +179,7 @@ export function frameCounts(input: unknown, ...args: unknown[]): FrameTabCounts 
   const out: FrameTabCounts = {};
 
   const commitments = arrayField(todaySource, "commitments");
-  const due = dueCount(commitments, when);
+  const due = dueCount(commitments, dayThere(when, readField(todaySource, "zone")));
   if (due !== null && due > 0) out.today = due;
 
   const jobList = arrayField(workSource, "jobs");

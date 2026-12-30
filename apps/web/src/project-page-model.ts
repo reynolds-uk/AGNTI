@@ -19,6 +19,8 @@ import {
   projectDueWords, projectJobLineWords,
 } from "./project-page-words.ts";
 
+import { dayThere } from "./day-there.ts";
+
 export * from "./project-page-words.ts";
 
 export const PROJECT_PAGE_GROUP_LIMIT = 5;
@@ -41,6 +43,8 @@ export interface ProjectPageReply {
   recent: ProjectItem[];
   jobs: ProjectPageJobs;
   lastChanged: string;
+  /** The time zone of the computer that AGNTI runs on: its day decides what is due. */
+  zone?: string;
 }
 
 export interface ProjectPageHeader {
@@ -254,6 +258,7 @@ export function parseProjectPageReply(value: unknown): ProjectPageReply | null {
     recent,
     jobs,
     lastChanged,
+    ...(typeof value.zone === "string" ? { zone: value.zone } : {}),
   };
   return parsed;
 }
@@ -307,8 +312,9 @@ export function projectPageGroups(
   const duePromises = Array.isArray(reply?.due) ? [...reply.due] : [];
   duePromises.sort((a, b) => a.due.localeCompare(b.due) || a.id - b.id);
   if (duePromises.length > 0) {
+    const day = dayThere(now, reply.zone);
     const lines: ProjectPageLine[] = duePromises.map((promise) => {
-      const words = projectDueWords(promise.due, now);
+      const words = projectDueWords(promise.due, day);
       return {
         key: `due:${promise.id}`,
         title: promise.text.trim() === "" ? "A promise" : promise.text,

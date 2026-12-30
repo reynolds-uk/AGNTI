@@ -2,6 +2,7 @@
 // due. Read from the record; no model is asked here.
 import type { RecordStore } from "../record/record.ts";
 import { attentionWithPromiseActions } from "../record/promise-actions.ts";
+import { dayKey } from "../../../../packages/shared/src/day.ts";
 import { newSince, readBrief } from "./project-brief.ts";
 import type { BriefPart } from "./project-brief.ts";
 
@@ -22,12 +23,11 @@ export interface Stand {
 }
 
 type Row = Record<string, unknown>;
-const dayOf = (d: Date): string => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 
 export function across(store: RecordStore, now: Date): Stand[] {
   const { db } = store;
   const dueIn = new Map<number, number>();
-  const today = dayOf(now);
+  const today = dayKey(now);
   const due = attentionWithPromiseActions(db, now.toISOString()).commitments.filter((c) => c.due !== null && c.due <= today).map((c) => c.id);
   for (const r of db.prepare("SELECT r.project_id AS p FROM json_each(?) j JOIN records r ON r.id = j.value WHERE r.project_id IS NOT NULL").all(JSON.stringify(due)) as Row[]) {
     dueIn.set(Number(r.p), (dueIn.get(Number(r.p)) ?? 0) + 1);

@@ -6,6 +6,9 @@ import {
   runsInMonth,
 } from "../src/schedule-cost.ts";
 
+// The days and hours below are those of London, wherever this runs.
+process.env.TZ = "Europe/London";
+
 test("daily 06:30 runs 31 times in December 2026", () => {
   const schedule = { kind: "daily", hour: 6, minute: 30 } as const;
   assert.equal(runsInMonth(schedule, 2026, 12), 31);

@@ -1,5 +1,6 @@
 // Feedback in the record: one row per "this was wrong" from the owner.
 import type { DatabaseSync } from "node:sqlite";
+import { withoutNull } from "./record.ts";
 
 export type FeedbackKind = "answer" | "job" | "screen";
 
@@ -100,7 +101,7 @@ function toFeedback(r: Row): Feedback {
 function text(value: unknown, max: number, label: string): string | null {
   if (value === undefined) return null;
   if (typeof value !== "string") throw new Error(`${label} must be text`);
-  const trimmed = value.trim();
+  const trimmed = withoutNull(value).trim();
   if (Array.from(trimmed).length > max) {
     throw new Error(`${label} is longer than ${max} characters`);
   }
@@ -160,6 +161,20 @@ export class FeedbackStore {
       error.name = "FeedbackLimit";
       throw error;
     }
+    // What was wrong and what it was about are kept together or not at all, so that trying again does not make two.
+    this.db.exec("BEGIN IMMEDIATE");
+    try {
+      const id = this.insert(kind, about, note, now, asked, answered, model);
+      this.db.exec("COMMIT");
+      return this.get(id)!;
+    } catch (e) {
+      // A disk that is full has ended it already, and that is what is told then.
+      if (this.db.isTransaction) this.db.exec("ROLLBACK");
+      throw e;
+    }
+  }
+
+  private insert(kind: FeedbackKind, about: string | null, note: string | null, now: string, asked: string | null, answered: string | null, model: string | null): number {
     const result = this.db.prepare(`
       INSERT INTO feedback (kind, about, note, created_at)
       VALUES (?, ?, ?, ?)
@@ -172,7 +187,7 @@ export class FeedbackStore {
         VALUES (?, ?, ?, ?)
       `).run(id, asked, answered, model);
     }
-    return this.get(id)!;
+    return id;
   }
 
   get(id: number): Feedback | null {
@@ -289,7 +304,7 @@ export function listMisses(db: DatabaseSync, opts: { since?: string } = {}): Mis
   let rows = database.prepare("SELECT * FROM feedback ORDER BY created_at DESC, id DESC").all() as Row[];
   const since = own(opts, "since");
   if (typeof since === "string") {
-    const from = Date.parse(`${since}T00:00:00.000Z`);
+    const from = Date.parse(`${since}T00:00:00.000`);
     rows = rows.filter((row) => {
       const at = Date.parse(String(row.created_at));
       return Number.isNaN(at) || at >= from;

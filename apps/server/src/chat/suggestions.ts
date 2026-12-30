@@ -101,7 +101,7 @@ function pickPromise(
     promises.push({
       id,
       text,
-      due: dueDate(text, base),
+      due: actions.get(id)?.due ?? dueDate(text, base),
       savedMs: finiteSaved,
     });
   }

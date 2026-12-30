@@ -110,7 +110,8 @@ function readFiles(db: DatabaseSync, value: unknown): ReadFile[] {
     const text = withoutNull(raw);
     const report: BringInFile = { name: label, notes: 0, leftOut: 0, tooLong: 0, already: 0, why: null };
     const whole = (why: BringInWhy): ReadFile => ({ label, text, notes: [], report: { ...report, why } });
-    if (!isNotesFile(label)) return whole("kind");
+    // A name that is longer than a label has lost its ending there.
+    if (!isNotesFile(label) && !isNotesFile(name)) return whole("kind");
     if (Buffer.byteLength(raw) > BRING_IN_LIMITS.fileBytes) return whole("big");
     if (tangled(text)) return whole("tangled");
     const hash = sha(text);

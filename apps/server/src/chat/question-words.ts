@@ -1,6 +1,8 @@
 // T22-02: turning a question asked in plain words into the words worth searching for.
 // Plain software only: no model, no package, no network.
 
+import { wordsIn } from "../record/record.ts";
+
 const STOP_WORDS = new Set<string>([
   "a", "about", "after", "again", "all", "also", "am", "an", "and", "any", "are", "as", "at",
   "be", "because", "been", "before", "being", "between", "both", "but", "by",
@@ -40,7 +42,7 @@ export function isFramingWord(word: string): boolean {
 
 /** Splits text into lowercase words of letters and numbers, dropping punctuation. */
 export function tokenize(text: string): string[] {
-  return text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
+  return wordsIn(text);
 }
 
 /** The content words of a natural question, in order, without repeats or filler. */

@@ -94,10 +94,9 @@ function coseKey(x: Uint8Array, y: Uint8Array): Uint8Array {
   );
 }
 
-function makeRegistration(overrides: Overrides = {}) {
+function makeRegistration(overrides: Overrides = {}, credentialId = Buffer.from("test-credential-id")) {
   const { privateKey, publicKey } = generateKeyPairSync("ec", { namedCurve: "P-256" });
   const jwk = publicKey.export({ format: "jwk" }) as { x: string; y: string };
-  const credentialId = Buffer.from("test-credential-id");
   const authData = concat([
     createHash("sha256")
       .update(overrides.rpId ?? RP_ID)
@@ -306,4 +305,12 @@ test("refuses a sign count that did not rise", () => {
     () => checkAssertion(assertion(registration.privateKey, { signCount: 0 }), key, expect),
     /sign count did not rise/,
   );
+});
+
+test("a passkey is only taken with an id that can be written down and taken away again", () => {
+  for (const [size, taken] of [[0, false], [1, true], [1023, true], [1024, false], [1100, false]] as const) {
+    const { input } = makeRegistration({}, Buffer.alloc(size, 7));
+    if (taken) assert.match(readRegistration(input, expect).credentialId, /^[A-Za-z0-9_-]{1,1400}$/);
+    else assert.throws(() => readRegistration(input, expect), /credential id/, `${size} bytes`);
+  }
 });

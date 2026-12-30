@@ -5,7 +5,7 @@ import type { RecordStore } from "../record/record.ts";
 import type { Chosen, Answerer } from "../ais/answerer.ts";
 import { ModelError } from "../model/client.ts";
 import { ERROR_WORDS } from "../chat/events.ts";
-import { closedTurns, Conversations, mayRead } from "../chat/conversations.ts";
+import { closedTurns, Conversations, fromTheWeb, mayRead } from "../chat/conversations.ts";
 import type { TurnBy } from "../chat/conversations.ts";
 import { dayOf, openItems } from "../chat/whole-picture.ts";
 import { NOT_FROM_THE_WEB, briefFor, newSince, readBrief, readLines, material, saveBrief } from "./project-brief.ts";
@@ -27,6 +27,8 @@ export interface KeeperDeps {
   now: () => Date;
   /** Whether asking this AI costs nothing more: the local one, or a tool that says it is signed in to a plan. */
   onPlan: (id: string) => Promise<boolean>;
+  /** The calendars an AI may be told of. What was said with another one in it is not read for a brief. */
+  calendars?: (outside: boolean) => string[];
 }
 
 export interface BriefView {
@@ -146,7 +148,7 @@ export class BriefKeeper {
   private gather(project: { id: number; name: string }, by: Answerer): ReturnType<typeof material> {
     const { store } = this.d;
     const now = this.d.now();
-    const who: TurnBy = { id: by.id, name: by.name, model: by.model, notes: by.notes };
+    const who: TurnBy = { id: by.id, name: by.name, model: by.model, notes: by.notes, calendars: this.d.calendars?.(by.outside) ?? [] };
     const items = openItems(store, [project.id], 5_000).map((i) => {
       const heading = / › (.*):\d+$/s.exec(i.passage ?? "")?.[1];
       const file = i.source.kind === "file" || i.source.kind === "pack";
@@ -158,7 +160,8 @@ export class BriefKeeper {
       const all = kept.turns(chat_id);
       // An answer that rests on a note that was closed since can repeat it.
       const closed = closedTurns(store, all);
-      return all.filter((t) => t.projectId === project.id && t.state === "done" && !closed.has(t.id) && mayRead(who, project.id, t));
+      const web = fromTheWeb(all);
+      return all.filter((t) => t.projectId === project.id && t.state === "done" && !closed.has(t.id) && !web.has(t.id) && mayRead(who, project.id, t));
     }).map((t) => ({ id: t.id, at: dayOf(t.askedAt, now), asked: t.asked, answer: t.answer.replace(/ ?\[\d+(?:, ?\d+)*\]/g, "") }));
     const top = (sql: string): number => Number((store.db.prepare(sql).get(project.id) as { n: number | null }).n ?? 0);
     return material(project.name, dayWords(now), briefFor(store, project.id, who)?.lines ?? [], items, turns, by.outside ? OUTSIDE_READS : LOCAL_READS, {

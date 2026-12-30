@@ -86,9 +86,10 @@ export class ApprovalStore {
     return r ? toApproval(r) : null;
   }
 
+  /** Those that can still be answered. When the job was stopped there is nothing left to say yes to. */
   waiting(nowIso: string): Approval[] {
     const rows = this.db
-      .prepare("SELECT * FROM approvals WHERE state = 'waiting' ORDER BY created_at ASC, rowid ASC")
+      .prepare("SELECT * FROM approvals WHERE state = 'waiting' AND job_id NOT IN (SELECT id FROM jobs WHERE status IN ('stopping', 'stopped', 'passed', 'failed')) ORDER BY created_at ASC, rowid ASC")
       .all() as Row[];
     const now = Date.parse(nowIso);
     return rows.map(toApproval).filter((a) => Date.parse(a.expiresAt) > now);

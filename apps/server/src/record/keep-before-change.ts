@@ -3,6 +3,7 @@
 import { existsSync, readdirSync, rmSync, statSync, statfsSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
+import { stampHere } from "../../../../packages/shared/src/day.ts";
 import { backupTo } from "./backup.ts";
 import { MIGRATIONS } from "./schema.ts";
 
@@ -45,7 +46,7 @@ export function keepBeforeChange(file: string, now: Date = new Date()): string |
     if (space.bavail * space.bsize < statSync(file).size * 2) {
       throw new Error("There is not enough free space to copy your record, and this version changes how it is stored. Free some space and start AGNTI again. Your record was not changed");
     }
-    const copy = join(folder, `${start}${now.toISOString().slice(0, 19).replace(/[-:]/g, "").replace("T", "-")}.sqlite`);
+    const copy = join(folder, `${start}${stampHere(now)}${String(now.getSeconds()).padStart(2, "0")}.sqlite`);
     backupTo(db, copy);
     if (!wholeCopy(copy, version)) {
       // Nobody should come to rely on it.

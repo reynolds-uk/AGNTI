@@ -6,10 +6,10 @@ import { dayWords } from "../brief/keeper.ts";
 import type { BriefKeeper } from "../brief/keeper.ts";
 import { OUTSIDE_WORDS_OF_NOTES, wholePicture } from "./whole-picture.ts";
 import type { Picture } from "./whole-picture.ts";
-import { buildMessages, LOCAL_MAX_QUESTION, MAX_QUESTION, outsidePrompt } from "./prompt.ts";
+import { buildMessages, EARLIER_FROM_THE_WEB, LOCAL_MAX_QUESTION, LOOK_ON_THE_WEB, MAX_QUESTION, outsidePrompt } from "./prompt.ts";
 import { chatOffWords, chatSettings } from "./settings.ts";
 import type { ChatSettings } from "./settings.ts";
-import { Conversations, CUT_BY_RESTART, earlierFor, MAX_ANSWER, mayRead } from "./conversations.ts";
+import { Conversations, CUT_BY_RESTART, earlierFor, fromTheWeb, MAX_ANSWER, mayRead, notShown, webTurns } from "./conversations.ts";
 import type { Turn, TurnBy } from "./conversations.ts";
 import type { TurnFile } from "./files.ts";
 import { hasPicture, MAX_FILES, OUTSIDE_WORDS, readFiles, withFiles, wordsIn } from "./files.ts";
@@ -18,6 +18,7 @@ import { validCitations, stripInvalid } from "./citations.ts";
 import { streamChat, ModelError } from "../model/client.ts";
 import type { Answerer, Chosen } from "../ais/answerer.ts";
 import { LOCAL_ID } from "../ais/store.ts";
+import type { Told } from "../calendar/told.ts";
 
 const CONVERSATION_ID = /^[A-Za-z0-9-]{1,64}$/;
 
@@ -39,6 +40,10 @@ export interface ChatState {
   keeper?: BriefKeeper;
   /** The AI the owner chose for Chat. Left out, the local AI answers. */
   pick?: () => Chosen;
+  /** An AI by its id, for a question that is put to that one and no other. */
+  named?: (id: string) => Chosen;
+  /** What an AI may be told of the owner's calendars. */
+  calendar?: (outside: boolean, now: Date) => Told | null;
 }
 
 /** The local AI, or the one the owner chose. */
@@ -53,7 +58,9 @@ export function chosenFor(chat: ChatState): Chosen {
   return localAnswerer(chat);
 }
 
-const NO_NOTES: Picture = { text: "", sources: [], words: 0, budget: 0, rests: [] };
+const FILES_OR_WEB = "Files don't go to the web: a search could hold what is in them. Take them away, or turn Web off.";
+
+const NO_NOTES: Picture = { text: "", sources: [], words: 0, budget: 0, rests: [], calendars: [] };
 
 /** Reads the settings once, when the server starts. A bad setting turns chat off instead of stopping the server. */
 export function createChatState(env: Record<string, string | undefined> = process.env): ChatState {
@@ -167,7 +174,7 @@ export async function handleChat(deps: ChatDeps, body: unknown, res: ServerRespo
   const keys = bodyKeys(body);
   if (keys === null) return jsonError(res, 400, "send a JSON object");
   for (const key of keys) {
-    if (key !== "question" && key !== "conversationId" && key !== "projectId" && key !== "instead" && key !== "files" && key !== "to") return jsonError(res, 400, "unexpected field");
+    if (key !== "question" && key !== "conversationId" && key !== "projectId" && key !== "instead" && key !== "files" && key !== "to" && key !== "web") return jsonError(res, 400, "unexpected field");
   }
   const rawQuestion = own(body, "question");
   const question = typeof rawQuestion === "string" ? rawQuestion.replace(/\u0000/g, "").trim() : "";
@@ -196,7 +203,15 @@ export async function handleChat(deps: ChatDeps, body: unknown, res: ServerRespo
   if (typeof given === "string") return jsonError(res, 400, given);
 
   const chat = deps.chat;
-  const chosen = chosenFor(chat);
+  const web = own(body, "web") ?? false;
+  if (typeof web !== "boolean") return jsonError(res, 400, "web must be yes or no");
+  const to = own(body, "to");
+  // The app says which AI looks on the web before it sends, and that one is asked, whoever answers in Chat by now.
+  if (web && typeof to !== "string") return jsonError(res, 400, "to must name the AI that looks on the web");
+  const chosen = web && chat.named !== undefined ? chat.named(to as string) : chosenFor(chat);
+  if (web && (!chosen.ok || chosen.answerer.web !== true || chosen.answerer.id !== to)) {
+    return changed(res, `${chosen.ok ? chosen.answerer.name || "The local AI" : chosen.name || "This AI"} can't look on the web from here now. Nothing was sent.${chosen.ok ? "" : ` ${chosen.reason}`}`);
+  }
   const refuse = (kind: "off" | "busy", message: string, other?: string): void => {
     startNdjson(res);
     writeEvent(res, { type: "error", kind, message, ...(other === undefined ? {} : { other }) });
@@ -210,11 +225,12 @@ export async function handleChat(deps: ChatDeps, body: unknown, res: ServerRespo
     return jsonError(res, 400, `This is longer than the local AI can read. Keep it to ${limit.toLocaleString("en-GB")} characters, or choose another AI.`);
   }
   const instead = typeof rawInstead === "number" ? rawInstead : null;
+  if (web && (rawFiles !== undefined || (instead !== null && keptFor(chat, deps.store).turns(conversationId).some((t) => t.id === instead && t.files.length > 0)))) return jsonError(res, 400, FILES_OR_WEB);
   // A question tried again brings its files along, when the app no longer has them.
   const files = given.length > 0 || instead === null ? given : againFiles(keptFor(chat, deps.store), conversationId, instead, question);
   if (expected !== null && files.length !== expected) return changed(res, "This question was changed or deleted on another device, so its files are not here. Add them and ask again.");
   // The app names who it said the files would go to. The choice may have been changed since, on another device.
-  if (files.length > 0 && own(body, "to") !== by.id) {
+  if (files.length > 0 && to !== by.id) {
     const now = by.id === LOCAL_ID ? "The local AI" : by.name;
     return changed(res, `${now} answers in Chat now. Nothing was sent. Try again to send this question and its files to ${by.id === LOCAL_ID ? "the local AI" : by.name}.`);
   }
@@ -229,7 +245,7 @@ export async function handleChat(deps: ChatDeps, body: unknown, res: ServerRespo
   try {
     // Nothing is listened to on the connection: a write to an app that has gone is dropped, and the answer goes on.
     res.on("error", () => {});
-    const end = await answerTurn(chat, deps.store, by, { question, conversationId, place: projectId ?? null, instead, files, lane: "running" }, (event) => { startNdjson(res); writeEvent(res, event); });
+    const end = await answerTurn(chat, deps.store, by, { question, conversationId, place: projectId ?? null, instead, files, lane: "running", ...(web ? { web, told: LOOK_ON_THE_WEB } : {}) }, (event) => { startNdjson(res); writeEvent(res, event); });
     if (end === "full") return jsonError(res, 409, FULL);
     if (!res.headersSent) jsonError(res, 500, "something went wrong");
     else if (!res.writableEnded) res.end();
@@ -247,7 +263,7 @@ export interface TurnAsk {
   lane: "running" | "standing";
   /** What the AI is told beside its usual instructions. */
   told?: string;
-  /** Look things up on the web. */
+  /** Look things up on the web. It is then given no notes, no files, and of its conversation only what it looked up before. */
   web?: boolean;
 }
 
@@ -263,22 +279,29 @@ function ownRuns(turns: Turn[], question: string): Turn[] {
 
 /** Asks one question of one AI, and keeps it with its answer. "full" when the conversation takes no more, and then nothing was asked. */
 export async function answerTurn(chat: ChatState, store: RecordStore, by: Answerer, o: TurnAsk, emit: (event: Parameters<typeof encodeEvent>[0]) => void): Promise<"full" | { turnId: number | null; state: "done" | "stopped" | "failed"; problem: string | null }> {
-  const { question, conversationId, place, instead, files } = o;
+  const { question, conversationId, place, instead } = o;
+  // Notes or the web, never both. It is held here, whatever the one who asks says of the AI or sends along.
+  const web = o.web === true;
+  const now = new Date();
+  // An AI that looks on the web, or that may not read notes, is told nothing of a calendar either.
+  const calendar = by.notes && !web ? chat.calendar?.(by.outside, now) ?? null : null;
+  const who: TurnBy = { id: by.id, name: by.name, model: by.model, notes: by.notes && !web, calendars: calendar?.ids ?? [], ...(web ? { web } : {}) };
+  const files = web ? [] : o.files;
   const most = wordsLimit(by.id);
   let turnId: number | null = null;
   let kept: Conversations | null = null;
   let answer = "";
   let offered = 0;
   // Numbers in brackets mean notes only to an AI that was shown some.
-  const written = (): string => (by.notes ? stripInvalid(answer, offered) : answer);
+  const written = (): string => (who.notes ? stripInvalid(answer, offered) : answer);
   try {
     kept = keptFor(chat, store);
-    const who: TurnBy = { id: by.id, name: by.name, model: by.model, notes: by.notes };
-    const turns = o.web === true ? ownRuns(kept.turns(conversationId), question) : kept.turns(conversationId);
+    const all = kept.turns(conversationId);
+    const turns = !web ? all : o.lane === "standing" ? ownRuns(all, question) : webTurns(all, who, place);
     const local = by.id === LOCAL_ID;
     // An AI that may not see the notes is not shown them, and the record is not even searched for it.
-    const pack = by.notes ? wholePicture(store, {
-      question, projectId: place, who, now: new Date(), chatId: conversationId,
+    const pack = who.notes ? wholePicture(store, {
+      question, projectId: place, who, now, chatId: conversationId, calendar,
       words: local ? chat.settings?.contextWords ?? 600 : OUTSIDE_WORDS_OF_NOTES,
       before: turns.filter((t) => t.id !== instead && mayRead(who, place, t)).map((t) => t.asked),
     }) : NO_NOTES;
@@ -289,13 +312,15 @@ export async function answerTurn(chat: ChatState, store: RecordStore, by: Answer
       pictures: by.pictures ? Math.max(0, MAX_FILES - files.filter((f) => f.type !== "text").length) : 0,
     });
     const messages = local ? buildMessages(question, pack, earlier.messages)
-      : buildMessages(question, pack, earlier.messages, outsidePrompt(by.notes, dayWords(new Date())));
-    if (o.told !== undefined) messages[0] = { ...messages[0]!, content: `${messages[0]!.content}\n\n${o.told}` };
+      : buildMessages(question, pack, earlier.messages, outsidePrompt(who.notes, dayWords(new Date())));
+    const told = [...(o.told === undefined ? [] : [o.told]), ...(earlier.turns.some((id) => fromTheWeb(all).has(id)) ? [EARLIER_FROM_THE_WEB] : [])];
+    if (told.length > 0) messages[0] = { ...messages[0]!, content: [messages[0]!.content, ...told].join("\n\n") };
     if (files.length > 0) messages.push(withFiles(messages.pop()!.content, files, { words: most, pictures: MAX_FILES }));
     const sources = pack.sources.map((source) => ({ ...source, at: store.get(source.id)?.importedAt ?? null }));
 
     offered = sources.length;
-    turnId = kept.ask(conversationId, question, who, place, pack.sources.map((s) => ({ n: s.n, id: s.id })), instead, earlier.turns, files, pack.rests);
+    turnId = kept.ask(conversationId, question, who, place, pack.sources.map((s) => ({ n: s.n, id: s.id })), instead, earlier.turns, files, pack.rests,
+      [...new Set([...pack.calendars, ...turns.filter((t) => earlier.turns.includes(t.id)).flatMap((t) => t.calendars)])]);
     if (turnId === null) return "full";
 
     const control = new AbortController();
@@ -305,15 +330,13 @@ export async function answerTurn(chat: ChatState, store: RecordStore, by: Answer
       cut: () => { kept!.end(mine, "failed", written(), [], CUT_BY_RESTART); control.abort(); },
     };
     chat[o.lane] = running;
-    const last = turns.filter((turn) => turn.id !== instead).at(-1);
-    emit({ type: "turn", id: turnId, unseen: last !== undefined && !mayRead(who, place, last) });
-    if (by.id !== LOCAL_ID) emit({ type: "by", name: by.name, outside: by.outside, notes: by.notes });
+    const last = all.filter((turn) => turn.id !== instead).at(-1);
+    emit({ type: "turn", id: turnId, unseen: notShown({ by: who, projectId: place, earlier: earlier.turns, calendars: [...(who.calendars ?? [])] }, last) });
+    if (by.id !== LOCAL_ID) emit({ type: "by", name: by.name, outside: by.outside, notes: who.notes, ...(web ? { web } : {}) });
     emit({ type: "sources", sources });
 
-    // What an AI looks up by itself is in words of its own making, so one that was given notes or files looks nothing up.
-    const mayLookUp = !by.notes && files.length === 0 && turns.every((t) => t.files.length === 0 || !earlier.turns.includes(t.id));
     try {
-      for await (const piece of by.stream(messages, control.signal, o.web === true ? true : mayLookUp ? "may" : false)) {
+      for await (const piece of by.stream(messages, control.signal, web)) {
         if (control.signal.aborted) break;
         const fits = piece.slice(0, MAX_ANSWER - answer.length);
         answer += fits;

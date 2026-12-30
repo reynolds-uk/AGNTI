@@ -203,7 +203,7 @@ function waitingApprovalIds(db: DatabaseSync | null, at: Date): Set<string> | nu
   if (db === null || typeof db.prepare !== "function") return null;
   try {
     const rows = db
-      .prepare("SELECT id FROM approvals WHERE state = 'waiting' AND expires_at > ?")
+      .prepare("SELECT id FROM approvals WHERE state = 'waiting' AND expires_at > ? AND job_id NOT IN (SELECT id FROM jobs WHERE status IN ('stopping', 'stopped', 'passed', 'failed'))")
       .all(at.toISOString()) as { id?: unknown }[];
     const ids = new Set<string>();
     for (const row of rows) if (typeof row.id === "string") ids.add(row.id);

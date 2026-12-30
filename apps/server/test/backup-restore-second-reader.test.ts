@@ -505,10 +505,7 @@ test("a backup or restore through a link that points into a repository is refuse
   assert.deepEqual(recordTexts(join(realData, "record.sqlite")), ["Use pine flooring."]);
 });
 
-const SECOND_CHECK_BROKEN =
-  "Flagged: when the restored copy fails its second check, restoreRecord leaves the old record renamed under its kept name and the failed copy as record.sqlite, and the CLI prints only check FAILED without saying the old record was moved.";
-// Flagged: when the restored copy fails its second check, restoreRecord leaves the old record renamed under its kept name and the failed copy as record.sqlite, and the CLI prints only check FAILED without saying the old record was moved.
-test("a copy that fails the second check leaves the old record in place and still opens", { skip: SECOND_CHECK_BROKEN }, (t) => {
+test("a copy that fails the second check leaves the old record in place and still opens", (t) => {
   const root = tempRoot(t);
   const source = join(root, "source");
   const backups = join(root, "backups");

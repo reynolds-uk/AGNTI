@@ -5,7 +5,9 @@ sidebar:
   order: 9
 ---
 
-Use a restore when the record is damaged or you need to go back to an earlier copy. Stop the server first. The command never deletes the old record or the backup: it checks the backup read-only, renames any old record beside the new one, copies the backup into place, removes an old `backup-marker.json` from the data folder, and checks the restored copy again.
+Use a restore when the record is damaged or you need to go back to an earlier copy. Stop the server first. The command never deletes the old record or the backup: it checks the backup read-only, renames any old record beside the new one, copies the backup into place, checks the restored copy, and then removes `backup-marker.json` and `sessions.json` from the data folder.
+
+After a restore every device signs in with the code again, and Face ID or Touch ID is set up again on each. A backup can hold a Face ID that you removed since, for example that of a lost phone, and it would work again otherwise.
 
 ## The command
 
@@ -33,9 +35,9 @@ Before touching the data folder it opens the backup read-only and runs `checkRec
 
 ## The old record is kept
 
-The command never deletes the old record or the backup. If `<data folder>/record.sqlite` already exists, it is renamed, not deleted, to `record-before-restore-YYYYMMDD-HHMM.sqlite` in the same folder, using UK time (`Europe/London`). If a file with that name already exists, the command refuses with `The file <name> already exists. Move it before restoring.` and does not overwrite it. You can move or keep that renamed file as your record of what was there before.
+The command never deletes the old record or the backup. If `<data folder>/record.sqlite` already exists, it is renamed, not deleted, to `record-before-restore-YYYYMMDD-HHMM.sqlite` in the same folder, using the time on this computer's clock. If a file with that name already exists, the command refuses with `The file <name> already exists. Move it before restoring.` and does not overwrite it. You can move or keep that renamed file as your record of what was there before.
 
-The backup is then copied into place as `<data folder>/record.sqlite` with owner read and write only (`600`), and the restored file is checked again. The backup file itself is only read and is never changed. If the restored file fails its second check, the old record is still in the data folder under its kept name.
+The backup is then copied into place as `<data folder>/record.sqlite` with owner read and write only (`600`), and the restored file is checked again. The backup file itself is only read and is never changed. If the restored file fails its second check, it is taken away and the old record is put back as `record.sqlite`, so nothing has changed.
 
 ## What it prints
 
@@ -47,7 +49,7 @@ restored, check ok, old record kept as record-before-restore-20261218-0930.sqlit
 
 If the backup or the restored file fails its check, it prints `check FAILED: <n> problem(s)` and exits with code 1. Errors print the plain-words message to standard error, with the backup path replaced by `<backup>` and the data folder path replaced by `<folder>`, and exit with code 1. It never prints a full path or any record content.
 
-After a successful restore, start the server again as usual.
+After a successful restore, start the server again as usual. If it prints that the old sign-ins could not be removed, delete `sessions.json` in the data folder first.
 
 ## Rehearse it
 
@@ -62,4 +64,4 @@ The backup command writes `<backup folder>/record-YYYYMMDD-HHMM.sqlite` and chec
 
 Remove the scratch folder when you are done. The restore command only reads the backup, so the backup and your live data folder stay as they were.
 
-*Checked against the code on the 28th of December 2026.*
+*Checked against the code on the 29th of December 2026.*

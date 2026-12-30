@@ -8,6 +8,7 @@ import type { ChangedFile, CheckResult } from "../../../../packages/shared/src/c
 import type { Diff } from "../../../../packages/shared/src/line-diff.ts";
 import { readPrivate, writePrivate } from "../ais/store.ts";
 import { isBranch, readRepo } from "./adapters/code-host.ts";
+import type { Tried } from "./adapters/code-host.ts";
 
 export interface CodeOf { repo: string; branch: string; private: boolean; /** The owner's own checks; null for the ones the project names itself. */ checks: string[] | null }
 
@@ -24,6 +25,8 @@ export interface Change {
   /** Why it failed or stopped short. */
   problem: string | null;
   url: string | null; seen: boolean;
+  /** What was last tried to be put in, when it is not known whether it got there. */
+  tried?: Tried;
 }
 
 const KEEP = 40;

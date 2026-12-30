@@ -3,6 +3,7 @@
 // taken back and an item replaced by a correction are never given, and only the projects of
 // the kind the owner chose to offer are.
 
+import { dayKey } from "../../../../packages/shared/src/day.ts";
 import type { Item, ProjectSummary, RecordStore } from "../record/record.ts";
 
 export type McpOffers = "work" | "personal" | "all";
@@ -133,7 +134,7 @@ function view(item: Item, projects: Map<number, ProjectSummary>): OfferedItem {
     text: cleanWords(item.text),
     project: item.projectId === null ? null : cleanWords(projects.get(item.projectId)?.name ?? "", 200) || null,
     projectId: item.projectId,
-    savedOn: String(item.importedAt).slice(0, 10),
+    savedOn: dayKey(new Date(item.importedAt)),
   };
 }
 
@@ -246,7 +247,9 @@ export function runTool(store: RecordStore, offers: McpOffers, name: unknown, ra
     kind = typeof args.kind === "string" ? KIND_OF_NAME[args.kind] : undefined;
     if (kind === undefined) return refuse("kind must be one of note, fact, decision, promise");
   }
-  const hits = store.search(query, { projectId: project, limit: 200 });
+  // Only what is on offer is searched. Left out afterwards, a note that is not on offer would still decide whether the
+  // words are looked for together or one by one, and so tell that it is there.
+  const hits = store.search(query, { projectId: project, projectIds: offers === "all" ? undefined : [...projects.keys()], limit: 200 });
   const items = hits
     .map((hit) => hit.item)
     .filter((item) => offered(item, projects, offers))

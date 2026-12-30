@@ -51,14 +51,20 @@ export function when(d: Date): string {
   return `${dayMonth(date)}, ${clock(date)}`;
 }
 
-/** "the 12th" in this month, else "12th November". */
+/** Half a year away, "5th December" is as likely to be read as the nearer one. */
+const FAR_DAYS = 183;
+
+/** "the 12th" in this month, else "12th November", and "12th November 2028" when that is far away in another year. */
 export function shortDay(d: Date, now = new Date()): string {
   const date = safeDate(d);
   if (!date) return "";
   const anchor = safeDate(now);
   if (!anchor) return dayMonth(date);
-  return date.getMonth() === anchor.getMonth() && date.getFullYear() === anchor.getFullYear()
-    ? `the ${ordinal(date.getDate())}` : dayMonth(date);
+  if (date.getFullYear() === anchor.getFullYear()) {
+    return date.getMonth() === anchor.getMonth() ? `the ${ordinal(date.getDate())}` : dayMonth(date);
+  }
+  const far = Math.abs(date.getTime() - anchor.getTime()) > FAR_DAYS * 86_400_000;
+  return far ? `${dayMonth(date)} ${date.getFullYear()}` : dayMonth(date);
 }
 
 function sameDay(a: Date, b: Date): boolean {

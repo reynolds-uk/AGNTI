@@ -301,7 +301,7 @@ test("one second ago and one year ago are written plainly", () => {
   assert.equal(recentDay(oneSecondAgo, now), "today");
   const oneYearAgo = new Date(2025, 11, 16, 12, 0, 30);
   assert.equal(recentDay(oneYearAgo, now), "16th December 2025");
-  assert.equal(shortDay(oneYearAgo, now), "16th December");
+  assert.equal(shortDay(oneYearAgo, now), "16th December 2025");
   assert.equal(duration(365 * 24 * 60 * 60 * 1000), "8760h 00m");
 });
 

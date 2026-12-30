@@ -67,6 +67,8 @@ export interface Hit {
 
 export interface SearchOptions {
   projectId?: number;
+  /** Only these projects, and nothing that is in none. */
+  projectIds?: readonly number[];
   includeSuperseded?: boolean;
   includeConfidential?: boolean;
   limit?: number;
@@ -178,12 +180,22 @@ function toItem(r: Row): Item {
   };
 }
 
+/**
+ * The words of a text, in small letters. An accent that is a character of its own is part of its letter, as it is in the
+ * full-text index: "İ" in small letters is two characters, and so is "é" when it comes from some keyboards and file names.
+ */
+export function wordsIn(text: string): string[] {
+  return text.toLowerCase().replace(/[\u0300-\u0331]/g, "").match(/[\p{L}\p{N}]+/gu) ?? [];
+}
+
+/** One character that says something by itself: a letter of a script without capitals, such as Chinese, or a sign that is on few keys. */
+const TELLS_ALONE = /^(?:\p{Lo}|[^\p{L}\p{N}\p{ASCII}])/u;
+
 /** Turns what a person typed into a safe full-text query: words only, no operators. */
 export function toFtsQuery(text: string, join: "AND" | "OR"): string | null {
   if (typeof text !== "string") return null;
   const op = join === "OR" ? "OR" : "AND";
-  const words = text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
-  const unique = [...new Set(words)].slice(0, 16);
+  const unique = [...new Set(wordsIn(text))].slice(0, 16);
   if (unique.length === 0) return null;
   return unique.map((w) => `"${w}"`).join(` ${op} `);
 }
@@ -225,14 +237,17 @@ export class RecordStore {
     }
   }
 
-  private inTransaction<T>(fn: () => T): T {
+  /** All of it or none. Inside one that is open already, it is part of that one. */
+  inTransaction<T>(fn: () => T): T {
+    if (this.db.isTransaction) return fn();
     this.db.exec("BEGIN IMMEDIATE");
     try {
       const out = fn();
       this.db.exec("COMMIT");
       return out;
     } catch (e) {
-      this.db.exec("ROLLBACK");
+      // A disk that is full has ended it already, and that is what is told then.
+      if (this.db.isTransaction) this.db.exec("ROLLBACK");
       throw e;
     }
   }
@@ -331,19 +346,29 @@ export class RecordStore {
   /**
    * Undo: takes back an item the owner saved, within `withinSeconds` of saving it.
    * The item is kept and marked; search leaves it out. Returns false if too late.
+   * One that was corrected since is taken back as it is now: its corrections go with it, or their words would stay.
    */
   retract(id: number, withinSeconds: number): boolean {
     if (!isId(id)) throw new Error(`no record ${String(id)}`);
     const item = this.get(id);
     if (!item) throw new Error(`no record ${String(id)}`);
-    if (item.retractedAt !== null) return true;
+    const all = [item];
+    for (let next = item.supersededBy; next !== null && all.every((i) => i.id !== next);) {
+      const newer = this.get(next);
+      if (!newer) break;
+      all.push(newer);
+      next = newer.supersededBy;
+    }
+    const left = all.filter((i) => i.retractedAt === null);
+    if (left.length === 0) return true;
     if (typeof withinSeconds !== "number" || !Number.isFinite(withinSeconds) || withinSeconds < 0) return false;
     const now = this.now();
     const savedAt = Date.parse(item.importedAt);
     const current = Date.parse(now);
     if (!Number.isFinite(savedAt) || !Number.isFinite(current)) return false;
     if (current - savedAt > withinSeconds * 1000) return false;
-    this.db.prepare("UPDATE records SET retracted_at = ? WHERE id = ?").run(now, id);
+    const mark = this.db.prepare("UPDATE records SET retracted_at = ? WHERE id = ?");
+    this.inTransaction(() => { for (const i of left) mark.run(now, i.id); });
     return true;
   }
 
@@ -528,6 +553,11 @@ export class RecordStore {
       where.push("r.project_id = ?");
       args.push(o.projectId);
     }
+    if (o.projectIds !== undefined) {
+      const ids = o.projectIds.filter(isId);
+      where.push(`r.project_id IN (${ids.map(() => "?").join(", ")})`);
+      args.push(...ids);
+    }
     const filter = where.length ? ` AND ${where.join(" AND ")}` : "";
 
     const hits: Hit[] = [];
@@ -545,7 +575,7 @@ export class RecordStore {
     // long to be a real question skips the exact pass, whose pattern the database would refuse.
     const cleaned = typeof query === "string" ? query.replace(/\u0000/g, "") : "";
     const phrase = cleaned.trim();
-    if (phrase.length >= 2 && phrase.length <= MAX_EXACT_PHRASE) {
+    if ((phrase.length >= 2 || TELLS_ALONE.test(phrase)) && phrase.length <= MAX_EXACT_PHRASE) {
       // Find ids first: ordering on the table scan avoids joining sources and
       // loading every row just to keep the newest few. NOT INDEXED stops the
       // planner looking up each row through the partial index for a full scan.

@@ -87,7 +87,7 @@ test("stopping a queued job moves it to stopping and answers 202", async () => {
   }
 });
 
-test("stopping a waiting job moves it to stopping and leaves its approval waiting", async () => {
+test("stopping a waiting job moves it to stopping, and its approval is not asked for any more", async () => {
   const t = tmp();
   const s = await startServer({ dataDir: t.data, port: 0 });
   try {
@@ -107,10 +107,13 @@ test("stopping a waiting job moves it to stopping and leaves its approval waitin
     assert.equal(((await stopped.json()) as { job: { status: string } }).job.status, "stopping");
 
     const listed = await fetch(`${s.url}/api/approvals`, { headers: { cookie } });
-    const { approvals } = (await listed.json()) as { approvals: { id: string; state: string }[] };
-    assert.equal(approvals.length, 1);
-    assert.equal(approvals[0].id, approvalId);
-    assert.equal(approvals[0].state, "waiting");
+    assert.deepEqual(await listed.json(), { approvals: [] });
+    const today = await fetch(`${s.url}/api/today`, { headers: { cookie } });
+    assert.deepEqual(((await today.json()) as { approvals: unknown[] }).approvals, []);
+    for (const answer of ["approve", "decline"]) {
+      const late = await fetch(`${s.url}/api/approvals/${approvalId}`, { method: "POST", headers: { ...H, cookie }, body: JSON.stringify({ answer }) });
+      assert.deepEqual([late.status, await late.json()], [409, { error: "This job was stopped, so there is nothing left to answer." }]);
+    }
   } finally {
     await s.close();
     t.done();

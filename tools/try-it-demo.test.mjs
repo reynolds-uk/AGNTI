@@ -51,7 +51,7 @@ test("demoData promises are one overdue, two due today and two later, with match
       assert.ok(["Building firm's week", "Family's week"].includes(promise.project));
       assert.ok(KINDS.has("commitment"));
       assert.ok(Number.isFinite(Date.parse(promise.savedAt)));
-      const computed = dueDate(promise.text, new Date(promise.savedAt), "Europe/London");
+      const computed = dueDate(promise.text, new Date(promise.savedAt));
       assert.equal(computed, promise.due, `${iso}: ${promise.text}`);
       assert.match(
         promise.text,

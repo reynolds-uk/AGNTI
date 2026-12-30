@@ -303,6 +303,7 @@ test("return: an empty record gives empty Today lists, not an error", async () =
       running: [],
       stuck: [],
       commitments: [],
+      zone: new Intl.DateTimeFormat().resolvedOptions().timeZone,
     });
   } finally {
     await s.close();

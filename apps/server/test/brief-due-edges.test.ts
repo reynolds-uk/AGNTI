@@ -2,6 +2,9 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { briefDue } from "../src/brief/brief-due.ts";
 
+// The days and hours below are those of London, wherever this runs.
+process.env.TZ = "Europe/London";
+
 test("empty last-sent string is treated as unsent", () => {
   // FAULT: briefDue("", new Date("2027-01-15T08:00:00Z")) throws RangeError: Invalid time value instead of returning true.
 });

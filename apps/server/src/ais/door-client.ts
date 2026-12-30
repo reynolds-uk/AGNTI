@@ -15,7 +15,8 @@ export interface DoorTool {
 export type BuildEvent = { kind: "step"; step: string; round: number } | { kind: "did" } | { kind: "done"; result: unknown };
 export type DoorState = { state: "not-set-up" } | { state: "closed" } | { state: "open"; tools: DoorTool[] };
 
-const LIST_MS = 20_000;
+// One tool can take 15 seconds to say whether it is signed in, and 9 to name its models.
+const LIST_MS = 30_000;
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 const word = (v: unknown, max: number): string | null => (typeof v === "string" && v !== "" && v.length <= max && !/[\u0000-\u001f\u007f]/.test(v) ? v : null);
 
@@ -72,7 +73,7 @@ export class DoorClient {
     try {
       // The door shows first that it holds the password. Until then nothing is said to whatever answers on that port.
       const asked = newNonce();
-      const hello: unknown = await (await fetch(`${this.url}/v1/hello/${asked}`, { redirect: "error", signal })).json();
+      const hello: unknown = await (await fetch(`${this.url}/v1/hello/${asked}`, { headers: { "X-AGNTI": "1" }, redirect: "error", signal })).json();
       if (!isObj(hello) || !isNonce(hello.challenge) || !same(doorProof(password, asked, hello.challenge), hello.proof)) throw new DoorError("closed");
       const text = body === undefined ? "" : JSON.stringify(body);
       return await fetch(`${this.url}${path}`, {
@@ -123,7 +124,7 @@ export class DoorClient {
     } finally { void reader.cancel().catch(() => {}); }
   }
 
-  async *ask(o: { tool: string; model: string | null; system: string; prompt: string; pictures?: { type: string; data: string }[]; web?: boolean | "may" }, signal: AbortSignal): AsyncGenerator<string> {
+  async *ask(o: { tool: string; model: string | null; system: string; prompt: string; pictures?: { type: string; data: string }[]; web?: boolean }, signal: AbortSignal): AsyncGenerator<string> {
     for await (const e of this.lines("/v1/ask", o, signal)) {
       if (e.done === true) return;
       if (typeof e.piece === "string") yield e.piece;

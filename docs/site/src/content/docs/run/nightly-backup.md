@@ -25,7 +25,7 @@ Before copying, each run checks:
 
 - the size of `<data folder>/record.sqlite`, so the data folder and its record must exist;
 - the free space in the backup folder, which must be at least twice the size of the record file so there is room for the whole copy. If it is not, the command refuses with `not enough free space for a backup` and writes nothing;
-- that `<backup folder>/record-YYYYMMDD-HHMM.sqlite`, named by the current time in UK time (`Europe/London`), does not already exist. A backup is never overwritten, so an earlier copy cannot be lost and two runs in the same minute do not both succeed;
+- that `<backup folder>/record-YYYYMMDD-HHMM.sqlite`, named by the time on this computer's clock, does not already exist. A backup is never overwritten, so an earlier copy cannot be lost and two runs in the same minute do not both succeed;
 - that the backup folder, or any parent, does not hold `.git`. If it does, the command refuses with `The backup folder must not be inside a git repository.`
 
 Then it opens the record, writes one new whole copy with SQLite's `VACUUM INTO`, sets the copy to owner read and write only (`600`), closes the record, opens the copy read-only and runs `checkRecord` from `apps/server/src/record/integrity.ts`. That check tests SQLite integrity, foreign keys, the schema version and that every expected table is present. When the check passes, it writes `<data folder>/backup-marker.json` with owner read and write only (`600`). A backup that fails its check writes no marker and leaves an older marker alone.

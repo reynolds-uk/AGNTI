@@ -166,10 +166,10 @@ test('lengths count characters a person sees, not bytes or code points', () => {
     });
     assert.deepEqual(projectName(sample.repeat(81)), missing(NAME_ERROR));
 
-    assert.deepEqual(recordText(sample.repeat(20000)), {
-      ok: true,
-      value: sample.repeat(20000),
-    });
+    // The table counts code points, so as many as it takes are let through and no more.
+    const most = Math.floor(20000 / [...sample].length);
+    assert.deepEqual(recordText(sample.repeat(most)), { ok: true, value: sample.repeat(most) });
+    assert.equal(recordText(sample.repeat(20000)).ok, most === 20000);
     assert.deepEqual(recordText(sample.repeat(20001)), missing(TEXT_ERROR));
 
     assert.deepEqual(searchQuery(sample.repeat(200)), {

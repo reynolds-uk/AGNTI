@@ -20,7 +20,7 @@ Install a tool as its own page says, as the user the door runs as: with `./setup
 
 **What this does not do:**
 
-- `codex` looks things up on the web, through OpenAI, only when it is asked to or allowed to. AGNTI allows it only for a question with no notes and no files. One that looks something up all the same is stopped.
+- `codex` looks things up on the web, through OpenAI, only when it is asked to. AGNTI asks it to only for a question with no notes and no files. One that looks something up all the same is stopped.
 - `codex` is started without the apps you connected to ChatGPT, plugins and hooks. A call to one stops it.
 - `agy` and `opencode` keep a history of their own in the door user's folder. AGNTI has no switch for that.
 - The switches differ from one company to another, and a tool runs with the rights of the door's user. Run the door as a user that cannot open AGNTI's data folder and has nothing private of its own.

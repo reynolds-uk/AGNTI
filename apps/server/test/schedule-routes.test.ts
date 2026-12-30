@@ -245,3 +245,18 @@ test("endSchedule ends a schedule and returns 404 when there is none", () => {
     done();
   }
 });
+
+test("a schedule that cannot be kept is refused in plain words, never the database's", () => {
+  const store = new RecordStore({ path: ":memory:" });
+  const s = new ScheduleStore(store.db);
+  const ask = (more: Record<string, unknown>) => addSchedule(s, { title: "Weekly", lane: "research", ask: "What is new?", budgetPence: 0, rule: "every 2h", ...more });
+  for (const more of [{ title: "\u0000" }, { ask: "\u0000" }]) {
+    const r = ask(more);
+    assert.equal(r.status, 400);
+    assert.match(JSON.stringify(r.body), /must be between 1 and/);
+  }
+  assert.equal((ask({ title: "Week\u0000ly" }).body as { schedule: { title: string } }).schedule.title, "Weekly");
+  store.db.exec("CREATE TRIGGER no_room BEFORE INSERT ON schedules BEGIN SELECT RAISE(ABORT, 'no room'); END");
+  assert.throws(() => ask({}), /no room/, "left to the server, which has the words for it");
+  store.close();
+});

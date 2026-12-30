@@ -1,0 +1,65 @@
+# Your calendar
+
+Give AGNTI the private address of a calendar, and [Today](today.md) shows your day. There is no account to connect and nothing to install.
+
+AGNTI only reads. It can't change an event, answer an invitation or send anything.
+
+## Connect one
+
+Open **System**, then **Your calendars**, and press **Add a calendar**. Paste the address and give it a name. You can have 10.
+
+| Your calendar | Where its private address is |
+|---|---|
+| **Google Calendar** | On a computer: **Settings**, your calendar's name on the left, **Integrate calendar**, **Secret address in iCal format** |
+| **Outlook** | On the web: **Settings**, **Calendar**, **Shared calendars**, **Publish a calendar**. Choose **Can view all details**, publish it, and copy the ICS link |
+| **Apple Calendar** | On an iPhone: **Calendars**, the **i** beside the calendar, **Public Calendar**, then **Share Link** |
+| **Another one** | Look for a "secret", "published" or "public" address. Most end in `.ics` |
+
+**Whoever has the address can read the calendar.** Treat it as a password. AGNTI keeps it in a file only you can read, and never shows it again. If somebody else got hold of it, make a new one in your calendar and add that here. For a work calendar, your company may not allow such an address.
+
+The address must be on the internet and start with `https://` or `webcal://`. AGNTI doesn't read one on your own network.
+
+## What you see
+
+- **Today** has what is on now, what comes next, and the rest of the day. From six in the evening, tomorrow is there too.
+- **The next two weeks** opens from Today: a list, day by day.
+- **A project's page** has the next events with the project's name in the title or the place.
+- **Join** opens a video meeting on a service AGNTI knows, with its site on the button. Any other link says **Open** and is written out whole, unless it is too long to read. A link that Google or Outlook put round another one is shown as the one inside. Links are shown for today and tomorrow.
+
+An event that is in two of your calendars is shown once. A very full day shows 8 things that take the whole day and 60 others, and says how many more there are. Days and times are by the clock of the computer AGNTI runs on, and Today says so when your phone keeps another time.
+
+## How fresh it is
+
+AGNTI looks every 15 minutes, and once an hour at most when a calendar can't be read. **Read it now** is on the calendar itself. The company that keeps your calendar can take longer to put a change at the private address, some of them hours.
+
+A calendar that can't be read keeps what was read last, and Today says from when that is.
+
+## Who may see it
+
+| | What it is told |
+|---|---|
+| **An AI on your computer** | All your calendars |
+| **An AI of a company** | Nothing, until you do both: allow it to read your notes, and choose **AIs you allowed may see it** on that calendar |
+| **A job that looks on the web** | Nothing, ever |
+
+What an AI is told is short: the title, the time and the place of what is on from yesterday to a week from now. It isn't told who is invited, what is written in the event, or the link to join. Inside a project it is told only of events that name the project.
+
+An event that one of your calendars marks as private is left out of what a company is told. So is the same event in your other calendars: AGNTI knows it by the name the calendars give it, or by its title and start. This rests on the mark being in what your calendar sends, so keep a calendar switched off if anything in it must not get out.
+
+What an answer takes from your calendar has no number and no yellow mark, because it isn't a note.
+
+The AI that writes **where a project stands** isn't given your calendar. It can read what you talked about in that project, and an answer there can hold something from your calendar.
+
+## What it can't read
+
+Some events repeat by a rule AGNTI doesn't know, such as every hour or by week number. It leaves them out and says how many on the calendar's own page. It never guesses. It looks 60 days ahead, and reads a calendar of up to 15 MB. From a calendar with thousands of events in those days it shows a part, and its page says so.
+
+A meeting you said no to is still shown if your calendar still sends it.
+
+## Take one away
+
+**Take it away** removes the address and everything read from it. What an AI said about it stays in [Chat](chat.md) until you delete that conversation.
+
+Calendars are not in a [backup](backups.md) or in [Take everything out](export.md). On a new computer, add them again.
+
+If the page says that the list of calendars can't be read, a file in AGNTI's data folder is damaged or open to others. It is `calendars/calendars.json`. Move the `calendars` folder away, start AGNTI again and add your calendars again.

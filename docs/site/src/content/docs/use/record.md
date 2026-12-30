@@ -42,6 +42,8 @@ with its kind. If saving fails, the line says **Not kept** and offers **Retry**.
 After it is kept you get an **Undo** for five minutes: taking it back keeps the
 item, marks it as taken back and leaves it out of search. The server refuses a
 take-back after the five minutes with `too late to undo; supersede it instead`.
+Undo on a note you corrected since takes back the note as it is now, with
+its corrections.
 Superseding an item keeps the older item, marks it superseded and leaves it out
 of search by default, while search finds the newer item instead; the database
 never deletes either.
@@ -84,6 +86,9 @@ Chat and the **Add a note** sheet can each add a **Note**, a **Decision**, a
 2. Choose **Note**, **Decision**, **Fact** or **Promise**. A promise shows a **Due day**
    field; the sheet writes that day into the promise's words, such as `by the
    5th` or `by 15th December`, so the record works out when it falls due.
+   Where the short words could mean another day, they are written out: `by 27th
+   December 2026`. Where the note names another day already, it ends with `Due
+   27th December 2026`, and that is the day that counts.
 3. Choose the project, or **No project**. A blank sheet starts on the last
    project used on this device, and you can change it; a draft keeps its own
    project.
@@ -112,6 +117,28 @@ belongs to it.
 The **Add a note** surface in the gallery shows every state with made-up data:
 empty, a typing draft, a promise with a due day and without, saving, saved with
 Undo, refused and offline.
+
+## Days in a promise
+
+A promise that is typed in Chat gets its due day from its words. The first day
+that is named counts, worked out from the day the promise was saved:
+
+| Words | The day |
+|---|---|
+| `today`, `tomorrow`, `the day after tomorrow` | Counted from the day it was saved |
+| `by Friday`, `on Friday` | The next Friday to come. Said on a Friday, a week later |
+| `this Friday` | The next Friday to come, or today |
+| `next Friday`, `on Friday next week` | The Friday of the week that starts next Monday |
+| `by Friday week`, `a week on Friday` | A week after the next Friday to come |
+| `by the 5th` | The 5th of this month, or of the next one when it has gone |
+| `by the 5th of December`, `by 5 Dec`, `by December 5th` | The next time that day comes |
+| `by the 5th of December 2027`, `on 5/12/2027`, `by 2027-12-05` | That day. In figures the day comes before the month |
+| `by Friday the 8th` | The 8th, when it is a Friday |
+| `by the end of the month`, `by the end of April` | The last day of that month |
+
+Words that look like a day and cannot be understood give no day, and the promise
+shows under **No date**: a month that is spelt wrong, a day that does not exist,
+such as `the 31st of November`, or a weekday and a date that do not agree.
 
 ## Share to AGNTI from another app
 
@@ -266,7 +293,8 @@ refuses any other move in plain words, and an item in no project may be filed
 in either.
 `GET /api/records/<id>/history` returns every version, oldest first. The limits:
 
-- The words pass the same check as a new item's: 1 to 20,000 characters.
+- The words pass the same check as a new item's: 1 to 20,000 characters. Some
+  characters, such as emoji, count as several.
 - The kind may change between fact, decision and note.
   **A promise is not corrected:** its due day is read from its words when it was
   saved, so it is changed with Done or a new due day.

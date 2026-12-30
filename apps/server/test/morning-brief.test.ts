@@ -2,6 +2,9 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { morningBrief } from '../src/brief/morning.ts';
 
+// The days and hours below are those of London, wherever this runs.
+process.env.TZ = "Europe/London";
+
 test('an empty morning needs nothing', () => {
   const brief = morningBrief({
     now: '2026-01-15T09:00:00Z',

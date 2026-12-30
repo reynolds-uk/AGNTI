@@ -78,7 +78,8 @@ interface NormalPack {
   files: NormalFile[];
 }
 
-function parsePack(pack: unknown): NormalPack {
+/** The pack as it is loaded, or an error that says why it cannot be. */
+export function parsePack(pack: unknown): NormalPack {
   try {
     return parsePackInner(pack);
   } catch (error) {

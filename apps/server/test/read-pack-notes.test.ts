@@ -160,3 +160,17 @@ test("the exporter never writes the key, so what AGNTI wrote reads back as writt
   const source = readFileSync(new URL("../src/packs/export.ts", import.meta.url), "utf8");
   assert.equal(source.includes("readAs"), false);
 });
+
+test("an item that begins with a link keeps the link's words", (t) => {
+  const dir = writePack(t, "- [[Kitchen plan]] needs updating\n- [[Kitchen plan|The plan]] is old\n- [a](https://example.com) is a link\n- [x] Ring the plumber\n", { readAs: "notes" });
+  const read = words(dir);
+  assert.deepEqual(read.slice(0, 3), ["Kitchen plan needs updating", "The plan is old", "a is a link"]);
+  assert.match(read[3]!, /Ring the plumber$/);
+});
+
+test("the check finds an item that is too long to load, and names its file and line", (t) => {
+  const dir = writePack(t, `- One.\n- ${"x".repeat(20_001)}\n`, { readAs: "notes" });
+  const result = runPackCheckCli(dir);
+  assert.equal(result.ready, false);
+  assert.match(result.lines.join("\n"), /problem: notes\.md, line 2: text must be at most 20000 characters/);
+});

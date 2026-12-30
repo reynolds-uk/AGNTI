@@ -18,6 +18,9 @@ import {
 import type { FetchLike } from "../../web/src/schedules-api.ts";
 import { getRules } from "../../web/src/rules-api.ts";
 
+// The days and hours below are those of London, wherever this runs.
+process.env.TZ = "Europe/London";
+
 const H = { "Content-Type": "application/json", "X-AGNTI": "1" };
 
 function tmp(label: string) {

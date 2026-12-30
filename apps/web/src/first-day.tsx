@@ -45,8 +45,10 @@ async function modelAnswers(): Promise<boolean | null> {
 }
 
 /** What the start shows, from the server's facts and this device's. `given` stands in for both in the gallery. */
-export function useFirstDay({ now, refreshKey = 0, given }: {
+export function useFirstDay({ now, refreshKey = 0, given, hasCalendar }: {
   now: Date;
+  /** Whether a calendar is connected, once that is known. */
+  hasCalendar?: boolean;
   /** Changes when a note was kept, notes were brought in or a passkey was set up. */
   refreshKey?: number;
   given?: (FirstDayFacts & FirstDayAbilities) | null;
@@ -58,7 +60,7 @@ export function useFirstDay({ now, refreshKey = 0, given }: {
   const [kept, setKept] = useState<string | null>(() => readFirstDayKept());
   const request = useRef(0);
   const asked = deviceAskedQuestion();
-  const facts: FirstDayFacts = { ...given, ...reply, ...(asked ? { hasAsked: true } : {}) };
+  const facts: FirstDayFacts = { ...given, ...reply, ...(asked ? { hasAsked: true } : {}), ...(hasCalendar === undefined ? {} : { hasCalendar }) };
   const state = given === null ? "hidden" : firstDayWelcome(facts, kept, now);
   const rows = firstDayRows(facts, { ...able, ...given });
 
@@ -119,6 +121,7 @@ export function FirstDaySection({ start, onStart }: { start: FirstDay; onStart?:
       <StartRows label={title} rows={start.rows} sample={sample} onGo={(go) => {
         if (go === "chat") openAddress("/chat");
         else if (go === "system") openAddress(systemSectionHref("ais"));
+        else if (go === "calendar") openAddress(systemSectionHref("calendars"));
         else onStart?.(go);
       }} />
       <div className="mt-1 flex justify-end">{hide}</div>

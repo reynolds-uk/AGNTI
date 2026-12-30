@@ -22,7 +22,7 @@ It takes a few minutes the first time and never asks for your password.
 
 1. It builds the app from the code you fetched.
 2. It makes a private folder for your notes, `~/.agnti-data`.
-3. It starts AGNTI, and has it start again whenever you sign in to the computer.
+3. It starts AGNTI, and has it start again whenever you sign in to the computer. On a Linux server it also asks for it to go on after you sign out, and tells you if you have to say so yourself.
 4. On a Mac, it starts the part that can use an AI plan you already pay for.
 5. It opens AGNTI in your browser and puts your sign-in code on the clipboard.
 

@@ -8,6 +8,9 @@ import { JobStore } from "../src/jobs/jobs.ts";
 import type { Item, ProjectSummary } from "../src/record/record.ts";
 import { projectPage } from "../src/record/project-page.ts";
 
+// The days and hours below are those of London, wherever this runs.
+process.env.TZ = "Europe/London";
+
 const H = { "Content-Type": "application/json", "X-AGNTI": "1" };
 
 function tmp(label: string) {

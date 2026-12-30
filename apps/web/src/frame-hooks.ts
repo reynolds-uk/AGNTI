@@ -21,7 +21,9 @@ export function useTyping(): boolean {
     watchPresses();
     const isField = (t: EventTarget | null) =>
       t instanceof HTMLTextAreaElement || (t instanceof HTMLInputElement && !["checkbox", "radio", "button"].includes(t.type));
-    const on = (e: FocusEvent) => setTyping(isField(e.target));
+    // Focus on anything else is told by the field that loses it, once the press is over: the tab bar coming back in the middle
+    // of a press moved the page, and the press on a button near the box was lost.
+    const on = (e: FocusEvent) => { if (isField(e.target)) setTyping(true); };
     const off = () => afterPress((waited) => setTyping(waited && isField(document.activeElement)));
     document.addEventListener("focusin", on);
     document.addEventListener("focusout", off);

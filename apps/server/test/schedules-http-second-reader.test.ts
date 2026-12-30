@@ -22,6 +22,9 @@ import {
 import { parseSchedule } from "../../../packages/shared/src/schedule.ts";
 import { monthlyCostPence, runsInMonth } from "../../../packages/shared/src/schedule-cost.ts";
 
+// The days and hours below are those of London, wherever this runs.
+process.env.TZ = "Europe/London";
+
 const H = { "Content-Type": "application/json", "X-AGNTI": "1" };
 const START = "2026-12-16T09:00:00.000Z";
 const RULE_ERROR =
@@ -205,10 +208,7 @@ test("a title with a line break is refused while other non-null control characte
   });
 });
 
-const NUL_FLAG =
-  "Flagged: addSchedule in apps/server/src/http/schedule-routes.ts neither drops nor refuses a null character and returns the database's own CHECK constraint message, so a title or ask of only a null character is answered in the database's words and one with a null in the middle is saved and returned with it.";
-// Flagged: addSchedule in apps/server/src/http/schedule-routes.ts neither drops nor refuses a null character and returns the database's own CHECK constraint message, so a title or ask of only a null character is answered in the database's words and one with a null in the middle is saved and returned with it.
-test("a null character in a title or ask is refused or dropped in plain words and never saved", { skip: NUL_FLAG }, async () => {
+test("a null character in a title or ask is refused or dropped in plain words and never saved", async () => {
   await withServer(START, async (server, cookie) => {
     const NUL = String.fromCharCode(0);
     for (const field of ["title", "ask"] as const) {

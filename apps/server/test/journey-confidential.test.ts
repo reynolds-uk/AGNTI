@@ -17,6 +17,9 @@ import { exportPack } from "../src/packs/export.ts";
 import { buildMessages } from "../src/chat/prompt.ts";
 import type { ContextPack, ContextSource } from "../src/record/context.ts";
 
+// The days and hours below are those of London, wherever this runs.
+process.env.TZ = "Europe/London";
+
 const H = { "Content-Type": "application/json", "X-AGNTI": "1" };
 const NOW = "2026-12-24T06:00:00.000Z";
 const BRIEF_NOW = "2026-12-24T07:00:00.000Z";

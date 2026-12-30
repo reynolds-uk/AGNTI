@@ -8,6 +8,7 @@ import { fileURLToPath } from "node:url";
 import { RecordStore } from "../src/record/record.ts";
 import { FeedbackStore } from "../src/record/feedback.ts";
 import { runCli as run } from "./run-cli.ts";
+import { dayKey } from "../../../packages/shared/src/day.ts";
 
 const CLI = fileURLToPath(new URL("../src/record/feedback-cli.ts", import.meta.url));
 
@@ -285,15 +286,13 @@ test("--since today keeps today's misses and leaves out yesterday's", () => {
   try {
     const data = join(root, "data");
     mkdirSync(data);
-    const today = new Date().toISOString().slice(0, 10);
-    const yesterday = new Date(Date.parse(`${today}T00:00:00.000Z`) - 86_400_000)
-      .toISOString()
-      .slice(0, 10);
-    let now = `${yesterday}T12:00:00.000Z`;
+    const today = dayKey(new Date());
+    const noon = new Date(`${today}T12:00:00`);
+    let now = new Date(noon.getFullYear(), noon.getMonth(), noon.getDate() - 1, 12).toISOString();
     store = new RecordStore({ path: join(data, "record.sqlite") });
     const feedback = new FeedbackStore(store.db, () => now);
     feedback.add({ kind: "answer", about: "Yesterday question", note: "old miss" });
-    now = `${today}T00:00:01.000Z`;
+    now = new Date(`${today}T00:00:01`).toISOString();
     feedback.add({ kind: "answer", about: "Today question", note: "new miss" });
     store.close();
     store = null;

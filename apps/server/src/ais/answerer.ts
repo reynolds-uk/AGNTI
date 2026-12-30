@@ -5,7 +5,7 @@ import { ModelError, streamChat } from "../model/client.ts";
 import type { ChatSettings } from "../chat/settings.ts";
 import { isHere } from "./address.ts";
 import { LOCAL_ID } from "./store.ts";
-import type { AiStore, Keyed } from "./store.ts";
+import type { Ais, AiStore, Keyed } from "./store.ts";
 import { DoorError } from "./door-client.ts";
 import type { DoorClient } from "./door-client.ts";
 import { OverLimit } from "./meter.ts";
@@ -33,8 +33,8 @@ export interface Answerer {
   web?: boolean;
   /** Null for the local AI, which keeps its own words for what went wrong. */
   words: ((e: unknown) => string) | null;
-  /** `web` has it look things up on the web as it is now. "may" leaves it what its company looks up by itself. Without it, nothing is looked up. */
-  stream: (messages: ChatMessage[], signal: AbortSignal, web?: boolean | "may") => AsyncGenerator<string>;
+  /** `web` has it look things up on the web as it is now. Without it, nothing is looked up. */
+  stream: (messages: ChatMessage[], signal: AbortSignal, web?: boolean) => AsyncGenerator<string>;
 }
 export type Chosen = { ok: true; answerer: Answerer } | { ok: false; id: string; name: string; reason: string };
 
@@ -110,7 +110,7 @@ export function chooseAnswerer(store: AiStore, door: DoorClient, meter: Meter, l
       id, name, outside: true, notes: choice.notes, model: choice.model, pictures: (TOOLS.find((t) => t.id === tool)?.pictures ?? null) !== null, web: TOOLS.find((t) => t.id === tool)?.web === true, words: (e) => failureWords(e, name),
       async *stream(m, s, web) {
         if (await billedByUse(door, tool)) throw new OverLimit(keyWords(name));
-        yield* door.ask({ tool, model: choice.model, ...asOneQuestion(m), ...(web === true || web === "may" ? { web } : {}) }, s);
+        yield* door.ask({ tool, model: choice.model, ...asOneQuestion(m), ...(web === true ? { web } : {}) }, s);
       },
     } };
   }
@@ -124,6 +124,14 @@ export function chooseAnswerer(store: AiStore, door: DoorClient, meter: Meter, l
     id, name: ai.name, outside: !isHere(ai.root), notes: ai.notes, model: ai.model, pictures: true, words: (e) => failureWords(e, ai.name),
     stream: (m, s) => askKeyed(store, meter, ai, key, m, s),
   } };
+}
+
+/** The connected AIs that can be asked to look on the web. One whose last try did not work is not named, unless it answers in Chat. */
+export function webAis(ais: Ais): { id: string; name: string }[] {
+  return TOOLS.filter((t) => t.web === true).flatMap(({ id }) => {
+    const choice = ais.tools[id];
+    return choice !== undefined && (choice.tried?.ok !== false || ais.chat === `${TOOL_PREFIX}${id}`) ? [{ id: `${TOOL_PREFIX}${id}`, name: choice.name }] : [];
+  });
 }
 
 /** Whether asking this AI adds to no bill: the local one, or a company's tool that is signed in to a plan and says so, or asks only the plan's own models. */

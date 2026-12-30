@@ -47,6 +47,7 @@ export interface MorningBriefDeps {
   model?: BriefModel | null;
   push?: BriefPush | null;
   atHour?: number;
+  /** The time zone the brief hour is read in. Default: this computer's own. */
   tz?: string;
   state?: MorningBriefState;
 }
@@ -110,7 +111,7 @@ export async function runMorningBrief(d: MorningBriefDeps): Promise<MorningBrief
   const now = readMorningTime(d.now);
   if (now === null) return empty;
 
-  const tz = d.tz ?? "Europe/London";
+  const tz = d.tz;
   const atHour = d.atHour ?? 7;
   const today = briefDay(now, tz);
   const due = briefDue(state.sentAt, now, atHour, tz);

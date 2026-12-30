@@ -12,6 +12,9 @@ import {
 import type { FrameInput } from "../src/frame-model.ts";
 import { BACK_WORDS, OFFLINE_WORDS } from "../src/online-model.ts";
 
+// The days and hours below are those of London, wherever this runs.
+process.env.TZ = "Europe/London";
+
 type GalleryState = (typeof states)[number];
 type Reply = GalleryState["replies"][string];
 

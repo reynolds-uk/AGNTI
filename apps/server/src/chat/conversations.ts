@@ -18,8 +18,8 @@ const LIST_LIMIT = 50;
 
 export type TurnState = "writing" | "done" | "stopped" | "failed";
 
-/** Who answered a turn, and what it could read. */
-export interface TurnBy { id: string; name: string; model: string | null; notes: boolean }
+/** Who answered a turn, and what it could read. `calendars` are those it may be told of. */
+export interface TurnBy { id: string; name: string; model: string | null; notes: boolean; /** It was asked to look on the web, and then it was shown no notes. */ web?: true; calendars?: readonly string[] }
 
 export interface Turn {
   id: number;
@@ -33,6 +33,8 @@ export interface Turn {
   sources: { n: number; id: number }[];
   /** Items behind the words of a project's brief it was shown, by their number alone. */
   rests: number[];
+  /** The calendars it was told of, itself or by way of an earlier turn it was shown. */
+  calendars: string[];
   /** The earlier turns it was shown, by their number. */
   earlier: number[];
   used: number[];
@@ -54,7 +56,12 @@ function parsed(text: unknown): unknown[] {
   }
 }
 
+/** Stands among a turn's sources when it was looked up on the web. No note stands beside it: such a question is given none. */
+const FROM_WEB = "web";
+
 const whole = (v: unknown): v is number => typeof v === "number" && Number.isSafeInteger(v) && v > 0;
+/** The calendars among what is kept with a turn: its sources by number and item, items by their number alone, calendars by name. */
+export const calendarsIn = (sources: unknown): string[] => parsed(sources).filter((v): v is string => typeof v === "string" && v !== FROM_WEB);
 
 function toTurn(r: Row): Turn {
   return {
@@ -64,12 +71,13 @@ function toTurn(r: Row): Turn {
     answer: String(r.answer),
     state: r.state as TurnState,
     problem: r.problem === null ? null : String(r.problem),
-    by: { id: String(r.ai), name: String(r.ai_name), model: r.ai_model === null ? null : String(r.ai_model), notes: Number(r.ai_notes) === 1 },
+    by: { id: String(r.ai), name: String(r.ai_name), model: r.ai_model === null ? null : String(r.ai_model), notes: Number(r.ai_notes) === 1, ...(parsed(r.sources).includes(FROM_WEB) ? { web: true as const } : {}) },
     sources: parsed(r.sources).filter((s): s is { n: number; id: number } => {
       const v = s as { n?: unknown; id?: unknown } | null;
       return typeof v === "object" && v !== null && whole(v.n) && whole(v.id);
     }),
     rests: parsed(r.sources).filter(whole),
+    calendars: calendarsIn(r.sources),
     earlier: parsed(r.earlier).filter(whole),
     used: parsed(r.used).filter(whole),
     askedAt: String(r.asked_at),
@@ -186,7 +194,7 @@ export class Conversations {
    * A question is kept before it is answered. `instead` names an earlier turn this one is a new try of: only the last turn of
    * the same conversation, with the same words, is taken away for it. Nothing else is being written when this is called. Null when the conversation is full.
    */
-  ask(chatId: string, question: string, by: TurnBy, projectId: number | null, sources: { n: number; id: number }[], instead: number | null, earlier: number[] = [], files: readonly TurnFile[] = [], rests: readonly number[] = []): number | null {
+  ask(chatId: string, question: string, by: TurnBy, projectId: number | null, sources: { n: number; id: number }[], instead: number | null, earlier: number[] = [], files: readonly TurnFile[] = [], rests: readonly number[] = [], calendars: readonly string[] = []): number | null {
     const at = this.now();
     this.db.exec("BEGIN IMMEDIATE");
     try {
@@ -207,7 +215,7 @@ export class Conversations {
       }
       const made = this.db.prepare(`INSERT INTO chat_turns (chat_id, project_id, asked, state, ai, ai_name, ai_model, ai_notes, sources, earlier, asked_at)
         VALUES (?, ?, ?, 'writing', ?, ?, ?, ?, ?, ?, ?)`)
-        .run(chatId, projectId, question, by.id, by.name, by.model, by.notes ? 1 : 0, JSON.stringify([...sources.map(({ n: number, id }) => ({ n: number, id })), ...rests]), JSON.stringify(earlier), at);
+        .run(chatId, projectId, question, by.id, by.name, by.model, by.notes ? 1 : 0, JSON.stringify([...sources.map(({ n: number, id }) => ({ n: number, id })), ...rests, ...calendars, ...(by.web ? [FROM_WEB] : [])]), JSON.stringify(earlier), at);
       const turnId = Number(made.lastInsertRowid);
       if (again && instead !== null) turnAgain(this.db, instead, turnId, behind, sameAi);
       const put = this.db.prepare("INSERT INTO chat_files (turn_id, n, name, type, words, picture) VALUES (?, ?, ?, ?, ?, ?)");
@@ -267,11 +275,41 @@ export function sourceNow(store: RecordStore, id: number): { item: Item; open: b
  * Whether an AI may be shown an earlier turn. The local AI may read what was said in the same place. Another AI is shown only
  * its own: what the local AI answered was built from private notes, and what one company answered is not passed to another.
  * Behind one connection another model can be another company's, so the model counts too. A place is one project, or none.
+ * A turn that was told of a calendar is closed to it once the owner no longer lets it see that calendar.
  */
-export function mayRead(by: TurnBy, projectId: number | null, turn: Pick<Turn, "by" | "projectId">): boolean {
+export function mayRead(by: TurnBy, projectId: number | null, turn: Pick<Turn, "by" | "projectId"> & { calendars?: readonly string[] }): boolean {
   if (turn.projectId !== projectId) return false;
   if (by.id === LOCAL_ID) return true;
-  return turn.by.id === by.id && turn.by.model === by.model && (by.notes || !turn.by.notes);
+  return turn.by.id === by.id && turn.by.model === by.model && (by.notes || !turn.by.notes) && (turn.calendars ?? []).every((id) => by.calendars?.includes(id));
+}
+
+/**
+ * What a question for the web may be shown of its conversation: what this same AI looked up there before. Nothing that a note
+ * or a file went into, and nothing that was shown such a turn: what an AI has read can end up in what it searches for.
+ */
+export function webTurns(turns: Turn[], by: TurnBy, projectId: number | null): Turn[] {
+  const clean = new Set<number>();
+  return turns.filter((t) => {
+    const is = t.by.web === true && !t.by.notes && t.sources.length === 0 && t.rests.length === 0 && t.files.length === 0
+      && t.earlier.every((id) => clean.has(id)) && mayRead(by, projectId, t);
+    if (is) clean.add(t.id);
+    return is;
+  });
+}
+
+/** The turns that say what stood on a page of the web, and those that were shown one of them. */
+export function fromTheWeb(turns: Pick<Turn, "id" | "by" | "earlier">[]): Set<number> {
+  const out = new Set<number>();
+  for (const t of turns) if (t.by.web === true || t.earlier.some((id) => out.has(id))) out.add(t.id);
+  return out;
+}
+
+const wasSaid = (t: Pick<Turn, "state" | "answer">): boolean => (t.state === "done" || t.state === "stopped") && t.answer.trim() !== "";
+
+/** Whether the AI that answered a turn was kept from the one before it. */
+export function notShown(turn: Pick<Turn, "by" | "projectId" | "earlier" | "calendars">, before: Turn | undefined): boolean {
+  if (before === undefined) return false;
+  return turn.by.web === true ? wasSaid(before) && !turn.earlier.includes(before.id) : !mayRead({ ...turn.by, calendars: turn.calendars }, turn.projectId, before);
 }
 
 // Each question is shown notes of its own, so an old answer's numbers would point at the wrong ones.
@@ -327,9 +365,10 @@ export function earlierFor(store: RecordStore, turns: Turn[], by: TurnBy, projec
     return said;
   };
   for (const turn of [...turns].reverse()) {
-    if ((turn.state !== "done" && turn.state !== "stopped") || turn.answer.trim() === "" || !mayRead(by, projectId, turn)) continue;
+    if (!wasSaid(turn) || !mayRead(by, projectId, turn)) continue;
     if (closed.has(turn.id) || turn.id === without) continue;
-    const answer = turn.by.notes ? withoutNumbers(turn.answer) : turn.answer;
+    // A number on a page of the web must not pass for the number of a note.
+    const answer = turn.by.notes || (turn.by.web && by.notes) ? withoutNumbers(turn.answer) : turn.answer;
     const size = turn.asked.length + answer.length;
     if (size > left) {
       // The turn just before is what a question most often leans on, so it is cut rather than left out.

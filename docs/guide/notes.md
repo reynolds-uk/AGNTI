@@ -11,6 +11,8 @@ You say a thing once, and it goes with every later question that it bears on.
 
 Keep one in **Chat**, or press **+** on any screen.
 
+A promise can name its day in your own words: "by Friday", "by the 5th of December", "on 5/12/2027" (the day comes first), "by the end of the month". A promise whose day AGNTI does not understand is kept without one. Open it from Today, under **No date**, to give it a day.
+
 ## Change your mind
 
 - **Undo** works for five minutes. The note is marked as taken back.

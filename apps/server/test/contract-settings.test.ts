@@ -21,6 +21,9 @@ import { getFactory } from "../../web/src/factory-api.ts";
 import { onSignedOut } from "../../web/src/signed-out.ts";
 import type { WorkerProfile } from "../../../packages/shared/src/worker-profile.ts";
 
+// The days and hours below are those of London, wherever this runs.
+process.env.TZ = "Europe/London";
+
 const H = { "Content-Type": "application/json", "X-AGNTI": "1" };
 
 function tmp(label: string) {

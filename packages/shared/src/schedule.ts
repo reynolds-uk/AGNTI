@@ -46,10 +46,11 @@ export function parseSchedule(text: string): ParseResult {
   return { ok: false, error: errorMessage };
 }
 
+/** The next time a schedule runs, on this computer's clock or in the zone that is named. */
 export function nextRun(
   s: Schedule,
   after: Date,
-  tz: string = "Europe/London",
+  tz?: string,
 ): Date {
   if (s.kind === "every" && (!Number.isInteger(s.hours) || s.hours < 1)) {
     throw new RangeError("every hours must be at least 1");

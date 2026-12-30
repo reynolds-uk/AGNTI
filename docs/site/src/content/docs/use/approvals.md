@@ -40,6 +40,8 @@ A request waits for 24 hours from the moment the job starts. The server checks f
 
 When a waiting request passes its expiry time without an answer, the server marks it `expired` and finishes its job, if the job is still `needs-you`, as `stopped` with the verdict `Not approved in time`. The request no longer appears as waiting.
 
+When the job is stopped before it is answered, its request is not shown any more, and an answer that comes late is refused with 409 `This job was stopped, so there is nothing left to answer.`
+
 An answer sent after the expiry time, while the request is still `waiting`, marks it `expired` and finishes its job as `stopped` with the verdict `Not approved` instead of approving or declining it. **Nothing is spent** from an expired request.
 
 ## Your answer cannot be changed

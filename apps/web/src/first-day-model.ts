@@ -21,8 +21,8 @@ export const FIRST_DAY_LINE =
   "AGNTI keeps your notes, facts, decisions and promises on a machine you own, and AI can answer your questions from them.";
 export const FIRST_DAY_OPTIONAL_LABEL = "Optional";
 
-export type FirstDayAction = "capture" | "bring-in" | "sample" | "chat" | "system" | "passkey";
-export type FirstDayKey = "first-note" | "bring-in" | "sample" | "first-question" | "passkey";
+export type FirstDayAction = "capture" | "bring-in" | "sample" | "chat" | "system" | "passkey" | "calendar";
+export type FirstDayKey = "first-note" | "bring-in" | "sample" | "first-question" | "passkey" | "calendar";
 
 export interface FirstDayRow {
   key: FirstDayKey;
@@ -43,6 +43,8 @@ export interface FirstDayFacts {
   hasSample?: boolean | null;
   hasAsked?: boolean | null;
   hasPasskey?: boolean | null;
+  /** A calendar is connected. Left out while that is not known. */
+  hasCalendar?: boolean | null;
 }
 
 /** What this device knows about itself: whether a chat model answers, and whether it can use a passkey. */
@@ -142,6 +144,9 @@ export function firstDayRows(facts: FirstDayFacts, { canAsk = null, canUsePasske
     },
     ...(canUsePasskey === true || hasPasskey
       ? [{ key: "passkey" as const, title: "Set up Face ID or Touch ID", go: "passkey" as const, done: hasPasskey, optional: true }]
+      : []),
+    ...(typeof facts.hasCalendar === "boolean"
+      ? [{ key: "calendar" as const, title: "Connect your calendar", go: "calendar" as const, done: facts.hasCalendar, optional: true }]
       : []),
   ];
 }

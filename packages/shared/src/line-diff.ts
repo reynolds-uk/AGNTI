@@ -35,12 +35,15 @@ function shared(a: string[], b: string[], room: { left: number }): [number, numb
 
 export function diffFile(path: string, before: string | null, after: string | null, room = { left: MAX_ALL }): DiffFile {
   const a = before === null ? [] : linesOf(before), b = after === null ? [] : linesOf(after);
+  // Whether the last line ends with a new line is a difference as well, and one that nobody would see.
+  if (before !== null && after !== null && a.length > 0 && b.length > 0 && before.endsWith("\n") !== after.endsWith("\n")) (before.endsWith("\n") ? b : a)[(before.endsWith("\n") ? b : a).length - 1] += "\n";
+  const words = (line: string): string => (line.endsWith("\n") ? `${line.slice(0, -1)}  (no new line at the end)` : line);
   const all: DiffLine[] = [];
   let i = 0, j = 0;
   for (const [x, y] of [...shared(a, b, room), [a.length, b.length]]) {
-    while (i < x!) all.push({ kind: "removed", text: a[i]!, oldLine: ++i, newLine: null });
-    while (j < y!) all.push({ kind: "added", text: b[j]!, oldLine: null, newLine: ++j });
-    if (x! < a.length && y! < b.length) all.push({ kind: "context", text: a[x!]!, oldLine: ++i, newLine: ++j });
+    while (i < x!) all.push({ kind: "removed", text: words(a[i]!), oldLine: ++i, newLine: null });
+    while (j < y!) all.push({ kind: "added", text: words(b[j]!), oldLine: null, newLine: ++j });
+    if (x! < a.length && y! < b.length) all.push({ kind: "context", text: words(a[x!]!), oldLine: ++i, newLine: ++j });
   }
   const near = new Uint8Array(all.length);
   all.forEach((l, k) => { if (l.kind !== "context") near.fill(1, Math.max(0, k - AROUND), k + AROUND + 1); });

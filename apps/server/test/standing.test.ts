@@ -16,6 +16,7 @@ function kit() {
   const chat = createChatState({});
   const asked: { system: string; all: string; web: boolean }[] = [];
   const told: string[] = [];
+  const opened: string[] = [];
   const named = (id: string): Chosen => id !== "tool:strong" ? { ok: false, id, name: "Gone", reason: "It is not connected any more." } : { ok: true, answerer: {
     id, name: "Strong AI", outside: true, notes: box.notes, web: box.web, model: "big", pictures: false, words: () => "Strong AI says no.",
     async *stream(m, signal, web) {
@@ -27,12 +28,12 @@ function kit() {
     },
   } satisfies Answerer };
   const jobs = new StandingStore(store.db, () => box.now);
-  const runner = new StandingRunner({ store, chat, jobs, named, paid: async () => box.plan, tell: (went, job) => told.push(`${went}: ${job.title}`) });
+  const runner = new StandingRunner({ store, chat, jobs, named, paid: async () => box.plan, tell: (went, job) => { told.push(`${went}: ${job.title}`); opened.push(job.chatId); } });
   const ais = { get: () => ({ chat: "tool:strong", keyed: [], tools: { strong: { model: null, notes: true } } }) } as unknown as AiStore;
   const call = (method: string, path: string, body: Record<string, unknown> = {}) => standingRoute({ store, jobs, runner, ais, named, has: (id) => keptFor(chat, store).has(id) }, method, path, async (keys) => Object.keys(body).find((k) => !keys.includes(k)) ?? body) as Promise<{ status: number; body: any }>;
   const make = (more: Record<string, unknown> = {}) => call("POST", "/api/standing", { ask: "What changed at the three cafes?", every: "week", day: 1, hour: 7, minute: 0, ai: "tool:strong", ...more });
   const note = (text: string, projectId: number | null = null) => store.save({ kind: "note", text, origin: "said", sourceId: src, projectId, confidential: false }).id;
-  return { box, store, chat, asked, told, jobs, runner, call, make, note, turns: (id: string) => keptFor(chat, store).turns(id) };
+  return { box, store, chat, asked, told, opened, jobs, runner, call, make, note, turns: (id: string) => keptFor(chat, store).turns(id) };
 }
 
 test("a job runs once when it is made, and only then takes its place in the week", async () => {
@@ -262,6 +263,31 @@ test("when the program that runs the AI is away, it is tried again soon and said
   assert.equal(await run(), new Date(2027, 0, 18, 7).toISOString());
   k.box.plan = "signed out";
   assert.match((await k.make()).body.error, /signed out/);
+  k.box.plan = "away";
+  assert.match((await k.make()).body.error, /could not be reached\. Try again in a moment\.$/, "it was not made, so nothing tries by itself");
+  k.store.close();
+});
+
+test("a job that never worked does not say that it tries again, and the notice opens the conversation that was written in", async () => {
+  const k = kit();
+  k.box.say = new Error("no");
+  await k.make();
+  await k.runner.settled();
+  k.box.plan = "away";
+  await k.call("POST", `/api/standing/${k.jobs.list()[0]!.id}/run`);
+  await k.runner.settled();
+  let job = k.jobs.list()[0]!;
+  assert.deepEqual([job.nextRunAt, job.problem], [null, "The program that runs Strong AI could not be reached."]);
+  k.box.plan = "nothing more"; k.box.say = "It is quiet.";
+  const { chatId } = job;
+  const { id } = k.store.db.prepare("SELECT id FROM chat_turns WHERE chat_id = ? LIMIT 1").get(chatId) as { id: number };
+  const columns = (k.store.db.prepare("PRAGMA table_info(chat_turns)").all() as { name: string }[]).map((c) => c.name).filter((c) => c !== "id").join(", ");
+  for (let i = 0; i < 199; i++) k.store.db.exec(`INSERT INTO chat_turns (${columns}) SELECT ${columns} FROM chat_turns WHERE id = ${id}`);
+  await k.call("POST", `/api/standing/${job.id}/run`);
+  await k.runner.settled();
+  job = k.jobs.list()[0]!;
+  assert.notEqual(job.chatId, chatId, "the old one was full");
+  assert.equal(k.opened.at(-1), job.chatId);
   k.store.close();
 });
 

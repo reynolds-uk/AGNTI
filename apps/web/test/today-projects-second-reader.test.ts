@@ -47,6 +47,9 @@ import {
 } from "../src/project-page-model.ts";
 import type { ProjectPageReply } from "../src/project-page-model.ts";
 
+// The days and hours below are those of London, wherever this runs.
+process.env.TZ = "Europe/London";
+
 const NOW = new Date(2026, 11, 28, 12, 0, 0);
 
 function project(over: Partial<ProjectSummary> = {}): ProjectSummary {
@@ -336,7 +339,7 @@ test("projectDueWords handles midnight, a clock-change night, a far future day a
     overdue: true,
   });
   assert.deepEqual(projectDueWords("9999-12-31", NOW), {
-    line: "Due 31st December",
+    line: "Due 31st December 9999",
     overdue: false,
   });
   for (const bad of ["", "not-a-day", "2026-02-30", "2026-13-01", "2026-2-3", null as unknown as string]) {

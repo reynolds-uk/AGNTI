@@ -12,12 +12,15 @@ export const MAX_CHANGE_CHARS = 3_000_000;
 /** The most room a project's code may take when it is unpacked, on either side. */
 export const MAX_OPEN = 400 * 1024 * 1024;
 
-export const steersATool = (name: string): boolean => TOOL_PARTS.has(name.toLowerCase());
+export const steersATool = (name: string): boolean => TOOL_PARTS.has(sameName(name));
+
+/** A name as a Mac tells two files apart: not by large and small letters, some of which have a second small form, and not by how a letter with a mark is written. */
+export const sameName = (path: string): string => path.normalize("NFC").toUpperCase().toLowerCase();
 
 /** Why a file may not be in a change, or null. */
 export function pathProblem(path: string): string | null {
-  if (path.length > 300 || !/^[^\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff\\]+$/u.test(path)) return "its name cannot be used";
-  const parts = path.toLowerCase().split("/");
+  if (path.length > 300 || /[\u0000-\u001f\u007f-\u009f\u00ad\u034f\u061c\u115f\u1160\u17b4\u17b5\u180b-\u180f\u200b-\u200f\u2028-\u202e\u2060-\u206f\u3164\ufe00-\ufe0f\ufeff\uffa0\ufff0-\ufffb\u{e0000}-\u{e0fff}\\]/u.test(path) || path === "") return "its name cannot be used";
+  const parts = sameName(path).split("/");
   if (parts.some((p) => p === "" || p === "." || p === ".." || p !== p.trim())) return "its name leads out of the project";
   if (parts.some((p) => NEVER_PARTS.has(p)) || NEVER_NAMES.has(parts.at(-1)!)) return "git, a build service or a package program takes its orders from it, so it may not be changed from here";
   if (parts.some(steersATool)) return "it steers an AI tool, so it may not be changed from here";
@@ -37,12 +40,17 @@ export function textProblem(text: string, before: string | null): string | null 
   return null;
 }
 
-/** What is wrong with a change as a whole, in words for the owner and for the AI that made it. `before` gives a file as it was. */
-export function changeProblems(files: readonly ChangedFile[], before: (path: string) => string | null): string[] {
+/** What is wrong with a change as a whole, in words for the owner and for the AI that made it. `before` gives a file as it was, and `there` names every file that was there. */
+export function changeProblems(files: readonly ChangedFile[], before: (path: string) => string | null, there: Iterable<string> = []): string[] {
   const out: string[] = [];
   if (files.length > MAX_CHANGED_FILES) out.push(`It changes ${files.length} files, and ${MAX_CHANGED_FILES} is the most.`);
   if (files.reduce((n, f) => n + (f.text?.length ?? 0), 0) > MAX_CHANGE_CHARS) out.push("It is too large.");
-  if (new Set(files.map((f) => f.path.toLowerCase())).size !== files.length) out.push("It names a file twice.");
+  if (new Set(files.map((f) => sameName(f.path))).size !== files.length) out.push("It names a file twice.");
+  const taken = new Map([...there].map((p) => [sameName(p), p]));
+  for (const f of files) {
+    const other = f.change === "added" ? taken.get(sameName(f.path)) : undefined;
+    if (other !== undefined && other !== f.path) out.push(`${f.path}: on a Mac it would take the place of ${other}, which is written another way.`);
+  }
   const folders = new Set(files.flatMap((f) => f.path.split("/").slice(0, -1).map((_, i, all) => all.slice(0, i + 1).join("/"))));
   for (const f of files) if (folders.has(f.path)) out.push(`${f.path}: a file and a folder change places, which may not be done from here.`);
   for (const f of files.slice(0, MAX_CHANGED_FILES)) {

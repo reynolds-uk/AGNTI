@@ -17,7 +17,7 @@ There are three ways to write a schedule rule:
 - `weekdays HH:MM`, such as `weekdays 07:00`, runs Monday to Friday at that time.
 - `every Nh`, such as `every 2h`, runs every N real hours at minute 0 of a UTC hour whose hour number is a multiple of N, where N is a whole number from 1 to 24. These are real hours, so the gap stays the same when the clocks change.
 
-Daily and weekday times are UK time. They stay at that UK time when the clocks change. When the clocks go back, a time that happens twice runs at the first one only. A time skipped when the clocks go forward does not run that day.
+Daily and weekday times are on the clock of the computer that AGNTI runs on. They stay at that time when the clocks change. The Work screen shows the next start on the clock of the device you are holding. When the clocks go back, a time that happens twice runs at the first one only. A time skipped when the clocks go forward does not run that day.
 
 Add a schedule with `POST /api/schedules` and a JSON body:
 

@@ -33,11 +33,11 @@ export function ordinal(n: number): string {
   return `${n}${["th", "st", "nd", "rd"][n % 10] ?? "th"}`;
 }
 
-/** "the 5th of December" in UTC, so the words do not depend on the machine's timezone. */
+/** "the 5th of December", on this computer's clock. */
 export function missDate(iso: string): string {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return iso;
-  return `the ${ordinal(d.getUTCDate())} of ${MONTHS[d.getUTCMonth()]}`;
+  return `the ${ordinal(d.getDate())} of ${MONTHS[d.getMonth()]}`;
 }
 
 function oneLine(value: string): string {

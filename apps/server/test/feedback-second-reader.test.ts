@@ -10,6 +10,9 @@ import type { Running } from "../src/index.ts";
 import { FeedbackStore, listMisses } from "../src/record/feedback.ts";
 import { runCli as run } from "./run-cli.ts";
 
+// The days and hours below are those of London, wherever this runs.
+process.env.TZ = "Europe/London";
+
 const CLI = fileURLToPath(new URL("../src/record/feedback-cli.ts", import.meta.url));
 const H = { "Content-Type": "application/json", "X-AGNTI": "1" };
 const NUL = String.fromCharCode(0);
@@ -176,10 +179,7 @@ test("a note keeps non-whitespace control characters as text through the route",
   }
 });
 
-// Flagged: FeedbackStore.text trims but never removes null characters, so feedback keeps them while every other kept text in the record drops them.
-test("a note drops a null character from every field as the rest of the record does", {
-  skip: "Flagged: FeedbackStore.text trims but never removes null characters, so feedback keeps them while every other kept text in the record drops them.",
-}, () => {
+test("a note drops a null character from every field as the rest of the record does", () => {
   const temp = tempRoot();
   let store: RecordStore | null = recordAt(temp.data, () => T0);
   try {

@@ -2,6 +2,9 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { parseSchedule, nextRun } from "../src/schedule.ts";
 
+// The days and hours below are those of London, wherever this runs.
+process.env.TZ = "Europe/London";
+
 function run(text: string, after: string): string {
   const parsed = parseSchedule(text);
   assert.equal(parsed.ok, true);

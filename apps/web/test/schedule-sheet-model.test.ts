@@ -19,6 +19,9 @@ import {
 } from "../src/schedule-model.ts";
 import type { ScheduleRow } from "../src/schedules-api.ts";
 
+// The days and hours below are those of London, wherever this runs.
+process.env.TZ = "Europe/London";
+
 const NOW = new Date("2026-12-20T08:00:00.000Z");
 
 function row(overrides: Partial<ScheduleRow> = {}): ScheduleRow {

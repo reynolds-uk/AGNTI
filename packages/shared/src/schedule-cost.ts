@@ -3,7 +3,7 @@ import type { Schedule } from "./schedule.ts";
 
 const minuteMs = 60_000;
 
-function startOfMonth(year: number, month: number, tz: string): Date {
+function startOfMonth(year: number, month: number, tz?: string): Date {
   const formatter = new Intl.DateTimeFormat("en-GB", {
     timeZone: tz,
     year: "numeric",
@@ -55,7 +55,7 @@ export function runsInMonth(
   s: Schedule,
   year: number,
   month: number,
-  tz: string = "Europe/London",
+  tz?: string,
 ): number {
   if (!Number.isInteger(month) || month < 1 || month > 12) {
     throw new RangeError("month must be between 1 and 12");
@@ -84,7 +84,7 @@ export function monthlyCostPence(
   budgetPence: number,
   year: number,
   month: number,
-  tz: string = "Europe/London",
+  tz?: string,
 ): number {
   return runsInMonth(s, year, month, tz) * budgetPence;
 }

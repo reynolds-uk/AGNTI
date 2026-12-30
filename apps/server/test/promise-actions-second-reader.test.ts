@@ -8,6 +8,9 @@ import { join } from "node:path";
 import { startServer } from "../src/index.ts";
 import type { Item, RecordStore } from "../src/index.ts";
 
+// The days and hours below are those of London, wherever this runs.
+process.env.TZ = "Europe/London";
+
 const H = { "Content-Type": "application/json", "X-AGNTI": "1" };
 
 function tmp(label: string) {

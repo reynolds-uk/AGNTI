@@ -727,10 +727,7 @@ test("passkey options for an unknown or already answered approval are refused in
   });
 });
 
-const STOPPED_APPROVAL_FLAG =
-  "Flagged: POST /api/approvals/:id answers an approval whose job is stopping, marks it approved, then jobs.release throws and the route returns 500 instead of refusing in plain words and leaving the approval waiting";
-// Flagged: POST /api/approvals/:id answers an approval whose job is stopping, marks it approved, then jobs.release throws and the route returns 500 instead of refusing in plain words and leaving the approval waiting
-test("answering an approval whose job was stopped is refused in plain words and leaves the approval waiting", { skip: STOPPED_APPROVAL_FLAG }, async () => {
+test("answering an approval whose job was stopped is refused in plain words and leaves the approval waiting", async () => {
   await withServer(START, async (server, cookie) => {
     const started = await startPaidJob(server, cookie, 150);
     assert.ok(started.approvalId);

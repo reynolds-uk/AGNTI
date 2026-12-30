@@ -15,6 +15,9 @@ import type { BriefNotice, BriefPush } from "../src/notify/brief-push.ts";
 import { getBrief } from "../../web/src/today-api.ts";
 import { briefSurface, briefView } from "../../web/src/brief-model.ts";
 
+// The days and hours below are those of London, wherever this runs.
+process.env.TZ = "Europe/London";
+
 const H = { "Content-Type": "application/json", "X-AGNTI": "1" };
 const BRIEF_HOUR = "2026-12-24T07:00:00.000Z";
 const BEFORE_HOUR = "2026-12-24T06:30:00.000Z";

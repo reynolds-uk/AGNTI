@@ -54,12 +54,12 @@ function ordinal(n: number): string {
   return `${n}${["th", "st", "nd", "rd"][n % 10] ?? "th"}`;
 }
 
-/** An ISO date as plain words, in UTC so the machine's timezone does not change it. */
+/** The day of a moment in plain words, on this computer's clock. A day without a time is that day everywhere. */
 export function plainDate(iso: string | null): string {
   if (iso === null || iso === "") return "unknown date";
-  const date = new Date(iso);
+  const date = new Date(/^\d{4}-\d{2}-\d{2}$/.test(iso) ? `${iso}T12:00:00` : iso);
   if (Number.isNaN(date.getTime())) return iso;
-  return `the ${ordinal(date.getUTCDate())} of ${MONTHS[date.getUTCMonth()]} ${date.getUTCFullYear()}`;
+  return `the ${ordinal(date.getDate())} of ${MONTHS[date.getMonth()]} ${date.getFullYear()}`;
 }
 
 function truncateUtf8(text: string, maxBytes: number): string {
@@ -513,7 +513,7 @@ function writeNewOutput(folder: string, relative: string, content: string | Buff
 
 /** What went with a question. A picture is written as a file of its own, and named here. */
 interface ExportedFile { name: string; words?: string; picture?: string }
-interface ExportedTurn { at: string; asked: string; files?: ExportedFile[]; answer: string; answeredBy: string; ended: string }
+interface ExportedTurn { at: string; asked: string; files?: ExportedFile[]; answer: string; answeredBy: string; fromTheWeb?: true; ended: string }
 interface ExportedChat { id: string; title: string; startedAt: string; turns: ExportedTurn[] }
 
 /** The conversations in Chat. A turn that rests on an item that is confidential now is left out, as the item is, with those that read it. */
@@ -551,7 +551,7 @@ function readChats(db: DatabaseSync, includeConfidential: boolean): { chats: Exp
       // A conversation is named by a question. When that question is left out, so is the name.
       title: all.some((t) => out.has(t.id) && titleOf(t.asked) === title) ? "A conversation" : title,
       startedAt: safeText(r.created_at),
-      turns: turns.map((t) => ({ at: t.askedAt, asked: t.asked, ...(t.files.length > 0 ? { files: filesOf(t.id) } : {}), answer: t.answer, answeredBy: t.by.name || "Local AI", ended: t.state })),
+      turns: turns.map((t) => ({ at: t.askedAt, asked: t.asked, ...(t.files.length > 0 ? { files: filesOf(t.id) } : {}), answer: t.answer, answeredBy: t.by.name || "Local AI", ...(t.by.web ? { fromTheWeb: true as const } : {}), ended: t.state })),
     });
   }
   return { chats, leftOut, pictures };
@@ -560,7 +560,7 @@ function readChats(db: DatabaseSync, includeConfidential: boolean): { chats: Exp
 function renderChats(chats: ExportedChat[]): string {
   const quoted = (text: string): string => text.split("\n").map((line) => (line === "" ? ">" : `> ${line}`)).join("\n");
   return chats.map((chat) => [`# ${oneLine(chat.title)}`, `Started ${plainDate(chat.startedAt)}`,
-    ...chat.turns.flatMap((t) => [quoted(t.asked), ...(t.files ?? []).map((f) => (f.picture === undefined ? `With the file: ${oneLine(f.name)} (its words are in conversations.json)` : `With the picture: ${oneLine(f.name)} (${f.picture})`)), `${t.answeredBy}, ${plainDate(t.at)}:`, t.answer === "" ? "(no answer)" : t.answer])].join("\n\n")).join("\n\n---\n\n") + "\n";
+    ...chat.turns.flatMap((t) => [quoted(t.asked), ...(t.files ?? []).map((f) => (f.picture === undefined ? `With the file: ${oneLine(f.name)} (its words are in conversations.json)` : `With the picture: ${oneLine(f.name)} (${f.picture})`)), `${t.answeredBy}${t.fromTheWeb ? ", from the web" : ""}, ${plainDate(t.at)}:`, t.answer === "" ? "(no answer)" : t.answer])].join("\n\n")).join("\n\n---\n\n") + "\n";
 }
 
 export function exportAll(

@@ -1,6 +1,7 @@
 // The Add a note sheet's draft, checks, stored draft and states. No React here, so the rules can be tested on their own.
 import type { Kind } from "./api.ts";
-import { shortDay } from "./dates.ts";
+import { dueDate } from "../../../packages/shared/src/due.ts";
+import { dayMonth, shortDay } from "./dates.ts";
 import { ADDABLE_KINDS, recordKind } from "./kinds.ts";
 import type { AddableKind } from "./kinds.ts";
 import { onSignedOut } from "./signed-out.ts";
@@ -177,20 +178,28 @@ export function captureDueLine(due: unknown, now: Date = new Date()): string | n
   return words === "" ? null : `Due ${words}`;
 }
 
-function dueWords(parsed: ParsedCaptureDue, now: Date): string {
-  return shortDay(parsed.date, now);
+/** Whether the server reads this very day out of these words. The computer it runs on may be a day ahead of the phone, or a day behind. */
+function readsAs(text: string, key: string, now: Date): boolean {
+  return [-1, 0, 1].every((days) =>
+    dueDate(text, new Date(now.getFullYear(), now.getMonth(), now.getDate() + days, 12)) === key);
 }
 
-/** The words kept in the record: a promise carries its due day as words the record can read. */
+/**
+ * The words kept in the record: a promise carries its due day as words the record can read.
+ * They are short where that can only mean the day that was picked, and written out where it cannot.
+ */
 export function captureRecordText(draft: CaptureDraft, now: Date = new Date()): string {
   const text = draft.text.trim();
   if (draft.kind !== "promise") return text;
   const parsed = parseCaptureDue(draft.due);
   if (!parsed) return text;
-  const words = dueWords(parsed, now);
+  const words = shortDay(parsed.date, now);
   if (words === "") return text;
   const sentence = /[.!?…]$/.test(text);
-  return `${text}${sentence ? " By " : ", by "}${words}`;
+  const full = `${dayMonth(parsed.date)} ${parsed.key.slice(0, 4)}`;
+  const by = sentence ? " By " : ", by ";
+  return [`${text}${by}${words}`, `${text}${by}${full}`].find((said) => readsAs(said, parsed.key, now))
+    ?? `${text}${sentence ? "" : "."} Due ${full}`;
 }
 
 function kindFor(kind: CaptureKind): Kind {

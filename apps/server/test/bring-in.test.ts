@@ -12,6 +12,7 @@ import type { BringInFile } from "../../../packages/shared/src/bring-in.ts";
 import { packFromFolder, scanNote } from "../src/packs/from-folder.ts";
 import { importPack } from "../src/packs/import.ts";
 import { readPack } from "../src/packs/read-pack.ts";
+import { decodeNotes } from "../../web/src/bring-in-model.ts";
 
 const H = { "Content-Type": "application/json", "X-AGNTI": "1" };
 const KITCHEN = "# Kitchen\n\nWe looked at three layouts.\n\n- Oak worktop, oiled twice a year\n- [ ] Ask [[Sam]] about the **sink**\n1. Measure the alcove\n";
@@ -135,6 +136,24 @@ test("a file loaded with the folder command is known too, whatever it was called
   importPack(server.store, readPack(folder));
   const reply = await post("/api/bring-in", into([{ name: "kitchen.md", text: KITCHEN }]));
   assert.deepEqual([reply.body.notes, reply.body.files[0].already], [1, 3]);
+});
+
+test("a file that begins with a byte-order mark is known from the folder command, and its first note is read", async (t) => {
+  const { root, server, post } = await start(t);
+  const folder = join(root, "notes");
+  mkdirSync(folder);
+  const bytes = Buffer.from(`\ufeff${KITCHEN}`);
+  writeFileSync(join(folder, "k.md"), bytes);
+  writeFileSync(join(folder, "pack.json"), JSON.stringify(packFromFolder(folder, { life: "personal", confidential: false }).manifest));
+  importPack(server.store, readPack(folder));
+  const reply = await post("/api/bring-in", into([{ name: "kitchen.md", text: decodeNotes(bytes)! }]));
+  assert.deepEqual([reply.body.notes, reply.body.files[0].already], [1, 3]);
+});
+
+test("a file with a very long name comes in", async (t) => {
+  const { post } = await start(t);
+  const reply = await post("/api/bring-in", into([{ name: `${"long name ".repeat(24)}.md`, text: "- One note.\n" }]));
+  assert.deepEqual([reply.body.notes, reply.body.files[0].why], [1, null]);
 });
 
 test("the check and the save agree on a whole page of prose, and a paragraph too long is left out like any note", async (t) => {

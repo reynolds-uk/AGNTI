@@ -3,7 +3,7 @@
 import { createHash, randomInt, timingSafeEqual } from "node:crypto";
 import type { JsonWebKey } from "node:crypto";
 import { Challenges } from "../auth/challenges.ts";
-import { checkAssertion } from "../auth/passkey.ts";
+import { CREDENTIAL_ID, checkAssertion } from "../auth/passkey.ts";
 import type { PasskeyStore } from "../auth/passkeys.ts";
 
 const DAY = 86_400_000;
@@ -92,7 +92,7 @@ export class PasskeySignIn {
     const clientDataJSON = bytes(body.clientDataJSON);
     const authenticatorData = bytes(body.authenticatorData);
     const signature = bytes(body.signature);
-    if (typeof body.credentialId !== "string" || !clientDataJSON || !authenticatorData || !signature) return NO_MATCH;
+    if (typeof body.credentialId !== "string" || !CREDENTIAL_ID.test(body.credentialId) || !clientDataJSON || !authenticatorData || !signature) return NO_MATCH;
     const challenge = challengeIn(clientDataJSON);
     // Spent before anything else is looked at, so one challenge is one try.
     if (challenge === null || !this.challenges.use(challenge, PURPOSE)) return NO_MATCH;

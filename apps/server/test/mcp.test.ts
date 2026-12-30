@@ -524,3 +524,13 @@ test("the owner sees that it is on, what is offered and how much was read; never
     assert.doesNotMatch(system, new RegExp(KEY));
   });
 });
+
+test("a note that is not on offer does not show in what is found for others, not even by what is missing", async () => {
+  await withServer(ON, async ({ url, server }) => {
+    const { ids } = fill(server);
+    // "leaks" is only in the Personal note. With or without that note, the answer is the same.
+    const found = async (query: string) => (await call(url, "search_record", { query })).body.result.structuredContent.items.map((i: { id: number }) => i.id).sort();
+    assert.deepEqual(await found("roof leaks"), await found("roof nowhere"));
+    assert.deepEqual(await found("roof leaks"), [ids.roof, ids.promise, ids.fresh].sort());
+  });
+});

@@ -103,6 +103,9 @@ function antigravity(): LineReader {
   };
 }
 
+/** A tool that was tried and went wrong ends with an error too. Only one that was never let run says that a rule was in its way. */
+const refusedIn = (state: Obj): boolean => str(state.status) === "error" && /this specific tool call|rejected permission/i.test(str(state.error));
+
 function opencode(): LineReader {
   let any = false;
   return (line) => {
@@ -113,7 +116,7 @@ function opencode(): LineReader {
       const err = obj(e.error);
       return [{ kind: "failed", words: str(obj(err.data).message) || str(err.message) || str(err.name) }];
     }
-    if (type === "tool_use" || type === "tool") return [{ kind: "reached", tool: str(obj(e.part).tool) || "unknown", ...(str(obj(obj(e.part).state).status) === "error" ? { refused: true as const } : {}) }];
+    if (type === "tool_use" || type === "tool") return [{ kind: "reached", tool: str(obj(e.part).tool) || "unknown", ...(refusedIn(obj(obj(e.part).state)) ? { refused: true as const } : {}) }];
     if (type !== "text") return [];
     const words = str(obj(e.part).text);
     if (words === "") return [];

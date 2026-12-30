@@ -38,3 +38,11 @@ test("the parts go the way of files, and their lines become notes with their hea
   assert.equal(suggestedName([{ ...only, name: asFiles([{ title: "", text: "- a" }])[0]!.name }]), "My notes");
   assert.equal(summaryWords([{ name: "a", notes: 2, leftOut: 0, tooLong: 0, already: 0, why: null }, { name: "b", notes: 1, leftOut: 0, tooLong: 0, already: 0, why: null }], "projects"), "3 notes for 2 projects");
 });
+
+test("a short block that holds the answer is taken out of longer talk, and a small one in an answer is left where it is", () => {
+  const talk = (block: string): string => `Here is what I know of your work, as far as you told me:\n\n\`\`\`markdown\n${block}\n\`\`\`\n\nTell me if you want more.`;
+  assert.deepEqual(partsOf(talk("# Harbour Cafe\n- No delivery before April.")), [{ title: "Harbour Cafe", text: "- No delivery before April." }]);
+  const code = "# Cafe\n- Start the till like this, and wait until the light on it is green before you do anything else:\n```sh\n# first\nrun till\n```\n- Then open.";
+  assert.equal(bareAnswer(code), code);
+  assert.equal(bareAnswer(talk("run till")), talk("run till"));
+});

@@ -5,6 +5,7 @@ import type { Item, RecordStore } from "./record.ts";
 import { attention, promisesShown, PROMISES_READ } from "../attention/today.ts";
 import { lastDaysJobs } from "../brief/from-record.ts";
 import { morningBrief } from "../brief/morning.ts";
+import { dayKey, zoneHere } from "../../../../packages/shared/src/day.ts";
 import { dueDate } from "../../../../packages/shared/src/due.ts";
 
 type Row = Record<string, unknown>;
@@ -20,29 +21,9 @@ export interface PromiseActionResult {
 }
 
 const ACTION_LOCATOR = /^promise:(\d+):(done|due)(?::(\d{4}-\d{2}-\d{2}))?$/;
-const TODAY_TIME_ZONE = "Europe/London";
 
 function isId(value: unknown): value is number {
   return typeof value === "number" && Number.isSafeInteger(value) && value >= 1;
-}
-
-function localDay(date: Date): string {
-  if (!(date instanceof Date) || !Number.isFinite(date.getTime())) return "";
-  const parts = new Intl.DateTimeFormat("en-GB", {
-    timeZone: TODAY_TIME_ZONE,
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).formatToParts(date);
-  let year = "";
-  let month = "";
-  let day = "";
-  for (const part of parts) {
-    if (part.type === "year") year = part.value;
-    else if (part.type === "month") month = part.value;
-    else if (part.type === "day") day = part.value;
-  }
-  return year !== "" && month !== "" && day !== "" ? `${year}-${month}-${day}` : "";
 }
 
 function addDays(day: string, count: number): string {
@@ -72,7 +53,7 @@ function dueFromBody(
   const hasWhen = Object.prototype.hasOwnProperty.call(body, "when");
   if (hasDue && hasWhen) return { ok: false, error: "send either due or when" };
   if (!hasDue && !hasWhen) return { ok: false, error: "send a due day" };
-  const today = localDay(new Date(nowIso));
+  const today = dayKey(new Date(nowIso));
   if (today === "") return { ok: false, error: "the current day cannot be read" };
   if (hasWhen) {
     const when = body.when;
@@ -184,7 +165,8 @@ export function promiseTodayBody(
 ): PromiseActionResult {
   try {
     const nowIso = now.toISOString();
-    return { status: 200, body: attentionWithPromiseActions(db, nowIso) };
+    // The zone goes with it, because the phone may be somewhere else: what is due is due on this computer's day.
+    return { status: 200, body: { ...attentionWithPromiseActions(db, nowIso), zone: zoneHere() } };
   } catch {
     return { status: 500, body: { error: "the record cannot be read" } };
   }

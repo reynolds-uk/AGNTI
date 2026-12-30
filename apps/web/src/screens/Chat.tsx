@@ -23,6 +23,9 @@ import { AddedFiles, FileSheet, QuestionFiles, useAddedFiles, useDrop } from "..
 import type { OpenedFile } from "../chat-files.tsx";
 import { DROP_LINE, fileName, FILES_GONE, filesGoLine, filesWhy, isPicture, otherAiLine, PUT_BACK_LABEL } from "../chat-files-model.ts";
 import type { ChatFile } from "../chat-files-model.ts";
+import { WebLine } from "../chat-web.tsx";
+import { WEB_NOT_WITH_FILES, webAgain, webBy, webGone, webLook, webWhy } from "../chat-web-model.ts";
+import type { WebAi } from "../chat-web-model.ts";
 import { Answer } from "../answer.tsx";
 import { chatStore, keepRecord } from "../chat-store.ts";
 import type { Reply, Said } from "../chat-store.ts";
@@ -82,11 +85,13 @@ export function Chat({ open = null, onOpened, showSources = false, onStart, onWe
   /** Changes when something was kept or brought in, so an empty Chat asks the record again. */
   refreshKey?: number;
 } = {}) {
-  const { said, conversationId, offWords, project } = useSyncExternalStore(chatStore.subscribe, chatStore.get);
+  const { said, conversationId, offWords, project, web: webOn = false } = useSyncExternalStore(chatStore.subscribe, chatStore.get);
   const [text, setText] = useState("");
   const [kind, setKind] = useState<Kind | null>(null);
   const { added, faults, add, remove, clear, putBack } = useAddedFiles();
   const [opened, setOpened] = useState<OpenedFile | null>(null);
+  /** The AI that looks on the web for the next question alone, when the one that answers cannot. */
+  const [webNamed, setWebNamed] = useState<string | null>(null);
   const [toast, setToast] = useState<ToastMessage | null>(null);
   const [status, setStatus] = useState<ChatStatus | null>(null);
   const [statusTries, setStatusTries] = useState(0);
@@ -294,9 +299,14 @@ export function Chat({ open = null, onOpened, showSources = false, onStart, onWe
   const guide = chatGuide({ online, status, modelReachable, record: recordState });
   const noModel = guide.model !== null;
   const offlineWhy = surface.kind === "offline" ? surface.why : undefined;
-  const limit = status !== null && status.on === true ? status.limit ?? CHAT_ASK_LIMIT : CHAT_ASK_LIMIT;
+  const look = webLook(status, webNamed);
+  const webHere = look.kind === "ready" || look.kind === "offer";
+  // A note is kept and goes nowhere, and files never go to the web.
+  const web = webOn && kind === null && added.length === 0;
+  const limit = web && look.kind === "ready" && look.by.limit !== undefined ? look.by.limit : status !== null && status.on === true ? status.limit ?? CHAT_ASK_LIMIT : CHAT_ASK_LIMIT;
   const filesLine = filesWhy(text, added, status);
-  const sendWhy = chatSendWhy(online, text, kind, noModel, guide.model?.why, limit) ?? filesLine;
+  // Whether the local model runs says nothing about an AI that was named for the web.
+  const sendWhy = chatSendWhy(online, text, kind, noModel && !(web && look.kind === "ready"), guide.model?.why, limit) ?? filesLine ?? (web && online ? webWhy(look) : null);
   const addFiles = (files: File[]) => {
     if (files.length === 0) return;
     // A note is kept as words alone, so what has files is a question.
@@ -305,7 +315,7 @@ export function Chat({ open = null, onOpened, showSources = false, onStart, onWe
     box.current?.focus();
   };
   const over = useDrop(online, addFiles);
-  const tooLong = kind === null && status !== null && status.on === true ? chatTooLongLine(text, limit, status.ai === undefined) : null;
+  const tooLong = kind === null && status !== null && status.on === true ? chatTooLongLine(text, limit, status.ai === undefined && !web) : null;
   const turnsInView = surface.kind === "one" || surface.kind === "many"
     || surface.kind === "offline" || surface.kind === "error" ? surface.said : [];
   const sources = chatSources(turnsInView);
@@ -422,6 +432,12 @@ export function Chat({ open = null, onOpened, showSources = false, onStart, onWe
       patchAnswer(key, { writing: false, error: FILES_GONE });
       return;
     }
+    const on = turn?.web === undefined ? undefined : webAgain(status, turn.web);
+    if (on === null) {
+      patchAnswer(key, { writing: false, error: webGone(turn!.web!.name) });
+      return;
+    }
+    if (on !== undefined) patch(key, { web: on });
     chatStore.controls.get(key)?.abort();
     const control = new AbortController();
     chatStore.controls.set(key, control);
@@ -461,7 +477,7 @@ export function Chat({ open = null, onOpened, showSources = false, onStart, onWe
           patchAnswer(key, { writing: false, error: e.message, ...(e.other !== undefined && e.other !== conversationId ? { waitsOn: e.other } : {}) });
         }
       }
-    }, control.signal, projectId, instead, files ?? turn?.files?.length, answers?.id);
+    }, control.signal, projectId, instead, files ?? turn?.files?.length, on?.id ?? answers?.id, on !== undefined);
     if (chatStore.controls.get(key) === control) {
       chatStore.controls.delete(key);
       // The end never came: AGNTI is asked how the answer stands.
@@ -513,8 +529,20 @@ export function Chat({ open = null, onOpened, showSources = false, onStart, onWe
     setKind(null);
     putBack(withFiles.flatMap((s) => chatStore.held.get(s.key) ?? []), withFiles.flatMap((s) => (chatStore.held.has(s.key) ? [] : s.files!.map((f) => f.name))));
   };
+  const addToBox = (words: string) => setText((had) => (had.includes(words) ? had : had.trim() === "" ? words : `${had}\n\n${words}`));
+  const setWeb = (on: boolean) => {
+    setWebNamed(null);
+    chatStore.set(({ web: _, ...snap }) => (on ? { ...snap, web: true } : snap));
+  };
+  /** The same question for the web: put in the box with the switch on, so that who gets it is said before it goes. */
+  const askTheWeb = (question: string) => {
+    setKind(null);
+    addToBox(question);
+    setWeb(true);
+    box.current?.focus();
+  };
   const backInBox = (s: Said) => {
-    setText((words) => (words.includes(s.text) ? words : words.trim() === "" ? s.text : `${words}\n\n${s.text}`));
+    addToBox(s.text);
     filesBack([s]);
     if (s.turnId === undefined) chatStore.set((snap) => ({ ...snap, said: snap.said.filter((x) => x.key !== s.key) }));
     box.current?.focus();
@@ -563,14 +591,14 @@ export function Chat({ open = null, onOpened, showSources = false, onStart, onWe
     else window.dispatchEvent(new KeyboardEvent("keydown", { key: CAPTURE_KEY, bubbles: true }));
   };
 
-  const sendWords = (words: string, chosen: Kind | null, files: ChatFile[] = []) => {
+  const sendWords = (words: string, chosen: Kind | null, files: ChatFile[] = [], on?: WebAi) => {
     if (!words || !online) return;
     const key = chatStore.nextKey();
     // Asked words stay in the conversation without being kept; the store keeps a placeholder kind.
     const next: Said = chosen
       ? { key, text: words, kind: chosen, state: "sending" }
       : { key, text: words, kind: "note", state: "kept", asked: true, askedInProject: chatStore.get().project !== null,
-        ...(files.length === 0 ? {} : { files: files.map((f, i) => ({ n: i + 1, name: fileName(f.name), picture: isPicture(f) })) }), answer: { text: "", sources: [], used: [], writing: true, error: null } };
+        ...(files.length === 0 ? {} : { files: files.map((f, i) => ({ n: i + 1, name: fileName(f.name), picture: isPicture(f) })) }), ...(on === undefined ? {} : { web: { id: on.id, name: on.name } }), answer: { text: "", sources: [], used: [], writing: true, error: null } };
     if (files.length > 0) chatStore.held.set(key, files);
     // Shown at once (rule 10); the server's answer follows.
     chatStore.set((s) => ({ ...s, said: [...s.said, next] }));
@@ -585,9 +613,10 @@ export function Chat({ open = null, onOpened, showSources = false, onStart, onWe
     if (sendWhy !== null) return;
     setText("");
     setKind(null);
+    setWebNamed(null);
     const files = added.flatMap((a) => (a.file === null ? [] : [a.file]));
     clear();
-    sendWords(words, kind, files);
+    sendWords(words, kind, files, web && look.kind === "ready" ? look.by : undefined);
   };
 
   const pickSuggestion = (words: string) => {
@@ -653,9 +682,9 @@ export function Chat({ open = null, onOpened, showSources = false, onStart, onWe
             {s.answer && (
               <div className="chat-answer">
                 <div className="mt-4 w-full min-w-0">
-                  {(s.answer.by || s.answer.unseen) && (
+                  {(s.web || s.answer.by || s.answer.unseen) && (
                     <p className="mb-2 break-words text-sm text-text-tertiary">
-                      {s.answer.by ? writtenBy(s.answer.by) : LOCAL_AI_NAME}{s.answer.unseen && ". Not shown what came before"}
+                      {s.web ? webBy(s.web.name, s.askedInProject === true) : s.answer.by ? writtenBy(s.answer.by) : LOCAL_AI_NAME}{s.answer.unseen && ". Not shown what came before"}
                     </p>
                   )}
                   <Answer
@@ -673,9 +702,10 @@ export function Chat({ open = null, onOpened, showSources = false, onStart, onWe
                     about={s.text}
                     links
                     numbers={!plain}
-                    by={s.answer.by?.name ?? "the local AI"}
+                    by={s.answer.by?.name ?? s.web?.name ?? "the local AI"}
+                    web={s.web !== undefined}
                   />
-                  {s.files !== undefined && s.answer.error !== null && !s.answer.writing && (
+                  {(s.files !== undefined || s.web !== undefined) && s.answer.error !== null && !s.answer.writing && (
                     <div className="mt-2"><Button look="quiet" onClick={() => backInBox(s)}>{PUT_BACK_LABEL}</Button></div>
                   )}
                   {s.answer.waitsOn !== undefined && !s.answer.writing && online && (
@@ -690,11 +720,11 @@ export function Chat({ open = null, onOpened, showSources = false, onStart, onWe
                       sources={numbered?.sources ?? s.answer.sources}
                       used={numbered?.used ?? s.answer.used}
                       about={s.text}
-                      onWeb={onWeb && online && s.files === undefined ? () => onWeb(s.text) : undefined}
+                      onWeb={!online || s.files !== undefined || s.web !== undefined ? undefined : webHere ? () => askTheWeb(s.text) : onWeb && (() => onWeb(s.text))}
                       onBuild={canBuild && online && s.files === undefined ? () => setBuilding(s.text) : undefined}
                     />
                   )}
-                  {chatWholeRecordOfferShown({ askedInProject: s.askedInProject === true && s.files === undefined, answer: s.answer }) && (
+                  {chatWholeRecordOfferShown({ askedInProject: s.askedInProject === true && s.files === undefined && s.web === undefined, answer: s.answer }) && (
                     <div className="mt-1">
                       <Button look="quiet" onClick={() => askWholeRecord(s.text)}>{CHAT_WHOLE_RECORD_LABEL}</Button>
                     </div>
@@ -770,8 +800,8 @@ export function Chat({ open = null, onOpened, showSources = false, onStart, onWe
               </div>
             </div>
           )}
-          {blind !== null && <p className="text-md break-words text-text-secondary">{blindLine(blind)}</p>}
-          {!noModel && blind === null && (suggestionSurface.kind === "one" || suggestionSurface.kind === "many") && (
+          {blind !== null && !web && <p className="text-md break-words text-text-secondary">{blindLine(blind)}</p>}
+          {!noModel && blind === null && !web && (suggestionSurface.kind === "one" || suggestionSurface.kind === "many") && (
             <>
               <h2 className="statement max-w-form">{suggestionSurface.line}</h2>
               <ListGroup label={suggestionSurface.line}>
@@ -815,8 +845,9 @@ export function Chat({ open = null, onOpened, showSources = false, onStart, onWe
         onToastGone={() => setToast(null)}
         onSubmit={submit}
         actions={composerActions}
-        files={{ count: added.length, line: filesGoLine(added.length, status), over }}
+        files={{ count: added.length, line: `${webOn && added.length > 0 ? `${WEB_NOT_WITH_FILES} ` : ""}${filesGoLine(added.length, status)}`, over }}
         onFiles={addFiles}
+        web={webOn || webHere ? { on: webOn, onChange: setWeb } : undefined}
         onBuild={canBuild && online ? () => setBuilding(text.trim()) : undefined}
       >
         {over && <p role="status" className="mb-2 text-md font-medium text-text">{DROP_LINE}</p>}
@@ -833,6 +864,7 @@ export function Chat({ open = null, onOpened, showSources = false, onStart, onWe
             </button>
           </div>
         )}
+        {web && online && <WebLine look={look} inProject={project !== null} onUse={setWebNamed} onOff={() => setWeb(false)} />}
       </ChatComposer>
     </>
   );

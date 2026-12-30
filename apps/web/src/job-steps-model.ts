@@ -1,4 +1,4 @@
-// The lines shown for a job's steps: newest first, with UK times.
+// The lines shown for a job's steps: newest first, with the times on this device's clock.
 
 import { clock, ordinal } from "./dates.ts";
 
@@ -37,75 +37,36 @@ export function stepsSurface(input: StepsSurfaceInput): StepsSurfaceState {
 
 const MAX_LINES = 50;
 
-const ukFormat = new Intl.DateTimeFormat("en-GB", {
-  timeZone: "Europe/London",
-  year: "numeric",
-  month: "2-digit",
-  day: "2-digit",
-  hour: "2-digit",
-  minute: "2-digit",
-  hourCycle: "h23",
-  weekday: "short",
-});
+const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
-type Parts = {
-  year: number;
-  month: number;
-  day: number;
-  hour: number;
-  minute: number;
-  weekday: string;
-};
-
-function ukParts(date: Date): Parts | null {
-  if (!(date instanceof Date) || Number.isNaN(date.getTime())) return null;
-  const parts = ukFormat.formatToParts(date);
-  const get = (type: string) => parts.find((p) => p.type === type)?.value ?? "";
-  const year = Number(get("year"));
-  const month = Number(get("month"));
-  const day = Number(get("day"));
-  const hour = Number(get("hour"));
-  const minute = Number(get("minute"));
-  if (![year, month, day, hour, minute].every(Number.isFinite)) return null;
-  return { year, month, day, hour, minute, weekday: get("weekday") };
-}
-
-function sameDay(a: Parts, b: Parts): boolean {
-  return a.year === b.year && a.month === b.month && a.day === b.day;
+function readable(date: Date): boolean {
+  return date instanceof Date && Number.isFinite(date.getTime());
 }
 
 export function stepLines(steps: Step[], now: Date): StepLine[] {
   if (!Array.isArray(steps)) throw new TypeError("steps must be an array");
-  const nowParts = ukParts(now);
+  const today = readable(now) ? now.toDateString() : "";
   const parsed = Array.from(steps, (step, index) => {
     const fields = step as unknown as { at?: unknown; line?: unknown } | null | undefined;
     const rawAt = fields?.at;
     const at = typeof rawAt === "string" ? new Date(rawAt) : new Date(NaN);
-    const parts = ukParts(at);
-    return { fields, rawAt, index, at, parts };
+    return { fields, rawAt, index, at, known: readable(at) };
   });
 
   parsed.sort((a, b) => {
-    if (a.parts && b.parts) return b.at.getTime() - a.at.getTime();
-    if (a.parts) return -1;
-    if (b.parts) return 1;
+    if (a.known && b.known) return b.at.getTime() - a.at.getTime();
+    if (a.known) return -1;
+    if (b.known) return 1;
     return a.index - b.index;
   });
 
-  const shown = parsed.slice(0, MAX_LINES).map(({ fields, rawAt, parts, index }) => {
+  const shown = parsed.slice(0, MAX_LINES).map(({ fields, rawAt, at, known, index }) => {
     const key = `${String(rawAt)}#${index}`;
     const line = fields?.line as string;
-    if (!parts) return { key, time: "—", line };
-    const local = new Date(
-      parts.year,
-      parts.month - 1,
-      parts.day,
-      parts.hour,
-      parts.minute,
-    );
-    const time = nowParts && sameDay(parts, nowParts)
-      ? clock(local)
-      : `${parts.weekday} ${ordinal(parts.day)}, ${clock(local)}`;
+    if (!known) return { key, time: "—", line };
+    const time = at.toDateString() === today
+      ? clock(at)
+      : `${WEEKDAYS[at.getDay()]} ${ordinal(at.getDate())}, ${clock(at)}`;
     return { key, time, line };
   });
 

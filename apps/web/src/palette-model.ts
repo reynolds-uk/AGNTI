@@ -88,6 +88,7 @@ export interface PaletteCommand {
 
 const SYSTEM_PAGE_KEYWORDS: Record<SystemDoorKey, readonly string[]> = {
   ais: ["system", "your ais", "ai", "ais", "models", "model", "connect", "subscription", "plan", "api key", "key", "sign in", "who answers"],
+  calendars: ["system", "your calendars", "calendar", "calendars", "ics", "ical", "diary", "meetings", "events", "appointments", "agenda"],
   setup: [
     "set-up checklist", "setup", "set up", "checklist", "get started", "start here",
     "first steps", "onboarding", "system setup", "system",

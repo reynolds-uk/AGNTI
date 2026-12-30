@@ -21,6 +21,9 @@ import {
 import { stage4Route } from "../src/http/stage4-routes.ts";
 import type { Stage4Deps } from "../src/http/stage4-routes.ts";
 
+// The days and hours below are those of London, wherever this runs.
+process.env.TZ = "Europe/London";
+
 const RULE_ERROR =
   'Write a schedule as "daily 06:30", "weekdays 07:00" or "every 2h".';
 
@@ -595,10 +598,7 @@ test("the spending count refuses a date that is not a valid Date with a plain er
   }
 });
 
-const RULE_TOO_LONG_FLAG =
-  "Flagged: a valid rule padded with internal spaces past the 40-character database limit reaches the database and is answered with a raw CHECK constraint error instead of the plain rule message";
-// Flagged: a valid rule padded with internal spaces past the 40-character database limit reaches the database and is answered with a raw CHECK constraint error instead of the plain rule message
-test("a valid rule over the database limit through spaces is refused with the plain rule message", { skip: RULE_TOO_LONG_FLAG }, () => {
+test("a valid rule over the database limit through spaces is refused with the plain rule message", () => {
   const env = open();
   try {
     const rule = "daily" + " ".repeat(40) + "06:30";

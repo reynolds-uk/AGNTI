@@ -181,7 +181,7 @@ test("writing without spaces keeps to the room as well", () => {
 
 test("with nothing kept there is nothing to say, and days are said as people say them", () => {
   const store = new RecordStore({ path: ":memory:" });
-  assert.deepEqual(ask(store, "Where are we?"), { text: "", sources: [], words: 0, budget: 6_000, rests: [] });
+  assert.deepEqual(ask(store, "Where are we?"), { text: "", sources: [], words: 0, budget: 6_000, rests: [], calendars: [] });
   store.close();
   assert.deepEqual(["2026-12-29T01:00:00", "2026-12-28T23:59:00", "2026-12-22T10:00:00", "2025-03-01T10:00:00", "nonsense"].map((d) => dayOf(d, NOW)),
     ["today", "yesterday", "the 22nd of December", "the 1st of March 2025", "a day not known"]);

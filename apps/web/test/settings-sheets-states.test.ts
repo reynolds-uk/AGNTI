@@ -70,6 +70,9 @@ import {
 import type { WorkersSurfaceInput } from "../src/profiles-model.ts";
 import type { WorkerProfile } from "../../../packages/shared/src/worker-profile.ts";
 
+// The days and hours below are those of London, wherever this runs.
+process.env.TZ = "Europe/London";
+
 const NOW = new Date("2026-12-23T12:00:00.000Z");
 
 function schedule(overrides: Partial<ScheduleRow> & { id: number }): ScheduleRow {

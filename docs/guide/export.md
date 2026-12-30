@@ -13,4 +13,6 @@ You get a folder with:
 
 Add `--as notes` for one Markdown file for each note, which opens in Obsidian. Confidential notes are left out unless you add `--include-confidential`.
 
+Your calendars are not in it, because AGNTI only reads them.
+
 Nothing in AGNTI is changed or deleted.

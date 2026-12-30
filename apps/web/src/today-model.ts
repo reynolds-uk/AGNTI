@@ -1,4 +1,5 @@
 import { clock, money, shortDay } from "./dates.ts";
+import { dayThere } from "./day-there.ts";
 import { durationWords } from "./duration-words.ts";
 import type { Brief } from "./brief-model.ts";
 import type { FirstDayRow } from "./first-day-model.ts";
@@ -79,6 +80,8 @@ export interface TodayInput {
     endedAt: string | null;
   }[];
   commitments?: { id: number; text: string; due: string | null }[];
+  /** The time zone of the computer that AGNTI runs on: its day decides what is due. */
+  zone?: string;
 }
 
 export type TodayGroupId = "yes" | "stuck" | "due" | "coming-up" | "no-date";
@@ -352,9 +355,10 @@ export function todayLines(i: TodayInput, now: Date, max = TODAY_DEFAULT_MAX): T
     });
   }
 
-  const today = dateKey(now);
+  const day = dayThere(now, own(record, "zone"));
+  const today = dateKey(day);
   const comingCutoff = dateKey(
-    new Date(now.getFullYear(), now.getMonth(), now.getDate() + TODAY_COMING_UP_DAYS),
+    new Date(day.getFullYear(), day.getMonth(), day.getDate() + TODAY_COMING_UP_DAYS),
   );
   const duePromises: { id: string; promiseId?: number; text: string; due: string; dueDate: Date }[] = [];
   const comingPromises: { id: string; promiseId?: number; text: string; due: string; dueDate: Date }[] = [];
@@ -388,7 +392,7 @@ export function todayLines(i: TodayInput, now: Date, max = TODAY_DEFAULT_MAX): T
     const detail =
       commitment.due === today
         ? "Due today"
-        : `Due ${shortDay(commitment.dueDate, now)}`;
+        : `Due ${shortDay(commitment.dueDate, day)}`;
     const title = blankTo(commitment.text, "A promise");
     lines.push({
       key: `commitment-${commitment.id}`,
@@ -404,7 +408,7 @@ export function todayLines(i: TodayInput, now: Date, max = TODAY_DEFAULT_MAX): T
   }
 
   for (const commitment of comingPromises) {
-    const detail = `Due ${shortDay(commitment.dueDate, now)}`;
+    const detail = `Due ${shortDay(commitment.dueDate, day)}`;
     const title = blankTo(commitment.text, "A promise");
     lines.push({
       key: `commitment-${commitment.id}`,

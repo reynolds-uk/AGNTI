@@ -147,6 +147,7 @@ export async function buildingRoute(d: BuildingDeps, method: string, path: strin
   if (one[2] === "stop") { d.runner.halt(c.id); if (d.runner.running === c.id) await d.runner.settled(); return { status: 200, body: { change: whole(d, c) } }; }
   if (one[2] === "throw-away") {
     if (c.state === "working") return no("Stop it first.", 409);
+    if (busy.has(c.id)) return no("It is being put in now.", 409);
     const done: ChangeState = c.state === "in" ? "in" : "thrown-away";
     d.builds.keep({ ...c, state: done, files: done === "in" ? c.files : [], diff: done === "in" ? c.diff : null, seen: true });
     return { status: 200, body: { change: whole(d, d.builds.get(c.id)!) } };
@@ -156,8 +157,12 @@ export async function buildingRoute(d: BuildingDeps, method: string, path: strin
   if (c.problems.length > 0) return no("It may not be put in as it is. Ask for a change to it first.", 409);
   busy.add(c.id);
   try {
-    const as = one[2] === "branch" ? { newBranch: `agnti/${c.title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40) || "change"}-${c.id.slice(0, 6)}` } : null;
-    const put = await d.host.put({ repo: c.repo, branch: c.branch, commit: c.commit!, title: c.title, words: `Asked for in AGNTI, made by ${c.aiName}.`, files: c.files }, as);
+    let as = one[2] === "branch" ? { newBranch: `agnti/${c.title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40) || "change"}-${c.id.slice(0, 6)}` } : null;
+    // An earlier press may have worked without AGNTI hearing of it. Then there is nothing left to put in.
+    const before = c.tried !== undefined && (c.tried.branch === c.branch || as !== null) ? await d.host.landed(c, c.tried) : null;
+    if (before !== null) as = c.tried!.branch === c.branch ? null : { newBranch: c.tried!.branch };
+    const put = before ?? await d.host.put({ repo: c.repo, branch: c.branch, commit: c.commit!, title: c.title, words: `Asked for in AGNTI, made by ${c.aiName}.`, files: c.files }, as, (tried) => { c.tried = tried; d.builds.keep(c); });
+    delete c.tried;
     c.state = as === null ? "in" : "branch";
     c.url = put.url;
     c.seen = true;

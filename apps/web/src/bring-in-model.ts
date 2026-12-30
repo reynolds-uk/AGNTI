@@ -57,7 +57,9 @@ export function decodeNotes(bytes: Uint8Array): string | null {
   const encoding = bytes[0] === 0xff && bytes[1] === 0xfe ? "utf-16le"
     : bytes[0] === 0xfe && bytes[1] === 0xff ? "utf-16be" : "utf-8";
   try {
-    return new TextDecoder(encoding, { fatal: true }).decode(bytes);
+    // The mark some apps put first is kept in UTF-8, so that the words are the file's own bytes. The folder command goes by those
+    // to know a file it has loaded, and the reader leaves the mark out.
+    return new TextDecoder(encoding, { fatal: true, ignoreBOM: encoding === "utf-8" }).decode(bytes);
   } catch {
     return null;
   }
@@ -242,12 +244,17 @@ ${parts}
 Put one thing on each line as a bullet point, in a full sentence that makes sense on its own. Write dates in full. Leave out passwords, keys and account numbers. Put everything in one Markdown code block, so that I can copy it.`;
 }
 
+/** A heading or a point of a list. */
+const SET_OUT = /^[ \t]*(?:#{1,6}|[-*+]|\d{1,9}[.)])[ \t]+\S/m;
+
 /** The answer without what stands round it: the words before a code block, and the block's own marks. */
 export function bareAnswer(text: string): string {
   const clean = text.replace(/\r\n?/g, "\n").trim();
   const block = /(?:^|\n)(`{3,}|~{3,})[^\n]*\n([\s\S]*)\n\1[ \t]*(?=\n|$)/.exec(clean);
-  // Only when the block is nearly all of it: an answer can hold a small block of its own.
-  return block !== null && block[2]!.length > clean.length / 2 ? block[2]!.trim() : clean;
+  if (block === null) return clean;
+  // Only when the block is most of it, or all that is set out as notes: an answer can hold a small block of its own.
+  const around = clean.slice(0, block.index) + clean.slice(block.index + block[0].length);
+  return block[2]!.length > clean.length / 2 || (SET_OUT.test(block[2]!) && !SET_OUT.test(around)) ? block[2]!.trim() : clean;
 }
 
 export interface Part { title: string; text: string }

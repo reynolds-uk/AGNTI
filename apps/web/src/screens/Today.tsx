@@ -11,6 +11,9 @@ import { listApprovals } from "../work-api.ts";
 import type { Approval as ServerApproval } from "../work-api.ts";
 import { getActivity, getBrief, getToday, getTodayFactory } from "../today-api.ts";
 import type { ActivityEvent, Today as TodayData, TodayFactoryLoaded } from "../today-api.ts";
+import { DaySection } from "../calendar-day.tsx";
+import { parseDays } from "../calendar-model.ts";
+import type { DaysView } from "../calendar-model.ts";
 import { rememberChosenFactory } from "../factories-model.ts";
 import { setActiveFactory } from "../factory-api.ts";
 import { FACTORY_PATH } from "../route-model.ts";
@@ -44,6 +47,7 @@ import { ActivityRowView, AskBar, CachedBriefCard, FactoryRowView, NeedBlock, Pr
 import { ActivitySheet, LaterSheet, PromiseActionsSheet } from "./today-sheets.tsx";
 import { PromiseNoticeBar, usePromiseActions } from "./Today-parts.tsx";
 import { longDay } from "../dates.ts";
+import { dayThere } from "../day-there.ts";
 import { useLive } from "../live.ts";
 import { useShownLoading } from "../use-shown-loading.ts";
 
@@ -68,6 +72,8 @@ interface TodayLoaded {
   jobs: JobRow[];
   today: TodayData;
   activity: ActivityEvent[];
+  /** Today and tomorrow out of the calendars. Null while they were never read: Today does without them. */
+  calendar: DaysView | null;
 }
 
 interface TodayKept extends TodayLoaded {
@@ -94,9 +100,13 @@ function keptToday(value: unknown): TodayKept | null {
     jobs: record.jobs as JobRow[],
     today: today as TodayData,
     activity: record.activity as ActivityEvent[],
+    calendar: parseDays(record.calendar),
     brief: (brief ?? null) as Brief | null,
   };
 }
+
+/** The days this device keeps for when AGNTI can't be reached. Very full ones are not kept, so that the rest of Today still is. */
+const daysToKeep = (view: DaysView | null): DaysView | null => (view === null || JSON.stringify(view).length > 60_000 ? null : view);
 
 function todayLinesFor(
   data: TodayLoaded,
@@ -114,6 +124,7 @@ function todayLinesFor(
         ...commitment,
         due: dueOverrides[commitment.id] ?? commitment.due ?? null,
       })),
+    zone: data.today.zone,
   }, now);
 }
 
@@ -156,6 +167,7 @@ export function Today({
   const hasBrief = useRef(false);
   const briefRef = useRef<Brief | null>(null);
   const activityRef = useRef<ActivityEvent[]>([]);
+  const calendarRef = useRef<DaysView | null>(null);
   const [lastGood, setLastGood] = useState<LastGoodEntry | null>(() => readLastGood("today"));
   const [offlineFailure, setOfflineFailure] = useState(false);
   const online = useOnline();
@@ -202,17 +214,19 @@ export function Today({
             return events;
           })
           .catch(() => activityRef.current);
-        const [main, activityEvents] = await Promise.all([mainTask, activityTask, briefTask]);
+        const calendarTask = api.calendarDays(2).then((days) => (calendarRef.current = days)).catch(() => calendarRef.current);
+        const [main, activityEvents, calendar] = await Promise.all([mainTask, activityTask, calendarTask, briefTask]);
         setOfflineFailure(false);
         const kept = keepLastGood("today", {
           approvals: main.approvals,
           jobs: main.jobs,
           today: main.today,
           activity: activityEvents,
+          calendar: daysToKeep(calendar),
           brief: briefRef.current,
         });
         if (kept) setLastGood(kept);
-        return { ...main, activity: activityEvents };
+        return { ...main, activity: activityEvents, calendar };
       } catch (cause) {
         setOfflineFailure(isOfflineFailure(cause));
         throw cause;
@@ -227,6 +241,8 @@ export function Today({
   const stale = offlineNow && lastGood !== null && cachedToday !== null
     ? { entry: lastGood, data: cachedToday }
     : null;
+  // What is due goes by the day where AGNTI runs, which may not be the phone's.
+  const day = dayThere(now, (stale?.data ?? live.data)?.today.zone);
   const canAct = online && !offlineNow;
   const load = () => live.reload();
   const refreshActionParts = () => {
@@ -283,7 +299,7 @@ export function Today({
   } = usePromiseActions({
     canAct,
     commitments: live.data?.today.commitments,
-    now,
+    now: day,
     load,
     refreshActionParts,
   });
@@ -304,6 +320,7 @@ export function Today({
       jobs: stale.data.jobs,
       today: stale.data.today,
       activity: stale.data.activity,
+      calendar: stale.data.calendar,
     }
     : live.data;
   const effectiveBrief = stale !== null ? stale.data.brief : brief;
@@ -312,8 +329,9 @@ export function Today({
   const effectiveActivity = stale !== null ? stale.data.activity : activity;
   const staleLineText = stale !== null ? staleWords(stale.entry.savedAt) : null;
 
-  const start = useFirstDay({ now, refreshKey, given: givenFacts });
-  const todayKey = calendarDayKey(now);
+  const calendar = effectiveData?.calendar ?? null;
+  const start = useFirstDay({ now, refreshKey, given: givenFacts, hasCalendar: calendar === null ? undefined : calendar.calendars.length > 0 });
+  const todayKey = calendarDayKey(day);
 
   const lines = effectiveData === null
     ? null
@@ -368,7 +386,7 @@ export function Today({
   const untouched = start.state !== "hidden" && start.untouched;
   const activitySection = surface.kind === "offline" ? null : activityGroup(known ? fresher.rest : effectiveActivity);
   const week = !desk || effectiveData === null || !known ? [] : weekAhead(effectiveData.today.commitments
-    .filter((c) => !hiddenPromises.has(c.id)).map((c) => ({ id: c.id, text: c.text, due: dueOverrides[c.id] ?? c.due ?? null })), now);
+    .filter((c) => !hiddenPromises.has(c.id)).map((c) => ({ id: c.id, text: c.text, due: dueOverrides[c.id] ?? c.due ?? null })), day);
   const weekShown = week.some((d) => d.items.length > 0);
   const openPromise = (id: number) => {
     const line = lines?.find((l) => l.promiseId === id);
@@ -376,7 +394,7 @@ export function Today({
   };
 
   return (
-    <Page title={todayStatement(known && !untouched ? count : null, fresher.read.length)} over={longDay(now)} wide bottom="composer">
+    <Page title={todayStatement(known && !untouched ? count : null, fresher.read.length)} over={longDay(day)} wide bottom="composer">
       <p role="status" className="sr-only">{todayAnnouncement(surface)}</p>
       {staleLineText !== null && (
         <p role="status" className="mb-4 break-words text-md text-text-secondary">{staleLineText}</p>
@@ -413,6 +431,7 @@ export function Today({
               )}
             </div>
           )}
+          {known && calendar !== null && calendar.calendars.length > 0 && <DaySection view={calendar} now={givenNow} />}
           {weekShown && <WeekStrip days={week} onOpen={openPromise} />}
           {showStart && <FirstDaySection start={start} onStart={onStart} />}
           <div className="grid gap-10 lg:grid-cols-2 lg:gap-x-12">

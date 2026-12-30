@@ -9,6 +9,7 @@ import { ChevronLeft, MessageSquare, Plus, Search } from "lucide-react";
 import { ChevronRight, FileUp } from "lucide-react";
 import { signedOut } from "./signed-out.ts";
 import { ProjectBrief } from "./project-brief.tsx";
+import { ProjectCalendar } from "./calendar-project.tsx";
 import { parseBrief } from "./project-brief-model.ts";
 import { JobDetailSheet } from "./job-detail.tsx";
 import { Toast } from "./overlays.tsx";
@@ -484,6 +485,7 @@ export function ProjectPage({ id, onBack, onAsk, onNewJob, onAddNote, onBringIn,
       {brief !== null && brief.readable && (
         <ProjectBrief key={id} projectId={id} brief={brief} why={canAct ? undefined : PROJECT_PAGE_OFFLINE_WHY} onOpenItem={onOpenItem} />
       )}
+      <ProjectCalendar key={`calendar-${id}`} projectId={id} />
       {(state.kind === "one" || state.kind === "many") && (
         <div className="flex flex-col gap-10">
           {state.groups.map((group) => (

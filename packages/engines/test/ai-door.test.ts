@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { startDoor } from "../src/ai-door/door.ts";
 import { failureOf, lineReader, readStatus, saidBy } from "../src/ai-door/readers.ts";
 import type { ReaderName } from "../src/ai-door/readers.ts";
-import { ask, noFileMarks, readSignInCode, toolEnv, toolInput, workingIn, clearLeftovers } from "../src/ai-door/run.ts";
+import { ask, noFileMarks, readSignInCode, shortRun, toolEnv, toolInput, workingIn, clearLeftovers } from "../src/ai-door/run.ts";
 import { TOOLS, extraTools } from "../src/ai-door/tools.ts";
 import type { ToolSpec } from "../src/ai-door/tools.ts";
 import { callProof, doorProof, newNonce } from "../src/ai-door/proof.ts";
@@ -120,7 +120,7 @@ const words = "made-up-words-that-open-the-door-in-tests";
 async function call(port: number, method: string, path: string, body = "", over: { secret?: string; headers?: Record<string, string>; challenge?: string } = {}) {
   const at = `http://127.0.0.1:${port}`;
   const asked = newNonce();
-  const hello = await (await fetch(`${at}/v1/hello/${asked}`)).json() as { challenge: string; proof: string };
+  const hello = await (await fetch(`${at}/v1/hello/${asked}`, { headers: { "X-AGNTI": "1" } })).json() as { challenge: string; proof: string };
   assert.equal(hello.proof, doorProof(words, asked, hello.challenge));
   const challenge = over.challenge ?? hello.challenge;
   const headers = { "X-AGNTI-Challenge": challenge, "X-AGNTI-Proof": callProof(over.secret ?? words, challenge, method, path, body), ...over.headers };
@@ -160,6 +160,31 @@ test("a helper that leaves its group is stopped too, and one that holds the pipe
     const holds = script(dir, "holds", `sleep 5 &\necho '{"type":"item.completed","item":{"type":"agent_message","text":"Hi"}}'`);
     assert.deepEqual(await run(dir, holds), { r: { ok: true }, text: "Hi" });
   } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test("a helper that a short command leaves behind is stopped as well, and closing stops a short command", async () => {
+  const dir = here();
+  const alive = (file: string): boolean => { try { process.kill(Number(readFileSync(join(dir, file), "utf8")), 0); return true; } catch { return false; } };
+  const gone = async (file: string): Promise<void> => { for (let i = 0; i < 50 && alive(file); i++) await new Promise((ok) => setTimeout(ok, 100)); assert.equal(alive(file), false); };
+  try {
+    writeFileSync(join(dir, "away.mjs"), `import { spawn } from "node:child_process"; const c = spawn("sh", ["-c", "echo $$ > ${dir}/left; sleep 30"], { detached: true, stdio: "ignore" }); c.unref(); setTimeout(() => {}, 300);`);
+    const tool = script(dir, "status", `"${process.execPath}" ${dir}/away.mjs; echo ok`);
+    assert.equal((await shortRun(tool, tool.bins[0]!, [], ["/usr/bin", "/bin"])).output.trim(), "ok");
+    await gone("left");
+    const slow = script(dir, "slow", `echo $$ > ${dir}/slow.pid; sleep 30`);
+    const control = new AbortController();
+    const waiting = shortRun(slow, slow.bins[0]!, [], ["/usr/bin", "/bin"], { signal: control.signal });
+    while (!alive("slow.pid")) await new Promise((ok) => setTimeout(ok, 50));
+    control.abort();
+    assert.equal((await waiting).ok, false);
+    await gone("slow.pid");
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test("a web page cannot use up the door's challenges", async () => {
+  const dir = here();
+  const d = await startDoor({ token: "w".repeat(40), tools: [], folders: [dir] });
+  try { assert.notEqual((await fetch(`http://127.0.0.1:${d.port}/v1/hello/${"A".repeat(32)}`)).status, 200); } finally { await d.close(); rmSync(dir, { recursive: true, force: true }); }
 });
 
 test("a helper whose environment nobody can see is found by the folder it works in", async () => {

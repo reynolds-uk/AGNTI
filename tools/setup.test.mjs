@@ -316,7 +316,7 @@ test("an update that cannot be built goes back to the version that was there", {
   const old = git(c.app, "rev-parse", "HEAD");
   writeFileSync(join(from, "new"), "new"); git(from, "add", "-A"); git(from, "commit", "-qm", "two");
   writeFileSync(join(c.at, "npm-fails"), "");
-  const bad = c.run("update", "--no-open");
+  const bad = c.run("--no-open", "update");
   assert.equal(bad.status, 1, bad.out);
   assert.match(bad.out, /back to the version you had, and AGNTI was not touched/);
   assert.equal(git(c.app, "rev-parse", "HEAD"), old);
@@ -339,6 +339,19 @@ test("an update that cannot be built goes back to the version that was there", {
   git(c.app, "-c", "advice.detachedHead=false", "reset", "-q", "--hard", old);
   writeFileSync(join(c.app, "mine"), "mine"); git(c.app, "add", "-A"); git(c.app, "commit", "-qm", "mine");
   assert.match(c.run("update", "--no-open").out, /does not fit on what is in this folder/);
+});
+
+test("when the Node it was set up with is gone, it goes on with another one, or says what is missing", () => {
+  const dir = mkdtempSync(join(tmpdir(), "agnti-run-"));
+  const run = (first, home) => spawnSync("/bin/sh", [join(REPO, "tools/setup/run.sh"), first, "-p", "'it ' + 'ran'"], { encoding: "utf8", env: { HOME: home, PATH: "/usr/bin:/bin" } });
+  assert.equal(run(NODE, dir).stdout, "it ran\n");
+  const there = ["/opt/homebrew/bin/node", "/usr/local/bin/node", "/usr/bin/node"].some((p) => existsSync(p));
+  if (!there) assert.match(run(join(dir, "gone"), dir).stdout, /cannot start: Node 22\.18 or newer is not at/);
+  const kept = join(dir, "Library/Application Support/fnm/node-versions/v99/installation/bin");
+  mkdirSync(kept, { recursive: true });
+  writeFileSync(join(kept, "node"), `#!/bin/sh\nexec "${NODE}" "$@"\n`, { mode: 0o755 });
+  assert.match(run(join(dir, "gone"), dir).stdout, /Going on with .*\nit ran\n$/);
+  rmSync(dir, { recursive: true, force: true });
 });
 
 test("settings: a value is read back as it was written, and other lines are left alone", () => {

@@ -44,6 +44,8 @@ export type Today = {
   running: TodayJob[];
   stuck: TodayStuck[];
   commitments: TodayCommitment[];
+  /** The time zone of the computer that AGNTI runs on. */
+  zone?: string;
 };
 
 export type ActivityKind =

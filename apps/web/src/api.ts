@@ -4,6 +4,8 @@ import { parseAcross } from "./across-model.ts";
 import type { AcrossView } from "./across-model.ts";
 import { parseStanding } from "./standing-model.ts";
 import type { StandingBody, StandingView } from "./standing-model.ts";
+import { parseCalendars, parseDays } from "./calendar-model.ts";
+import type { CalendarsView, DaysView } from "./calendar-model.ts";
 import { parseBuilding, parseChange } from "./building-model.ts";
 import type { BuildingView, WholeChange } from "./building-model.ts";
 import { parseBrief } from "./project-brief-model.ts";
@@ -61,8 +63,10 @@ export class ApiError extends Error {
 }
 
 export const API_TIMEOUT_MS = 15_000;
-/** Several megabytes of notes from a phone may take longer to send than any other call. */
+/** Several megabytes of notes from a phone may take longer to send than any other call, and a change to many files longer to put in. */
 export const BRING_IN_TIMEOUT_MS = 120_000;
+/** A calendar is fetched from the other side while the app waits. The server gives up after a minute. */
+export const CALENDAR_TIMEOUT_MS = 75_000;
 
 const UNREADABLE = "The reply could not be read.";
 const OFFLINE = "You're offline. Try again when you're back online.";
@@ -407,6 +411,8 @@ async function request<T>(
 const isBrief = (value: unknown): value is BriefView => parseBrief(value) !== null;
 const isAcross = (value: unknown): value is Record<string, unknown> => parseAcross(value) !== null;
 
+const isCalendars = (value: unknown): value is Record<string, unknown> => parseCalendars(value) !== null;
+const isDays = (value: unknown): value is Record<string, unknown> => parseDays(value) !== null;
 const isStanding = (value: unknown): value is Record<string, unknown> => parseStanding(value) !== null;
 const isBuilding = (value: unknown): value is Record<string, unknown> => parseBuilding(value) !== null;
 const isChange = (value: unknown): value is Record<string, unknown> => parseChange(value) !== null;
@@ -420,7 +426,14 @@ export const api = {
   buildingCode: async (projectId: number, body: { repo: string; branch: string | null; checks: string[] | null }): Promise<BuildingView> => parseBuilding(await call("PUT", `/api/building/code/${projectId}`, body, isBuilding))!,
   buildingCodeAway: async (projectId: number): Promise<BuildingView> => parseBuilding(await call("DELETE", `/api/building/code/${projectId}`, {}, isBuilding))!,
   buildingOne: async (id: string): Promise<WholeChange> => parseChange(await call("GET", `/api/building/${encodeURIComponent(id)}`, undefined, isChange))!,
-  buildingDo: async (id: string, what: "stop" | "put-in" | "branch" | "throw-away"): Promise<WholeChange> => parseChange(await call("POST", `/api/building/${encodeURIComponent(id)}/${what}`, {}, isChange))!,
+  buildingDo: async (id: string, what: "stop" | "put-in" | "branch" | "throw-away"): Promise<WholeChange> => parseChange(await call("POST", `/api/building/${encodeURIComponent(id)}/${what}`, {}, isChange, BRING_IN_TIMEOUT_MS))!,
+  // The calendars, for reading only: an address goes in and never comes out, and there is no call that changes an event.
+  calendars: async (): Promise<CalendarsView> => parseCalendars(await call("GET", "/api/calendars", undefined, isCalendars))!,
+  calendarAdd: async (body: { address: string; name: string }): Promise<CalendarsView> => parseCalendars(await call("POST", "/api/calendars", body, isCalendars, CALENDAR_TIMEOUT_MS))!,
+  calendarChange: async (id: string, body: { name?: string; shared?: boolean }): Promise<CalendarsView> => parseCalendars(await call("PUT", `/api/calendars/${pathPart(id)}`, body, isCalendars))!,
+  calendarRead: async (id: string): Promise<CalendarsView> => parseCalendars(await call("POST", `/api/calendars/${pathPart(id)}/read`, {}, isCalendars, CALENDAR_TIMEOUT_MS))!,
+  calendarAway: async (id: string): Promise<CalendarsView> => parseCalendars(await call("DELETE", `/api/calendars/${pathPart(id)}`, {}, isCalendars))!,
+  calendarDays: async (days: number, projectId: number | null = null): Promise<DaysView> => parseDays(await call("GET", `/api/calendar?days=${days}${projectId === null ? "" : `&project=${projectId}`}`, undefined, isDays))!,
   // Standing jobs: something asked for once and done again and again.
   standing: async (): Promise<StandingView> => parseStanding(await call("GET", "/api/standing", undefined, isStanding))!,
   standingAdd: async (body: StandingBody): Promise<StandingView> => parseStanding(await call("POST", "/api/standing", body, isStanding))!,

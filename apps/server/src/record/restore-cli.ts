@@ -14,6 +14,7 @@ import {
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
+import { stampHere } from "../../../../packages/shared/src/day.ts";
 
 quietNode();
 
@@ -36,20 +37,11 @@ export const HELP = [
   "  --help         print this help",
   "",
   "An existing record is renamed, never deleted. A backup that fails its check changes nothing.",
+  "Every device signs in with the code again, and Face ID or Touch ID is set up again on each.",
 ].join("\n");
 
 function keptName(now: Date): string {
-  const parts = new Intl.DateTimeFormat("en-GB", {
-    timeZone: "Europe/London",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-    hourCycle: "h23",
-  }).formatToParts(now);
-  const get = (type: string) => parts.find((part) => part.type === type)?.value ?? "";
-  return `record-before-restore-${get("year")}${get("month")}${get("day")}-${get("hour")}${get("minute")}.sqlite`;
+  return `record-before-restore-${stampHere(now)}.sqlite`;
 }
 
 function insideGitFolder(folder: string): boolean {
@@ -117,6 +109,7 @@ export function restoreRecord(
   backupFile: string,
   dataDir: string,
   now: Date,
+  copy: (from: string, to: string, mode: number) => void = copyFileSync,
 ): { ok: boolean; kept: string | null; problems: string[] } {
   const backup = resolve(requireText(backupFile, "The backup file"));
   const folder = resolve(requireText(dataDir, "The data folder"));
@@ -175,30 +168,38 @@ export function restoreRecord(
     keptTarget = target;
   }
 
+  /** Takes away what was copied, and puts the old record back under its own name. */
+  const putBack = (): void => {
+    try {
+      rmSync(dataFile, { force: true });
+    } catch {
+      // A copy that cannot be removed is not the old record.
+    }
+    if (keptTarget === null || existsSync(dataFile)) return;
+    try {
+      renameSync(keptTarget, dataFile);
+      kept = null;
+    } catch {
+      // The old record stays under its kept name; it is never deleted.
+    }
+  };
+
   try {
-    copyFileSync(backup, dataFile, constants.COPYFILE_EXCL);
+    copy(backup, dataFile, constants.COPYFILE_EXCL);
     chmodSync(dataFile, 0o600);
   } catch (error) {
     const code = (error as { code?: unknown }).code;
-    if (code !== "EEXIST" && existsSync(dataFile)) {
-      try {
-        rmSync(dataFile, { force: true });
-      } catch {
-        // A partial copy that cannot be removed is not the old record.
-      }
-    }
-    if (keptTarget !== null && !existsSync(dataFile)) {
-      try {
-        renameSync(keptTarget, dataFile);
-        kept = null;
-      } catch {
-        // The old record stays under its kept name; it is never deleted.
-      }
-    }
     if (code === "EEXIST") {
       throw new Error("A record appeared in the data folder while restoring.");
     }
+    putBack();
     throw new Error("The restored record could not be written.");
+  }
+
+  const secondCheck = checkFile(dataFile);
+  if (!secondCheck.ok) {
+    putBack();
+    return { ok: false, kept, problems: secondCheck.problems };
   }
 
   try {
@@ -207,8 +208,14 @@ export function restoreRecord(
     // A marker that cannot be removed does not undo the restored record.
   }
 
-  const secondCheck = checkFile(dataFile);
-  return { ok: secondCheck.ok, kept, problems: secondCheck.problems };
+  // A Face ID that was taken away since the backup is in it as if it never was. Without this file the server takes every
+  // one of them away at its next start, and each device signs in with the code again.
+  try {
+    rmSync(join(folder, "sessions.json"), { force: true });
+  } catch {
+    throw new Error("The record is restored, but the old sign-ins could not be removed. Delete sessions.json in the data folder before you start the server.");
+  }
+  return { ok: true, kept, problems: [] };
 }
 
 function safeMessage(error: unknown, args: string[]): string {

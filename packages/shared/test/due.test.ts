@@ -2,8 +2,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { dueDate } from "../src/due.ts";
 
-// Wednesday 7 January 2026 in Europe/London.
-const now = new Date("2026-01-07T12:00:00Z");
+// Wednesday 7 January 2026, on this computer's clock.
+const now = new Date("2026-01-07T12:00:00");
 
 test("today, tonight and tomorrow", () => {
   assert.equal(dueDate("today", now), "2026-01-07");
@@ -20,9 +20,10 @@ test("weekdays with by, on, this and next", () => {
   assert.equal(dueDate("NEXT FRIDAY", now), "2026-01-16");
 });
 
-test("this week's weekday versus next week's", () => {
+// "Next monday" said on a Wednesday was read as the Monday after the coming one, twelve days away.
+test("next is the week that starts on Monday", () => {
   assert.equal(dueDate("on monday", now), "2026-01-12");
-  assert.equal(dueDate("next monday", now), "2026-01-19");
+  assert.equal(dueDate("next monday", now), "2026-01-12");
 });
 
 test("day of the month", () => {

@@ -389,20 +389,19 @@ test("the program that runs the tools looks at the web only through a tool that 
   const { web: _, ...rest } = can;
   const open = await startDoor({ token, tools: [can, { ...rest, id: "cannot" }], folders: [dir, "/usr/bin", "/bin"] });
   const client = new DoorClient({ AGNTI_AI_DOOR_URL: `http://127.0.0.1:${open.port}`, AGNTI_AI_DOOR_TOKEN_PATH: join(dir, "door.token") });
-  const say = async (tool: string, web: boolean | "may"): Promise<string> => { let all = ""; for await (const piece of client.ask({ tool, model: null, system: "s", prompt: "p", web }, new AbortController().signal)) all += piece; return all; };
+  const say = async (tool: string, web: boolean): Promise<string> => { let all = ""; for await (const piece of client.ask({ tool, model: null, system: "s", prompt: "p", web }, new AbortController().signal)) all += piece; return all; };
   try {
     assert.equal((await say("can", true)).trim(), "Said by the tool.");
     await say("can", false);
-    await say("can", "may");
     await assert.rejects(say("cannot", true));
     const words = readFileSync(join(dir, "words"), "utf8").trim().split("\n");
-    assert.equal(words.length, 3, "the one that cannot was never started");
-    assert.deepEqual(words.map((w) => /web_search="(\w+)"/.exec(w)?.[1]), ["live", "disabled", "cached"]);
+    assert.equal(words.length, 2, "the one that cannot was never started");
+    assert.deepEqual(words.map((w) => /web_search="(\w+)"/.exec(w)?.[1]), ["live", "disabled"]);
     // One that looks something up all the same is stopped: what it looked for may hold what it was given.
     const looked = `${JSON.stringify({ type: "item.completed", item: { type: "web_search", query: "boathouse" } })}\n${SAID}`;
     writeFileSync(join(dir, "ai"), `#!/bin/sh\ncat > /dev/null\ncat <<'X'\n${looked}\nX\n`, { mode: 0o755 });
     await assert.rejects(say("can", false), /used-a-tool/);
-    assert.equal((await say("can", "may")).trim(), "Said by the tool.");
+    assert.equal((await say("can", true)).trim(), "Said by the tool.");
   } finally { await open.close(); rmSync(dir, { recursive: true, force: true }); }
 });
 

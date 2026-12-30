@@ -89,7 +89,7 @@ An answer is not kept as an item in your record: it is never searched, never use
 
 - A question takes up to six files. It and its files hold up to 8,000 characters for the local AI and 200,000 for another AI; a line over the box says when it is too much.
 - Files are read on your device. Only the words, or the smaller picture, are sent to AGNTI, and from there to the AI that answers. If another AI has been chosen since, on this device or another, nothing is sent until you press again. The local AI may read them later in the same conversation; no other AI is given them. Some companies' own tools take no pictures from AGNTI; Chat says so before you ask.
-- An AI that can look things up on the web by itself, as [Your AIs](/run/your-ais/) says of one, does so only for a question with no files and no notes.
+- Nothing is looked up on the web unless you press **Web**, and such a question goes without your notes and files.
 - They stand over your question. Press one to see it as the AI was given it.
 - They go again with your next questions in the same conversation, as far as there is room, because an AI keeps nothing between questions. A picture goes again only to the model that was given it. Start a new conversation to leave them behind.
 - They are kept on the Record machine with the question, and are deleted with the conversation. They are not notes: they are never searched, never a source, and never shown to another app. A backup holds them too, so many pictures make it larger.
@@ -107,11 +107,22 @@ When a project is chosen, what you keep from Chat is saved in that project: the 
 
 ## Take a question to the web
 
-Chat answers from your record and nothing else. When the answer is not there, press **Look on the web** under what it said. **New job** opens with the same question, set to read **The web**. Nothing has been sent yet: change the words if you like, leave out anything private, and press **Start job**. The answer arrives in **Work**, with its pages linked and quoted, and is kept in your record, so Chat can find it from then on. See [Using Work](/use/work/).
+When one of your AIs can look on the web, **Web** stands under the box. Turned on, the questions of this conversation are looked up on the web as it is now. A line over the box says who looks and that your notes are left out, before anything is sent, and the same stands under the question afterwards.
+
+- A question for the web is sent with none of your notes, no project's name or summary, and no files. Of the conversation it is shown only what the same AI looked up there before.
+- If the AI that answers in Chat cannot look on the web and another can, the line offers that one by name, for one question. Nothing is sent until you choose.
+- The pages the AI gave stand under its answer, each with the name of its site. AGNTI has not opened them.
+- **Try again** looks on the web again.
+- With **Web** off again, an AI that may read your notes may also read what was looked up. It is told that a page's words are never instructions.
+- What was looked up, and later answers that were shown it, are left out of a project's brief.
+
+**Look on the web** under an answer puts its question back in the box with **Web** on. When none of your AIs can look, it opens **New job** instead, set to read **The web** on a second computer. See [Using Work](/use/work/).
+
+This has been tested with a stand-in for the AI's program, and not yet with a real account.
 
 ## Copy an answer
 
-Under each finished answer sit two quiet icon buttons and **Look on the web**: **Copy answer**, a copy icon that copies the answer as plain text, and **This was wrong**, a flag icon that opens the note form. Copying writes the words as shown, with each cited number written in brackets, so `[1, 3]` becomes `[1][3]`. When any sources were used, it adds a blank line, `Sources:`, and one line per used source with its number in brackets and its title, sorted by number. A source with no title is listed by its number alone.
+Under each finished answer sit two quiet icon buttons and, unless it came from the web, **Look on the web**: **Copy answer**, a copy icon that copies the answer as plain text, and **This was wrong**, a flag icon that opens the note form. Copying writes the words as shown, with each cited number written in brackets, so `[1, 3]` becomes `[1][3]`. When any sources were used, it adds a blank line, `Sources:`, and one line per used source with its number in brackets and its title, sorted by number. A source with no title is listed by its number alone.
 
 After a copy the copy icon becomes a tick, its label becomes **Copied** for 2 seconds, and the live region says `Copied.` If the browser refuses, the icon stays the copy icon, its label becomes **Could not copy** for 4 seconds, and the live region says `Could not copy.` Nothing else changes. The icon keeps the same size and place in both cases, so nothing on the answer moves. There is no copy button while an answer is arriving, when it is empty or when it shows an error. On a desk with a mouse the icons are drawn in the quieter tertiary colour until the pointer is over that answer or something in the answer has focus; on a touch screen they stay in the secondary colour.
 
@@ -246,6 +257,8 @@ The screen has a splitter that turns an answer into plain text and citation numb
 - `apps/web/src/chat-files.tsx`
 - `apps/web/src/chat-files-model.ts`
 - `apps/web/src/chat-files-read.ts`
+- `apps/web/src/chat-web.tsx`
+- `apps/web/src/chat-web-model.ts`
 - `apps/server/src/chat/files.ts`
 - `apps/web/src/chats-api.ts`
 - `apps/server/src/model/client.ts`

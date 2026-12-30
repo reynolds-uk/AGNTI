@@ -5,14 +5,16 @@ import type { SetupKey, SystemView, SystemWorkerView } from "./system-model.ts";
 import { SYSTEM_PARTS_TITLE } from "./system-parts-model.ts";
 import { SYSTEM_APPS_TITLE, mcpStatusView } from "./system-apps-model.ts";
 import { AIS_DOOR_LINE, AIS_TITLE } from "./ais-model.ts";
+import { CALENDARS_DOOR_LINE, CALENDARS_TITLE } from "./calendar-model.ts";
 
-export type SystemSection = "overview" | "ais" | "setup" | "settings" | "health" | "workers" | "parts" | "apps";
-export type SystemDoorKey = "ais" | "setup" | "settings" | "health" | "workers" | "parts";
+export type SystemSection = "overview" | "ais" | "calendars" | "setup" | "settings" | "health" | "workers" | "parts" | "apps";
+export type SystemDoorKey = "ais" | "calendars" | "setup" | "settings" | "health" | "workers" | "parts";
 export type SystemHubDoorKey = SystemDoorKey | "apps";
 
 export const SYSTEM_SECTION_TITLES: Record<SystemSection, string> = {
   overview: "System",
   ais: AIS_TITLE,
+  calendars: CALENDARS_TITLE,
   setup: "Set-up checklist",
   settings: "Settings",
   health: "Status",
@@ -42,7 +44,7 @@ export const SYSTEM_NEEDS_LIMIT = 4;
 
 const SHOW = "show";
 const SECTION = "section";
-const DOOR_KEYS: readonly SystemHubDoorKey[] = ["ais", "setup", "settings", "health", "workers", "parts", "apps"];
+const DOOR_KEYS: readonly SystemHubDoorKey[] = ["ais", "calendars", "setup", "settings", "health", "workers", "parts", "apps"];
 
 /**
  * The one status row that only says a set-up step was never done: no backup has been made yet.
@@ -208,6 +210,7 @@ export function systemHub(view: SystemView, appsReply: unknown = null, now: Date
   );
   const doors: SystemDoor[] = [
     door("ais", AIS_DOOR_LINE, false),
+    door("calendars", CALENDARS_DOOR_LINE, false),
     door("settings", settingsLine, false),
     door("health", statusNeeds === 0 ? "All good." : thingsWords(statusNeeds), statusNeeds > 0),
     door("workers", workersLine, lost.length > 0),

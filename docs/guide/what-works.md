@@ -22,6 +22,7 @@ Out on the 3rd of January.
 | Where each project stands, written by an AI you choose | Being proved |
 | Bringing in what another AI knows about you | Being proved |
 | Standing jobs from your notes | Being proved |
+| Looking something up on the web from Chat, through ChatGPT | Being proved. Tested with a stand-in, not yet with a real account |
 | Standing jobs from the web, through ChatGPT | Being proved |
 | A monthly limit for AIs you pay by use | Being proved |
 | [Building software](building.md), on a Mac | Being proved. Two real AIs built this way in a test outside the app |
@@ -31,7 +32,7 @@ Out on the 3rd of January.
 
 | Version | What it brings | State |
 |---|---|---|
-| **0.2** | Your calendar, for reading only | Planned |
+| **0.2** | [Your calendar](calendar.md), for reading only | Being proved: tested with files made for it, not with a real calendar yet |
 | **0.3** | Your email, for reading only | Planned |
 | | Jobs on a second computer | Built, and not switched on. Two have run, with a person watching |
 | **1.0** | Everything above, after weeks of real use | |

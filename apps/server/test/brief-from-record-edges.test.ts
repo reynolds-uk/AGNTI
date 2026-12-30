@@ -10,6 +10,9 @@ import { ApprovalStore } from "../src/jobs/approvals.ts";
 import { ScheduleStore } from "../src/jobs/schedules.ts";
 import { briefFromRecord } from "../src/brief/from-record.ts";
 
+// The days and hours below are those of London, wherever this runs.
+process.env.TZ = "Europe/London";
+
 const QUIET = {
   headline: "Nothing needs you this morning.",
   sections: [],

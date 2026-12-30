@@ -1,6 +1,6 @@
 // The System hub: what needs a look, then the doors to the detail, and the frame a detail page sits in.
 import type { ReactNode } from "react";
-import { Activity, Bot, Boxes, BrainCircuit, ChevronLeft, ChevronRight, Cpu, ListChecks, SlidersHorizontal } from "lucide-react";
+import { Activity, Bot, Boxes, BrainCircuit, CalendarDays, ChevronLeft, ChevronRight, Cpu, ListChecks, SlidersHorizontal } from "lucide-react";
 import { Button, ListGroup, ListRow, SectionHeader } from "./ui.tsx";
 import {
   SYSTEM_ATTENTION_WORDS,
@@ -16,6 +16,7 @@ const DOT = <span aria-hidden className="size-2 shrink-0 rounded-pill bg-attenti
 
 const DOOR_ICON: Record<SystemHubDoorKey, typeof ListChecks> = {
   ais: BrainCircuit,
+  calendars: CalendarDays,
   setup: ListChecks,
   settings: SlidersHorizontal,
   health: Activity,

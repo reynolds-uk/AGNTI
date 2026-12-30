@@ -19,7 +19,7 @@ On a device that is signed in, open **Account**, then **This device and sign out
 
 ## Where the sign-in code lives
 
-The sign-in code is kept in a file named `sign-in-code.txt` in the data folder. The server reads the file once when it starts. When the file is missing it makes a new code (20 letters and digits in four groups of five, separated by hyphens), writes it there, and uses it. The server creates the file readable only by the service's user, and creates the data folder closed to other users. The app never shows this code: the sign-in screen says where to find one.
+The sign-in code is kept in a file named `sign-in-code.txt` in the data folder. The server reads the file once when it starts. When the file is missing, or holds no letter or digit, it makes a new code (20 letters and digits in four groups of five, separated by hyphens), writes it there, and uses it. The server creates the file readable only by the service's user, and creates the data folder closed to other users. The app never shows this code: the sign-in screen says where to find one.
 
 Never share the code in a chat or put it in a document. Anyone who has it can sign in to your record. If it is ever seen by someone else, stop the server, replace `sign-in-code.txt` with a new code (or delete it so the server makes one), and start the server again. A new code ends every sign-in made with the old one and takes away every Face ID and Touch ID set up here, so each device types the new code once.
 
@@ -31,7 +31,7 @@ You sign out a device with **Sign out**, inside **This device and sign out** in 
 
 ## Staying signed in after a restart
 
-Each sign-in is kept on disk in `sessions.json` in the data folder, so restarting the server does not sign every device out. Only a hash of each session token is stored, never the token itself, and the file is readable only by the service's user. The server loads the file when it starts and drops entries that have expired. The file also holds a mark of the sign-in code it was made with, so a changed code ends them all. At most 20 devices are kept signed in: one more signs out the one that was left alone the longest.
+Each sign-in is kept on disk in `sessions.json` in the data folder, so restarting the server does not sign every device out. Only a hash of each session token is stored, never the token itself, and the file is readable only by the service's user. The server loads the file when it starts and drops entries that have expired. The file also holds a mark of the sign-in code it was made with, so a changed code ends them all. When the file is missing, damaged or has no mark, nothing shows which code it belongs to, so the server treats it as a changed code: every device signs in again, every Face ID and Touch ID is taken away, and the server says so in its log. A restart or an update never does this. A [restore](/run/restore/) always does. At most 20 devices are kept signed in: one more signs out the one that was left alone the longest.
 
 ## A lost device
 

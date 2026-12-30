@@ -183,6 +183,7 @@ test("Today and the brief: the web app's functions read what the server sends", 
       "needsYou",
       "running",
       "stuck",
+      "zone",
     ]);
     assert.deepEqual(today.approvals, [{
       id: waiting.approvalId,

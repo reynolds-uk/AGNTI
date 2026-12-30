@@ -2,7 +2,7 @@
 import type { RecordStore } from "../record/record.ts";
 import { keptFor, questionLimit, wordsLimit, writingIn } from "./route.ts";
 import type { ChatState } from "./route.ts";
-import { closedTurns, MAX_TITLE, mayRead, sourceNow } from "./conversations.ts";
+import { closedTurns, MAX_TITLE, notShown, sourceNow } from "./conversations.ts";
 import type { Turn } from "./conversations.ts";
 import { LOCAL_ID } from "../ais/store.ts";
 
@@ -32,8 +32,8 @@ function turnBody(deps: ChatRouteDeps, turn: Turn, before: Turn | undefined, clo
   return {
     id: turn.id, asked: turn.asked, ...(turn.files.length > 0 ? { files: turn.files } : {}), answer: running ?? turn.answer, state: lost ? "failed" : turn.state, problem: lost ? "The end of this answer could not be saved." : turn.problem, at: turn.askedAt,
     project: project ? { id: project.id, name: project.name } : null,
-    ...(turn.by.id === LOCAL_ID ? {} : { by: { name: turn.by.name, notes: turn.by.notes } }),
-    unseen: before !== undefined && !mayRead(turn.by, turn.projectId, before),
+    ...(turn.by.id === LOCAL_ID ? {} : { by: { name: turn.by.name, notes: turn.by.notes, ...(turn.by.web ? { web: true, id: turn.by.id } : {}) } }),
+    unseen: notShown(turn, before),
     sources, used: turn.used,
     // It rests on a note made confidential or taken back since, so the app keeps it off the device.
     ...(closed ? { closed: true } : {}),

@@ -96,13 +96,16 @@ export async function askChat(
   instead?: number,
   /** What goes with it, or how many files AGNTI keeps with the turn that is tried again. */
   files?: readonly ChatFile[] | number,
-  /** Who the files were said to go to. AGNTI refuses when somebody else answers by now. */
+  /** Who the files, or a question for the web, were said to go to. AGNTI sends them to nobody else. */
   to?: string,
+  /** Look it up on the web, without the notes. */
+  web = false,
 ): Promise<void> {
+  const withFiles = files !== undefined && (typeof files === "number" || files.length > 0);
   const body = {
-    question, conversationId,
+    question, conversationId, ...(web ? { web } : {}), ...((web || withFiles) && to !== undefined ? { to } : {}),
     ...(projectId === undefined || projectId === null ? {} : { projectId }), ...(instead === undefined ? {} : { instead }),
-    ...(files === undefined || typeof files !== "number" && files.length === 0 ? {} : { ...(to === undefined ? {} : { to }), files: typeof files === "number" ? files : files.map((f) => ("words" in f ? { name: f.name, words: f.words } : { name: f.name, picture: f.picture })) }),
+    ...(!withFiles ? {} : { files: typeof files === "number" ? files : files.map((f) => ("words" in f ? { name: f.name, words: f.words } : { name: f.name, picture: f.picture })) }),
   };
   let res: Response;
   try {

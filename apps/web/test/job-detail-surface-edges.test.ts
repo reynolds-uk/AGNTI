@@ -13,6 +13,9 @@ import type { JobApproval, JobDetailInput, JobDetailSurfaceInput } from "../src/
 import { stepLines, stepsSurface } from "../src/job-steps-model.ts";
 import type { Step } from "../src/job-steps-model.ts";
 
+// The days and hours below are those of London, wherever this runs.
+process.env.TZ = "Europe/London";
+
 const now = new Date(2026, 11, 16, 12, 0, 0);
 const startedAt = new Date(now.getTime() - 4 * 60_000 - 12_000).toISOString();
 const stepAt = new Date(now.getTime() - 60_000).toISOString();

@@ -89,23 +89,7 @@ const HOUR_MS = 60 * 60 * 1000;
 export function demoData(now = new Date()) {
   const base = now instanceof Date && Number.isFinite(now.getTime()) ? now : new Date();
   const at = (hoursAgo) => new Date(base.getTime() - hoursAgo * HOUR_MS).toISOString();
-  const londonDate = (when) => {
-    const parts = new Intl.DateTimeFormat("en-GB", {
-      timeZone: "Europe/London",
-      year: "numeric",
-      month: "2-digit",
-      day: "2-digit",
-    }).formatToParts(when);
-    let year = 0;
-    let month = 0;
-    let day = 0;
-    for (const part of parts) {
-      if (part.type === "year") year = Number(part.value);
-      else if (part.type === "month") month = Number(part.value);
-      else if (part.type === "day") day = Number(part.value);
-    }
-    return { year, month, day };
-  };
+  const dayOf = (when) => ({ year: when.getFullYear(), month: when.getMonth() + 1, day: when.getDate() });
   const dateFrom = (baseDate, offset) => {
     const date = new Date(Date.UTC(baseDate.year, baseDate.month - 1, baseDate.day + offset));
     return {
@@ -119,9 +103,9 @@ export function demoData(now = new Date()) {
     return `${date.year}-${pad(date.month)}-${pad(date.day)}`;
   };
   const phrase = (date) => `${ordinal(date.day)} ${MONTHS[date.month - 1]}`;
-  const dateOfIso = (iso) => londonDate(new Date(iso));
+  const dateOfIso = (iso) => dayOf(new Date(iso));
 
-  const today = londonDate(base);
+  const today = dayOf(base);
   const yesterday = dateFrom(today, -1);
   const laterOne = dateFrom(today, 2);
   const laterTwo = dateFrom(today, 4);

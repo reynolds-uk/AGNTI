@@ -119,7 +119,7 @@ const quietly = (program: string, words: string[]): boolean => spawnSync(program
  * Whether a tool's own closer wall holds on this computer, tried on real files with a command of ours in place of one of its
  * own. Null when it does, and otherwise why not. `closed` are files and folders that nothing of the tool's may read.
  */
-export async function tryCloser(tool: ToolSpec, program: string, folders: string[], programs: string[], closed: string[], home = homedir(), knock = "/usr/bin/nc"): Promise<string | null> {
+export async function tryCloser(tool: ToolSpec, program: string, folders: string[], programs: string[], closed: string[], home = homedir(), knock = "/usr/bin/nc", signal?: AbortSignal): Promise<string | null> {
   const words = tool.build?.tryCloser;
   if (words === undefined) return "it has no wall that can be tried";
   if (tool.build?.closerNot?.some((p) => existsSync(p) || existsSync(join(dirname(p), userInfo().username, basename(p))))) return "an organisation manages its settings on this Mac";
@@ -130,7 +130,7 @@ export async function tryCloser(tool: ToolSpec, program: string, folders: string
     mkdirSync(inside);
     writeFileSync(outside, "mine");
     writeFileSync(mine, "private words", { mode: 0o600 });
-    const run = async (...command: string[]): Promise<{ ok: boolean; output: string }> => shortRun(tool, program, words({ folder: inside, programs, command }), folders, 20_000, [], inside);
+    const run = async (...command: string[]): Promise<{ ok: boolean; output: string }> => shortRun(tool, program, words({ folder: inside, programs, command }), folders, { ms: 20_000, folder: inside, signal });
     if (!(await run("/bin/sh", "-c", 'echo x > "$0/a"', inside)).ok || readFileSync(join(inside, "a"), "utf8") !== "x\n") return "its own wall could not be put up";
     await run("/bin/sh", "-c", 'echo x >> "$0"', outside);
     if (readFileSync(outside, "utf8") !== "mine") return "its own wall lets a file be written outside the project";

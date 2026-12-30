@@ -95,7 +95,7 @@ function NewSheet({ open, start, view, onClose, onMade }: { open: boolean; start
             options={[{ value: "", label: form.web ? "None" : "All of them" }, ...projects.map((p) => ({ value: String(p.id), label: p.name }))]}
             onChange={(v) => set({ projectId: v === "" ? null : Number(v) })} />
         )}
-        <p className="text-sm text-text-secondary">{M.STANDING_ONCE}</p>
+        <p className="text-sm text-text-secondary">{M.onceWords(view.jobs)}</p>
       </form>
     </Sheet>
   );
@@ -201,7 +201,7 @@ export function StandingSection({ beside = null, online = true, now = new Date()
                   <span className="flex min-w-0 flex-1 flex-col gap-1">
                     <span className="line-clamp-2 break-words text-lg text-text">{j.title}</span>
                     <span className="text-sm text-text-secondary">{M.howWords(j)}</span>
-                    <span className={cx("line-clamp-2 break-words text-sm", state.bad ? "text-danger" : "text-text-secondary")}>{state.words}</span>
+                    <span className={cx("line-clamp-4 break-words text-sm", state.bad ? "text-danger" : "text-text-secondary")}>{state.words}</span>
                   </span>
                   <ChevronRight aria-hidden className="mt-1 size-4 shrink-0 text-text-tertiary" strokeWidth={1.75} />
                 </button>
