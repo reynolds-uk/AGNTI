@@ -62,14 +62,13 @@ function projectCreatedAt(db: DatabaseSync, projectId: number): string {
 }
 
 function lastChangedFor(store: RecordStore, projectId: number): string {
+  // The same as on the list of projects: a question asked in it counts as well.
   const row = store.db.prepare(`
-    SELECT MAX(imported_at) AS changed_at
-    FROM records
-    WHERE project_id = ?
-      AND retracted_at IS NULL
-      AND superseded_by IS NULL
-      AND confidential = 0
-  `).get(projectId) as Row | undefined;
+    SELECT MAX(at) AS changed_at FROM (
+      SELECT MAX(imported_at) AS at FROM records
+        WHERE project_id = ? AND retracted_at IS NULL AND superseded_by IS NULL AND confidential = 0
+      UNION ALL SELECT MAX(asked_at) AS at FROM chat_turns WHERE project_id = ?)
+  `).get(projectId, projectId) as Row | undefined;
   const newest = typeof row?.changed_at === "string" && Number.isFinite(timeMs(row.changed_at))
     ? row.changed_at
     : "";

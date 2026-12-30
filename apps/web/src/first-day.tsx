@@ -71,11 +71,13 @@ export function useFirstDay({ now, refreshKey = 0, given, hasCalendar }: {
     const mine = ++request.current;
     void getFirstDay().then((next) => {
       if (mine !== request.current) return;
-      if (next !== null) setReply(next);
+      // Without an answer the start stays away: it would greet somebody who has been here for months.
+      if (next === null) return;
+      setReply(next);
       setReady(true);
     });
     return () => { request.current += 1; };
-  }, [refreshKey]);
+  }, [refreshKey, online]);
 
   const showing = state === "rows";
   useEffect(() => {
@@ -107,7 +109,7 @@ export function FirstDaySection({ start, onStart }: { start: FirstDay; onStart?:
   const hide = <Button look="quiet" onClick={start.hide}>{FIRST_DAY_HIDE_LABEL}</Button>;
   if (start.state === "done") {
     return (
-      <section aria-label={FIRST_DAY_TITLE} className="flex max-w-reading flex-wrap items-center justify-between gap-3 border-t border-border py-2">
+      <section aria-label={FIRST_DAY_TITLE} className="flex max-w-reading flex-wrap items-center justify-between gap-3 border-t border-border py-2 [&>button]:-mr-5 lg:[&>button]:-mr-4">
         <p role="status" className="min-w-0 flex-1 break-words text-md text-text-secondary">{FIRST_DAY_DONE_LINE}</p>
         {hide}
       </section>
@@ -128,7 +130,7 @@ export function FirstDaySection({ start, onStart }: { start: FirstDay; onStart?:
         else if (go === "calendar") openAddress(systemSectionHref("calendars"));
         else onStart?.(go);
       }} />
-      <div className="mt-1 flex justify-end">{hide}</div>
+      <div className="-ml-5 mt-1 lg:-ml-4">{hide}</div>
     </section>
   );
 }

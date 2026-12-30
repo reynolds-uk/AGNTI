@@ -1,17 +1,22 @@
-// Who is waiting for an answer: the few lines on Today, the lines themselves, and the sheet with the words of one mail. Nothing here
-// can answer: that is done where the mail is kept.
+// Who is waiting for an answer: the few lines on Today, the lines themselves, and the sheet with the words of one mail. It leads to
+// Chat for a draft and to a note for a reminder. Nothing here can answer: that is done where the mail is kept.
 import { useCallback, useEffect, useRef, useState } from "react";
 import { X } from "lucide-react";
 import { openAddress } from "./address.ts";
 import { Wrong } from "./ais-parts.tsx";
 import { api } from "./api.ts";
 import { useNow } from "./calendar-day.tsx";
+import { CaptureSheet } from "./capture.tsx";
+import { emptyCaptureDraft, savedToLine } from "./capture-model.ts";
+import type { CaptureDraft } from "./capture-model.ts";
 import { FEW, FORGED, MAIL_PATH, NOBODY, NOT_NEEDED, PUT_AWAY, WAITING_TITLE, aboutWords, cameWords, moreWords, oldMailWords, sinceWords } from "./mail-model.ts";
 import type { OneMail, Waiter, WaitingView } from "./mail-model.ts";
 import { MailText } from "./mail-text.tsx";
 import { Sheet, Toast } from "./overlays.tsx";
 import type { ToastMessage } from "./overlays.tsx";
 import { frontPanel } from "./panel-room.ts";
+import { DRAFT, REMIND, draftWords, remindWords } from "./picked-model.ts";
+import { askFrom } from "./picked-start.ts";
 import { systemSectionHref } from "./system-hub-model.ts";
 import { Button, SectionHeader, SkeletonRows, cx, useOnline, useShowSkeleton } from "./ui.tsx";
 
@@ -50,7 +55,7 @@ export function usePutAway(look: () => Promise<void>) {
       await look();
     } catch (e) { mark(key, false); setToast({ id: Date.now(), text: wordsOf(e, "That did not work. Try again."), error: true }); }
   };
-  return { gone, put, toast: <Toast toast={toast} onGone={() => setToast(null)} /> };
+  return { gone, put, say: setToast, toast: <Toast toast={toast} onGone={() => setToast(null)} /> };
 }
 
 /** One who is waiting. The line opens the mail, and the button beside it puts the line away. */
@@ -79,9 +84,10 @@ export function WaiterRow({ w, when, online, selected, onOpen, onAway }: { w: Wa
 const Aside = ({ children }: { children: string }) => <p className="break-words text-sm text-text-secondary">{children}</p>;
 
 /** One mail as plain words. */
-export function MailSheet({ waiter, online, onClose, onAway }: { waiter: Waiter | null; online: boolean; onClose: () => void; onAway: (key: string) => void }) {
+export function MailSheet({ waiter, online, onClose, onAway, onSaid }: { waiter: Waiter | null; online: boolean; onClose: () => void; onAway: (key: string) => void; /** Says that a reminder was kept. */ onSaid: (toast: ToastMessage) => void }) {
   const [mail, setMail] = useState<OneMail | null>(null);
   const [wrong, setWrong] = useState<string | null>(null);
+  const [remind, setRemind] = useState<CaptureDraft | null>(null);
   const now = useNow(), key = waiter?.key ?? null;
   useEffect(() => {
     setMail(null); setWrong(null);
@@ -93,11 +99,22 @@ export function MailSheet({ waiter, online, onClose, onAway }: { waiter: Waiter 
   const skeleton = useShowSkeleton(waiter !== null && mail === null && wrong === null);
   if (waiter === null) return <Sheet open={false} title="" onClose={onClose}>{null}</Sheet>;
   const why = online ? undefined : "You are offline";
+  const words = mail !== null && mail.text !== null && mail.text !== "", noDraft = why ?? (wrong !== null ? "The mail could not be read" : mail === null ? "Reading the mail" : "AGNTI has none of its words");
+  const start = (): void => setRemind({ ...emptyCaptureDraft(mail?.project ?? null), text: remindWords(waiter), kind: "promise", asksDay: true });
   return (
-    <Sheet open title={waiter.name} onClose={onClose} footer={<Button look="secondary" wide disabled={!online} why={why} onClick={() => onAway(waiter.key)}>{NOT_NEEDED}</Button>}>
+    <>
+    <Sheet open title={waiter.name} onClose={onClose} footer={(
+      <>
+        <Button wide disabled={!online || !words} why={noDraft} onClick={() => askFrom({ kind: "mail", id: waiter.key }, draftWords(waiter), mail?.project ?? null)}>{DRAFT}</Button>
+        <div className="flex justify-center gap-2 *:flex-1">
+          <Button look="quiet" disabled={!online} why={why} onClick={start}>{REMIND}</Button>
+          <Button look="quiet" disabled={!online} why={why} onClick={() => onAway(waiter.key)}>{NOT_NEEDED}</Button>
+        </div>
+      </>
+    )}>
       <div className="flex flex-col gap-5">
         <div className="flex flex-col gap-1">
-          <h3 className="break-words text-lg font-semibold text-text"><bdi>{aboutWords(waiter.about)}</bdi></h3>
+          <h3 className="break-words text-md font-semibold text-text"><bdi>{aboutWords(waiter.about)}</bdi></h3>
           <p className="break-words text-sm text-text-secondary"><bdi>{waiter.address}</bdi>{mail !== null && mail.at !== 0 && `, ${cameWords(mail.at, now)}`}</p>
         </div>
         {wrong !== null && <Wrong words={wrong} />}
@@ -117,6 +134,11 @@ export function MailSheet({ waiter, online, onClose, onAway }: { waiter: Waiter 
         )}
       </div>
     </Sheet>
+    {remind !== null && (
+      <CaptureSheet open initialDraft={remind} onClose={() => setRemind(null)}
+        onSaved={(saved) => { onClose(); onSaid({ id: Date.now(), text: savedToLine(saved.projectName, saved.confidential === true), onUndo: async () => { await api.undo(saved.id); } }); }} />
+    )}
+    </>
   );
 }
 
@@ -132,7 +154,7 @@ export function MailNotes({ view, now }: { view: WaitingView; now: Date }) {
 export function WaitingSection({ waiting: { online, view, look } }: { waiting: ReturnType<typeof useWaiting> }) {
   const now = useNow();
   const [open, setOpen] = useState<Waiter | null>(null);
-  const { gone, put, toast } = usePutAway(look);
+  const { gone, put, say, toast } = usePutAway(look);
   // Fetched now, so that it opens at once.
   useEffect(() => { void import("./mail-page.tsx").catch(() => { /* fetched again when it is opened */ }); }, []);
   if (view === null || view.mailboxes.length === 0) return null;
@@ -146,7 +168,7 @@ export function WaitingSection({ waiting: { online, view, look } }: { waiting: R
       )}
       <MailNotes view={view} now={now} />
       {more !== null && <div className="-ml-5 mt-1 lg:-ml-4"><Button look="quiet" onClick={() => openAddress(MAIL_PATH)}>{more}</Button></div>}
-      <MailSheet waiter={open} online={online} onClose={() => setOpen(null)} onAway={(key) => { setOpen(null); void put(key); }} />
+      <MailSheet waiter={open} online={online} onClose={() => setOpen(null)} onAway={(key) => { setOpen(null); void put(key); }} onSaid={say} />
       {toast}
     </section>
   );

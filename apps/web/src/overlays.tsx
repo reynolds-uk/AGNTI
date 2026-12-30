@@ -207,7 +207,7 @@ export function Dialog({ open, title, body, action, danger, onAction, onCancel, 
       <div className="mt-2 text-md text-text-secondary">{body}</div>
       <div className="mt-5 flex flex-col-reverse gap-2 lg:flex-row lg:justify-end">
         <button ref={safe} type="button" onClick={onCancel}
-          className="h-tap rounded-control border border-border-control bg-surface px-4 text-md font-medium hover:bg-surface-hover active:bg-surface-selected lg:h-9 lg:px-3 lg:text-sm">
+          className="btn h-tap rounded-pill border border-border-control bg-surface px-5 text-md font-medium hover:bg-surface-hover active:bg-surface-selected lg:h-10 lg:px-4 lg:text-sm">
           {cancel}
         </button>
         <Button look={danger ? "danger" : "primary"} onClick={onAction}>{action}</Button>

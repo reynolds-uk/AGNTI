@@ -122,6 +122,11 @@ export function stateWords(j: StandingJob, now: Date): { words: string; bad: boo
   return { words: `${last} Next ${whenWords(j.nextRunAt, now)}.`, bad: false };
 }
 
-/** "Every Monday at 07:00, from the web", by the AI chosen for it */
-export const howWords = (j: StandingJob): string => `${j.when}, from ${j.web ? "the web" : "your notes"}, by ${j.aiName}`;
+/** "Every Monday at 07:00, from the web" */
+export const howWords = (j: StandingJob): string => `${j.when}, from ${j.web ? "the web" : "your notes"}`;
+/** The same as `stateWords` for the list, where the line above says already when it runs. */
+export function rowWords(j: StandingJob, now: Date): { words: string; bad: boolean } {
+  const usual = !j.running && !j.paused && j.problem === null && j.lastAt !== null && j.nextRunAt !== null && Date.parse(j.nextRunAt) > now.getTime();
+  return usual ? { words: `Last ran ${whenWords(j.lastAt!, now)}`, bad: false } : stateWords(j, now);
+}
 export const everyIs = (v: string): v is StandingRule["every"] => (EVERY as readonly string[]).includes(v);

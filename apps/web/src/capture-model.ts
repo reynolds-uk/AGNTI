@@ -23,6 +23,8 @@ export interface CaptureDraft {
   projectName: string;
   /** A date written as YYYY-MM-DD, used when the kind is promise. */
   due: string;
+  /** Its words can name a day that is not the one it is due, so none is read out of them and the owner chooses. */
+  asksDay?: true;
 }
 
 export interface CaptureBody {
@@ -101,6 +103,9 @@ export const CAPTURE_OFFLINE_BODY =
 export const CAPTURE_OFFLINE_WHY = "You're offline";
 export const CAPTURE_RETRY_LABEL = "Try again";
 export const CAPTURE_DRAFT_HINT = "Drafts stay on this device until you save.";
+/** Under the words of a reminder that was made from a mail. */
+export const CAPTURE_REMIND_HINT = "Any AI that may read your notes can read this, unless you make it confidential.";
+export const CAPTURE_DAY_HINT = "Choose the day it is due.";
 /** Under the words of an answer: whose they are, and who may read them once they are a note. */
 export function captureAnswerLines(answer: Pick<CaptureAnswer, "by" | "told" | "closed">): string[] {
   return [
@@ -141,6 +146,7 @@ export function normalizeCaptureDraft(value: unknown): CaptureDraft {
     projectId,
     projectName,
     due: textOf(value.due),
+    ...(value.asksDay === true ? { asksDay: true as const } : {}),
   };
 }
 
@@ -203,8 +209,8 @@ export function parseCaptureDue(value: unknown): ParsedCaptureDue | null {
 }
 
 /** The day of a promise: the one that was picked, or else the one its own words name, as in "call her today". */
-export function captureDueDay(draft: Pick<CaptureDraft, "text" | "due">, now: Date = new Date()): string {
-  return draft.due.trim() !== "" ? draft.due : dueDate(draft.text, now) ?? "";
+export function captureDueDay(draft: Pick<CaptureDraft, "text" | "due" | "asksDay">, now: Date = new Date()): string {
+  return draft.due.trim() !== "" || draft.asksDay ? draft.due : dueDate(draft.text, now) ?? "";
 }
 
 /** The due words shown under the field, through dates.ts: "Due the 5th" or "Due 5th November". */

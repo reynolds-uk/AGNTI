@@ -1,11 +1,10 @@
 # Security
 
-## Status
+## Which version is looked after
 
-AGNTI is in development. There is no packaged release; it is installed from the source.
-No version is supported yet.
+The newest release, and what is on `main`. A fault that matters is mended in a new release; older ones are not changed. [The list of changes](../CHANGELOG.md) says what each release mended.
 
-The boundaries below describe the design. Some of them are built: the sandbox settings, credential masking and the spending key store are in the code. This page will say when each one is tested.
+AGNTI is young. It is made and read with the help of AIs, and no outside security company has looked at it yet.
 
 ## Reporting a problem
 
@@ -21,7 +20,19 @@ They are listed in [THIRD-PARTY.md](THIRD-PARTY.md). If you are not sure, report
 
 ## What is a boundary
 
-AGNTI does not trust the agent. The operating system is the boundary.
+AGNTI does not trust an AI. The operating system and AGNTI's own server are the boundary. [Security, in the guide](guide/security.md) says in plain words what protects your notes.
+
+| Boundary | What it is meant to stop |
+|---|---|
+| Sign-in on every address that holds something, for one owner | Anyone else on your network reading or changing notes |
+| AGNTI listens on its own computer only. A phone comes in over a private network you set up | Anyone on the internet reaching it |
+| Each AI starts without your notes, and what is confidential goes to none outside your computer | A company getting what you did not mean to give it |
+| Company programs answer in an empty folder with their own tools off, and on a Mac behind the system's sandbox | A program reading the record, or acting on words it was sent |
+| Notes or the web, never both at once | Words of yours ending up in what an AI searches for |
+| Software is built on a copy and checked without a network. Only the owner puts it in | A change that nobody looked at |
+| Calendars and mail are only ever read | An AI, or a fault, sending or deleting something |
+
+**For jobs on a second computer,** planned for 0.2 and off until then:
 
 | Boundary | What it is meant to stop |
 |---|---|
@@ -29,28 +40,25 @@ AGNTI does not trust the agent. The operating system is the boundary.
 | A sandbox on files and network | Writing outside the job's folder; reaching anything except the local model gateway and the local search service |
 | A firewall, on a Mac | Traffic the sandbox missed |
 | A spending key per job, held outside the sandbox | Spending past the job's budget; using a model that was not allowed |
-| A lease | A job running on after the program that started it has stopped |
-| A verified stop | Processes that escape when a job is stopped |
-| Checks run outside the agent | An agent passing its own work |
-| Test files the agent cannot change | An agent editing the tests |
+| A lease, and a verified stop | A job running on after the program that started it has stopped, and processes that escape |
+| Checks run outside the agent, with test files it cannot change | An agent passing its own work |
 | No route from the machine that runs jobs to the machine that holds the record | A job reaching the owner's data, even if everything else fails |
 
-<!-- FAULT: apps/gateway/src/keys.ts charges the actual cost on settle even above the hold, so a job can spend past its budget before the key closes. -->
-
-Credential-shaped text is masked before it is written to the job's evidence.
+Credential-shaped text is masked before it is written to a job's evidence.
 
 ## What is not a boundary
 
-- **The agent.** Its instructions and promises are not a security control. Assume it will try anything its permissions allow.
-- **Anything an agent reads,** including web pages and files. It is untrusted input.
+- **An AI.** Its instructions and promises are not a security control. Assume it will try anything its permissions allow.
+- **Anything an AI reads,** including web pages, mail, invitations and files. It is untrusted input, and it can make an answer wrong.
 - **Dependencies.** Every borrowed program is pinned. None is trusted.
 - **Hosted models.** Anything sent to a hosted model leaves your machine.
-- **The web reader.** It runs in the helper, outside the sandbox, and opens public `https` addresses only. A job that reads the web is given its question and nothing from the record.
-- **Subscription plans.** The spending key cannot cap them. **Planned:** their use is shown beside the money.
+- **Your own sign-in on the computer.** Someone signed in as you can read what you can. AGNTI does not encrypt the record.
 
 ## Known weak points
 
+- **What was found on the web stays in the conversation.** When you ask about your notes after it, an AI is shown both, and words from a page could steer that answer. It still cannot look anything up or act.
+- **Company programs change.** A new version of one could bring a tool that AGNTI does not know yet. The empty folder and the sandbox are there for that.
+- **On Linux** company programs are not used, because there is no such sandbox there yet.
+- **The monthly limit** is checked before each question, so the last one can go a little past it.
+- **A phone that never reaches AGNTI again** keeps the last things it showed.
 - **On one machine,** user separation and the firewall do the work a second machine would. That is weaker.
-- **Desktop control** could do anything the signed-in user can. It is not in the first version.
-
-<!-- checked against the code: 17th December -->

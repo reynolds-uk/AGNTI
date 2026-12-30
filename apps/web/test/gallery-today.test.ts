@@ -730,7 +730,7 @@ test("just marked one done has a promise to act on, its done reply and the actio
   assert.match(source, /aria-label/);
 });
 
-test("back after two days shows five changes with plain times and Show all for the rest", async () => {
+test("back after two days shows three changes with plain times and Show all for the rest", async () => {
   const state = stateNamed("Back after two days");
   const loaded = await loadFromReplies(state.replies);
   assert.equal(loaded.error, null);
@@ -740,9 +740,9 @@ test("back after two days shows five changes with plain times and Show all for t
   const group = activityGroup(loaded.activity ?? []);
   assert.ok(group !== null);
   assert.equal(group.title, ACTIVITY_GROUP_TITLE);
-  assert.equal(group.rows.length, 5);
+  assert.equal(group.rows.length, 3);
   assert.equal(group.total, 8);
-  assert.equal(group.more, 3);
+  assert.equal(group.more, 5);
   assert.equal(ACTIVITY_SHOW_ALL, "Show all");
   for (const row of group.rows) {
     assert.match(row.detail, /\b\d{1,2}:\d{2}\b/, row.detail);

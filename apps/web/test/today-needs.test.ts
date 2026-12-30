@@ -20,12 +20,12 @@ test("a yes, a stuck job and a promise that is due need the owner; the rest can 
 
 test("a finished job is something to read, newest first and only so many, and nothing is lost", () => {
   const event = (n: number, over: Partial<ActivityEvent> = {}): ActivityEvent => ({ kind: "job-finished", title: `Job ${n}`, at: `2026-12-29T0${n}:00:00.000Z`, opens: `/work?job=${n}`, ...over }) as ActivityEvent;
-  const all = [event(1), event(4), event(2), event(3), event(5, { opens: null }), event(6, { kind: "item-added" } as Partial<ActivityEvent>)];
+  const all = [event(1), event(4), event(2), event(3), event(7), event(8), event(5, { opens: null }), event(6, { kind: "item-added" } as Partial<ActivityEvent>)];
   const { read, rest } = toRead(all);
-  assert.deepEqual(read.map((r) => r.title), ["Job 4", "Job 3", "Job 2"]);
+  assert.deepEqual(read.map((r) => r.title), ["Job 8", "Job 7", "Job 4", "Job 3", "Job 2"]);
   assert.equal(read.length, READ_LIMIT);
   assert.equal(read.length + rest.length, all.length);
-  assert.match(read[0]!.detail, /^Ready to read\. Finished .+ at \d\d:\d\d\.$/);
+  assert.match(read[0]!.detail, /^Finished .+ at \d\d:\d\d$/);
 });
 
 test("the week ahead holds seven days, over the end of a year, with what is late on today", () => {

@@ -1,10 +1,12 @@
 // Today's three sheets: the activity list, a promise's actions and Later.
+import { useEffect, useRef, useState } from "react";
 import { Sheet } from "../overlays.tsx";
 import { Button, Field, ListGroup } from "../ui.tsx";
 import { ACTIVITY_GROUP_TITLE, activityRows } from "../activity-model.ts";
 import {
   PROMISE_ACTIONS_TITLE,
   PROMISE_DAY_REQUIRED,
+  PROMISE_DONE_LABEL,
   PROMISE_LATER_CHOICES,
   PROMISE_LATER_LABEL,
   PROMISE_LATER_TITLE,
@@ -12,6 +14,7 @@ import {
   PROMISE_OFFLINE_WHY,
   PROMISE_OPEN_LABEL,
   PROMISE_WORKING_WHY,
+  promiseDoneLabel,
   promiseLaterLabel,
 } from "../promise-actions-model.ts";
 import type { PromiseLaterChoice } from "../promise-actions-model.ts";
@@ -39,39 +42,33 @@ export function ActivitySheet({ open, onClose, activity, fresh, onOpen }: {
   );
 }
 
-export function PromiseActionsSheet({ line, canAct, laterBusy, onClose, onOpenItem, onLater }: {
+/** One promise, under its own words. What is wanted most often, that it is done, comes first. */
+export function PromiseActionsSheet({ line, canAct, laterBusy, onClose, onDone, onOpenItem, onLater }: {
   line: TodayLine | null;
   canAct: boolean;
   laterBusy: boolean;
   onClose: () => void;
+  onDone: (line: TodayLine) => void;
   onOpenItem: (id: number) => void;
   onLater: (line: TodayLine) => void;
 }) {
+  const off = !canAct || laterBusy;
+  const why = !canAct ? PROMISE_OFFLINE_WHY : laterBusy ? PROMISE_WORKING_WHY : undefined;
+  const then = (go: (line: TodayLine) => void) => () => { if (line === null) return; onClose(); go(line); };
+  const due = line === null ? "" : [line.overdue ? "Overdue." : null, line.detail ?? null].filter(Boolean).join(" ");
   return (
-    <Sheet open={line !== null} title={PROMISE_ACTIONS_TITLE} onClose={onClose}>
+    <Sheet open={line !== null} title={line?.title ?? PROMISE_ACTIONS_TITLE} onClose={onClose}>
       <div className="flex flex-col gap-4">
-        <p className="text-sm break-words text-text-secondary">{line?.title ?? ""}</p>
+        {due !== "" && <p className="text-md break-words text-text-secondary">{due}</p>}
         <div className="flex flex-col gap-2">
-          {line?.promiseId !== undefined && (
-            <Button look="secondary" wide onClick={() => {
-              const current = line;
-              onClose();
-              if (current?.promiseId !== undefined) onOpenItem(current.promiseId);
-            }}>
-              {PROMISE_OPEN_LABEL}
-            </Button>
-          )}
-          <Button look="secondary" wide
-            label={line === null ? undefined : promiseLaterLabel(line.title)}
-            disabled={!canAct || laterBusy}
-            why={!canAct ? PROMISE_OFFLINE_WHY : laterBusy ? PROMISE_WORKING_WHY : undefined}
-            onClick={() => {
-              const current = line;
-              if (current === null) return;
-              onClose();
-              onLater(current);
-            }}>
+          <Button wide disabled={off} why={why} label={line === null ? undefined : promiseDoneLabel(line.title)}
+            onClick={then(onDone)}>{PROMISE_DONE_LABEL}</Button>
+          <Button look="secondary" wide disabled={off} why={why} label={line === null ? undefined : promiseLaterLabel(line.title)}
+            onClick={then(onLater)}>
             {PROMISE_LATER_LABEL}
+          </Button>
+          <Button look="quiet" wide onClick={then((l) => { if (l.promiseId !== undefined) onOpenItem(l.promiseId); })}>
+            {PROMISE_OPEN_LABEL}
           </Button>
         </div>
       </div>
@@ -90,6 +87,11 @@ export function LaterSheet({ line, canAct, laterBusy, chosenDay, todayKey, error
   onChosenDay: (value: string) => void;
   onMove: (choice: PromiseLaterChoice) => void;
 }) {
+  // The date is asked for only when it is wanted: a sheet starts in its first box, and most promises move by a day or a week.
+  const [choosing, setChoosing] = useState(false);
+  const form = useRef<HTMLFormElement>(null);
+  useEffect(() => { if (line === null) setChoosing(false); }, [line]);
+  useEffect(() => { if (choosing) form.current?.querySelector("input")?.focus(); }, [choosing]);
   return (
     <Sheet open={line !== null} title={PROMISE_LATER_TITLE} onClose={onClose}>
       <div className="flex flex-col gap-4">
@@ -103,8 +105,9 @@ export function LaterSheet({ line, canAct, laterBusy, chosenDay, todayKey, error
               {choice.label}
             </Button>
           ))}
+          {!choosing && <Button look="secondary" wide onClick={() => setChoosing(true)}>{PROMISE_LATER_CHOICES[2].label}</Button>}
         </div>
-        <form className="flex flex-col gap-3"
+        {choosing && <form ref={form} className="flex flex-col gap-3"
           onSubmit={(event) => { event.preventDefault(); onMove("chosen"); }}>
           <Field label={PROMISE_LATER_CHOICES[2].label} type="date" min={todayKey}
             value={chosenDay} onChange={(event) => { onChosenDay(event.target.value); }} />
@@ -119,7 +122,7 @@ export function LaterSheet({ line, canAct, laterBusy, chosenDay, todayKey, error
                   : undefined}>
             {PROMISE_MOVE_LABEL}
           </Button>
-        </form>
+        </form>}
         {error !== null && <p role="alert" className="text-sm break-words text-danger">{error}</p>}
       </div>
     </Sheet>

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { EMPTY_FORM, STARTERS, able, aiFor, bodyOf, howWords, noneWords, onceWords, parseStanding, readsWords, stateWords } from "../src/standing-model.ts";
+import { EMPTY_FORM, STARTERS, able, aiFor, bodyOf, howWords, noneWords, onceWords, parseStanding, readsWords, rowWords, stateWords } from "../src/standing-model.ts";
 import type { StandingAi, StandingJob } from "../src/standing-model.ts";
 import { readChatLink, routeFromAddress } from "../src/route-model.ts";
 
@@ -22,7 +22,8 @@ test("how a job stands is said in one line", () => {
   assert.match(stateWords(job({ running: true, problem: "x" }), NOW).words, /working on it now/);
   assert.match(stateWords(job({ paused: true }), NOW).words, /^Paused/);
   assert.match(stateWords(job({ nextRunAt: null, lastAt: null }), NOW).words, /has not run yet/);
-  assert.equal(howWords(job()), "Every Monday at 07:00, from the web, by Strong AI");
+  assert.equal(howWords(job()), "Every Monday at 07:00, from the web");
+  assert.deepEqual([rowWords(job(), NOW).words, rowWords(job({ paused: true }), NOW).words], [stateWords(job(), NOW).words.replace(/\. Next .*$/, ""), stateWords(job({ paused: true }), NOW).words]);
 });
 
 test("only an AI that can do the job is offered, Chat's first", () => {

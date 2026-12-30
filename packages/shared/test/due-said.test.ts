@@ -21,7 +21,7 @@ test("a day and its month, in every usual order", () => {
     ["on Sept 3rd", "2026-09-03"],
     ["by the 9th of Febuary", "2026-02-09"],
     ["the rent is due the 5th of March", "2026-03-05"],
-    ["by the 5th of January", "2027-01-05"],
+    ["by the 5th of January", "2026-01-05"],
     ["by the 7th of January", "2026-01-07"],
   ]);
 });

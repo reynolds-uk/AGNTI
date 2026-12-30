@@ -4,7 +4,7 @@ Four steps. The third is the one that makes the difference.
 
 ## 1. Choose who answers
 
-Open **System**, then **Your AIs**, and pick one. On a phone, **System** is behind the round button at the top right. If you pay for ChatGPT, Claude, Google AI or OpenCode Go, use that plan: it costs nothing more. [Connect an AI](connect.md) has each way.
+Open **System**, then **Your AIs**. Open one and press **Use it for Chat**. On a phone, **System** is behind the round button at the top right. If you pay for ChatGPT, Claude, Google AI or OpenCode Go, use that plan: it costs nothing more. [Connect an AI](connect.md) has each way.
 
 ## 2. Say what it may read
 
@@ -14,8 +14,8 @@ An AI from a company starts with no access to your notes. Open it under **Your A
 
 You don't have to start from nothing.
 
-- **From the AI you use now.** On **Projects**, press **Bring in notes**, then **Another AI**. Copy the question, paste it into that AI, and paste its answer back. Each venture it writes about becomes a project.
-- **From files.** Choose text or Markdown files, for example from Obsidian.
+- **From the AI you use now.** On **Projects**, press **Bring in notes you already have**, then **Another AI**. Copy the question, paste it into that AI, and paste its answer back. Each venture it writes about becomes a project.
+- **From files.** Under **Files**, choose text or Markdown files, for example from Obsidian.
 
 More in [Bring in what you have](bring-in.md).
 

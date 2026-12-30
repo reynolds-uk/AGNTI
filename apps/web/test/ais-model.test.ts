@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readAis } from "../src/ais-api.ts";
-import { aiUsable, chatLine, costSentence, matchModels, notesSentence, triedWords } from "../src/ais-model.ts";
+import { aiUsable, chatLine, costSentence, matchModels, notesSentence, offersSignIn, triedWords } from "../src/ais-model.ts";
 import { FIRST_DAY, LOCAL, MANY, states } from "../src/gallery/ais-data.ts";
 import { fetchChatStatus } from "../src/chat-status.ts";
 import { takeEvents } from "../src/chat-stream.ts";
@@ -53,4 +53,11 @@ test("the wider area a button is pressed by is placed from that button, on every
   const css = readFileSync(new URL("../src/styles.css", import.meta.url), "utf8");
   assert.match(css, /\.btn \{ position: relative; \}/);
   assert.match(css, /\.btn::before \{ content: ''; position: absolute; inset: -4px; \}/);
+});
+
+test("a tool that cannot say whether it is signed in shows how to, until it has answered", () => {
+  const command = { how: "command", command: "tool login" } as const, code = { how: "code" } as const;
+  for (const state of ["untried", "failing", "sign-in"] as const) assert.equal(offersSignIn({ state, signIn: command }), true, state);
+  for (const state of ["ready", "not-installed", "off", "needs-model"] as const) assert.equal(offersSignIn({ state, signIn: command }), false, state);
+  assert.deepEqual([offersSignIn({ state: "sign-in", signIn: code }), offersSignIn({ state: "untried", signIn: code }), offersSignIn({ state: "sign-in", signIn: null })], [true, false, false]);
 });

@@ -4,6 +4,7 @@
 import type { RecordStore } from "../record/record.ts";
 import type { Chosen, Answerer } from "../ais/answerer.ts";
 import { ModelError } from "../model/client.ts";
+import { UNFINISHED } from "../ais/words.ts";
 import { ERROR_WORDS } from "../chat/events.ts";
 import { closedTurns, Conversations, fromTheWeb, mayRead, restingOn } from "../chat/conversations.ts";
 import type { TurnBy } from "../chat/conversations.ts";
@@ -96,7 +97,7 @@ export class BriefKeeper {
     this.problems.delete(projectId);
     const done = this.write(projectId, w.by, read, control).catch((e: unknown) => {
       if (control.signal.aborted) return;
-      const words = e instanceof Error && e.message === NOTHING_TRACED ? e.message : w.by.words !== null ? w.by.words(e) : ERROR_WORDS[e instanceof ModelError ? e.kind : "bad-reply"];
+      const words = e instanceof Error && e.message === NOTHING_TRACED ? e.message : w.by.words !== null ? w.by.words(e) : e instanceof ModelError && e.why !== null ? UNFINISHED[e.why]("The local AI") : ERROR_WORDS[e instanceof ModelError ? e.kind : "bad-reply"];
       this.problems.set(projectId, words);
       // An AI that cannot answer for one cannot for the next either, and asking on would use up the plan.
       if (words !== NOTHING_TRACED) this.line = null;
@@ -120,11 +121,16 @@ export class BriefKeeper {
   startAll(ids: number[]): { ok: true; asked: number } | { ok: false; status: number; error: string } {
     const w = this.writer();
     if (!w.ok) return { ok: false, status: 409, error: w.reason };
-    if (this.line !== null) return { ok: true, asked: this.line.ids.length };
     const wanted = ids.filter((id) => {
       const brief = readBrief(this.d.store, id);
       return id !== this.writing?.projectId && newSince(this.d.store.db, brief ?? { projectId: id, uptoItem: 0, uptoTurn: 0 }) > 0;
     });
+    if (this.line !== null) {
+      // Asked again while the last ones are written: what is new since goes to the end of the line.
+      const { ids: waiting, by } = this.line;
+      if (by === w.by.id) waiting.push(...wanted.filter((id) => !waiting.includes(id)));
+      return { ok: true, asked: waiting.length };
+    }
     const asked = wanted.length;
     this.line = { ids: wanted, by: w.by.id };
     this.following();

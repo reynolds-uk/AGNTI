@@ -5,6 +5,9 @@ import { api } from "./api.ts";
 import { openAddress } from "./address.ts";
 import { CALENDARS_ADD, CALENDARS_OFFER, TWO_WEEKS, dayHeading, daysFrom, parseDays } from "./calendar-model.ts";
 import type { DaysView } from "./calendar-model.ts";
+import { EventSheet } from "./event-sheet.tsx";
+import type { OpenEvent } from "./event-sheet.tsx";
+import { frontPanel } from "./panel-room.ts";
 import { CalendarNotes, DayEvents, useNow } from "./calendar-day.tsx";
 import { readLastGood } from "./last-good.ts";
 import { staleWords } from "./last-good-model.ts";
@@ -26,6 +29,7 @@ export function CalendarPage() {
   const now = useNow();
   // Days further on have no "Join": nobody needs it yet, and the list is half as long without.
   const [view, setView] = useState<DaysView | null>(null);
+  const [opened, setOpened] = useState<OpenEvent | null>(null);
   const [lost, setLost] = useState<string | null>(null);
   const live = useRef(true);
   useEffect(() => { live.current = true; return () => { live.current = false; }; }, []);
@@ -63,12 +67,13 @@ export function CalendarPage() {
                   {name}{more !== "" && <span className="font-normal text-text-secondary">{more}</span>}
                   {empty && <span className="ml-auto font-normal text-text-tertiary">Nothing</span>}
                 </h2>
-                {!empty && <div className="mt-1"><DayEvents day={day} now={now.getTime()} today={day.date === today} links={i < 2} names={names} none="" /></div>}
+                {!empty && <div className="mt-1"><DayEvents day={day} now={now.getTime()} today={day.date === today} links={i < 2} names={names} none="" opened={opened} onOpen={(event) => { setOpened({ event, date: day.date, today }); frontPanel(event.title); }} /></div>}
               </section>
             );
           })}
         </div>
       )}
+      <EventSheet open={opened} now={now.getTime()} onClose={() => setOpened(null)} />
     </Page>
   );
 }

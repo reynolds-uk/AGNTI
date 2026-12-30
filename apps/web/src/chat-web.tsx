@@ -14,7 +14,7 @@ export function WebSwitch({ on, onChange }: { on: boolean; onChange: (on: boolea
   return (
     <button type="button" role="switch" aria-checked={on} aria-label="Look on the web" onClick={() => onChange(!on)} onMouseDown={keepFocus}
       className="btn group inline-flex min-h-tap min-w-tap shrink-0 items-center rounded-pill focus-visible:-outline-offset-2">
-      <span className={cx("inline-flex h-9 items-center gap-1.5 rounded-pill px-3 text-sm font-medium transition-colors duration-fast ease-out",
+      <span className={cx("inline-flex h-9 items-center gap-1.5 rounded-pill px-2.5 text-sm font-medium transition-colors duration-fast ease-out",
         on ? "bg-action text-action-text group-hover:bg-action-hover group-active:bg-action-pressed"
           : "text-text-secondary group-hover:bg-surface-hover group-hover:text-text group-active:bg-surface-selected")}>
         <Globe aria-hidden className="size-4 shrink-0" strokeWidth={on ? 2 : 1.75} />

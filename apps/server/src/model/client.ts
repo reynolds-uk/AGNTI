@@ -45,6 +45,8 @@ export class ModelError extends Error {
   status: number | null;
   /** A refusal's own words, for deciding what to do next. Never logged or shown: they may repeat a part of the key. */
   detail: string;
+  /** An answer that began and was not finished by the AI itself: it was too long for it, or its own filter held it back. */
+  why: "cut" | "held" | null = null;
   /** True when no connection was made, so the AI was given nothing to answer. */
   notSent = false;
   constructor(kind: ModelError["kind"], message: string, status: number | null = null, detail = "") {
@@ -83,6 +85,7 @@ interface StreamLine {
   content: string | null;
   /** The AI said why it stopped. Some then end the stream without the usual last line. */
   ended?: boolean;
+  why?: "cut" | "held";
   used?: Used;
 }
 
@@ -241,7 +244,8 @@ async function open(
       ctrl.abort();
     }, settings.timeoutMs);
     const outside = settings.root !== null;
-    const res = await fetch(endpoint(settings), {
+    const url = endpoint(settings);
+    const post = (quick: boolean): Promise<Response> => fetch(url, {
       method: "POST",
       headers: requestHeaders(settings),
       body: JSON.stringify({
@@ -249,12 +253,18 @@ async function open(
         messages: messages.map(wire),
         stream,
         [outside ? settings.limitWord : "max_tokens"]: settings.maxTokens,
-        ...(outside ? {} : { reasoning_effort: "none" }),
+        ...(quick ? { reasoning_effort: "none" } : {}),
         ...(outside && stream && settings.askUsed ? { stream_options: { include_usage: true } } : {}),
       }),
       redirect: "manual",
       signal: ctrl.signal,
     });
+    let res = await post(!outside && !SLOW_ONLY.has(url));
+    // Some model servers know the setting and not this value of it. They are asked again without, and from then on.
+    if (!outside && !SLOW_ONLY.has(url) && (res.status === 400 || res.status === 422) && (await firstWords(res)).includes("reasoning_effort")) {
+      SLOW_ONLY.add(url);
+      res = await post(false);
+    }
     if (!res.ok) {
       const detail = outside ? await firstWords(res) : "";
       try {
@@ -306,6 +316,26 @@ async function firstWords(res: Response): Promise<string> {
   return out.slice(0, 4_000);
 }
 
+/** Local model servers that refuse to be told not to think first. */
+const SLOW_ONLY = new Set<string>();
+
+const WHY: Record<string, "cut" | "held"> = { length: "cut", model_length: "cut", max_tokens: "cut", content_filter: "held" };
+const HELD_WORDS = { cut: "the answer was longer than the model may write", held: "the model's filter held the answer back" };
+function unfinished(why: "cut" | "held"): ModelError {
+  const e = new ModelError("refused", HELD_WORDS[why]);
+  e.why = why;
+  return e;
+}
+
+/** Text as one string, or in parts, of which those that hold its thinking are left out. */
+function textOf(content: unknown): string | null {
+  if (content === undefined || content === null) return null;
+  if (typeof content === "string") return content;
+  if (!Array.isArray(content) || !content.every((part) => isRecord(part) && typeof part.type === "string")) throw new ModelError("bad-reply", "model sent non-text content");
+  const words = (content as { type: string; text?: unknown }[]).flatMap((part) => (part.type === "text" && typeof part.text === "string" ? [part.text] : []));
+  return words.length === 0 ? null : words.join("");
+}
+
 function readStreamLine(raw: string, outside = false): StreamLine {
   const line = raw.endsWith("\r") ? raw.slice(0, -1) : raw;
   if (!line.startsWith("data:")) return { done: false, content: null };
@@ -329,13 +359,11 @@ function readStreamLine(raw: string, outside = false): StreamLine {
   const choice = parsed.choices[0];
   if (!isRecord(choice)) throw new ModelError("bad-reply", "model sent an unexpected stream choice");
   const ended = outside && typeof choice.finish_reason === "string";
+  const why = typeof choice.finish_reason === "string" && Object.hasOwn(WHY, choice.finish_reason) ? WHY[choice.finish_reason] : undefined;
   const delta = choice.delta;
-  if (delta === undefined || (ended && delta === null)) return { done: false, content: null, ended, used };
+  if (delta === undefined || (ended && delta === null)) return { done: false, content: null, ended, used, why };
   if (!isRecord(delta)) throw new ModelError("bad-reply", "model sent an unexpected stream delta");
-  const content = delta.content;
-  if (content === undefined || content === null) return { done: false, content: null, ended, used };
-  if (typeof content !== "string") throw new ModelError("bad-reply", "model sent non-text content");
-  return { done: false, content, ended, used };
+  return { done: false, content: textOf(delta.content), ended, used, why };
 }
 
 function usedIn(v: unknown): Used | undefined {
@@ -365,6 +393,7 @@ export async function* streamChat(
     let finished = false;
     const outside = s.root !== undefined;
     let ended = false;
+    let why: "cut" | "held" | undefined;
     while (!finished) {
       const chunk = await reader.read();
       const timeout = timedOut();
@@ -377,6 +406,7 @@ export async function* streamChat(
             if (finished) break;
             const parsed = readStreamLine(line, outside);
             if (parsed.ended) ended = true;
+            why = parsed.why ?? why;
             if (parsed.used) s.used?.(parsed.used);
             if (parsed.done) finished = true;
             else if (parsed.content !== null) yield parsed.content;
@@ -392,6 +422,7 @@ export async function* streamChat(
         buffer = buffer.slice(nl + 1);
         const parsed = readStreamLine(line, outside);
         if (parsed.ended) ended = true;
+        why = parsed.why ?? why;
         if (parsed.used) s.used?.(parsed.used);
         if (parsed.done) {
           finished = true;
@@ -402,6 +433,8 @@ export async function* streamChat(
       // One line holds a few words. One that never ends would be held until the memory is full.
       if (buffer.length > MAX_LINE) throw new ModelError("bad-reply", "model sent a line without an end");
     }
+    // Said at the very end, after what it used was counted.
+    if (why !== undefined) throw unfinished(why);
   } catch (e) {
     if (e instanceof ModelError) throw e;
     const timeout = timedOut();

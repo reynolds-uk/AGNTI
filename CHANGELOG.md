@@ -12,7 +12,7 @@ The first release.
 - **Notes, decisions and promises,** with search and every earlier version. Bring in files, or what another AI knows about you.
 - **Standing jobs:** set one in plain words, or have a good answer asked again regularly, and what it writes waits for you.
 - **Build software:** an AI makes the change on a copy, your own checks run on it, and you put it in or throw it away.
-- **Your calendar and your mail,** for reading only.
+- **Your calendar and your mail,** for reading only. From a mail to a draft of the answer, and from an event to what you need for it.
 - **You decide who reads what,** one AI at a time, and one monthly limit covers every AI you pay by use.
 - **On your phone,** with Face ID, over your own private network.
 - **`setup`** builds it, starts it, updates it from version to version, and turns it off again.

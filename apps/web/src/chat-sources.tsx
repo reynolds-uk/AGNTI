@@ -1,5 +1,5 @@
 // The sources panel beside Chat on a desk: one row for each source the answers used.
-// Design: each row has its number, kind, name and date, wraps to two lines, and opens its item.
+// Design: each row has its number, its words, and its kind, name and date, wraps to two lines, and opens its item.
 import type { RefObject } from "react";
 import { ChevronRight, X } from "lucide-react";
 import { ListGroup, ListRow, IconButton } from "./ui.tsx";
@@ -33,8 +33,8 @@ export function ChatSources({ rows, selectedId, onSelect, onClose, panelRef }: {
             <ListRow key={row.id}
               selected={row.id === selectedId}
               leading={<span className="font-mono tabular text-sm text-text-secondary">{row.n}</span>}
-              title={<span className="line-clamp-2 whitespace-normal break-words">{row.name}</span>}
-              line={`${row.kindLabel} · ${row.date}`}
+              title={<span className="line-clamp-2 whitespace-normal break-words">{row.words || row.name}</span>}
+              line={[row.kindLabel, row.name, row.date].filter(Boolean).join(" · ")}
               trailing={<ChevronRight aria-hidden className="size-4 shrink-0 text-text-tertiary" strokeWidth={1.75} />}
               onClick={() => { onSelect(row.id); openItem(row.id); }} />
           ))}

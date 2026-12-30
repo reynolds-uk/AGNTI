@@ -10,6 +10,8 @@ import { readRule, readTime, timesOf } from "./repeat.ts";
 import type { Rule, Work } from "./repeat.ts";
 import { DAY, HERE, UTC, momentOf, namedZone, writtenZone } from "./zones.ts";
 import type { Change, Zone } from "./zones.ts";
+import { htmlText } from "../mail/html.ts";
+import { cutAt, seen, tidy } from "../mail/words.ts";
 
 /** The first and the last day of an event that takes whole days, or the moments it starts and ends. */
 export type EventTime = { allDay: true; first: string; last: string } | { allDay: false; start: number; end: number };
@@ -23,6 +25,10 @@ export type CalendarEvent = EventTime & {
   free: boolean;
   /** Marked private in the calendar it comes from. */
   private: boolean;
+  /** What is written in it, as plain words, and who is asked to it. Left out where there is nothing. */
+  notes?: string; who?: string[];
+  /** More is written in it than is kept. */
+  cut?: true;
 };
 /**
  * What is private in a calendar beside the events that are kept: the series, whether or not one of them falls in these days, and
@@ -58,6 +64,11 @@ const MOST_DATES_IN_ALL = 20_000;
 const MOST_RULES = 10;
 const MOST_RULE = 2_000;
 const MOST_MEETING_FIELDS = 5;
+/** The most letters that are kept of what is written in one event, and in all of them with the names. */
+const MOST_ABOUT = 40_000;
+const MOST_NOTES = 4_000;
+const MOST_NOTES_IN_ALL = 2_000_000;
+const MOST_WHO = 30;
 const MOST_ZONE_PARTS = 200;
 const MOST_ZONE_DATES = 1_000;
 /** How far a wall clock can be from UTC, and some to spare. */
@@ -72,15 +83,16 @@ interface Field { value: string; zone: string | null; day: boolean; range: boole
 interface Raw {
   uid: string | null; title: string; place: string; link: EventLink | null;
   start: Field | null; end: Field | null; length: string | null; rules: string[]; more: Field[]; not: Field[]; instead: Field | null;
-  cancelled: boolean; free: boolean; private: boolean; version: number; stamp: string;
+  cancelled: boolean; free: boolean; private: boolean; version: number; stamp: string; notes: string; cut: boolean; who: string[];
   /** There is something in how it repeats that cannot be read. */
   unknownRule: boolean;
   /** Times long before the days in question were let go of. */
   letGo: boolean;
 }
 /** What is needed of an event only until its link is found. */
-interface Written { place: string; url: string; about: string; meeting: string[] }
-const newRaw = (): Raw => ({ uid: null, title: "", place: "", link: null, start: null, end: null, length: null, rules: [], more: [], not: [], instead: null, cancelled: false, free: false, private: false, version: 0, stamp: "", unknownRule: false, letGo: false });
+interface Written { place: string; url: string; about: string; meeting: string[]; who: Map<string, string> }
+const newWritten = (): Written => ({ place: "", url: "", about: "", meeting: [], who: new Map() });
+const newRaw = (): Raw => ({ uid: null, title: "", place: "", link: null, start: null, end: null, length: null, rules: [], more: [], not: [], instead: null, cancelled: false, free: false, private: false, version: 0, stamp: "", notes: "", cut: false, who: [], unknownRule: false, letGo: false });
 interface RawZone { id: string; /** There is more of it than is read, so none of it counts. */ over: boolean; parts: { start: string | null; before: number | null; after: number | null; rules: string[]; more: string[] }[] }
 
 /** Marks that nobody sees and that turn, hide or join what is written. */
@@ -88,6 +100,22 @@ const UNSEEN = /[\p{Cc}\u00ad\u061c\u200b\u200e\u200f\u2028-\u202e\u2060-\u206f\
 const unescaped = (value: string): string => value.replace(/\\([\\;,nN])/g, (_, c: string) => (c === "n" || c === "N" ? "\n" : c));
 const words = (value: string, most: number): string => [...unescaped(value.slice(0, most * 8)).replace(UNSEEN, " ").replace(/\s+/g, " ").trim()].slice(0, most).join("");
 const short = (value: string, most: number): string => (value.length > most ? value.slice(0, most) : value).trim();
+/** The line some calendars put before and after what they add themselves about the way in, which has a button of its own. */
+const FENCE = /^[-:~]{20,}$/;
+function noteWords(about: string): { notes: string; cut: boolean } {
+  const plain = /<\/?(?:br|p|div|span|a|b|i|u|ul|ol|li|strong|em|html)[\s/>]/i.test(about) ? htmlText(about, about.length, true).text : about;
+  const lines = seen(plain).split("\n"), first = lines.findIndex((l) => FENCE.test(l.trim())), last = lines.findLastIndex((l) => FENCE.test(l.trim()));
+  if (first !== last) lines.splice(first, last - first + 1);
+  const text = tidy(lines.join("\n")).replace(/^\n+/, "");
+  return { notes: cutAt(text, MOST_NOTES), cut: text.length > MOST_NOTES || about.length >= MOST_ABOUT };
+}
+/** Who somebody is by the name they go by, or else by the address. A room is nobody. */
+function person(about: ReadonlyMap<string, string>, value: string): { address: string; name: string } | null {
+  const address = words(value.replace(/^\s*mailto:/i, ""), 120).toLowerCase(), name = words(about.get("CN") ?? "", 80);
+  if (/^(?:room|resource)$/i.test(about.get("CUTYPE") ?? "") || (address === "" && name === "")) return null;
+  const shown = /[\p{L}\p{N}]/u.test(name) && !name.includes("@") ? name : address || name;
+  return { address: address || name, name: `${shown}${about.get("PARTSTAT")?.toUpperCase() === "DECLINED" ? " (said no)" : ""}` };
+}
 const hashOf = (text: string): string => createHash("sha256").update(text).digest("base64url").slice(0, 22);
 const wallDay = (wall: number): string => new Date(wall).toISOString().slice(0, 10);
 
@@ -203,6 +231,9 @@ export function* readingCalendar(file: Buffer, stretch: Stretch): Generator<void
     for (const f of [raw.start, raw.end, raw.instead, ...raw.more, ...raw.not]) if (f != null && f.zone !== null && used.size < MOST_ZONES) used.add(f.zone);
     raw.link = linkOf(written);
     raw.place = words(placeWords(written.place), 200);
+    ({ notes: raw.notes, cut: raw.cut } = noteWords(written.about));
+    raw.who = [...written.who.values()].slice(0, MOST_WHO);
+    if (written.who.size > MOST_WHO) raw.who.push(`and ${written.who.size - MOST_WHO} more`);
     if (raw.instead !== null) {
       const mine = changed.get(uid) ?? new Map<string, Raw>();
       const which = `${raw.instead.zone ?? ""} ${raw.instead.value}`;
@@ -224,7 +255,7 @@ export function* readingCalendar(file: Buffer, stretch: Stretch): Generator<void
   const unended = (raw: Raw): void => { const uid = raw.uid ?? ""; note(raw, uid); lose(raw, uid); };
   const inside: string[] = [];
   let event: Raw | null = null, zone: RawZone | null = null;
-  let written: Written = { place: "", url: "", about: "", meeting: [] };
+  let written = newWritten();
   let begun = false;
   for (const line of linesOf(file)) {
     if (line === null) { yield; continue; }
@@ -241,7 +272,7 @@ export function* readingCalendar(file: Buffer, stretch: Stretch): Generator<void
       const what = value.trim().toUpperCase();
       if (inside.length > 20) continue;
       inside.push(what);
-      if (what === "VEVENT") { if (event !== null) unended(event); event = newRaw(); written = { place: "", url: "", about: "", meeting: [] }; }
+      if (what === "VEVENT") { if (event !== null) unended(event); event = newRaw(); written = newWritten(); }
       else if (what === "VTIMEZONE") zone = { id: "", over: false, parts: [] };
       else if (zone !== null && (what === "STANDARD" || what === "DAYLIGHT")) { if (zone.parts.length >= MOST_ZONE_PARTS) zone.over = true; else zone.parts.push({ start: null, before: null, after: null, rules: [], more: [] }); }
       continue;
@@ -274,7 +305,13 @@ export function* readingCalendar(file: Buffer, stretch: Stretch): Generator<void
         case "UID": event.uid = value.trim().slice(0, 1_000) || null; break;
         case "SUMMARY": event.title = words(value, 200); break;
         case "LOCATION": written.place = unescaped(value.slice(0, 4_000)); break;
-        case "DESCRIPTION": written.about = unescaped(value.slice(0, 40_000)); break;
+        case "DESCRIPTION": written.about = unescaped(value.slice(0, MOST_ABOUT)); break;
+        // Who called it is among those who are asked to it as a rule, and then says so there.
+        case "ATTENDEE": case "ORGANIZER": {
+          const who = person(about, value);
+          if (who !== null && written.who.size < 1_000 && !(p.name === "ORGANIZER" && written.who.has(who.address))) written.who.set(who.address, who.name);
+          break;
+        }
         case "URL": written.url = short(value, 4_000); break;
         case "DTSTART": event.start = field(value); break;
         case "DTEND": event.end = field(value); break;
@@ -329,6 +366,7 @@ export function* readingCalendar(file: Buffer, stretch: Stretch): Generator<void
   };
 
   const events: CalendarEvent[] = [];
+  let room = MOST_NOTES_IN_ALL;
   const put = (uid: string, raw: Raw, start: { wall: number; day: boolean; zone: Zone }, length: number): void => {
     let time: EventTime;
     if (start.day) time = { allDay: true, first: wallDay(start.wall), last: wallDay(start.wall + Math.max(1, Math.ceil(length / DAY)) * DAY - DAY) };
@@ -336,7 +374,11 @@ export function* readingCalendar(file: Buffer, stretch: Stretch): Generator<void
     const [from, to] = time.allDay ? [momentOf(HERE, start.wall), momentOf(HERE, Date.parse(time.last) + DAY)] : [time.start, time.end];
     if (from >= stretch.to || to < stretch.from || (to === stretch.from && to !== from)) return;
     if (events.length >= MOST_EVENTS) { cut = true; lose(raw, uid); return; }
-    events.push({ ...time, id: hashOf(`${uid}\n${time.allDay ? time.first : time.start}`), series: hashOf(uid), title: raw.title, place: raw.place, link: raw.link, free: raw.free, private: raw.private });
+    // A long series says the same in each of its events, and there is an end to that too.
+    const size = raw.notes.length + raw.who.join("").length, fits = size <= room;
+    if (fits) room -= size;
+    const more = !fits ? { cut: true as const } : { ...(raw.notes === "" ? {} : { notes: raw.notes }), ...(raw.who.length === 0 ? {} : { who: raw.who }), ...(raw.cut ? { cut: true as const } : {}) };
+    events.push({ ...time, id: hashOf(`${uid}\n${time.allDay ? time.first : time.start}`), series: hashOf(uid), title: raw.title, place: raw.place, link: raw.link, free: raw.free, private: raw.private, ...more });
   };
   /** How long it lasts. A day that has no end is one day; a time that has none is a moment. Null when the end cannot be read. */
   const lengthOf = (raw: Raw, start: { wall: number; day: boolean; zone: Zone; moment: number }): number | null => {

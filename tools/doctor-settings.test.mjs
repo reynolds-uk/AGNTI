@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { runDoctor } from "./doctor.mjs";
+import { runDoctor, settingsOfSetup } from "./doctor.mjs";
 
 const TOOL = fileURLToPath(new URL("./doctor.mjs", import.meta.url));
 
@@ -215,4 +215,27 @@ test("an unreadable env file is reported plainly and exits 1", async (t) => {
   assert.match(lastLine(lines), /^problem: 1 thing to fix$/);
   assert.equal(out.includes(missing), false);
   assert.equal(out.includes(base.root), false);
+});
+
+// Fault: the guide says to run the doctor and nothing more, and it then looked at nothing that ./setup had made.
+test("with nothing said, the settings that ./setup wrote are the ones checked", async (t) => {
+  const base = install(t);
+  assert.equal(settingsOfSetup(base.root), null);
+  assert.equal(settingsOfSetup(undefined), null);
+
+  const usual = join(base.root, ".agnti-data");
+  mkdirSync(usual, { mode: 0o700 });
+  writeFileSync(join(usual, "settings.env"), `AGNTI_DATA_DIR=${usual}\nAGNTI_PORT=${await freePort()}\n`);
+  assert.equal(settingsOfSetup(base.root), join(usual, "settings.env"));
+
+  const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith("AGNTI_")));
+  const result = spawnSync(process.execPath, [TOOL], { encoding: "utf8", env: { ...env, HOME: base.root }, timeout: 15000 });
+  assert.match(result.stdout, /^ok: data folder is set$/m);
+
+  // A record kept in a folder of the person's own choosing.
+  mkdirSync(join(base.root, ".config", "agnti"), { recursive: true });
+  writeFileSync(join(base.root, ".config", "agnti", "setup.json"), JSON.stringify({ data: base.data }));
+  assert.equal(settingsOfSetup(base.root), null);
+  writeFileSync(join(base.data, "settings.env"), "");
+  assert.equal(settingsOfSetup(base.root), join(base.data, "settings.env"));
 });

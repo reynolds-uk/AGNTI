@@ -35,11 +35,14 @@ function readCalendar(v: unknown): Calendar | null {
   return id === null || !ID.test(id) || name === null || host === null ? null : { id, name, host, shared: v.shared === true, addedAt: text(v.addedAt, 40) ?? "" };
 }
 
+/** How the events are kept. In a file of an earlier form something is missing, so the calendar is read again. */
+const FORM = 2;
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 function readEvent(v: unknown): CalendarEvent | null {
   if (!isObj(v) || typeof v.id !== "string" || typeof v.series !== "string" || typeof v.title !== "string" || typeof v.place !== "string") return null;
   const link = isObj(v.link) && typeof v.link.url === "string" ? { url: v.link.url, join: v.link.join === true } : null;
-  const rest = { id: v.id, series: v.series, title: v.title, place: v.place, link, free: v.free === true, private: v.private !== false };
+  const rest = { id: v.id, series: v.series, title: v.title, place: v.place, link, free: v.free === true, private: v.private !== false,
+    ...(text(v.notes, 10_000) === null ? {} : { notes: String(v.notes) }), ...(Array.isArray(v.who) && v.who.length > 0 && v.who.every((w) => typeof w === "string") ? { who: v.who as string[] } : {}), ...(v.cut === true ? { cut: true as const } : {}) };
   if (v.allDay === true) return typeof v.first === "string" && typeof v.last === "string" && DAY.test(v.first) && DAY.test(v.last) ? { allDay: true, first: v.first, last: v.last, ...rest } : null;
   return typeof v.start === "number" && typeof v.end === "number" ? { allDay: false, start: v.start, end: v.end, ...rest } : null;
 }
@@ -56,7 +59,7 @@ function readState(raw: unknown): CalendarState {
   const same = events.length === raw.events.length && secret !== null;
   return {
     // When some were kept in another way, or are damaged, the whole of the calendar is read again.
-    triedAt: text(raw.triedAt, 40), readAt: text(raw.readAt, 40), wholeAt: same ? text(raw.wholeAt, 40) : null, etag: text(raw.etag, 300), lastModified: text(raw.lastModified, 300), problem: text(raw.problem, 500),
+    triedAt: text(raw.triedAt, 40), readAt: text(raw.readAt, 40), wholeAt: same && raw.form === FORM ? text(raw.wholeAt, 40) : null, etag: text(raw.etag, 300), lastModified: text(raw.lastModified, 300), problem: text(raw.problem, 500),
     fails: whole(raw.fails), unread: { repeating: whole(unread.repeating), single: whole(unread.single) }, cut: raw.cut === true, events, secret: same ? secret : structuredClone(UNKNOWN),
   };
 }
@@ -134,7 +137,7 @@ export class CalendarStore {
   keep(id: string, state: CalendarState): void {
     if (this.get(id) === null) return;
     // Read back from what is written, so that what is held is the events alone and not the whole file they were cut from.
-    const words = JSON.stringify(state);
+    const words = JSON.stringify({ form: FORM, ...state });
     this.states.set(id, readState(JSON.parse(words)));
     writePrivate(this.eventsFile(id), words);
   }

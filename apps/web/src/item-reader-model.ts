@@ -276,7 +276,8 @@ function sourceView(item: ItemData, topSource: unknown, now: Date): ItemSourceVi
   const written = typeof locatorRaw === "string" && locatorRaw.trim() !== "" ? locatorRaw.trim() : null;
   // An answer that was kept says where it stood with the conversation's address, which is for pressing and not for reading.
   const chat = isAnswerPlace(written) ? written : null;
-  const locator = chat === null ? written : null;
+  // "app" is how the record says that it was typed here, which the title says already.
+  const locator = chat === null && written !== "app" ? written : null;
   const passageRaw = item.passage;
   const passage = typeof passageRaw === "string" && passageRaw.trim() !== "" ? passageRaw : null;
   const origin = textOf(item.origin);

@@ -8,10 +8,13 @@ import { PORT, findProvider, readMailAddress, readServer } from "./net.ts";
 import type { MailReader } from "./reader.ts";
 import { MOST_MAILBOXES } from "./store.ts";
 import type { MailStore, Mailbox } from "./store.ts";
+import { projectOf } from "../chat/picked-project.ts";
+import type { RecordStore } from "../record/record.ts";
+import { MAIL_GONE } from "./told.ts";
 import { firstOf, together, waitingIn } from "./waiting.ts";
 import type { Box } from "./waiting.ts";
 
-export interface MailDeps { mail: MailStore; reader: MailReader; ais: AiStore; now: () => string }
+export interface MailDeps { store: RecordStore; mail: MailStore; reader: MailReader; ais: AiStore; now: () => string }
 export interface MailReply { status: number; body: unknown }
 const no = (error: string, status = 400): MailReply => ({ status, body: { error } });
 const DAMAGED = "The list of your mailboxes can't be read, so nothing was changed. The guide says how to mend it.";
@@ -57,9 +60,9 @@ export async function mailRoute(d: MailDeps, method: string, path: string, query
     if (method !== (what === undefined ? "GET" : "POST")) return null;
     if (what !== undefined) { const b = await body([]); if (typeof b === "string") return no(b); }
     const m = together(boxesOf(d.mail)).find((x) => x.key === key);
-    if (m === undefined) return no("That mail is no longer here. It may have been moved or deleted where you keep your mail, or it is more than 14 days old.", 404);
+    if (m === undefined) return no(MAIL_GONE, 404);
     if (what !== undefined) { if (d.mail.damaged) return no(DAMAGED, 409); d.mail.putAway(m.key, what === "away", new Date(d.now())); return { status: 200, body: { away: what === "away" } }; }
-    return { status: 200, body: { mail: { key: m.key, name: m.from.name, address: m.from.address, about: m.about, at: new Date(m.at).toISOString(), text: m.text, quoted: m.quoted, cut: m.cut, files: m.files, forged: m.forged, away: d.mail.isAway(m.key) } } };
+    return { status: 200, body: { mail: { key: m.key, name: m.from.name, address: m.from.address, about: m.about, at: new Date(m.at).toISOString(), text: m.text, quoted: m.quoted, cut: m.cut, files: m.files, forged: m.forged, away: d.mail.isAway(m.key), project: projectOf(d.store, `${m.about}\n${m.text ?? ""}`) } } };
   }
 
   if (path === "/api/mailboxes" && method === "GET") return { status: 200, body: list(d) };

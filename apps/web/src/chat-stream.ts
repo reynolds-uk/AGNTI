@@ -4,6 +4,7 @@
 import type { ChatFile } from "./chat-files-model.ts";
 import { readTold } from "./chat-second-model.ts";
 import type { Told } from "./chat-second-model.ts";
+import type { Picked } from "./picked-model.ts";
 import { signedOut } from "./signed-out.ts";
 import { NOT_REACHED, statusReason } from "./went-wrong.ts";
 
@@ -101,10 +102,12 @@ export async function askChat(
   to?: string,
   /** Look it up on the web, without the notes. */
   web = false,
+  /** The mail or event it is asked from. AGNTI reads that itself. */
+  picked?: Picked,
 ): Promise<void> {
   const withFiles = files !== undefined && (typeof files === "number" || files.length > 0);
   const body = {
-    question, conversationId, ...(web ? { web } : {}), ...((web || withFiles) && to !== undefined ? { to } : {}),
+    question, conversationId, ...(web ? { web } : {}), ...(picked === undefined ? {} : { picked: { [picked.kind]: picked.id } }), ...((web || withFiles || picked !== undefined) && to !== undefined ? { to } : {}),
     ...(projectId === undefined || projectId === null ? {} : { projectId }), ...(instead === undefined ? {} : { instead }),
     ...(!withFiles ? {} : { files: typeof files === "number" ? files : files.map((f) => ("words" in f ? { name: f.name, words: f.words } : { name: f.name, picture: f.picture })) }),
   };
@@ -114,6 +117,20 @@ export async function askChat(
 /** Asks another AI the question of an answer that is there. AGNTI takes the question, its project and its files from that one. */
 export function askAnother(conversationId: string, also: number, to: string, onEvent: (e: ChatEvent) => void, signal?: AbortSignal, instead?: number): Promise<void> {
   return send({ conversationId, also, to, ...(instead === undefined ? {} : { instead }) }, onEvent, signal);
+}
+
+/** A line can go quiet without closing, as when the computer falls asleep. An AI may think for long, and nothing is lost by asking afresh. */
+const QUIET_MS = 75_000;
+let quietMs = QUIET_MS;
+/** For the tests. */
+export const setQuiet = (ms: number | null): void => { quietMs = ms ?? QUIET_MS; };
+async function heardWithin<T>(next: Promise<T>): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([next, new Promise<never>((_, fail) => { timer = setTimeout(() => fail(new Error("quiet")), quietMs); })]);
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 async function send(body: unknown, onEvent: (e: ChatEvent) => void, signal?: AbortSignal): Promise<void> {
@@ -171,7 +188,7 @@ async function send(body: unknown, onEvent: (e: ChatEvent) => void, signal?: Abo
   const give = (event: ChatEvent) => { heard = true; onEvent(event); };
   try {
     for (;;) {
-      const { value, done } = await reader.read();
+      const { value, done } = await heardWithin(reader.read());
       if (done) break;
       buffer += decoder.decode(value, { stream: true });
       const { events, rest } = takeEvents(buffer);
@@ -184,6 +201,7 @@ async function send(body: unknown, onEvent: (e: ChatEvent) => void, signal?: Abo
     if (!heard && !isAbort(null, signal)) onEvent({ type: "error", kind: "unreachable", message: UNREADABLE });
   } catch (err) {
     if (isAbort(err, signal)) return;
+    void reader.cancel().catch(() => {});
     // The line broke in the middle, as when a phone sleeps. The answer itself goes on.
     onEvent({ type: "error", kind: "lost", message: NOT_REACHED });
   }

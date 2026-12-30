@@ -83,13 +83,17 @@ function yearIn(g: Groups, base: Ymd): number | null {
   return g.yearword === undefined ? null : base.year + (g.yearword.toLowerCase() === "next" ? 1 : 0);
 }
 
-/** A day of a named month: in the year that is given, else the next time that it comes. */
+/** A day that went by so lately is the one that is meant: "by the 27th of December", said on the 29th, is late and not a year away. */
+const JUST_GONE_DAYS = 7;
+
+/** A day of a named month: in the year that is given, else the one that has just gone by, else the next time that it comes. */
 function dayOfMonth(g: Groups, base: Ymd): Read {
   const month = g.monthno === undefined ? MONTHS.indexOf(g.month!.slice(0, 3).toLowerCase()) + 1 : Number(g.monthno);
   const day = Number(g.day);
   const year = yearIn(g, base);
   if (year !== null) return real({ year, month, day });
-  const first = base.year + (isBefore({ year: 0, month, day }, base) ? 1 : 0);
+  const since = addDays(base, -JUST_GONE_DAYS);
+  const first = since.year + (isBefore({ year: 0, month, day }, since) ? 1 : 0);
   // The 29th of February may be some years away.
   for (let ahead = 0; ahead < 8; ahead += 1) {
     const found = real({ year: first + ahead, month, day });

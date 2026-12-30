@@ -33,6 +33,7 @@ import {
   CAPTURE_CONFIDENTIAL_LABEL,
   CAPTURE_CONFIDENTIAL_LINE,
   CAPTURE_DRAFT_HINT,
+  CAPTURE_DAY_HINT,
   CAPTURE_DUE_HINT,
   CAPTURE_DUE_LABEL,
   CAPTURE_ERROR_REASON,
@@ -43,6 +44,7 @@ import {
   CAPTURE_NO_PROJECT_LABEL,
   CAPTURE_PROJECTS_ERROR_BODY,
   CAPTURE_PROJECT_LABEL,
+  CAPTURE_REMIND_HINT,
   CAPTURE_SAVE_LABEL,
   CAPTURE_SAVING_WHY,
   CAPTURE_TEXT_LABEL,
@@ -168,7 +170,7 @@ export function ConfidentialSwitch({ checked, onChange, disabled = false, line =
 export function CaptureSheet({ open, onClose, initialDraft, project = null, answer, onSaved }: {
   open: boolean;
   onClose: () => void;
-  /** Gallery-only starting draft; when set, the device draft is neither read nor written. */
+  /** What the sheet starts with, as for a reminder made from a mail. The device's draft is then neither read nor written. */
   initialDraft?: CaptureDraft;
   /** The project chosen when the sheet opens, such as from that project's own page. */
   project?: CaptureProject | null;
@@ -371,7 +373,7 @@ export function CaptureSheet({ open, onClose, initialDraft, project = null, answ
                 textError ? "border-danger hover:border-danger" : "border-border-control",
               )} />
             <p id={textBelow} className={cx("mt-1 break-words text-sm", textError ? "text-danger" : "text-text-secondary")}>
-              {textError ?? (answer ? captureAnswerLines(answer)[0] : CAPTURE_DRAFT_HINT)}
+              {textError ?? (answer ? captureAnswerLines(answer)[0] : initialDraft?.asksDay ? CAPTURE_REMIND_HINT : CAPTURE_DRAFT_HINT)}
             </p>
             {answer && captureAnswerLines(answer).slice(1).map((line) => <p key={line} className="mt-2 break-words text-sm text-text-secondary">{line}</p>)}
           </div>
@@ -392,7 +394,7 @@ export function CaptureSheet({ open, onClose, initialDraft, project = null, answ
               value={captureDueDay(draft)}
               disabled={waiting}
               error={dueError}
-              hint={dueLine ?? CAPTURE_DUE_HINT}
+              hint={dueLine ?? (draft.asksDay ? CAPTURE_DAY_HINT : CAPTURE_DUE_HINT)}
               onChange={(event) => edit({ due: event.target.value })} />
           )}
           <div className="flex flex-col">

@@ -19,6 +19,11 @@ const DOOR: Record<string, (name: string) => string> = {
   "not-set-up": () => "The part of AGNTI that talks to your subscriptions is not set up.",
 };
 
+export const UNFINISHED = {
+  cut: (name: string): string => `${name} stopped before the end, because the answer was longer than it may write at once. Ask for a shorter one.`,
+  held: (name: string): string => `${name}'s own filter held its answer back. Ask in other words, or ask another AI.`,
+};
+
 export function failureWords(e: unknown, name: string): string {
   if (e instanceof DoorError) {
     const words = (DOOR[e.why] ?? ((n: string) => `${n} could not answer.`))(name);
@@ -26,6 +31,7 @@ export function failureWords(e: unknown, name: string): string {
   }
   if (e instanceof OverLimit) return e.words;
   if (e instanceof ModelError) {
+    if (e.why !== null) return UNFINISHED[e.why](name);
     if (e.kind === "timeout") return `${name} took too long to answer.`;
     if (e.kind === "unreachable") return `${name} could not be reached.`;
     if (e.kind === "bad-reply") return `${name}'s answer could not be read.`;

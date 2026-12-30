@@ -1,6 +1,6 @@
 # What it works with
 
-AGNTI is a layer over other people's work. It keeps your notes, the rules and the budget. The models and the agents are replaceable, and most of what you see below is a name in a list you can add to.
+AGNTI is a layer over other people's work. It keeps your notes, the rules and the budget. The models and the agents can be replaced.
 
 ## Models and plans
 
@@ -26,7 +26,7 @@ An agent is a program that lets a model do things: run commands, change files, l
 | [Antigravity](https://antigravity.google/docs) | Answers in Chat on a Google AI plan | Tested with a stand-in |
 | [Goose](https://github.com/aaif-goose/goose) | Research jobs on a second computer, inside a sandbox | Has run twice, with a person watching. Not switched on |
 
-You can add an agent of your own without code: any program that reads a question and prints an answer. The [technical reference](reference.md) says how.
+On a Mac you can add a program of your own without code: any that reads a question and prints an answer. The [technical reference](reference.md) says how.
 
 ## Your calendar and mail
 

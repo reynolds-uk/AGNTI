@@ -17,22 +17,22 @@ This costs nothing more. AGNTI runs the company's own program, unchanged, on you
 2. Sign in to it.
 3. In **Your AIs**, press **Try it**, then **Use it for Chat**.
 
-An OpenCode Go plan also needs a model. Choose one from the plan's list.
+An OpenCode Go plan also needs a model. Choose one from the plan's list. That plan is made for building software, and a lot of everyday chat on it may be seen as the wrong use. The programs of Google AI and OpenCode Go keep a history of their own on your computer.
 
 This works on a Mac for now.
 
 ## An AI with a key
 
+A key is a long password that a company gives you on its site. It bills you for each use.
+
 Press **Add an AI with a key** and choose OpenAI, Anthropic, Google, Mistral or OpenRouter. For any other company, choose **Another AI** and give its address: most offer the same kind.
 
 1. Paste the key. It is kept in a file only you can read, and never shown again.
 2. Choose a model.
-3. Say what it costs, so that AGNTI can stop at your [monthly limit](limit.md). OpenRouter fills this in.
-
-The company bills you for each use.
+3. Type its two prices from the company's price page, so that AGNTI can stop at your [monthly limit](limit.md). With OpenRouter they are filled in.
 
 ## An AI on your own computer
 
-Free for each question, and nothing leaves the computer. Install [Ollama](https://ollama.com), fetch a model with it, and choose that model in AGNTI under **System**, **Settings**. Other model servers that offer the same kind of address work too.
+Free for each question, and nothing leaves the computer. Install [Ollama](https://ollama.com), fetch a model with it, and choose that model in AGNTI under **System**, **Settings**, **Chat model**. Other model servers that offer the same kind of address work too.
 
 A small model answers simple questions about your notes. It is weaker than the companies' models.

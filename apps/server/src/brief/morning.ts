@@ -44,6 +44,13 @@ function clockTime(iso: string): string {
   return `${String(at.getHours()).padStart(2, '0')}:${String(at.getMinutes()).padStart(2, '0')}`;
 }
 
+/** An approval runs out a day after it was asked, so the hour alone could be read as gone already. */
+function afterToday(now: unknown, iso: string): string {
+  const at = new Date(iso), today = new Date(typeof now === 'string' ? now : Number.NaN);
+  if (Number.isNaN(at.getTime()) || Number.isNaN(today.getTime()) || dayKey(at) === dayKey(today)) return '';
+  return dayKey(at) === dayKey(new Date(today.getFullYear(), today.getMonth(), today.getDate() + 1, 12)) ? ' tomorrow' : ` on ${dayKey(at)}`;
+}
+
 function dueDate(due: unknown): string | null {
   if (typeof due !== 'string') return null;
   const trimmed = due.trim();
@@ -128,7 +135,7 @@ export function morningBrief(i: BriefInput): Brief {
     const amount = formatPence(own(entry, 'amountPence'));
     if (jobTitle === null || expiresAt === null || amount === null) continue;
     approvalLines.push(
-      `${amount} for ${jobTitle}, by ${clockTime(expiresAt)}`,
+      `${amount} for ${jobTitle}, by ${clockTime(expiresAt)}${afterToday(own(input, 'now'), expiresAt)}`,
     );
   }
   if (approvalLines.length > 0) {

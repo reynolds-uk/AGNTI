@@ -9,7 +9,7 @@ AGNTI runs on a Mac or a Linux computer of your own. One command sets it up; the
 
 ## 1. Get it
 
-You need **Node 22.18 or newer**, from [nodejs.org](https://nodejs.org), and **git**. In Terminal:
+You need **Node 22.18 or newer**, from [nodejs.org](https://nodejs.org/en/download) (on a Mac, the macOS Installer there), and **git**. In Terminal:
 
 ```
 git clone <address of this repository> ~/agnti
@@ -26,7 +26,7 @@ The command never asks for your password. It takes a few minutes the first time,
 - on a Mac, starts the part that can use an AI plan you already pay for;
 - opens AGNTI in your browser and puts your sign-in code on the clipboard.
 
-If something is in the way, it stops and says what to do. Running it again is safe. A Mac may tell you that a background item was added: that is AGNTI, and it has to stay on.
+If something is in the way, it stops and says what to do. Running it again is safe. A Mac may tell you that `run.sh` was added as a background item: that is AGNTI, and it has to stay on. When a Mac is set to go to sleep, the command says so and names the setting that keeps it awake. When Terminal finds an old Node first and a newer one is on the computer too, the newer one is used.
 
 To keep your record in another folder, start with `AGNTI_DATA_DIR=<folder> ~/agnti/setup`. It is remembered.
 
@@ -77,4 +77,4 @@ Settings are kept in `~/.agnti-data/settings.env`. Most can be changed in the ap
 - [Your first day](/start/first-day/): five things to try.
 - [Key concepts](/start/concepts/): the parts of AGNTI and how they fit together.
 
-*Checked against the code on the 29th of December 2026.*
+*Checked against the code on the 30th of December 2026.*

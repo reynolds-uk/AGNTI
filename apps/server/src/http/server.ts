@@ -28,12 +28,14 @@ import { connected, costsNothingMore, howPaid, lastFailed, webAis } from "../ais
 import { CalendarStore } from "../calendar/store.ts";
 import { CalendarReader } from "../calendar/reader.ts";
 import { calendarRoute } from "../calendar/routes.ts";
-import { toldTo } from "../calendar/told.ts";
+import { eventPicked, toldTo } from "../calendar/told.ts";
 import type { Net } from "../calendar/fetch.ts";
 import { MailStore } from "../mail/store.ts";
 import { MailReader } from "../mail/reader.ts";
 import { mailRoute } from "../mail/routes.ts";
-import { mailToldTo } from "../mail/told.ts";
+import { mailPicked, mailToldTo } from "../mail/told.ts";
+import { pickedRoute } from "../chat/picked.ts";
+import { dayOf } from "../chat/whole-picture.ts";
 import type { MailNet } from "../mail/net.ts";
 import { chatRoute, questionLimit, wordsLimit } from "../chat/routes.ts";
 import { answerSource } from "../chat/keep.ts";
@@ -339,6 +341,7 @@ export function startServer(opts: ServerOptions): Promise<Running> {
   if (mail.damaged) console.error("the list of mailboxes cannot be read: mail/mailboxes.json in the data folder");
   const mailReader = new MailReader({ store: mail, net: opts.mailNet, now: () => new Date(now()) });
   chat.mail = (outside, at) => mailToldTo(mail, outside, at);
+  chat.picked = (p, by, at) => (p.kind === "mail" ? mailPicked(mail, p.id, by, at, dayOf) : eventPicked(calendars, p.id, by, at));
   const keeper = new BriefKeeper({ store, calendars: (outside, loose) => [...toldTo(calendars, outside, new Date(now()))?.ids ?? [], ...(loose ? null : mailToldTo(mail, outside, new Date(now())))?.ids ?? []], kept: () => keptFor(chat, store), chosen: () => chosenFor(chat), fallback: () => localAnswerer(chat), now: () => new Date(now()), onPlan: (id) => costsNothingMore(aiDeps.door, id) });
   const damagedAis = { ok: false as const, id: "", name: "", reason: "The list of your AIs cannot be read. Look at Your AIs." };
   const namedAi = (id: string): ReturnType<typeof chooseAnswerer> => (aiStore.damaged ? damagedAis : chooseAnswerer(aiStore, aiDeps.door, meter, chat.settings, chat.offReason, id));
@@ -408,12 +411,12 @@ export function startServer(opts: ServerOptions): Promise<Running> {
     const reason = e instanceof Error ? e.message : String(e);
     console.error(`push off: ${reason}`);
   }
-  const notify = (what: PushNotice, open?: string): void => {
+  const notify = (what: PushNotice, open?: string, lost?: () => void): void => {
     if (!pushSend) return;
     try {
       const pending = pushSend(what, open);
       if (pending && typeof (pending as Promise<unknown>).then === "function") {
-        void Promise.resolve(pending).catch(() => {});
+        void Promise.resolve(pending).then((sent) => { if (sent === false) lost?.(); }, () => lost?.());
       }
     } catch {
       // A failed notice never holds up or fails the action that sent it.
@@ -1017,11 +1020,18 @@ export function startServer(opts: ServerOptions): Promise<Running> {
       return send(res, result.status, result.body);
     }
 
+    // The one that answers in Chat, and the others that could be asked now.
+    const askable = (id: string) => connected(aiStore.get(), namedAi).filter((a) => a.id === id || !lastFailed(aiStore.get(), a.id));
+    if (path === "/api/chat/picked" && method === "GET") {
+      const { status, body } = pickedRoute({ tell: chat.picked!, ais: () => { const c = chat.pick!(); return askable(c.ok ? c.answerer.id : c.id); }, now: () => new Date() }, url.searchParams);
+      return send(res, status, body);
+    }
+
     if (path === "/api/chat" && method === "GET") {
       const chosen = chat.pick!();
       if (!chosen.ok) return send(res, 200, { on: false, reason: chosen.reason });
       const { id, name, outside, notes, model, pictures } = chosen.answerer;
-      const ais = connected(aiStore.get(), namedAi).filter((a) => a.id === id || !lastFailed(aiStore.get(), a.id)).map((a) => ({
+      const ais = askable(id).map((a) => ({
         id: a.id, name: a.name, notes: a.notes, limit: questionLimit(a.id), words: wordsLimit(a.id), pictures: a.pictures, web: a.web === true,
       }));
       const web = webAis(aiStore.get()).map((a) => ({ ...a, limit: questionLimit(a.id) }));
@@ -1052,7 +1062,7 @@ export function startServer(opts: ServerOptions): Promise<Running> {
 
     if (path === "/api/chat" && method === "POST") {
       const body = await readJson(req, CHAT_MAX_BODY);
-      const keys = onlyKeys(body, ["question", "conversationId", "projectId", "instead", "files", "to", "web", "also"]);
+      const keys = onlyKeys(body, ["question", "conversationId", "projectId", "instead", "files", "to", "web", "also", "picked"]);
       if (keys) return send(res, 400, { error: keys });
       await handleChat({ req, store, chat }, body, res);
       return;
@@ -1087,7 +1097,7 @@ export function startServer(opts: ServerOptions): Promise<Running> {
       return answer === null ? send(res, 404, { error: "not found" }) : send(res, answer.status, answer.body);
     }
 
-    if (path === "/api/calendar" || path === "/api/calendars" || path.startsWith("/api/calendars/")) {
+    if (path === "/api/calendar" || path.startsWith("/api/calendar/") || path === "/api/calendars" || path.startsWith("/api/calendars/")) {
       const answer = await calendarRoute({ store, calendars, reader: calendarReader, ais: aiStore, now }, method, path, url.searchParams, async (keys) => {
         const body = await readJson(req);
         return onlyKeys(body, keys) ?? body;
@@ -1096,7 +1106,7 @@ export function startServer(opts: ServerOptions): Promise<Running> {
     }
 
     if (path === "/api/mail" || path === "/api/mailboxes" || path.startsWith("/api/mail/") || path.startsWith("/api/mailboxes/")) {
-      const answer = await mailRoute({ mail, reader: mailReader, ais: aiStore, now }, method, path, url.searchParams, async (keys) => {
+      const answer = await mailRoute({ store, mail, reader: mailReader, ais: aiStore, now }, method, path, url.searchParams, async (keys) => {
         const body = await readJson(req);
         return onlyKeys(body, keys) ?? body;
       });
@@ -1871,9 +1881,11 @@ export function startServer(opts: ServerOptions): Promise<Running> {
         }
         const step = briefNoticeStep({ sentDay: briefNoticeDay, at, gate, hasLines, atHour: opts.briefNoticeHour });
         if (step.action === "none") return false;
+        const dayBefore = briefNoticeDay;
         briefNoticeDay = step.day;
         if (step.action !== "send") return false;
-        notify("brief");
+        // The phone's service did not answer, or the line was not up yet: tried again at the next minute, until noon.
+        notify("brief", undefined, () => { if (briefNoticeDay === step.day) briefNoticeDay = dayBefore; });
         return true;
       };
       if (pushSend) briefTimer = setInterval(briefTick, 60_000);

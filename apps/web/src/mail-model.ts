@@ -1,6 +1,7 @@
 // The owner's mail: what the server says of it, and the words on the screen. Pure functions.
 import { seenWords } from "./calendar-model.ts";
 import { clock, longDay, recentDay } from "./dates.ts";
+import { readProject } from "./read-project.ts";
 
 export interface MailboxRow { id: string; address: string; host: string; shared: boolean; reading: boolean; readAt: string | null; problem: string | null; wantsPassword: boolean; /** Words of mails are still to come. */ more: boolean; noSent: boolean }
 export interface MailboxesView { mailboxes: MailboxRow[]; damaged: boolean; most: number; where: { name: string; line: string }[]; notPossible: string; /** The AIs of companies that may read notes. */ allowed: string[]; /** Those of them that are not told of mail, whatever is chosen. */ notTold: string[]; made: string | null }
@@ -9,7 +10,7 @@ export interface FoundMail { found: { name: string; line: string } | null; refus
 
 export interface Waiter { key: string; name: string; address: string; about: string; since: number; times: number; known: boolean }
 export interface WaitingView { waiting: Waiter[]; all: number; mailboxes: { id: string; address: string; readAt: string | null; problem: string | null }[]; /** There was no room for the mail of everybody. */ cut: boolean }
-export interface OneMail { /** The mail server says that it is not from this address. */ forged: boolean; key: string; name: string; address: string; about: string; at: number; text: string | null; quoted: boolean; cut: boolean; files: boolean; away: boolean }
+export interface OneMail { /** The mail server says that it is not from this address. */ forged: boolean; key: string; name: string; address: string; about: string; at: number; text: string | null; quoted: boolean; cut: boolean; files: boolean; away: boolean; /** The project it names, when it names one. */ project: { id: number; name: string } | null }
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 const text = (v: unknown): string | null => (typeof v === "string" && v !== "" ? v : null);
@@ -41,13 +42,15 @@ export function parseWaiting(v: unknown): WaitingView | null {
 export function parseMail(v: unknown): OneMail | null {
   const m = isObj(v) ? v.mail : null;
   if (!isObj(m) || !text(m.key) || !text(m.address)) return null;
-  return { key: String(m.key), name: text(m.name) ?? String(m.address), address: String(m.address), about: text(m.about) ?? "", at: moment(m.at) ?? 0, text: typeof m.text === "string" ? m.text : null, quoted: m.quoted === true, cut: m.cut === true, files: m.files === true, forged: m.forged === true, away: m.away === true };
+  return { key: String(m.key), name: text(m.name) ?? String(m.address), address: String(m.address), about: text(m.about) ?? "", at: moment(m.at) ?? 0, text: typeof m.text === "string" ? m.text : null, quoted: m.quoted === true, cut: m.cut === true, files: m.files === true, forged: m.forged === true, away: m.away === true, project: readProject(m.project) };
 }
 
 export const MAIL_TITLE = "Your mail";
 export const MAIL_DOOR_LINE = "For reading only. Who waits for you is on Today.";
 export const MAIL_ADD = "Connect a mailbox";
-export const MAIL_OFFER = "Connect a mailbox, and Today shows who is waiting for an answer from you. AGNTI can only read. It never sends, answers, moves or deletes a mail, and never marks one as read.";
+export const MAIL_OFFER_FIRST = "Connect a mailbox, and Today shows who is waiting for an answer from you.";
+export const MAIL_OFFER_REST = "AGNTI can only read. It never sends, answers, moves or deletes a mail, and never marks one as read.";
+export const MAIL_OFFER = `${MAIL_OFFER_FIRST} ${MAIL_OFFER_REST}`;
 export const MAIL_DAMAGED = "The list of your mailboxes can't be read, so nothing here can be changed. The guide says how to mend it.";
 export const PASSWORD_HINT = "A password made for AGNTI alone. Never your ordinary one.";
 export const SERVER_HINT = "Your provider's help calls it the IMAP server.";
@@ -71,7 +74,7 @@ const and = (names: readonly string[]): string => (names.length < 2 ? names.join
 export const mailSeenWords = (shared: boolean, allowed: readonly string[], notTold: readonly string[]): string =>
   [shared && allowed.length === 0 && notTold.length > 0 ? null : seenWords(shared, allowed), notToldWords(notTold)].filter((w) => w !== null).join(" ");
 export const mailShareBody = (allowed: readonly string[]): string =>
-  `Every AI you allowed to read your notes is then told, with each question, who is waiting for you and about what. When a question names a person or a subject, it is also sent the words of up to five mails${allowed.length === 0 ? "" : `. For now that is ${and(allowed)}`}. Mails marked private are never sent. You can turn this off, but not take back what was sent.`;
+  `Every AI you allowed to read your notes is then told, with each question, who is waiting for you and about what. When a question names a person or a subject, it is also sent the words of up to five mails, and with Draft an answer those of that one mail${allowed.length === 0 ? "" : `. For now that is ${and(allowed)}`}. Mails marked private are never sent. You can turn this off, but not take back what was sent.`;
 
 /** What a mail is about, without the "Re:" that says nothing to the reader. */
 export function aboutWords(about: string): string {
@@ -80,9 +83,8 @@ export function aboutWords(about: string): string {
   return left === "" ? NO_SUBJECT : left;
 }
 
-/** "since yesterday", "since the 5th, 3 mails" */
+/** "since yesterday", "since the 5th" */
 export const sinceWords = (w: Pick<Waiter, "since">, now: Date): string => `since ${recentDay(new Date(w.since), now)}`;
-export const timesWords = (times: number): string => (times > 1 ? `${times} mails` : "");
 export const moreWords = (view: Pick<WaitingView, "all">, shown: number): string | null => (view.all > shown ? `And ${view.all - shown} more` : null);
 
 /** "Yesterday at 09:15", "Monday 5th January at 09:15" */
@@ -91,18 +93,8 @@ export function cameWords(at: number, now: Date): string {
   return at === 0 ? "" : `${day === "today" || day === "yesterday" ? day : longDay(d)} at ${clock(d)}`;
 }
 
-const keyOfDay = (ms: number): string => { const d = new Date(ms); return `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`; };
-export interface WaitingDay { key: string; name: string; more: string; waiting: Waiter[] }
-/** Those who are waiting, by the day since when, the longest first. */
-export function byDay(waiting: readonly Waiter[], now: Date): WaitingDay[] {
-  const out: WaitingDay[] = [];
-  for (const w of [...waiting].sort((a, b) => a.since - b.since)) {
-    const key = keyOfDay(w.since), last = out.at(-1), d = new Date(w.since), near = recentDay(d, now);
-    if (last?.key === key) last.waiting.push(w);
-    else out.push({ key, waiting: [w], ...(near === "today" || near === "yesterday" ? { name: `Since ${near}`, more: longDay(d) } : { name: `Since ${longDay(d)}`, more: "" }) });
-  }
-  return out;
-}
+/** Whoever has waited longest comes first. */
+export const oldestFirst = (waiting: readonly Waiter[]): Waiter[] => [...waiting].sort((a, b) => a.since - b.since);
 
 export type MailPart = { text: string } | { link: string };
 const LINK = /https?:\/\/[^\s<>"]{1,2000}/gi;

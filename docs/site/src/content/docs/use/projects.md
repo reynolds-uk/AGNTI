@@ -42,7 +42,7 @@ they were read once it is the main button here. Later it is called **Bring up to
 date**. If the AI cannot answer for one project,
 or you choose another AI meanwhile, the rest are left as they are.
 
-**Ask about all of them** opens Chat on everything you keep, with no project chosen.
+**Ask about all** opens Chat on everything you keep, with no project chosen.
 
 The record also keeps each project's counts of current items by kind (`fact`,
 `decision`, `commitment` and `note`) and their total. An item is current when it

@@ -2,6 +2,8 @@
 // Like the conversation it stays on this device, and like the conversation never past a sign-out.
 import type { Kind } from "./api.ts";
 import type { Said } from "./chat-store.ts";
+import { readPickedInBox } from "./picked-model.ts";
+import type { PickedInBox } from "./picked-model.ts";
 import { heldWords, holdWords } from "./typed-words.ts";
 
 export const CHAT_BOX_KEY = "agnti.chat.box.v1";
@@ -9,7 +11,7 @@ const PLACE = "chat";
 const KINDS = new Set<unknown>(["fact", "decision", "commitment", "note"]);
 type BoxStorage = Pick<Storage, "getItem" | "setItem" | "removeItem">;
 
-export interface ChatBox { text: string; kind: Kind | null }
+export interface ChatBox { text: string; kind: Kind | null; /** The mail or event the question is asked from. */ picked?: PickedInBox | null }
 
 function deviceStorage(): BoxStorage | null {
   try {
@@ -21,8 +23,9 @@ function deviceStorage(): BoxStorage | null {
 
 function parse(raw: string | null): ChatBox {
   try {
-    const v = JSON.parse(raw ?? "") as { text?: unknown; kind?: unknown };
-    if (typeof v.text === "string") return { text: v.text, kind: KINDS.has(v.kind) ? v.kind as Kind : null };
+    const v = JSON.parse(raw ?? "") as { text?: unknown; kind?: unknown; picked?: unknown };
+    const picked = readPickedInBox(v.picked);
+    if (typeof v.text === "string") return { text: v.text, kind: KINDS.has(v.kind) ? v.kind as Kind : null, ...(picked === null ? {} : { picked }) };
   } catch {
     // Nothing was typed, or not by this version of the app.
   }
@@ -58,5 +61,8 @@ export function leaveChatBox(said: readonly Said[], storage: BoxStorage | null =
   const last = lost.at(-1);
   const kind = box.text.trim() !== "" ? box.kind : last === undefined || last.asked ? null : last.kind;
   writeChatBox({ text: "", kind: null }, storage);
-  holdWords(PLACE, words === "" ? "" : JSON.stringify({ text: words, kind }));
+  // A question that was on its way comes back with the mail or the event that it is about.
+  const from = lost.findLast((s) => s.picked !== undefined);
+  const picked = box.picked ?? (from === undefined ? null : { kind: from.picked!.kind, id: from.picked!.id, words: from.text });
+  holdWords(PLACE, words === "" ? "" : JSON.stringify({ text: words, kind, ...(picked === null ? {} : { picked }) }));
 }

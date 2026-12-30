@@ -46,10 +46,11 @@ export function anotherLabel(others: readonly OtherAi[], withFiles: boolean): st
 }
 
 /** In the sheet, under the AIs. */
-export function anotherLine(first: Pick<Said, "files" | "web">): string {
+export function anotherLine(first: Pick<Said, "files" | "web" | "picked">): string {
   const files = first.files ?? [];
   const what = files.length === 0 ? "the same question" : `the same question, with ${files.length === 1 ? files[0]!.name : `its ${files.length} files`}`;
-  return `It gets ${what}, and not the answer you have.${first.web === undefined ? "" : " It looks on the web too, without your notes."}`;
+  const from = first.picked === undefined ? "" : `, with the words of the ${first.picked.kind}`;
+  return `It gets ${what}${from}, and not the answer you have.${first.web === undefined ? "" : " It looks on the web too, without your notes."}`;
 }
 
 /** "your calendar and mail" */

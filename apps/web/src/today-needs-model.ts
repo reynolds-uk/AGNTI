@@ -5,7 +5,8 @@ import type { TodayGroup } from "./today-model.ts";
 
 const WORDS = ["Nothing", "One thing", "Two things", "Three things", "Four things", "Five things", "Six things", "Seven things", "Eight things", "Nine things"];
 const NEEDS = new Set(["yes", "stuck", "due"]);
-export const READ_LIMIT = 3;
+export const READ_LIMIT = 5;
+export const READ_TITLE = "Ready to read";
 export const WEEK_TITLE = "The week ahead";
 
 /** The groups that are things to act on now, apart from those that can wait. */
@@ -31,7 +32,7 @@ export function toRead(events: readonly ActivityEvent[], now: Date = new Date())
   for (const e of newest) {
     const opens = typeof e.opens === "string" && e.opens.startsWith("/") ? e.opens : null;
     if (e.kind === "job-finished" && opens !== null && read.length < READ_LIMIT && e.title.trim() !== "") {
-      read.push({ key: opens, title: e.title.trim(), detail: `Ready to read. Finished ${recentDay(new Date(e.at), now)} at ${clock(new Date(e.at))}.`, opens });
+      read.push({ key: opens, title: e.title.trim(), detail: `Finished ${recentDay(new Date(e.at), now)} at ${clock(new Date(e.at))}`, opens });
     } else rest.push(e);
   }
   return { read, rest };

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { aboutWords, byDay, cameWords, mailParts, mailShareBody, moreWords, mailSeenWords, oldMailWords, parseFound, parseMail, parseMailboxes, parseWaiting, sinceWords } from "../src/mail-model.ts";
+import { aboutWords, cameWords, mailParts, mailShareBody, moreWords, mailSeenWords, oldMailWords, oldestFirst, parseFound, parseMail, parseMailboxes, parseWaiting, sinceWords } from "../src/mail-model.ts";
 import type { Waiter } from "../src/mail-model.ts";
 import { isKnownAddress, isMailLink, routeFromAddress, routeTab } from "../src/route-model.ts";
 
@@ -15,11 +15,11 @@ test("a reply is read with care, and one that makes no sense is none", () => {
   assert.deepEqual([parseMail({ mail: { key: "k", address: "a@b.example" } })!.text, parseMail({ mail: { key: "k", address: "a@b.example", text: "" } })!.text], [null, ""]);
 });
 
-test("the words beside a line, and those waiting day by day, the longest first", () => {
+test("the words beside a line, and those waiting, the longest first", () => {
   assert.deepEqual([28, 29, 5].map((d) => sinceWords(waiter(d), NOW)), ["since yesterday", "since today", "since the 5th"]);
   assert.deepEqual([moreWords({ all: 12 }, 5), moreWords({ all: 5 }, 5)], ["And 7 more", null]);
   assert.deepEqual(["Re: AW: Quote", "RE[2]: Quote", "Regarding", " re: "].map(aboutWords), ["Quote", "Quote", "Regarding", "No subject"]);
-  assert.deepEqual(byDay([waiter(29), waiter(16), waiter(28, "Bob"), waiter(28)], NOW).map((d) => [d.name, d.more, d.waiting.length]), [["Since Wednesday 16th December", "", 1], ["Since yesterday", "Monday 28th December", 2], ["Since today", "Tuesday 29th December", 1]]);
+  assert.deepEqual(oldestFirst([waiter(29), waiter(16), waiter(28)]).map((w) => sinceWords(w, NOW)), ["since the 16th", "since yesterday", "since today"]);
   assert.equal(cameWords(new Date(2026, 11, 5, 9, 5).getTime(), NOW), "Saturday 5th December at 09:05");
   assert.match(mailShareBody(["Strong AI", "Other AI"]), /For now that is Strong AI and Other AI\..*not take back/);
 });

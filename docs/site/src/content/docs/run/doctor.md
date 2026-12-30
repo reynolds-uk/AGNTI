@@ -11,7 +11,7 @@ The install doctor checks the things a new person most often gets wrong before t
 npm run doctor
 ```
 
-Pass the data folder as an argument, or set `AGNTI_DATA_DIR`:
+If `./setup` set AGNTI up, that is all: it checks the settings file that `./setup` wrote. Otherwise pass the data folder as an argument, or set `AGNTI_DATA_DIR`:
 
 ```
 npm run doctor -- <data folder>

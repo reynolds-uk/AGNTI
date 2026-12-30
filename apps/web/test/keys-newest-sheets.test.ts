@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
-const FILES = ["change-open.tsx", "account-sheet.tsx", "device-sheet.tsx", "project-brief.tsx", "bring-in.tsx", "across.tsx", "standing.tsx", "chat-web.tsx", "building.tsx", "change-page.tsx", "calendar-day.tsx", "calendar-page.tsx", "calendar-project.tsx", "calendars.tsx", "mail-waiting.tsx", "mail-page.tsx", "mailboxes.tsx", "more-menu.tsx", "chat-second.tsx", "ask-again.tsx"];
+const FILES = ["change-open.tsx", "account-sheet.tsx", "device-sheet.tsx", "project-brief.tsx", "bring-in.tsx", "across.tsx", "standing.tsx", "chat-web.tsx", "building.tsx", "change-page.tsx", "calendar-day.tsx", "chat-picked.tsx", "event-sheet.tsx", "calendar-page.tsx", "calendar-project.tsx", "calendars.tsx", "mail-waiting.tsx", "mail-page.tsx", "mailboxes.tsx", "more-menu.tsx", "chat-second.tsx", "ask-again.tsx"];
 
 function source(name: string): string {
   return readFileSync(fileURLToPath(new URL(`../src/${name}`, import.meta.url)), "utf8");

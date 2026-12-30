@@ -60,7 +60,7 @@ function arrange(next: HTMLElement[]): void {
  */
 export function frontPanel(name: string): void {
   const panel = order.find((open) => open.getAttribute("aria-label") === name
-    || open.querySelector(`[data-panel="${name}"]`) !== null);
+    || [...open.querySelectorAll("[data-panel]")].some((part) => part.getAttribute("data-panel") === name));
   if (panel) arrange(panelInFront(order, panel));
 }
 

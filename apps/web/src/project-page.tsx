@@ -4,7 +4,7 @@
 // Design: Due, Recent and Jobs each show their true count, cap at five rows and offer Show all.
 // Design: long project and row titles wrap to two lines; every date goes through dates.ts.
 // Design: saving a note to the project reads the page again without leaving it.
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { ChevronLeft, MessageSquare, Plus, Search } from "lucide-react";
 import { ChevronRight, FileUp } from "lucide-react";
 import { signedOut } from "./signed-out.ts";
@@ -123,6 +123,10 @@ export function ProjectPage({ id, onBack, onAsk, onNewJob, onAddNote, onBringIn,
   const [expanded, setExpanded] = useState<ProjectPageExpanded>({});
   const [allRecent, setAllRecent] = useState<ProjectItem[] | null>(null);
   const [loadingRecent, setLoadingRecent] = useState(false);
+  const wholeRecent = useRef(false);
+  wholeRecent.current = allRecent !== null;
+  const shownId = useRef(id);
+  shownId.current = id;
   const [recentError, setRecentError] = useState<string | null>(null);
   const [lastGood, setLastGood] = useState<LastGoodEntry | null>(() => readLastGood("project", id));
   const [offlineFailure, setOfflineFailure] = useState(false);
@@ -141,6 +145,8 @@ export function ProjectPage({ id, onBack, onAsk, onNewJob, onAddNote, onBringIn,
     setSelectedJobId(null);
     setAnswering(null);
     setToast(null);
+    setExpanded({});
+    setAllRecent(null);
   }, [id]);
 
   useEffect(() => {
@@ -152,8 +158,6 @@ export function ProjectPage({ id, onBack, onAsk, onNewJob, onAddNote, onBringIn,
     let live = true;
     setFetching(true);
     setError(null);
-    setExpanded({});
-    setAllRecent(null);
     setRecentError(null);
     void fetch(`/api/projects/${encodeURIComponent(String(id))}`, { credentials: "same-origin" })
       .then(async (res) => {
@@ -165,6 +169,8 @@ export function ProjectPage({ id, onBack, onAsk, onNewJob, onAddNote, onBringIn,
           if (parseProjectPageReply(data) === null) throw new Error(PROJECT_PAGE_BAD_DATA_REASON);
           setReply(data);
           setOfflineFailure(false);
+          // What was opened stays open, with what is there now.
+          if (wholeRecent.current) void loadAllRecent(true);
           const kept = keepLastGood("project", data, id);
           if (kept) setLastGood(kept);
         }
@@ -251,8 +257,8 @@ export function ProjectPage({ id, onBack, onAsk, onNewJob, onAddNote, onBringIn,
     setRenameOpen(false);
   };
 
-  const loadAllRecent = async (): Promise<boolean> => {
-    if (allRecent !== null) return true;
+  const loadAllRecent = async (again = false): Promise<boolean> => {
+    if (allRecent !== null && !again) return true;
     if (loadingRecent) return false;
     if (!canAct) return false;
     setLoadingRecent(true);
@@ -267,6 +273,8 @@ export function ProjectPage({ id, onBack, onAsk, onNewJob, onAddNote, onBringIn,
       if (!res.ok) throw new Error(reasonFrom(data, res.status));
       const items = itemList(data);
       if (items === null) throw new Error("The answer from AGNTI could not be read. Try again.");
+      // Another project was opened meanwhile.
+      if (shownId.current !== id) return false;
       setAllRecent(items);
       return true;
     } catch (cause) {
@@ -350,7 +358,7 @@ export function ProjectPage({ id, onBack, onAsk, onNewJob, onAddNote, onBringIn,
   };
 
   const topLine = (withRename: boolean) => (
-    <div className="-ml-4 -mt-2 flex items-center justify-between">
+    <div className="-ml-4 -mr-5 -mt-2 flex items-center justify-between lg:-mr-4">
       <Button look="quiet" icon={ChevronLeft} onClick={onBack} label={PROJECT_PAGE_BACK_ARIA_LABEL}>
         {PROJECT_PAGE_BACK_LABEL}
       </Button>
@@ -488,7 +496,7 @@ export function ProjectPage({ id, onBack, onAsk, onNewJob, onAddNote, onBringIn,
       {brief !== null && brief.readable && (
         <ProjectBrief key={id} projectId={id} brief={brief} why={canAct ? undefined : PROJECT_PAGE_OFFLINE_WHY} onOpenItem={onOpenItem} />
       )}
-      <ProjectCalendar key={`calendar-${id}`} projectId={id} />
+      <ProjectCalendar key={`calendar-${id}`} projectId={id} name={state.project.name} />
       {(state.kind === "one" || state.kind === "many") && (
         <div className="flex flex-col gap-10">
           {state.groups.map((group) => (
@@ -498,7 +506,7 @@ export function ProjectPage({ id, onBack, onAsk, onNewJob, onAddNote, onBringIn,
                 {group.shown.map(lineView)}
               </ListGroup>
               {group.showAllLabel !== null && (
-                <div className="mt-2 flex justify-end">
+                <div className="-ml-5 mt-1 lg:-ml-4">
                   <Button look="quiet" waiting={loadingRecent && group.key === "recent"}
                     disabled={needsRecentServer(group)}
                     why={needsRecentServer(group) ? PROJECT_PAGE_OFFLINE_WHY : undefined}
@@ -506,6 +514,9 @@ export function ProjectPage({ id, onBack, onAsk, onNewJob, onAddNote, onBringIn,
                     {group.showAllLabel}
                   </Button>
                 </div>
+              )}
+              {group.key === "recent" && group.expanded && allRecent !== null && group.count > group.lines.length && (
+                <p className="mt-2 text-sm text-text-secondary">And {(group.count - group.lines.length).toLocaleString("en-GB")} older. Search finds them.</p>
               )}
               {group.key === "recent" && recentError !== null && (
                 <p role="alert" className="mt-2 break-words text-md text-danger">{recentError}</p>

@@ -20,6 +20,7 @@ export interface StandingDeps {
 }
 
 export const paidWords = (name: string): string => `${name} is signed in with a key, so AGNTI cannot see or stop what it costs. Sign it in to your plan under Your AIs, or choose another AI for this job.`;
+export const untoldWords = (name: string): string => `${name} does not say whether it runs on your plan or on a key, so AGNTI cannot see what it would cost. Choose another AI for this job.`;
 export const awayWords = (name: string): string => `The program that runs ${name} could not be reached.`;
 export const signedOutWords = (name: string): string => `${name} is signed out. Sign in again under Your AIs.`;
 export const noNotesWords = (name: string): string => `${name} may not read your notes, so it would have nothing to go on. Allow it under Your AIs, or choose another AI for this job.`;
@@ -53,7 +54,7 @@ export class StandingRunner {
     if (!web && !by.notes) return { ok: false, error: noNotesWords(by.name) };
     const paid = await this.d.paid(ai).catch(() => "away" as const);
     if (paid === "away") return { ok: false, error: awayWords(by.name), away: true };
-    if (paid !== "nothing more" && paid !== "limited") return { ok: false, error: paid === "signed out" ? signedOutWords(by.name) : paidWords(by.name) };
+    if (paid !== "nothing more" && paid !== "limited") return { ok: false, error: paid === "signed out" ? signedOutWords(by.name) : paid === "cannot tell" ? untoldWords(by.name) : paidWords(by.name) };
     return { ok: true, by };
   }
 

@@ -124,13 +124,13 @@ export function CalendarsScreen() {
   const begin = (): void => { setChosen(null); setAdding(true); frontPanel(M.CALENDARS_ADD); };
   const full = view.calendars.length >= view.most;
   const why = !online ? "You are offline" : view.damaged ? "The list can't be read" : full ? `There can be ${view.most} calendars` : undefined;
-  const add = <Button icon={Plus} disabled={why !== undefined} why={why} onClick={begin}>{M.CALENDARS_ADD}</Button>;
+  const add = <Button icon={Plus} look={view.calendars.length === 0 ? "primary" : "secondary"} disabled={why !== undefined} why={why} onClick={begin}>{M.CALENDARS_ADD}</Button>;
   return (
     <div className="flex min-w-0 flex-col gap-8">
       {view.damaged && <p role="alert" className="rounded-card border border-border bg-attention-bg px-4 py-3 text-md text-text">{M.CALENDARS_DAMAGED}</p>}
       {view.calendars.length === 0 ? (
         <>
-          <div className="flex flex-col items-start gap-5"><p className="max-w-reading text-lg text-text">{M.CALENDARS_OFFER}</p>{add}</div>
+          <div className="flex flex-col items-start gap-5"><div className="flex max-w-reading flex-col gap-2"><p className="text-lg text-text">{M.CALENDARS_OFFER_FIRST}</p><p className="text-md text-text-secondary">{M.CALENDARS_OFFER_REST}</p></div>{add}</div>
           <Part title="Where to find the address"><Where where={view.where} /></Part>
         </>
       ) : (

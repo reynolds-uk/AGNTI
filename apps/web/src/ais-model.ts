@@ -121,3 +121,11 @@ export function matchModels(models: readonly string[], typed: string, inUse: str
 }
 
 export function siteWords(address: string): string { try { return new URL(address).host; } catch { return address; } }
+
+/**
+ * Whether its page has the step to sign in. A tool that cannot say whether it is signed in has it until it has answered:
+ * otherwise "Sign in under Your AIs" would lead to a page without a way to do so.
+ */
+export function offersSignIn(ai: Pick<Ai, "state" | "signIn">): boolean {
+  return ai.signIn !== null && (ai.state === "sign-in" || (ai.signIn.how === "command" && (ai.state === "untried" || ai.state === "failing")));
+}

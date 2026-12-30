@@ -286,6 +286,7 @@ export function Projects({ adding, onAdding, onOpenProject, onStart, onAskAll, r
       await api.addProject(name.trim(), life);
       setName("");
       setNotice(PROJECTS_ADDED);
+      across.look();
       onAdding(false);
       await load();
     } catch (err) { setSaveError((err as Error).message); }

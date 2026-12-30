@@ -275,6 +275,7 @@ test("an answer without an end is ended, one cut off by a restart keeps its word
     const [turn] = (await s.call("GET", "/api/chats/one")).body.turns;
     assert.equal(turn.state, "done");
     assert.equal(turn.answer.length, MAX_ANSWER);
+    assert.match(turn.answer, /too long, so AGNTI stopped it here\.\)$/, "it does not look whole");
 
     const asking = s.ask("Cut off", "two").catch(() => null);
     let text = "";

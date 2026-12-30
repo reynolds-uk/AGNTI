@@ -1,5 +1,6 @@
 import { clock, money, shortDay } from "./dates.ts";
 import { dayThere } from "./day-there.ts";
+import { daysBetween } from "./approval-model.ts";
 import { durationWords } from "./duration-words.ts";
 import type { Brief } from "./brief-model.ts";
 import type { FirstDayRow } from "./first-day-model.ts";
@@ -323,7 +324,8 @@ export function todayLines(i: TodayInput, now: Date, max = TODAY_DEFAULT_MAX): T
   for (const approval of approvals) {
     const title = blankTo(approval.jobTitle, "A job");
     const figure = money(approval.amountPence);
-    const by = clock(new Date(approval.expires));
+    const until = new Date(approval.expires);
+    const by = `${clock(until)}${daysBetween(now, until) === 0 ? "" : daysBetween(now, until) === 1 ? " tomorrow" : ` on ${shortDay(until, now)}`}`;
     const approvalAddress = approval.id === "" ? undefined : workApprovalAddress(approval.id);
     lines.push({
       key: `approval:${approval.id}`,

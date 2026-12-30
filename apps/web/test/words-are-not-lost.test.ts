@@ -58,3 +58,10 @@ test("blank words are let go of", () => {
   holdWords("correct:3", " \n");
   assert.equal(wordsHeld(), false);
 });
+
+test("a question on its way about a mail comes back with the mail", () => {
+  forgetWords();
+  leaveChatBox([{ key: 1, text: "Draft an answer to Ann", kind: "note", state: "kept", asked: true, picked: { kind: "mail", id: "mail-ab12" } }], device());
+  assert.deepEqual(readChatBox(null).picked, { kind: "mail", id: "mail-ab12", words: "Draft an answer to Ann" });
+  forgetWords();
+});

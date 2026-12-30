@@ -237,7 +237,7 @@ export function StandingSection({ beside = null, online = true, now = new Date()
       {view !== null && view.jobs.length > 0 && (
         <ListGroup label={M.STANDING_TITLE}>
           {view.jobs.map((j) => {
-            const state = M.stateWords(j, now);
+            const state = M.rowWords(j, now);
             return (
               <li key={j.id} className="list-row">
                 <button type="button" onClick={() => openOne(j)} aria-current={chosen === j.id || undefined}

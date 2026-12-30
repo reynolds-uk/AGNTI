@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -255,6 +255,28 @@ for (let version = 1; version <= MIGRATIONS.length; version += 1) {
     }
   });
 }
+
+// Fault: after an update, a backup made before it was refused, just when it was needed.
+test("a backup from an earlier version is put back, and is brought up to date at the start", (t) => {
+  const root = tempRoot(t, "older-backup");
+  const backup = join(root, "backup.sqlite");
+  const data = join(root, "data");
+  mkdirSync(data);
+  buildAtVersion(backup, MIGRATIONS.length - 1);
+  const before = checksum(backup);
+
+  assert.deepEqual(restoreRecord(backup, data, new Date(NOW)), { ok: true, kept: null, problems: [] });
+  assert.equal(checksum(backup), before);
+  assert.deepEqual(readdirSync(data), ["record.sqlite"]);
+
+  const reopened = new RecordStore({ path: join(data, "record.sqlite"), now: () => NOW });
+  try {
+    assert.equal(reopened.schemaVersion(), MIGRATIONS.length);
+    for (const [query, text] of OLD_ITEMS) assert.equal(reopened.search(query)[0]?.item.text, text, query);
+  } finally {
+    reopened.close();
+  }
+});
 
 test("a record from a newer schema is refused at start and its file is unchanged", async (t) => {
   const root = tempRoot(t, "newer");

@@ -45,7 +45,7 @@ import { calendarDayKey } from "../promise-actions-model.ts";
 import { itemAddress } from "../item-reader-model.ts";
 import type { FirstDayAbilities, FirstDayFacts } from "../first-day-model.ts";
 import { Page, Button, Empty, ErrorState, ListGroup, SectionHeader, SkeletonRows, useDesk, useOnline } from "../ui.tsx";
-import { ActivityRowView, AskBar, CachedBriefCard, FactoryRowView, NeedBlock, PromiseGroupHeader, ReadBlock, TodayRow, WeekStrip } from "./today-rows.tsx";
+import { ActivityRowView, AskBar, CachedBriefCard, FactoryRowView, NeedBlock, PromiseGroupHeader, ReadSection, TodayRow, WeekStrip } from "./today-rows.tsx";
 import { ActivitySheet, LaterSheet, PromiseActionsSheet } from "./today-sheets.tsx";
 import { PromiseNoticeBar, usePromiseActions } from "./Today-parts.tsx";
 import { longDay } from "../dates.ts";
@@ -275,7 +275,8 @@ export function Today({
       // A short deferral keeps React's development remount from counting as leaving Today.
       leaveWrite.current = window.setTimeout(() => {
         leaveWrite.current = null;
-        writeLastLooked(givenNow);
+        // A clock that was given is a made-up one.
+        if (givenNow === undefined) writeLastLooked();
       }, 0);
     };
   }, []);
@@ -333,6 +334,8 @@ export function Today({
   const staleLineText = stale !== null ? staleWords(stale.entry.savedAt) : null;
 
   const calendar = effectiveData?.calendar ?? null;
+  const hasDay = calendar !== null && calendar.calendars.length > 0;
+  const hasMail = waiting.view !== null && waiting.view.mailboxes.length > 0;
   const start = useFirstDay({ now, refreshKey, given: givenFacts, hasCalendar: calendar === null ? undefined : calendar.calendars.length > 0 });
   const todayKey = calendarDayKey(day);
 
@@ -388,9 +391,15 @@ export function Today({
   const count = needs.reduce((n, group) => n + group.lines.length, 0);
   const untouched = start.state !== "hidden" && start.untouched;
   const activitySection = surface.kind === "offline" ? null : activityGroup(known ? fresher.rest : effectiveActivity);
-  const week = !desk || effectiveData === null || !known ? [] : weekAhead(effectiveData.today.commitments
-    .filter((c) => !hiddenPromises.has(c.id)).map((c) => ({ id: c.id, text: c.text, due: dueOverrides[c.id] ?? c.due ?? null })), day);
+  const dated = !desk || effectiveData === null || !known ? [] : effectiveData.today.commitments
+    .filter((c) => !hiddenPromises.has(c.id)).map((c) => ({ id: c.id, text: c.text, due: dueOverrides[c.id] ?? c.due ?? null }));
+  const week = dated.length === 0 ? [] : weekAhead(dated, day);
   const weekShown = week.some((d) => d.items.length > 0);
+  // What stands in the seven days is not listed again under them. The day after them is not among them.
+  const lastDay = week.at(-1)?.key ?? "";
+  const inWeek = new Set(weekShown ? dated.filter((p) => p.due !== null && p.due <= lastDay).map((p) => p.id) : []);
+  const below = later.map((group) => (group.id !== "coming-up" || !weekShown ? group : { ...group, lines: group.lines.filter((l) => l.promiseId === undefined || !inWeek.has(l.promiseId)) }))
+    .filter((group) => group.id !== "coming-up" || group.lines.length > 0);
   const openPromise = (id: number) => {
     const line = lines?.find((l) => l.promiseId === id);
     if (line !== undefined) setPromiseMenu(line);
@@ -415,8 +424,8 @@ export function Today({
           {surface.kind === "error" && (
             <ErrorState title={surface.title} reason={surface.reason} onRetry={() => void load()} />
           )}
-          {known && count + fresher.read.length > 0 && (
-            <div className="grid gap-3 lg:grid-cols-2 lg:gap-4">
+          {known && count > 0 && (
+            <div className="columns-that-fit gap-3 lg:gap-4">
               {needs.map((group) => (
                 <ul key={group.id} aria-label={group.title} className="contents">
                   {group.lines.map((line) => (
@@ -427,19 +436,21 @@ export function Today({
                   ))}
                 </ul>
               ))}
-              {fresher.read.length > 0 && (
-                <ul aria-label="Ready to read" className="contents">
-                  {fresher.read.map((item) => <ReadBlock key={item.key} item={item} onOpen={() => openPath(item.opens)} />)}
-                </ul>
-              )}
             </div>
           )}
-          {known && calendar !== null && calendar.calendars.length > 0 && <DaySection view={calendar} now={givenNow} />}
-          {known && <WaitingSection waiting={waiting} />}
+          {known && (hasDay || fresher.read.length > 0 || hasMail) && (
+            <div className="columns-that-fit items-start gap-10 lg:gap-x-12">
+              {hasDay && <DaySection view={calendar} now={givenNow} />}
+              <div className={hasDay ? "flex min-w-0 flex-col gap-10 empty:hidden" : "contents"}>
+                {fresher.read.length > 0 && <ReadSection items={fresher.read} onOpen={openPath} />}
+                <WaitingSection waiting={waiting} />
+              </div>
+            </div>
+          )}
           {weekShown && <WeekStrip days={week} onOpen={openPromise} />}
           {showStart && <FirstDaySection start={start} onStart={onStart} />}
-          <div className="grid gap-10 lg:grid-cols-2 lg:gap-x-12">
-            {later.filter((group) => !(weekShown && group.id === "coming-up")).map((group) => {
+          <div className="columns-that-fit gap-10 lg:gap-x-12">
+            {below.map((group) => {
               const open = !group.folded || openGroups.has(group.id);
               return (
                 <section key={group.id} aria-label={group.title} className="min-w-0">
@@ -504,7 +515,7 @@ export function Today({
       <ActivitySheet open={activityOpen} onClose={() => setActivityOpen(false)}
         activity={effectiveActivity} fresh={fresh} onOpen={openPath} />
       <PromiseActionsSheet line={promiseMenu} canAct={canAct} laterBusy={laterBusy}
-        onClose={() => setPromiseMenu(null)} onOpenItem={openItem} onLater={openLater} />
+        onClose={() => setPromiseMenu(null)} onDone={(line) => { void markDone(line); }} onOpenItem={openItem} onLater={openLater} />
       <LaterSheet line={laterLine} canAct={canAct} laterBusy={laterBusy}
         chosenDay={chosenDay} todayKey={todayKey} error={laterError}
         onClose={() => setLaterLine(null)}

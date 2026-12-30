@@ -22,6 +22,26 @@ const AFTER = /^\s?(?:[€$£¥₹₺₪%°]|(?:eur|euros?|gbp|pounds?|usd|dolla
 const ZEROS = [0x660, 0x6f0, 0x966, 0x9e6, 0xe50, 0xff10];
 const digits = (text: string): string => text.replace(/\p{Nd}/gu, (c) => { const n = c.codePointAt(0)!, zero = ZEROS.find((z) => n >= z && n < z + 10); return zero === undefined ? c : String(n - zero); });
 
+const A_ROOM = /\b(?:meeting|conference|webinar|event|access|dial[- ]?in)\s?(?:id|number|code|pin)\b.{0,40}\d/i;
+/** The same words as one word, in the languages that build them so, and a telephone number that dials the meeting's number after its own. */
+const BUILT = /\b(?:toegangs|vergader|pin|zugangs|zugriffs|einwahl|konferenz|meeting|adgangs|møde|möte|åtkomst|tilgangs|pass)[- ]?(?:codes?|kode[nr]?|kod(?:en)?|nummer|numret?|id)\b.{0,40}\d/iu, ONE_TAP = /\+\d[\d ()./-]{2,20},{1,4}\s?\*?\d{3}|\d[\d ()./-]{5,20},{2,4}\s?\*?\d{3}/;
+/** Words a person wrote, without the lines that hold a code or a way in, such as the ones an invitation to a video meeting has. */
+export function withoutCodes(text: string, holds = (l: string): boolean => [ABOUT, NEAR, GIVEN, A_ROOM, BUILT, ONE_TAP].some((r) => r.test(l))): string {
+  const lines = text.split("\n");
+  const out = new Set(lines.flatMap((l, i) => (holds(l) ? [i] : [])));
+  // The code can stand on the line below its name.
+  for (let i = 0; i + 1 < lines.length; i++) if (!out.has(i) && !out.has(i + 1) && lines[i]!.length + lines[i + 1]!.length < 200 && holds(`${lines[i]} ${lines[i + 1]}`)) { out.add(i); out.add(i + 1); }
+  return lines.filter((_, i) => !out.has(i)).join("\n");
+}
+
+/** Many titles speak of codes and numbers: "Code review 1400", "Meeting number 12". Only what plainly gives a way in is taken for one. */
+const inTitle = (l: string): boolean => [GIVEN, BUILT, ONE_TAP].some((r) => r.test(l)) || (/(?:\d[ -]?){4}/.test(l) && ABOUT.test(l)) || (/(?:\d[ -]?){6}/.test(l) && A_ROOM.test(l));
+/** The same for words that stand on one line, such as where a meeting is: the part with the code is left out, and the rest stays. */
+export function partsWithoutCodes(text: string, title = false): string {
+  const parts = text.split(/\s*[\n,;|()]\s*|\s+[–—-]\s+/).filter((p) => p !== "").join("\n"), left = title ? withoutCodes(parts, inTitle) : withoutCodes(parts);
+  return left === parts ? text : left.split("\n").join(", ");
+}
+
 function holdsLone(text: string): boolean {
   const own = digits(text).replace(/(?:https?:\/\/|www\.)\S*/gi, " ");
   if (own.trim().length > SHORT) return false;

@@ -18,15 +18,15 @@ const PICTURE_BYTES = 950_000;
 export interface Picked { name: string; type: string; size: number; arrayBuffer: () => Promise<ArrayBuffer> }
 export type ReadFile = { file: ChatFile } | { why: FileFault };
 
-export async function readFile(picked: Picked, draw: (picked: Picked) => Promise<{ type: string; picture: string } | null> = smaller): Promise<ReadFile> {
+export async function readFile(picked: Picked, draw: (picked: Picked) => Promise<{ type: string; picture: string } | "huge" | null> = smaller): Promise<ReadFile> {
   const name = fileName(picked.name);
   const sort = fileSort(picked.name, picked.type);
   if (sort === "pdf") return { why: "pdf" };
   try {
     if (sort === "picture") {
-      if (picked.size > MAX_PICTURE_BYTES) return { why: "picture" };
+      if (picked.size > MAX_PICTURE_BYTES) return { why: "huge" };
       const made = await draw(picked);
-      return made === null ? { why: "picture" } : { file: { name, ...made } };
+      return made === null ? { why: "picture" } : made === "huge" ? { why: "huge" } : { file: { name, ...made } };
     }
     if (picked.size > (sort === "word" ? MAX_WORD_BYTES : MAX_TEXT_BYTES)) return { why: "big" };
     const bytes = new Uint8Array(await picked.arrayBuffer());
@@ -126,7 +126,7 @@ export async function docxWords(bytes: Uint8Array): Promise<string | null> {
 const SIDE = 1568;
 
 /** A picture drawn again, smaller, as a JPEG. What the camera wrote beside it, the place included, is not carried over. */
-async function smaller(picked: Picked): Promise<{ type: string; picture: string } | null> {
+async function smaller(picked: Picked): Promise<{ type: string; picture: string } | "huge" | null> {
   const from = await new Promise<string>((done, fail) => {
     const reader = new FileReader();
     reader.onload = () => done(reader.result as string);
@@ -136,7 +136,7 @@ async function smaller(picked: Picked): Promise<{ type: string; picture: string 
   const img = new Image();
   // Its size is known before it is opened out: a small file can hold a picture that fills a phone's memory.
   await new Promise<void>((done, fail) => { img.onload = () => done(); img.onerror = () => fail(new Error("not a picture")); img.src = from; });
-  if (img.naturalWidth * img.naturalHeight > MAX_DOTS) return null;
+  if (img.naturalWidth * img.naturalHeight > MAX_DOTS) return "huge";
   await img.decode();
   if (img.naturalWidth === 0 || img.naturalHeight === 0) return null;
   const canvas = document.createElement("canvas");

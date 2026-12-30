@@ -3,6 +3,7 @@
 import { MAX_CHANGE_CHARS, brokenBy, changeProblems, readFiles, readResults } from "../../../../packages/shared/src/change-rules.ts";
 import type { ChangedFile } from "../../../../packages/shared/src/change-rules.ts";
 import { diffOf } from "../../../../packages/shared/src/line-diff.ts";
+import type { Diff } from "../../../../packages/shared/src/line-diff.ts";
 import { DoorError } from "../ais/door-client.ts";
 import type { DoorClient } from "../ais/door-client.ts";
 import { failureWords } from "../ais/words.ts";

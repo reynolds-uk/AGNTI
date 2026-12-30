@@ -7,6 +7,8 @@ import type { ChatMessage } from "../model/client.ts";
 import { LOCAL_ID } from "../ais/store.ts";
 import { withFiles } from "./files.ts";
 import type { TurnFile } from "./files.ts";
+import { fromMark, isPickedMark, pickedMark } from "./picked.ts";
+import type { Picked } from "./picked.ts";
 
 /** A conversation holds this many questions at most, so that it still opens at once on a phone. */
 export const MAX_TURNS = 200;
@@ -43,6 +45,8 @@ export interface Turn {
   files: { n: number; name: string; picture: boolean }[];
   /** The turn this is a second opinion on: the same question, put to another AI. */
   also: number | null;
+  /** The mail or the event it was asked from. */
+  picked: Picked | null;
 }
 
 export interface ChatLine { id: string; title: string; lastAt: string; turns: number; found: string | null }
@@ -66,7 +70,7 @@ const IS_ALSO = `sources LIKE '%"${ALSO}%'`;
 
 const whole = (v: unknown): v is number => typeof v === "number" && Number.isSafeInteger(v) && v > 0;
 /** The calendars among what is kept with a turn: its sources by number and item, items by their number alone, calendars by name. */
-export const calendarsIn = (sources: unknown): string[] => parsed(sources).filter((v): v is string => typeof v === "string" && v !== FROM_WEB && !v.startsWith(ALSO));
+export const calendarsIn = (sources: unknown): string[] => parsed(sources).filter((v): v is string => typeof v === "string" && v !== FROM_WEB && !v.startsWith(ALSO) && !isPickedMark(v));
 
 function toTurn(r: Row): Turn {
   return {
@@ -88,6 +92,7 @@ function toTurn(r: Row): Turn {
     askedAt: String(r.asked_at),
     files: [],
     also: parsed(r.sources).map((v) => (typeof v === "string" && v.startsWith(ALSO) ? Number(v.slice(ALSO.length)) : 0)).find(whole) ?? null,
+    picked: parsed(r.sources).map((v) => (typeof v === "string" ? fromMark(v) : null)).find((p) => p !== null) ?? null,
   };
 }
 
@@ -202,7 +207,7 @@ export class Conversations {
    * the same conversation, with the same words, is taken away for it. Nothing else is being written when this is called. Null when the conversation is full.
    * `also` names the turn whose question this puts to another AI. Of these a new try takes away only one that gave no answer.
    */
-  ask(chatId: string, question: string, by: TurnBy, projectId: number | null, sources: { n: number; id: number }[], instead: number | null, earlier: number[] = [], files: readonly TurnFile[] = [], rests: readonly number[] = [], calendars: readonly string[] = [], also: number | null = null): number | null {
+  ask(chatId: string, question: string, by: TurnBy, projectId: number | null, sources: { n: number; id: number }[], instead: number | null, earlier: number[] = [], files: readonly TurnFile[] = [], rests: readonly number[] = [], calendars: readonly string[] = [], also: number | null = null, picked: Picked | null = null): number | null {
     const at = this.now();
     this.db.exec("BEGIN IMMEDIATE");
     try {
@@ -225,7 +230,7 @@ export class Conversations {
       }
       const made = this.db.prepare(`INSERT INTO chat_turns (chat_id, project_id, asked, state, ai, ai_name, ai_model, ai_notes, sources, earlier, asked_at)
         VALUES (?, ?, ?, 'writing', ?, ?, ?, ?, ?, ?, ?)`)
-        .run(chatId, projectId, question, by.id, by.name, by.model, by.notes ? 1 : 0, JSON.stringify([...sources.map(({ n: number, id }) => ({ n: number, id })), ...rests, ...calendars, ...(by.web ? [FROM_WEB] : []), ...(also === null ? [] : [`${ALSO}${also}`])]), JSON.stringify(earlier), at);
+        .run(chatId, projectId, question, by.id, by.name, by.model, by.notes ? 1 : 0, JSON.stringify([...sources.map(({ n: number, id }) => ({ n: number, id })), ...rests, ...calendars, ...(by.web ? [FROM_WEB] : []), ...(also === null ? [] : [`${ALSO}${also}`]), ...(picked === null ? [] : [pickedMark(picked)])]), JSON.stringify(earlier), at);
       const turnId = Number(made.lastInsertRowid);
       if (again && instead !== null) turnAgain(this.db, instead, turnId, behind, sameAi);
       // A second opinion on the old answer is one on the new: it was asked the same. It never becomes something said before it.
@@ -260,7 +265,7 @@ export class Conversations {
       this.db.prepare("INSERT INTO chats (id, title, created_at, last_at) VALUES (?, ?, ?, ?)").run(chatId, title, at, at);
       const made = this.db.prepare(`INSERT INTO chat_turns (chat_id, project_id, asked, answer, state, ai, ai_name, ai_model, ai_notes, sources, used, asked_at, ended_at)
         SELECT ?, project_id, asked, answer, state, ai, ai_name, ai_model, ai_notes, ?, used, asked_at, ended_at FROM chat_turns WHERE id = ?`)
-        .run(chatId, JSON.stringify(parsed(sources).filter((v) => typeof v !== "string" || !v.startsWith(ALSO))), turnId);
+        .run(chatId, JSON.stringify(parsed(sources).filter((v) => typeof v !== "string" || (!v.startsWith(ALSO) && !isPickedMark(v)))), turnId);
       this.db.exec("COMMIT");
       return Number(made.lastInsertRowid);
     } catch (e) {

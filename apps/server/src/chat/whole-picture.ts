@@ -6,7 +6,7 @@ import { countWords, rankItems } from "../record/context.ts";
 import type { ContextPack, ContextSource } from "../record/context.ts";
 import { isFramingWord, questionWords } from "./question-words.ts";
 import { MAX_NOTES, MAX_NOTES_CHARS } from "./prompt.ts";
-import { mayRead } from "./conversations.ts";
+import { calendarsIn, mayRead } from "./conversations.ts";
 import type { TurnBy } from "./conversations.ts";
 import { closedNotes } from "./keep.ts";
 import { LOCAL_ID } from "../ais/store.ts";
@@ -310,9 +310,9 @@ function lately(sheet: Sheet, store: RecordStore, o: PictureOptions, scope: numb
   // A conversation is named by its first question. It is told of only to an AI that may be shown all that was said in it, and
   // only where all of it was said.
   const talks = store.db.prepare(`SELECT id, title, last_at FROM chats c WHERE id <> ? AND EXISTS (SELECT 1 FROM chat_turns WHERE chat_id = c.id${inScope}) ORDER BY last_at DESC LIMIT 40`).all(o.chatId ?? "", ...(scope ?? [])) as Row[];
-  const turns = store.db.prepare("SELECT DISTINCT project_id, ai, ai_model, ai_notes FROM chat_turns WHERE chat_id = ?");
+  const turns = store.db.prepare("SELECT DISTINCT project_id, ai, ai_model, ai_notes, sources FROM chat_turns WHERE chat_id = ?");
   for (const t of talks) {
-    const all = (turns.all(String(t.id)) as Row[]).map((r) => ({ projectId: r.project_id === null ? null : Number(r.project_id), by: { id: String(r.ai), name: "", model: r.ai_model === null ? null : String(r.ai_model), notes: Number(r.ai_notes) === 1 } }));
+    const all = (turns.all(String(t.id)) as Row[]).map((r) => ({ projectId: r.project_id === null ? null : Number(r.project_id), calendars: calendarsIn(r.sources), by: { id: String(r.ai), name: "", model: r.ai_model === null ? null : String(r.ai_model), notes: Number(r.ai_notes) === 1 } }));
     if (all.length === 0 || !all.every((r) => mayRead(o.who, r.projectId, r) && (scope === null || (r.projectId !== null && scope.includes(r.projectId))))) continue;
     say(String(t.last_at), `talked about "${String(t.title)}"`);
   }

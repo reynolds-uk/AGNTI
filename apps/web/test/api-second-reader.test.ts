@@ -71,6 +71,8 @@ function successFor(url: string, method: string): Response {
   if (url.startsWith("/api/building/0")) return jsonResponse({ change: { id: "x", title: "A change", state: "ready" } });
   if (url.startsWith("/api/building")) return jsonResponse({ changes: [], host: { name: "Host" } });
   if (url.startsWith("/api/calendar?")) return jsonResponse({ today: "2026-12-29", offset: 0, days: [], calendars: [] });
+  if (url === "/api/calendar/event-a") return jsonResponse({ event: { id: "event-a", notes: "", who: [], cut: false, project: null } });
+  if (url.startsWith("/api/chat/picked?")) return jsonResponse({ ais: [] });
   if (url.startsWith("/api/calendars")) return jsonResponse({ calendars: [], where: [], allowed: [] });
   if (url === "/api/mailboxes/find") return jsonResponse({ found: null, refused: null });
   if (url.startsWith("/api/mailboxes")) return jsonResponse({ mailboxes: [], where: [], allowed: [] });
@@ -121,6 +123,8 @@ function exportedCalls(): Array<{ name: string; run: () => Promise<unknown> }> {
     { name: "calendarRead", run: () => api.calendarRead("cal-a") },
     { name: "calendarAway", run: () => api.calendarAway("cal-a") },
     { name: "calendarDays", run: () => api.calendarDays(2, 7) },
+    { name: "calendarEvent", run: () => api.calendarEvent("event-a") },
+    { name: "pickedAis", run: () => api.pickedAis({ kind: "mail", id: "key-a" }) },
     { name: "mailboxes", run: () => api.mailboxes() },
     { name: "mailboxFind", run: () => api.mailboxFind("sam@field.example") },
     { name: "mailboxAdd", run: () => api.mailboxAdd({ address: "sam@field.example", password: "x" }) },
@@ -191,6 +195,8 @@ test("every exported api call goes only to a relative /api/ path on its own orig
     "POST /api/calendars/cal-a/read",
     "DELETE /api/calendars/cal-a",
     "GET /api/calendar?days=2&project=7",
+    "GET /api/calendar/event-a",
+    "GET /api/chat/picked?mail=key-a",
     "GET /api/mailboxes",
     "POST /api/mailboxes/find",
     "POST /api/mailboxes",

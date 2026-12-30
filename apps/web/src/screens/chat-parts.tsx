@@ -14,7 +14,7 @@ import type { AnswerSource } from "../answer.tsx";
 import { AddFiles } from "../chat-files.tsx";
 import { WebSwitch } from "../chat-web.tsx";
 import type { Reply } from "../chat-store.ts";
-import { answerPlainText, COPY_ANSWER_LABEL } from "../copy-model.ts";
+import { answerPlainText, COPY_ANSWER_LABEL, COPY_DRAFT_LABEL } from "../copy-model.ts";
 import { copyAnnouncement, useCopyButton } from "../copy.ts";
 import { WrongButton } from "../feedback-button.tsx";
 import { FEEDBACK_BUTTON_LABEL } from "../feedback-model.ts";
@@ -76,7 +76,8 @@ export function ChatComposer({
     const el = box.current;
     if (!el) return;
     el.style.height = "auto";
-    el.style.height = `${Math.min(el.scrollHeight, 160)}px`;
+    // An empty one is one line: its hint may wrap while Stop stands beside it, and must not leave it taller.
+    if (text !== "") el.style.height = `${Math.min(el.scrollHeight, 160)}px`;
   }, [text]);
   // The kind menu closes on Esc or a press outside it.
   useEffect(() => {
@@ -167,7 +168,7 @@ export function ChatComposer({
       </div>
       {composerIsOpen && files.count > 0 && <p className="mt-2 break-words text-sm text-text-secondary">{files.line}</p>}
       {composerIsOpen && files.count === 0 && (
-          <div className="mt-2 flex flex-wrap items-center gap-2">
+          <div className="mt-2 flex flex-wrap items-center gap-1 lg:gap-2">
             <div className="kind-segments min-w-0">
               <Segmented label="Kind" small keepFocus allowNone value={kind} onChange={setKind} options={kinds} />
             </div>
@@ -229,6 +230,17 @@ export function AnswerCopyButton({ text, sources, used }: { text: string; source
   );
 }
 
+/** Under a draft of a mail it stands in words, because copying it is what comes next. */
+function CopyDraft({ words }: { words: string }) {
+  const { state, copy } = useCopyButton(COPY_DRAFT_LABEL);
+  return (
+    <>
+      <Button look="quiet" onClick={() => void copy(words)}>{state === "idle" ? COPY_DRAFT_LABEL : copyAnnouncement(state).replace(/\.$/, "")}</Button>
+      <span role="status" className="sr-only">{copyAnnouncement(state)}</span>
+    </>
+  );
+}
+
 /** Under an answer from the record: the same question, as a job that reads the web. */
 export const LOOK_ON_WEB_LABEL = "Look on the web";
 
@@ -236,14 +248,16 @@ export const BUILD_THIS_LABEL = "Build this";
 
 export const KEEP_ANSWER_LABEL = "Keep as a note";
 
-/** One quiet row: copy, keep, and the rest behind More. In words stands only what the owner may want next. */
-export function AnswerActions({ text, sources, used, about, onKeep, another, again, onWeb, onBuild }: {
+/** One quiet row: copy, keep, and the rest behind More. One thing stands in words, never two: what the owner most likely wants next. */
+export function AnswerActions({ text, sources, used, about, draft = null, onKeep, another, again, onWeb, onBuild }: {
   text: string;
   sources: AnswerSource[];
   used: number[];
   about: string;
+  /** The mail in it, when it is a draft of one. */
+  draft?: string | null;
   onKeep?: () => void;
-  /** Asks another AI the same. In words under the newest question, and under More for an older one. */
+  /** Asks another AI the same. In words under the newest question, unless asking it again stands there, and under More for an older one. */
   another?: { label: string; onPress: () => void; newest: boolean };
   /** Makes a standing job of the question. In words under the newest answer from the web, which is out of date soonest, and under More for the rest. */
   again?: { onPress: () => void; inWords: boolean };
@@ -252,8 +266,9 @@ export function AnswerActions({ text, sources, used, about, onKeep, another, aga
 }) {
   const [wrong, setWrong] = useState(false);
   const online = useOnline();
+  const next = draft !== null ? null : again?.inWords ? { label: AGAIN_LABEL, onPress: again.onPress } : another?.newest ? another : null;
   const more: MoreItem[] = [
-    ...(another && !another.newest ? [{ label: another.label, icon: MessagesSquare, onPress: another.onPress }] : []),
+    ...(another && next !== another ? [{ label: another.label, icon: MessagesSquare, onPress: another.onPress }] : []),
     ...(again && !again.inWords ? [{ label: AGAIN_LABEL, icon: Repeat, onPress: again.onPress }] : []),
     ...(onWeb ? [{ label: LOOK_ON_WEB_LABEL, icon: Globe, onPress: onWeb }] : []),
     ...(onBuild ? [{ label: BUILD_THIS_LABEL, icon: Hammer, onPress: onBuild }] : []),
@@ -269,9 +284,9 @@ export function AnswerActions({ text, sources, used, about, onKeep, another, aga
           </button>
         )}
         <MoreMenu items={more} />
-        {another?.newest && <span className="ml-2 min-w-0"><Button look="secondary" onClick={another.onPress}>{another.label}</Button></span>}
+        {draft !== null && <CopyDraft words={draft} />}
+        {next && <Button look="quiet" onClick={next.onPress}>{next.label}</Button>}
       </div>
-      {again?.inWords && <div className="-ml-5 lg:-ml-4"><Button look="quiet" icon={Repeat} onClick={again.onPress}>{AGAIN_LABEL}</Button></div>}
       {wrong && <div className="mt-2"><WrongButton kind="answer" about={about.slice(0, 120)} onLeave={() => setWrong(false)} /></div>}
     </>
   );

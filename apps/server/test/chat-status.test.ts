@@ -53,14 +53,9 @@ async function status(url: string, cookie: string | null): Promise<Response> {
   return fetch(`${url}/api/chat`, { headers });
 }
 
+/** Given to no program: one that was just let go could be taken by another test before it is asked. */
 async function freePort(): Promise<number> {
-  const server = createServer();
-  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
-  const address = server.address();
-  if (!address || typeof address === "string") throw new Error("server has no port");
-  const port = address.port;
-  await new Promise<void>((resolve, reject) => server.close((err) => (err ? reject(err) : resolve())));
-  return port;
+  return 2;
 }
 
 test("on when a model is named, without its address", async () => {

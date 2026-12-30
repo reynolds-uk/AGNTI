@@ -163,7 +163,7 @@ export function MailboxesScreen() {
       {view.damaged && <p role="alert" className="rounded-card border border-border bg-attention-bg px-4 py-3 text-md text-text">{M.MAIL_DAMAGED}</p>}
       {view.mailboxes.length === 0 ? (
         <>
-          <div className="flex flex-col items-start gap-5"><p className="max-w-reading text-lg text-text">{M.MAIL_OFFER}</p>{add}</div>
+          <div className="flex flex-col items-start gap-5"><div className="flex max-w-reading flex-col gap-2"><p className="text-lg text-text">{M.MAIL_OFFER_FIRST}</p><p className="text-md text-text-secondary">{M.MAIL_OFFER_REST}</p></div>{add}</div>
           <Part title="Where to make an app password"><Where view={view} /></Part>
         </>
       ) : (

@@ -5,7 +5,7 @@ cd ~/agnti
 AGNTI_DATA_DIR=~/.agnti-data node apps/server/src/record/export-all-cli.ts --to ~/my-notes
 ```
 
-You get a folder with:
+The folder must be new or empty. You get:
 
 - one Markdown page for each project;
 - `record.json`, with every note and every field;

@@ -40,6 +40,7 @@ import {
   justFinished,
   justFinishedWords,
   needsYouCount,
+  WORK_NOT_SENT,
   WORK_OFFLINE_WHY,
   WORK_OTHER_TITLE,
   WORK_RETRY_LABEL,
@@ -317,7 +318,9 @@ export function Work({ focus = null, now = new Date() }: { focus?: WorkFocus | n
   const openNewJob = () => { setNewJobOpen(true); frontPanel("New job"); };
 
   const stop = async () => {
-    if (!canAct || selectedId === null) return;
+    if (selectedId === null) return;
+    // The sheet shows this. Ending quietly would look like it was done.
+    if (!canAct) throw new Error(WORK_NOT_SENT);
     await stopJob(selectedId);
     setSelectedId(null);
     await load();
@@ -325,12 +328,13 @@ export function Work({ focus = null, now = new Date() }: { focus?: WorkFocus | n
   };
 
   const redirect = async (instruction: string) => {
-    if (!canAct || selectedId === null) return;
+    if (selectedId === null) return;
+    if (!canAct) throw new Error(WORK_NOT_SENT);
     await redirectJob(selectedId, instruction);
   };
 
   const start = async (body: NewJobBody) => {
-    if (!canAct) return;
+    if (!canAct) throw new Error(WORK_NOT_SENT);
     const started = await startJob(body);
     const waitingForYes = Boolean(started.approvalId);
     setNewJobOpen(false);
@@ -340,7 +344,7 @@ export function Work({ focus = null, now = new Date() }: { focus?: WorkFocus | n
   };
 
   const answer = async (id: string, value: ApprovalAnswer) => {
-    if (!canAct) return;
+    if (!canAct) { setToast({ id: Date.now(), text: WORK_NOT_SENT, error: true }); return; }
     setAnswering({ id, answer: value });
     let state: FlowState = { step: "ready" };
     try {
@@ -483,7 +487,7 @@ export function Work({ focus = null, now = new Date() }: { focus?: WorkFocus | n
                           disabled={!canAct} why={!canAct ? WORK_OFFLINE_WHY : undefined}
                           onApprove={() => void answer(a.id, "approve")}
                           onRefuse={() => void answer(a.id, "decline")}
-                          onOpen={jobs?.some((j) => j.id === a.jobId) ? () => setSelectedId(a.jobId) : undefined} />
+                          onOpen={jobs?.some((j) => j.id === a.jobId) ? () => openJob(a.jobId) : undefined} />
                       </li>
                     );
                   })}

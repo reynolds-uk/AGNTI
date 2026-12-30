@@ -7,6 +7,7 @@ import type { EventLink } from "./link.ts";
 export type SharedEvent = CalendarEvent & { calendars: string[] };
 /** An event as it falls on one day. `from` is null when it began before the day, and `to` when it goes on after it. */
 export interface DayEvent {
+  /** What it is asked for by. */ id: string;
   title: string; place: string; allDay: boolean; from: string | null; to: string | null;
   start: string | null; end: string | null; free: boolean; private: boolean; link: EventLink | null; calendars: string[];
 }
@@ -20,10 +21,10 @@ const two = (n: number): string => String(n).padStart(2, "0");
 export const dateOf = (d: Date): string => `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`;
 const clock = (moment: number): string => { const d = new Date(moment); return `${two(d.getHours())}:${two(d.getMinutes())}`; };
 
-const timeOf = (e: CalendarEvent): string => (e.allDay ? `${e.first} ${e.last}` : `${e.start} ${e.end}`);
+export const timeOf = (e: CalendarEvent): string => (e.allDay ? `${e.first} ${e.last}` : `${e.start} ${e.end}`);
 const startOf = (e: CalendarEvent): string => (e.allDay ? e.first : String(e.start));
 /** A title as it is held against another: without its capitals, signs and spaces. */
-const nameOf = (e: { title: string }): string => e.title.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+export const nameOf = (e: { title: string }): string => e.title.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
 
 /** The same, short and unreadable. Null for one that has no words. */
 export const titleMark = (title: string): string | null => { const name = nameOf({ title }); return name === "" ? null : createHash("sha256").update(name).digest("base64url").slice(0, 22); };
@@ -87,7 +88,7 @@ export function daysOf(all: readonly SharedEvent[], now: Date, skip: number, cou
       const list = allDay ? days : timed, kind = allDay ? "allDay" : "timed";
       if (list.length >= most[kind]) { more[kind]++; continue; }
       list.push({
-        title: e.title, place: e.place, free: e.free, private: e.private, link: e.link, calendars: e.calendars, allDay,
+        id: e.id, title: e.title, place: e.place, free: e.free, private: e.private, link: e.link, calendars: e.calendars, allDay,
         ...(e.allDay ? { start: null, end: null } : { start: new Date(e.start).toISOString(), end: new Date(e.end).toISOString() }),
         from: e.allDay || allDay || e.start < begins ? null : clock(e.start), to: e.allDay || allDay || e.end > ends ? null : clock(e.end),
       });

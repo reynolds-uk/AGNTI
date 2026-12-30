@@ -6,6 +6,8 @@ import { readSaidFiles } from "./chat-files-model.ts";
 import type { ChatFile, SaidFile } from "./chat-files-model.ts";
 import { readTold } from "./chat-second-model.ts";
 import type { Told } from "./chat-second-model.ts";
+import { readPicked } from "./picked-model.ts";
+import type { PickedSaid } from "./picked-model.ts";
 import { isWebAi } from "./chat-web-model.ts";
 import type { WebAi } from "./chat-web-model.ts";
 import { recordChanged } from "./record-changed.ts";
@@ -49,6 +51,8 @@ export interface Said {
   files?: SaidFile[];
   /** It is looked up on the web, by this AI. */
   web?: Pick<WebAi, "id" | "name">;
+  /** The mail or event it was asked from. */
+  picked?: PickedSaid;
   /** A second opinion: the number of the turn whose question it answers, and the AI it was put to. */
   also?: { first: number; to: string; name: string };
   /** It rests on a note made confidential or taken back since, so it is not written to this device. */
@@ -160,6 +164,7 @@ function isSaid(value: unknown): value is Said {
     && (value.turnId === undefined || isKey(value.turnId))
     && (value.files === undefined || readSaidFiles(value.files) !== undefined)
     && (value.web === undefined || isWebAi(value.web))
+    && (value.picked === undefined || (readPicked(value.picked) !== null && ((value.picked as PickedSaid).to === undefined || isWebAi((value.picked as PickedSaid).to))))
     && (value.also === undefined || (isObject(value.also) && isKey(value.also.first) && typeof value.also.to === "string" && typeof value.also.name === "string"))
     && (value.closed === undefined || value.closed === true);
 }

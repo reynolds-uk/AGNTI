@@ -46,7 +46,7 @@ interface LineProps {
 }
 
 /** Words drawn one way. No italic face ships with the app, so softer words are a little heavier instead. */
-function Words({ run, links, sites }: { run: Run; links: boolean; sites: boolean }) {
+function Words({ run, links, sites, inside = false }: { run: Run; links: boolean; sites: boolean; /** It stands in brackets already. */ inside?: boolean }) {
   const look = cx(run.strong ? "font-semibold" : run.em && "font-medium", run.struck && "line-through");
   if (run.code) return <code className={cx("rounded-inner bg-surface-selected px-1 font-mono text-sm break-words", look)}>{run.text}</code>;
   if (run.href !== undefined) {
@@ -58,7 +58,7 @@ function Words({ run, links, sites }: { run: Run; links: boolean; sites: boolean
           className={cx("break-words rounded-inner text-link underline underline-offset-2 transition-colors duration-fast ease-out hover:text-text active:text-text-secondary", look)}>
           {run.text}
         </a>
-        {place !== "" && <span className="break-words text-text-tertiary"> (<bdi>{place}</bdi>)</span>}
+        {place !== "" && <span className="break-words text-text-tertiary">{inside ? ", " : " ("}<bdi>{place}</bdi>{inside ? "" : ")"}</span>}
       </>
     );
   }
@@ -87,7 +87,7 @@ function Line({ text, writing, sources, onCite, links, numbers, sites }: LinePro
     return part.mark && words !== null ? <mark key={key} className="marked">{words}</mark> : words;
   };
   const renderPart = (part: Part, key: string) => {
-    if ("text" in part) return <Words key={key} run={part} links={links} sites={sites} />;
+    if ("text" in part) return <Words key={key} run={part} links={links} sites={sites} inside={bracketed.has(part)} />;
     const source = byNumber.get(part.cite);
     if (!source) return null;
     const kind = KIND_WORD[source.kind] ?? "Source";
@@ -111,6 +111,8 @@ function Line({ text, writing, sources, onCite, links, numbers, sites }: LinePro
   };
 
   const runs = lineRuns(text, writing);
+  // An answer from the web puts its links in brackets, and the name of the site needs none of its own there.
+  const bracketed = new Set<Part>(runs.filter((run, i) => run.href !== undefined && /\($/.test(runs[i - 1]?.text ?? "") && /^\)/.test(runs[i + 1]?.text ?? "")));
   return (
     <>
       {groupParts(!numbers ? runs : links ? markParts(citeRuns(runs, highest)) : citeRuns(runs, highest)).map((run, i) => {
@@ -195,7 +197,7 @@ function Blocks({ blocks, writing, ...line }: LineProps & { blocks: Block[]; wri
               <thead>
                 <tr>
                   {block.head.map((cell, j) => (
-                    <th key={j} scope="col" className={cx("px-4 py-2 align-bottom text-sm font-medium text-text-secondary", cell.length <= 24 && "whitespace-nowrap", SIDE[block.align[j] ?? "left"])}>
+                    <th key={j} scope="col" className={cx("px-3 py-2 align-bottom lg:px-4 text-sm font-medium text-text-secondary", cell.length <= 24 && "whitespace-nowrap", SIDE[block.align[j] ?? "left"])}>
                       <Line text={cell} writing={false} {...line} />
                     </th>
                   ))}
@@ -205,7 +207,7 @@ function Blocks({ blocks, writing, ...line }: LineProps & { blocks: Block[]; wri
                 {block.rows.map((row, r) => (
                   <tr key={r} className="border-t border-border">
                     {row.map((cell, j) => (
-                      <td key={j} className={cx("whitespace-pre-wrap px-4 py-2 align-top", cell.length > 16 && "min-w-40", SIDE[block.align[j] ?? "left"])}>
+                      <td key={j} className={cx("whitespace-pre-wrap px-3 py-2 align-top lg:px-4", cell.length > 24 && "min-w-40", SIDE[block.align[j] ?? "left"])}>
                         <Line text={cell} writing={open && r === block.rows.length - 1 && j === row.length - 1} {...line} />
                       </td>
                     ))}

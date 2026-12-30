@@ -14,7 +14,7 @@ The key is kept in a file on your own computer that only you can read. It is sen
 
 ## Ask for a change
 
-1. Open **Work** and press **New change**. In Chat, type it and press **Build this**.
+1. Open **Work** and press **New change**. After the first one you can also type it in Chat and press **Build this**.
 2. Say what should change, as you would to a person: "Add a discount code to the checkout. SAVE10 takes 10% off the whole basket."
 3. Press **Build it**. You can close the app. Today tells you when it is ready.
 
@@ -22,7 +22,7 @@ One change is made at a time.
 
 ## Look at it
 
-The page of a change answers these, in this order:
+The page of a change says:
 
 - **What is different**, in plain words from the AI that made it.
 - **Whether your checks pass.** A check that failed before the change is told apart from one the change broke.
@@ -32,9 +32,9 @@ Then choose:
 
 | Press | What happens |
 |---|---|
-| **Put it in** | It becomes one commit on your main branch. If your site publishes itself from there, it goes live |
+| **Put it in** | It goes into your main code (the main *branch*), as one change (a *commit*). If your site publishes itself from there, it goes live |
 | **Ask for a change** | The AI goes on from this change |
-| **Put it on a branch** | It goes on a branch of its own, and main stays as it was |
+| **Put it on a branch** | It goes into a copy of its own beside your main code, for somebody to look at first |
 | **Throw it away** | It is gone, and your code was never touched |
 
 If somebody changed the code in the meantime, AGNTI doesn't put yours over it. It says so, and you can use a branch or ask again.
@@ -62,8 +62,7 @@ What the checks say goes back to the AI, which gets three tries.
 ## What it can't do yet
 
 - Building works on a Mac only.
-- ChatGPT keeps its own wall round what it runs. After `setup`, AGNTI tries that wall on your Mac too, and lets ChatGPT build only if it holds. This has not been tried on a real Mac yet. Claude and OpenCode Go don't depend on it.
-- AGNTI tries its walls on your Mac each time it starts. If one doesn't hold, nothing is built, and the sheet says why.
+- AGNTI builds behind walls, and tries them on your Mac first. If one doesn't hold, nothing is built, and the sheet says why. ChatGPT brings a wall of its own, which has not been tried on a real Mac yet.
 - A project that fetches its packages with Bun, or with Yarn 2 or later, can't be built.
 - Your code must be on GitHub, and a change is text: no pictures and no renamed files.
 - It has been tried with stand-ins. No real project has been changed with it yet.

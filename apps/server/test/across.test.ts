@@ -40,6 +40,22 @@ test("every project is written one after another, and only where something is ne
   k.store.close();
 });
 
+test("asked again while they are written, what is new since goes to the end of the line, once", async () => {
+  const k = kit();
+  const ids = ["Cafe", "Guide", "Wall"].map((n) => k.store.addProject(n, "work"));
+  for (const id of ids.slice(0, 2)) k.note(id, "The window is in.");
+  let go = (): void => {};
+  k.box.hold = new Promise((ok) => { go = ok; });
+  k.keeper.startAll(ids);
+  k.note(ids[2]!, "The bricks came.");
+  assert.deepEqual(k.keeper.startAll(ids), { ok: true, asked: 2 });
+  assert.deepEqual(k.keeper.startAll(ids), { ok: true, asked: 2 });
+  go();
+  await k.keeper.settled();
+  assert.deepEqual(k.asked, ["Cafe", "Guide", "Wall"]);
+  k.store.close();
+});
+
 test("when the AI cannot answer for one, or another AI is chosen, the rest are not asked for", async () => {
   const k = kit();
   const ids = ["Cafe", "Guide", "Wall"].map((n) => k.store.addProject(n, "work"));

@@ -6,7 +6,7 @@ import { addAi, aiModels, changeAi, chooseForChat, takeAwayAi, signInAi, stopSig
 import type { Ai, AiCompany, AiPrice, Ais } from "./ais-api.ts";
 import {
   AIS_DOCS_HREF, AIS_DOCS_LABEL, AIS_DOOR, NOTES_PRIVATE, NOTES_SHARED, PRICE_LINE, aiLine, aiState, aiUsable, costSentence, matchModels, modelWords,
-  notesQuestion, notesQuestionBody, notesSentence, notesWords, priceWords, readTypedPrice, siteWords, toolMissing,
+  notesQuestion, notesQuestionBody, notesSentence, notesWords, priceWords, readTypedPrice, siteWords, offersSignIn, toolMissing,
 } from "./ais-model.ts";
 import { AiMark, ChoiceRow, Choices, CopyRow, Part, TextLink, TriedLine, Wrong, useWork } from "./ais-parts.tsx";
 import { Dialog, Sheet } from "./overlays.tsx";
@@ -50,7 +50,8 @@ function ModelPicker({ models, value, own, busy, onPick }: {
   const [typed, setTyped] = useState("");
   const { shown, more } = matchModels(models, typed, value);
   const name = typed.trim();
-  const search = models.length > 8 || models.length === 0;
+  // A list can leave out the very one that is wanted, so with a key a name can always be typed.
+  const search = models.length > 8 || models.length === 0 || !own;
   return (
     <div className="flex flex-col gap-3">
       {search && (
@@ -194,11 +195,11 @@ export function AiSheet({ ai, ais, onClose, onChanged }: { ai: Ai | null; ais: A
               <div><Button look="secondary" onClick={onChanged}>Look again</Button></div>
             </Part>
           )}
-          {ai.state === "sign-in" && ai.signIn !== null && (
+          {ai.signIn !== null && offersSignIn(ai) && (
             <Part title="Sign in">
               {ai.signIn.how === "code" ? <SignInCode ai={ai} onDone={onChanged} /> : (
                 <div className="flex flex-col gap-3">
-                  <p className="text-md text-text-secondary">{ai.by} asks you to sign in on the computer itself. There, in Terminal, run:</p>
+                  <p className="text-md text-text-secondary">{ai.state === "sign-in" ? `${ai.by} asks you to sign in on the computer itself.` : `${ai.name} does not say whether it is signed in. You do that once, on the computer itself.`} There, in Terminal, run:</p>
                   <CopyRow text={ai.signIn.command} label="The line to run" />
                   <div><Button look="secondary" onClick={onChanged}>I've signed in</Button></div>
                 </div>
@@ -286,6 +287,7 @@ export function AddSheet({ open, companies, onClose, onAdded, start = null }: {
   };
   const connect = async (e: FormEvent): Promise<void> => {
     e.preventDefault();
+    if (doing !== null) return;
     await run("add", async () => {
       const made = await addAi({ company: other ? null : company, key, ...(other ? { address, name } : {}) });
       setKey("");
@@ -318,7 +320,7 @@ export function AddSheet({ open, companies, onClose, onAdded, start = null }: {
         <form onSubmit={(e) => void connect(e)} className="flex flex-col gap-4">
           {other && (
             <>
-              <Field label="Address" type="url" inputMode="url" autoCapitalize="none" autoCorrect="off" spellCheck={false} placeholder="https://" value={address}
+              <Field label="Address" inputMode="url" autoCapitalize="none" autoCorrect="off" spellCheck={false} placeholder="https://" value={address}
                 onChange={(e) => setAddress(e.target.value)} hint="From the company's guide. Most give one that ends in /v1." />
               <Field label="What to call it" value={name} maxLength={40} onChange={(e) => setName(e.target.value)} hint="Leave it empty to use the site's name." />
             </>

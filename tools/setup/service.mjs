@@ -1,6 +1,7 @@
 // Starts, stops and looks at AGNTI's services through the computer's own service manager, always as the person and never as root.
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { connect, createServer } from "node:net";
 import { dirname, join } from "node:path";
 import { launchAgent, systemdUnit } from "./files.mjs";
 
@@ -19,6 +20,19 @@ export async function until(is, seconds) {
   }
 }
 
+const answers = (port, host) => new Promise((done) => {
+  const s = connect({ port, host, timeout: 2000 });
+  const end = (yes) => { s.destroy(); done(yes); };
+  s.once("connect", () => end(true)).once("error", () => end(false)).once("timeout", () => end(false));
+});
+const canOpen = (port, host) => new Promise((done) => {
+  const probe = createServer();
+  probe.once("error", () => done(false));
+  probe.listen(port, host, () => probe.close(() => done(true)));
+});
+/** A Mac lets a port be opened here that another program holds on every address, and takes that program's calls. So it is called first. */
+export const free = async (port, host = "127.0.0.1") => !await answers(port, host) && await canOpen(port, host);
+
 function mac({ home, uid }) {
   const file = (label) => join(home, "Library", "LaunchAgents", `${label}.plist`);
   const at = (label) => `gui/${uid}/${label}`;
@@ -33,8 +47,17 @@ function mac({ home, uid }) {
     kind: "mac", file, running, stop, pid,
     async start(label, spec) {
       if (!await stop(label)) return `the earlier ${label} would not stop`;
-      mkdirSync(dirname(file(label)), { recursive: true });
-      writeFileSync(file(label), launchAgent({ label, ...spec }), { mode: 0o600 });
+      try {
+        mkdirSync(dirname(file(label)), { recursive: true });
+        rmSync(file(label), { force: true });
+        writeFileSync(file(label), launchAgent({ label, ...spec }), { mode: 0o600 });
+      } catch (e) {
+        // Some installers make this folder as the administrator, and it is then theirs.
+        if (e.code !== "EACCES" && e.code !== "EPERM") throw e;
+        return `${dirname(file(label))} belongs to somebody else. Make it yours with: sudo chown $(id -un) ~/Library/LaunchAgents   and run this again`;
+      }
+      // macOS 27 does not start a file with the mark of a download, which some apps put on all that is written in their Terminal.
+      quiet("xattr", ["-d", "com.apple.quarantine", file(label)]);
       // One switched off by hand under Login Items stays off until it is allowed again.
       quiet("launchctl", ["enable", at(label)]);
       if (!quiet("launchctl", ["print", `gui/${uid}`]).ok) return "nobody is signed in at this Mac's own screen. Sign in there and run this again";
@@ -45,7 +68,7 @@ function mac({ home, uid }) {
         if (r.ok || running(label)) return null;
         await wait(1000);
       }
-      return r.err || "the service manager refused it";
+      return `macOS refused it: ${r.err.split("\n")[0] || "no reason given"}. Open System Settings, General, Login Items & Extensions. If run.sh is off there, turn it on and run this again. If not, restart this Mac and run this again`;
     },
     async remove(label) { const ok = await stop(label); if (ok) rmSync(file(label), { force: true }); return ok; },
   };

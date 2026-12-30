@@ -3,39 +3,42 @@
 import { spawnSync } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
 import { chmodSync, existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, renameSync, statSync, writeFileSync } from "node:fs";
-import { createServer } from "node:net";
 import { homedir } from "node:os";
 import { delimiter, dirname, isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { quietNode } from "../apps/server/src/quiet-node.ts";
-import { MAYBE_RULES, PRIVATE_FOLDERS, SETTINGS_HEAD, changeSettings, guardedFolder, toolWall } from "./setup/files.mjs";
-import { quiet, services, until } from "./setup/service.mjs";
+import { MAYBE_RULES, PRIVATE_FOLDERS, SETTINGS_HEAD, asTyped, changeSettings, guardedFolder, realPlace, toolWall } from "./setup/files.mjs";
+import { free, quiet, services, until } from "./setup/service.mjs";
 import * as phone from "./setup/adapters/phone.mjs";
 
 quietNode();
 
-const HELP = `./setup              sets AGNTI up on this computer, or brings it up to date with the code in this folder
-./setup update       gets the newest version first, then does the same
-./setup code         puts your sign-in code on the clipboard
-./setup phone        lets your own phone reach AGNTI
-./setup phone off    stops that
-./setup look         says what is running, and changes nothing
-./setup off          stops AGNTI. Your record and settings stay where they are; ./setup starts it again
-
---no-open            does not open the browser at the end`;
-
 const APP = realpathSync(resolve(fileURLToPath(new URL("..", import.meta.url))));
+const PLATFORM = process.env.SETUP_TEST_PLATFORM ?? process.platform;
+const HOME = realpathSync.native(homedir());
+/** This command as it can be typed from any folder. */
+const ME = asTyped(join(APP, "setup"), HOME);
 const LABEL = "ai.agnti.app";
 const DOOR = "ai.agnti.ais";
 const FIRST_PORT = 4317;
 const DOOR_PORT = 4910;
 
+const HELP = `${[
+  ["", "sets AGNTI up on this computer, or brings it up to date with the code in this folder"],
+  ["update", "gets the newest version first, then does the same"],
+  ["code", "puts your sign-in code on the clipboard"],
+  ["phone", "lets your own phone reach AGNTI"],
+  ["phone off", "stops that"],
+  ["look", "says what is running, and changes nothing"],
+  ["off", `stops AGNTI. Your record and settings stay where they are; ${ME} starts it again`],
+].map(([word, what]) => `${`${ME} ${word}`.padEnd(ME.length + 12)}${what}`).join("\n")}
+
+--no-open            does not open the browser at the end`;
+
 class Stop extends Error {}
 const stop = (words) => { throw new Stop(words); };
 const say = (words = "") => console.log(words);
 
-const PLATFORM = process.env.SETUP_TEST_PLATFORM ?? process.platform;
-const HOME = realpathSync(homedir());
 // What ./setup must remember between runs, apart from AGNTI's own settings: a record kept in a folder of the person's own
 // choosing, and the address the phone was given.
 const NOTES = join(HOME, ".config", "agnti", "setup.json");
@@ -43,7 +46,7 @@ function notes() {
   if (!existsSync(NOTES)) return {};
   try { return JSON.parse(readFileSync(NOTES, "utf8")); } catch {
     // Without it AGNTI could start on an empty record somewhere else, and look as if everything had gone.
-    console.error(`\nWhere your record is kept is written in ${NOTES}, and that file is damaged. Mend it, or move it away and start with AGNTI_DATA_DIR=<your folder> ./setup. Nothing was changed.`);
+    console.error(`\nWhere your record is kept is written in ${NOTES}, and that file is damaged. Mend it, or move it away and start with AGNTI_DATA_DIR=<your folder> ${ME}. Nothing was changed.`);
     process.exit(1);
   }
 }
@@ -90,12 +93,6 @@ function ownFolder(path, what) {
 const hostOf = (s) => (!s.AGNTI_HOST || ["0.0.0.0", "::", "localhost"].includes(s.AGNTI_HOST) ? "127.0.0.1" : s.AGNTI_HOST);
 const inAddress = (host) => (host.includes(":") ? `[${host}]` : host);
 
-const free = (port, host = "127.0.0.1") => new Promise((done) => {
-  const probe = createServer();
-  probe.once("error", () => done(false));
-  probe.listen(port, host, () => probe.close(() => done(true)));
-});
-
 async function health(port, host = hostOf(settings())) {
   try {
     const r = await fetch(`http://${inAddress(host)}:${port}/api/health`, { signal: AbortSignal.timeout(3000), redirect: "error" });
@@ -123,15 +120,22 @@ const RUN = join(APP, "tools/setup/run.sh");
 function npm(words, args) {
   say(`   ${words}`);
   const r = spawnSync("npm", args, { cwd: APP, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], maxBuffer: 64 * 1024 * 1024 });
-  if (r.status !== 0) stop(`That did not work. What it said:\n\n${`${r.stdout ?? ""}${r.stderr ?? ""}`.trim().split("\n").slice(-25).join("\n") || r.error?.message}`);
+  if (r.status === 0) return;
+  const said = `${r.stdout ?? ""}${r.stderr ?? ""}`.trim().split("\n").slice(-25).join("\n") || r.error?.message;
+  const why = /ENOTFOUND|EAI_AGAIN|ETIMEDOUT|ECONNREFUSED|ECONNRESET|ENETUNREACH|SELF_SIGNED|UNABLE_TO_|CERT_/.test(said)
+    ? `registry.npmjs.org, where the parts come from, could not be reached. Check the internet connection, and your VPN or proxy if you use one. Then run ${ME} again.`
+    : "That did not work.";
+  stop(`${why} What it said:\n\n${said}`);
 }
 
 function packages() {
-  const lock = createHash("sha256").update(readFileSync(join(APP, "package-lock.json"))).digest("hex");
+  // Some parts are made for one kind of processor. A folder moved to a new Mac brings the old one's along.
+  const lock = `${createHash("sha256").update(readFileSync(join(APP, "package-lock.json"))).digest("hex")} ${process.platform} ${process.arch}`;
   const mark = join(APP, "node_modules", ".agnti-lock");
   if (existsSync(mark) && readFileSync(mark, "utf8") === lock) say("   The parts it is built from are here already");
   else {
-    npm("Getting the parts it is built from. This takes a minute or two", ["ci", "--no-audit", "--no-fund"]);
+    // The screens are built from parts that a computer set up for a server would leave out.
+    npm("Getting the parts it is built from. This takes a minute or two", ["ci", "--include=dev", "--include=optional", "--no-audit", "--no-fund"]);
     writeFileSync(mark, lock);
   }
   npm("Building the screens", ["run", "build:web"]);
@@ -146,7 +150,7 @@ async function checkRecordFits(schema) {
   const db = new DatabaseSync(file);
   const now = storedAs(db);
   db.close();
-  if (now > schema) stop("Your record was made by a newer AGNTI than the code in this folder. Run ./setup update.");
+  if (now > schema) stop(`Your record was made by a newer AGNTI than the code in this folder. Run ${ME} update.`);
   const due = now > 0 && now < schema;
   if (due) say("   This version stores your record in a new way. AGNTI copies it first, in the same folder");
   return due;
@@ -158,7 +162,7 @@ const inWall = (...command) => quiet("sandbox-exec", ["-f", WALL, ...command]);
 /** Puts the wall up and tries it on this Mac. Gives the reason it cannot be relied on, or null. */
 function wallHolds(node) {
   const known = MAYBE_RULES.filter((rule) => quiet("sandbox-exec", ["-p", `(version 1)(allow default)${rule}`, "/usr/bin/true"]).ok);
-  const real = (p) => { try { return [p, realpathSync(p)]; } catch { return [p]; } };
+  const real = (p) => { try { return [p, realpathSync.native(p)]; } catch { return [p]; } };
   const copies = [join(HOME, "agnti-backups"), join(HOME, ".agnti-backups")];
   const nodeReal = realpathSync(node);
   write(WALL, toolWall({
@@ -200,7 +204,7 @@ async function aiTools(m, node) {
       },
     });
     if (problem !== null) return await off(`The part that runs the companies' AI tools did not start (${problem})`);
-    if (!await until(() => doorOpen(port), 20)) return await off(`The part that runs the companies' AI tools did not open (its log is ${join(AIS, "ais.log")})`);
+    if (!await until(() => doorOpen(port), 60)) return await off(`The part that runs the companies' AI tools did not open (its log is ${join(AIS, "ais.log")})`);
     return { url: `http://127.0.0.1:${port}`, token };
   } catch (e) {
     return await off(`The part that runs the companies' AI tools could not be set up (${e.message})`);
@@ -236,21 +240,30 @@ function toClipboard(text) {
 }
 
 function signInCode() {
-  if (!existsSync(CODE)) stop("There is no sign-in code yet. Run ./setup first.");
+  if (!existsSync(CODE)) stop(`There is no sign-in code yet. Run ${ME} first.`);
   return toClipboard(readFileSync(CODE, "utf8").trim())
     ? "Your sign-in code is on the clipboard. Paste it into AGNTI's sign-in page and nowhere else."
     : `Your sign-in code is in ${CODE}. Type it into AGNTI's sign-in page and nowhere else.`;
 }
 
+/** A Mac that nobody touches goes to sleep, and AGNTI with it. */
+function sayIfItSleeps() {
+  if (PLATFORM !== "darwin" || !/^\s*sleep\s+[1-9]/m.test(quiet("pmset", ["-g"]).out)) return;
+  say("\nThis Mac goes to sleep when nobody uses it. Then nothing runs, and your phone cannot reach AGNTI. To keep it awake, open\nSystem Settings, Energy (on a laptop: Battery, Options) and turn on \"Prevent automatic sleeping when the display is off\".");
+}
+
 function checkComputer() {
   if (process.getuid() === 0) stop("Run this as yourself, without sudo.");
   if (PLATFORM !== "darwin" && PLATFORM !== "linux") stop("AGNTI runs on a Mac or on Linux.");
-  if (!quiet("npm", ["--version"]).ok) stop("npm is not here. It comes with Node: get it from https://nodejs.org and run ./setup again.");
+  if (!quiet("npm", ["--version"]).ok) stop(`npm is not here. It comes with Node: get it from https://nodejs.org and run ${ME} again.`);
   if (PLATFORM === "darwin") {
-    for (const [what, folder] of [["This folder", APP], ["AGNTI's data folder", DATA]]) {
-      const guarded = guardedFolder(folder, HOME);
-      if (guarded !== null) stop(`${what} is inside ${guarded}, and macOS keeps programs that run in the background out of there.\nMove it straight into your home folder, and run ./setup from there. Nothing was changed.`);
+    const there = guardedFolder(realPlace(APP), HOME);
+    if (there !== null) {
+      const to = asTyped(join(HOME, existsSync(join(HOME, "agnti")) ? "agnti-app" : "agnti"), HOME);
+      stop(`This folder is inside ${there}, and macOS keeps programs that run in the background out of there. Nothing was changed.\nMove it into your home folder and start it there, with these two lines:\n\n   mv ${asTyped(APP, HOME)} ${to}\n   ${to}/setup`);
     }
+    const kept = guardedFolder(realPlace(DATA), HOME);
+    if (kept !== null) stop(`AGNTI's data folder, ${DATA}, is inside ${kept}, and macOS keeps programs that run in the background out of there. Nothing was changed.\nChoose another place, straight in your home folder, with AGNTI_DATA_DIR=<folder> ${ME}. If your record is in there already, move that folder first.`);
   }
 }
 
@@ -263,7 +276,7 @@ function holders(m) {
 async function setUp({ browser = true } = {}) {
   checkComputer();
   const { assertOutsideRepository } = await import("../apps/server/src/http/server.ts");
-  try { assertOutsideRepository(DATA); } catch { stop(`Your record would be in ${DATA}, which is inside a code folder. Choose another with AGNTI_DATA_DIR=<folder> ./setup`); }
+  try { assertOutsideRepository(DATA); } catch { stop(`Your record would be in ${DATA}, which is inside a code folder. Choose another with AGNTI_DATA_DIR=<folder> ${ME}`); }
   const m = manager();
   const isNew = !existsSync(join(DATA, "record.sqlite"));
   const { MIGRATIONS } = await import("../apps/server/src/record/schema.ts");
@@ -281,14 +294,15 @@ async function setUp({ browser = true } = {}) {
   let port = Number(wanted ?? FIRST_PORT);
   if (!Number.isInteger(port) || port < 1 || port > 65_535) stop("AGNTI_PORT is not a port number.");
   const running = m !== null && m.running(LABEL);
-  if (holders(m).length > 0) stop("Another program has your record open: AGNTI started another way, or a backup. Stop it, or wait for it to end, and run ./setup again. Nothing was changed.");
+  if (holders(m).length > 0) stop(`Another program has your record open: AGNTI started another way, or a backup. Stop it, or wait for it to end, and run ${ME} again. Nothing was changed.`);
   if (!(running && String(port) === before.AGNTI_PORT) && !await free(port, hostOf(before))) {
-    if (await health(port)) stop("AGNTI is already running in another window. Stop it there with Ctrl+C, and run ./setup again. Nothing was changed.");
-    if (wanted !== undefined) stop(`Another program is using port ${port}, which AGNTI is set to use. Stop it, or choose another with AGNTI_PORT=<number> ./setup. Nothing was changed.`);
+    if (await health(port)) stop(`AGNTI is already running in another window. Stop it there with Ctrl+C, and run ${ME} again. Nothing was changed.`);
+    if (wanted !== undefined) stop(`Another program is using port ${port}, which AGNTI is set to use. Stop it, or choose another with AGNTI_PORT=<number> ${ME}. Nothing was changed.`);
     while (!await free(port, hostOf(before))) if (++port > FIRST_PORT + 20) stop("No free port was found.");
   }
   const due = await checkRecordFits(schema);
-  const built = quiet("git", ["-C", APP, "rev-parse", "--short", "HEAD"]);
+  // Without git, asking for it makes a Mac offer to install it.
+  const built = existsSync(join(APP, ".git")) ? quiet("git", ["-C", APP, "rev-parse", "--short", "HEAD"]) : { ok: false };
   const release = [JSON.parse(readFileSync(join(APP, "package.json"), "utf8")).version, ...(built.ok ? [built.out.trim()] : [])].join("-");
   save({ AGNTI_DATA_DIR: DATA, AGNTI_PORT: port, AGNTI_RELEASE: release });
   if (DATA !== USUAL || notes().data) remember({ data: DATA });
@@ -296,7 +310,7 @@ async function setUp({ browser = true } = {}) {
 
   if (m === null) {
     say("\n3. Running it");
-    say("   This computer has no service manager for a person, so AGNTI runs here until you press Ctrl+C.\n   In another window, ./setup code gives you the sign-in code.\n");
+    say(`   This computer has no service manager for a person, so AGNTI runs here until you press Ctrl+C.\n   In another window, ${ME} code gives you the sign-in code.\n`);
     process.exitCode = spawnSync(process.execPath, ["--no-warnings=ExperimentalWarning", `--env-file=${SETTINGS}`, join(APP, "apps/server/src/main.ts")], { stdio: "inherit", cwd: DATA }).status ?? 1;
     return;
   }
@@ -310,23 +324,26 @@ async function setUp({ browser = true } = {}) {
   await start(m, node, port, schema, due);
   const stays = m.stays?.();
   say(`   It is running, and starts by itself when ${stays === true ? "this computer starts" : "you sign in to this computer"}`);
+  if (m.kind === "mac" && isNew) say("   macOS may say that run.sh can run in the background. That is AGNTI: leave it on");
   if (stays === false) say("   It stops when you sign out. On a server, run this once, and it keeps running and starts with the computer:\n      sudo loginctl enable-linger $USER");
   if (door.off) say(`   ${door.off}`);
-  if (notes().phone && notes().phonePort !== port) say("   AGNTI is on another port now, so your phone cannot reach it. Run ./setup phone");
+  if (notes().phone && notes().phonePort !== port) say(`   AGNTI is on another port now, so your phone cannot reach it. Run ${ME} phone`);
 
   const at = address(settings());
   say(`\nAGNTI is ready:   ${at}\n`);
   if (isNew) {
     say(signInCode());
-    say("\nThen, in AGNTI:\n   Today shows the first few things to do.\n   System, Your AIs is where you choose who answers you.\n\nTo use it from your phone:   ./setup phone");
-  } else say("Your sign-in code, if you need it:   ./setup code");
+    sayIfItSleeps();
+    say(`\nThen, in AGNTI:\n   Today shows the first few things to do.\n   System, Your AIs is where you choose who answers you.\n\nTo use it from your phone:   ${ME} phone`);
+  } else say(`Your sign-in code, if you need it:   ${ME} code`);
   if (browser) quiet(PLATFORM === "darwin" ? "open" : "xdg-open", [at]);
 }
 
 function update() {
   checkComputer();
-  if (!existsSync(join(APP, ".git"))) stop("This folder was not made with git, so there is nothing to get the new code from. Download AGNTI again, put it in this folder's place, and run ./setup.");
+  if (!existsSync(join(APP, ".git"))) stop(`This folder was not made with git, so there is nothing to get the new code from. Download AGNTI again, put it in this folder's place, and run ${ME}.`);
   const git = (...args) => quiet("git", ["-C", APP, ...args]);
+  if (!git("--version").ok) stop(`git does not work on this computer.${PLATFORM === "darwin" ? ` macOS can take it out when it is updated. Put it back with xcode-select --install, wait until that has finished, and run ${ME} update again.` : ""}`);
   const changed = git("status", "--porcelain", "--untracked-files=no");
   if (!changed.ok || changed.out.trim() !== "") stop("AGNTI's own code was changed in this folder, so it is left alone. Keep or undo your changes, then run this again.");
   const old = git("rev-parse", "HEAD").out.trim();
@@ -381,8 +398,8 @@ async function forPhone(off) {
     if (problem !== null) process.exitCode = 1;
     return;
   }
-  if (!isOn) stop("AGNTI is not set up to run by itself here yet. Run ./setup first.");
-  if (hostOf(s) !== "127.0.0.1") stop(`AGNTI is set to listen at ${s.AGNTI_HOST} only, and your phone would come in at 127.0.0.1. Take the line AGNTI_HOST out of ${SETTINGS}, run ./setup, and then this again.`);
+  if (!isOn) stop(`AGNTI is not set up to run by itself here yet. Run ${ME} first.`);
+  if (hostOf(s) !== "127.0.0.1") stop(`AGNTI is set to listen at ${s.AGNTI_HOST} only, and your phone would come in at 127.0.0.1. Take the line AGNTI_HOST out of ${SETTINGS}, run ${ME}, and then this again.`);
   // AGNTI's own address from before, when its port has changed since, is not somebody else's.
   if (phonePort !== undefined && phonePort !== port) phone.close(phonePort);
   const there = phone.look(port);
@@ -396,10 +413,11 @@ async function forPhone(off) {
   const answers = await until(async () => { try { return (await fetch(`${origin}/api/health`, { signal: AbortSignal.timeout(10_000) })).ok; } catch { return false; } }, Number(process.env.SETUP_TEST_WAIT_S ?? 90));
   say(`\nAGNTI is at:   ${origin}\n`);
   if (!answers) say("It did not answer from this computer yet. Try it on the phone in a few minutes.\n");
-  say(`On your phone: turn ${phone.NAME} on, open that address, and sign in with your code (./setup code).
+  say(`On your phone: turn ${phone.NAME} on, open that address, and sign in with your code (${ME} code).
 Then use the browser's Share button, and Add to Home Screen.
 Only devices in your ${phone.NAME} network can open it. If you share that network, so can the others in it, and they still need your code.
 Use the same address on this computer from now on. If you had set up Touch ID in AGNTI, set it up again there.`);
+  sayIfItSleeps();
 }
 
 async function look() {
@@ -419,8 +437,8 @@ async function off() {
   const m = manager();
   if (m === null) stop("Nothing runs in the background here. Stop AGNTI in its own window with Ctrl+C.");
   for (const label of [LABEL, DOOR]) if (!await m.remove(label)) stop("It would not stop.");
-  say(`AGNTI is off, and does not start by itself. Your record and settings are still in ${DATA}. Start it again with ./setup`);
-  if (notes().phone) say("The address for your phone still leads to this computer. To take it away: ./setup phone off");
+  say(`AGNTI is off, and does not start by itself. Your record and settings are still in ${DATA}. Start it again with ${ME}`);
+  if (notes().phone) say(`The address for your phone still leads to this computer. To take it away: ${ME} phone off`);
 }
 
 const words = process.argv.slice(2).filter((w) => w !== "--no-open");

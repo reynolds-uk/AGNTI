@@ -57,16 +57,8 @@ async function run(
 }
 
 async function closedPortUrl(): Promise<string> {
-  const server = createServer();
-  await new Promise<void>((resolve, reject) => {
-    server.once("error", reject);
-    server.listen(0, "127.0.0.1", resolve);
-  });
-  const address = server.address();
-  if (!address || typeof address === "string") throw new Error("server has no port");
-  const port = address.port;
-  await new Promise<void>((resolve, reject) => server.close((err) => (err ? reject(err) : resolve())));
-  return `http://127.0.0.1:${port}`;
+  // Port 2 is given to no program. One that was just let go could be taken by another test before it is asked.
+  return "http://127.0.0.1:2";
 }
 
 test("an empty environment says chat is off with a plain line", async () => {

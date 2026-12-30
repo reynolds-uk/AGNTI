@@ -3,6 +3,7 @@
 //
 //   node tools/doctor.mjs [data folder]
 //
+// Without a data folder it checks what ./setup made, where that is there.
 // Prints one `ok:` or `problem:` line per check and exits 1 if any check
 // reports a problem. It never prints a variable's value, a secret, a key, a
 // file's content, a path or the sign-in code.
@@ -648,6 +649,18 @@ async function worthSettingResults(env, dataFolder) {
   return results;
 }
 
+/** The settings file that ./setup wrote for this person, or null. */
+export function settingsOfSetup(home) {
+  if (typeof home !== "string" || home === "") return null;
+  let data = join(home, ".agnti-data");
+  try {
+    const kept = JSON.parse(readFileSync(join(home, ".config", "agnti", "setup.json"), "utf8")).data;
+    if (typeof kept === "string" && kept !== "") data = kept;
+  } catch { /* It is in the usual place. */ }
+  const file = join(data, "settings.env");
+  return existsSync(file) ? file : null;
+}
+
 export async function runDoctor(argv = process.argv.slice(2), env = process.env, options = {}) {
   const root = options.repoRoot ? resolve(options.repoRoot) : repoRoot;
   const log = options.log ?? ((line) => console.log(line));
@@ -792,7 +805,10 @@ export async function runDoctor(argv = process.argv.slice(2), env = process.env,
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   try {
-    process.exitCode = await runDoctor();
+    const argv = process.argv.slice(2);
+    // Without a word about where to look, it looks at what ./setup made.
+    const own = argv.length === 0 && !process.env.AGNTI_DATA_DIR ? settingsOfSetup(process.env.HOME) : null;
+    process.exitCode = await runDoctor(own === null ? argv : ["--env-file", own]);
   } catch {
     console.log("problem: the doctor could not finish; run it from the repository root and try again");
     process.exitCode = 1;

@@ -22,6 +22,8 @@ export interface ChatSourceRow {
   n: number;
   kind: string;
   kindLabel: string;
+  /** What the note says. */
+  words: string;
   name: string;
   date: string;
 }
@@ -117,6 +119,7 @@ export function chatSources(turns: readonly Said[] | null | undefined): ChatSour
           n,
           kind: source.kind,
           kindLabel: sourceKindLabel(source.kind),
+          words: source.text ?? "",
           name: source.source?.title ?? "",
           date: shortDay(new Date(source.at)),
         });
@@ -203,4 +206,10 @@ export function writeSourcesClosed(closed: boolean, storage: SourceStorage | nul
   } catch {
     // A blocked or full storage leaves the panel working for this visit.
   }
+}
+
+/** The notes that these words name by number, in the order of the list: for an answer that was stopped, which has no list of its own. */
+export function citedIn(text: string, sources: readonly { n: number }[]): number[] {
+  const named = new Set([...text.matchAll(/\[(\d{1,3})\]/g)].map((m) => Number(m[1])));
+  return sources.filter((s) => named.has(s.n)).map((s) => s.n);
 }

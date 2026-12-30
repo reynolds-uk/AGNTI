@@ -126,7 +126,7 @@ export function activitySince(
   for (const row of jobRows) {
     const atMs = ms(row.ended_at);
     if (!Number.isFinite(atMs) || atMs < cutoffMs) continue;
-    const stopped = row.status === "stopped" || row.status === "stopping";
+    const stopped = row.status !== "passed";
     events.push({
       at: String(row.ended_at),
       atMs,

@@ -54,10 +54,10 @@ export function SectionHeader({ title, count }: { title: string; count?: number 
 export type ButtonLook = "primary" | "secondary" | "quiet" | "danger" | "danger-quiet";
 
 const LOOKS: Record<ButtonLook, string> = {
-  primary: "bg-action text-action-text enabled:hover:bg-action-hover enabled:active:bg-action-pressed disabled:bg-surface-selected",
+  primary: "bg-action text-action-text enabled:hover:bg-action-hover enabled:active:bg-action-pressed disabled:bg-surface-selected aria-disabled:bg-surface-selected",
   secondary: "border border-border-control bg-surface text-text enabled:hover:bg-surface-hover enabled:active:bg-surface-selected disabled:border-border",
   quiet: "text-text-secondary enabled:hover:bg-surface-hover enabled:hover:text-text enabled:active:bg-surface-selected",
-  danger: "btn-danger bg-danger text-danger-text-on disabled:bg-surface-selected",
+  danger: "btn-danger bg-danger text-danger-text-on disabled:bg-surface-selected aria-disabled:bg-surface-selected",
   "danger-quiet": "text-danger enabled:hover:bg-danger-bg enabled:active:bg-danger-bg enabled:active:ring-1 enabled:active:ring-inset enabled:active:ring-danger",
 };
 
@@ -147,7 +147,7 @@ export function IconButton({ icon: Icon, label, onClick, pressed, disabled, look
 export const fieldBase = cx(
   "w-full rounded-control border bg-surface px-3 text-md text-text placeholder:text-text-tertiary",
   "transition-colors duration-fast ease-out hover:border-text-secondary",
-  "focus:border-accent focus:outline-2 focus:outline-offset-2 focus:outline-accent",
+  "focus:border-accent focus:outline-2 focus:outline-offset-0 focus:outline-accent",
   "disabled:bg-canvas disabled:text-text-disabled disabled:border-border disabled:hover:border-border",
 );
 /** Kept for screens not yet moved over. */

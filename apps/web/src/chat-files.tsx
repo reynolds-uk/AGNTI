@@ -45,9 +45,11 @@ export function useAddedFiles() {
     clear: () => { setFaults([]); put([]); },
     /** Files of a question that goes back in the box, and the names of those this device no longer has. */
     putBack: (files: readonly ChatFile[], gone: readonly string[]) => {
+      // Pressed twice, they do not go in twice.
+      const back = files.filter((file) => !now.current.some((a) => a.file === file));
       const room = Math.max(0, MAX_FILES - now.current.length);
-      const missing = [...gone, ...files.slice(room).map((f) => f.name)];
-      put([...now.current, ...files.slice(0, room).map((file) => ({ id: ++nextId, name: file.name, file }))]);
+      const missing = [...gone, ...back.slice(room).map((f) => f.name)];
+      put([...now.current, ...back.slice(0, room).map((file) => ({ id: ++nextId, name: file.name, file }))]);
       setFaults(missing.length === 0 ? [] : [addAgainLine(missing)]);
     },
   };

@@ -2,28 +2,33 @@
 // can open. Never the open internet, and never in place of something else that is already served there.
 import { spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
+import { homedir } from "node:os";
+import { asTyped } from "../files.mjs";
 import { quiet } from "../service.mjs";
 
 export const NAME = "Tailscale";
 export const PAGE = "https://tailscale.com/download";
+const DNS_PAGE = "https://login.tailscale.com/admin/dns";
 const PLACES = ["/usr/local/bin/tailscale", "/opt/homebrew/bin/tailscale", "/usr/bin/tailscale", "/Applications/Tailscale.app/Contents/MacOS/Tailscale"];
 // The Mac app holds its command too, and answers as one when told to.
 const AS_COMMAND = { TAILSCALE_BE_CLI: "1" };
 const ask = (ts, args) => quiet(ts, args, { env: AS_COMMAND });
 
-function program() {
-  if (ask("tailscale", ["version"]).ok) return "tailscale";
-  return PLACES.find((p) => existsSync(p)) ?? null;
-}
-
 const json = (r) => { if (!r.ok) return null; try { return JSON.parse(r.out.trim() || "{}") ?? {}; } catch { return null; } };
+
+/** The one that is connected, where there are several: a command left by an earlier way of installing it knows nothing of the app. */
+export const connected = (here, status) => here.find((p) => status(p)?.BackendState === "Running") ?? here[0] ?? null;
+function program() {
+  const here = [...(ask("tailscale", ["version"]).ok ? ["tailscale"] : []), ...PLACES.filter((p) => existsSync(p))];
+  return connected(here, (p) => json(ask(p, ["status", "--json"])));
+}
 
 /** This computer's own name there, or the reason there is none. */
 export function nameOf(status) {
   if (status === null || status.BackendState !== "Running") return { problem: `${NAME} is not connected. Open it, sign in, and run this again.` };
   const host = String(status.Self?.DNSName ?? "").replace(/\.$/, "").toLowerCase();
-  if (!/^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(host)) return { problem: `${NAME} gives this computer no name. Turn on MagicDNS on its DNS page, and run this again.` };
-  if (!Array.isArray(status.CertDomains) || status.CertDomains.length === 0) return { host, problem: `${NAME} has HTTPS certificates off. Turn them on, on its DNS page, and run this again.` };
+  if (!/^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(host)) return { problem: `${NAME} gives this computer no name. Turn on MagicDNS at ${DNS_PAGE}, and run this again.` };
+  if (!Array.isArray(status.CertDomains) || status.CertDomains.length === 0) return { host, problem: `${NAME} has HTTPS certificates off. Turn on MagicDNS and HTTPS certificates at ${DNS_PAGE}, and run this again.` };
   return { host };
 }
 
@@ -50,7 +55,7 @@ export function look(port) {
   if (name.problem) return name;
   const now = served(ts, name.host, port);
   const problem = now.what === null ? `${NAME} would not say what it serves now, so nothing was changed.`
-    : now.internet ? `${NAME} has this computer's https address open to the whole internet. Turn that off first: tailscale funnel --https=443 off. Nothing was changed.`
+    : now.internet ? `${NAME} has this computer's https address open to the whole internet. Turn that off first: ${asTyped(ts, homedir())} funnel --https=443 off. Nothing was changed.`
     : now.what === "other" ? `${NAME} already serves something else on this computer's https address. AGNTI does not take its place, so nothing was changed.` : undefined;
   return { ts, host: name.host, now: now.what, problem };
 }
@@ -65,7 +70,7 @@ export function open({ ts, host }, port) {
 /** Stops serving AGNTI, and nothing else. Gives null when it is no longer served, else what the person should know. */
 export function close(port) {
   const ts = program();
-  const unsure = (why) => `${why}, so AGNTI may still be reached through it. Look with: tailscale serve status`;
+  const unsure = (why) => `${why}, so AGNTI may still be reached through it. Look with: ${asTyped(ts ?? "tailscale", homedir())} serve status`;
   if (ts === null) return unsure(`${NAME}'s command was not found`);
   const { host } = nameOf(json(ask(ts, ["status", "--json"])));
   const before = served(ts, host, port);
@@ -77,5 +82,5 @@ export function close(port) {
   }
   const after = served(ts, host, port);
   if (after.what === null) return unsure(`${NAME} would not say what it serves`);
-  return after.reaches ? `${NAME} still leads to AGNTI${after.internet ? ", from the whole internet" : ""}${before.what === "agnti" ? "" : ", beside something else that it serves"}. Look with: tailscale serve status` : null;
+  return after.reaches ? `${NAME} still leads to AGNTI${after.internet ? ", from the whole internet" : ""}${before.what === "agnti" ? "" : ", beside something else that it serves"}. Look with: ${asTyped(ts, homedir())} serve status` : null;
 }

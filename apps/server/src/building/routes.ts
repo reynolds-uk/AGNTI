@@ -122,7 +122,7 @@ export async function buildingRoute(d: BuildingDeps, method: string, path: strin
     if (ai === undefined || ai.id === LOCAL_ID) return no("Choose an AI for it.");
     if (ai.why !== null) return no(ai.why, 409);
     const paid = await howPaid(d.door, ai.id);
-    if (paid !== "nothing more") return no(paid === "away" ? "The part of AGNTI that talks to your subscriptions is not running." : `${ai.name} is not signed in to a plan of yours.`, 409);
+    if (paid !== "nothing more") return no(paid === "away" ? "The part of AGNTI that talks to your subscriptions is not running." : paid === "cannot tell" ? `${ai.name} does not say whether it runs on your plan, so AGNTI cannot see what this would cost. Choose another AI.` : `${ai.name} is not signed in to a plan of yours.`, 409);
     const change = d.builds.add({
       projectId, title: nameOf(ask), ask, earlier: from === null ? null : { id: from.id, ask: [from.earlier?.ask, from.ask].filter((x) => x !== undefined).join("\n\nThen: ").slice(-15_000) },
       repo: its.repo, branch: its.branch, commit: null, ai: ai.id, aiName: ai.name, model: ai.model, state: "working", step: "unpack", round: 0, did: 0, startedAt: d.now(), endedAt: null,

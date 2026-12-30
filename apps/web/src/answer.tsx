@@ -71,14 +71,14 @@ function SourceItem({ item }: { item: ShownSource }) {
 }
 
 /** In Chat: what the yellow means, and the notes themselves, one to a line. */
-function NoteList({ items, by }: { items: ShownSource[]; by: string }) {
+function NoteList({ items, by, listed }: { items: ShownSource[]; by: string; listed: boolean }) {
   if (items.length === 0) return null;
   // Room for two figures, for all of them alike, so that the notes stand in one line.
   const many = items.some((item) => item.n > 9);
   return (
     <div className="mt-6 border-t-2 border-text pt-3">
       <p className="text-sm text-text-secondary">Marked words rest on your notes. The rest is {by}.</p>
-      <ul aria-label="Sources" className="list-group mt-1">
+      {listed && <ul aria-label="Sources" className="list-group mt-1">
         {items.map((item) => (
           <li key={item.n} className="list-row">
             <button type="button" onClick={() => openItem(item.id)}
@@ -89,7 +89,7 @@ function NoteList({ items, by }: { items: ShownSource[]; by: string }) {
             </button>
           </li>
         ))}
-      </ul>
+      </ul>}
     </div>
   );
 }
@@ -117,7 +117,7 @@ export function CopyButton({ text, sources, used }: { text: string; sources: Ans
   );
 }
 
-export function Answer({ text, sources, used, writing, error, onStop, onRetry, onCite, about, links = false, numbers = true, by = "the AI", web = false }: {
+export function Answer({ text, sources, used, writing, error, onStop, onRetry, onCite, about, links = false, numbers = true, by = "the AI", web = false, listed = true }: {
   text: string;
   sources: AnswerSource[];
   used: number[];
@@ -133,6 +133,8 @@ export function Answer({ text, sources, used, writing, error, onStop, onRetry, o
   by?: string;
   /** It is looked up on the web. */
   web?: boolean;
+  /** False while the notes are listed beside the conversation: they are not shown twice. */
+  listed?: boolean;
 }): JSX.Element {
   const online = useOnline();
   const latest = useRef(onCite);
@@ -166,7 +168,7 @@ export function Answer({ text, sources, used, writing, error, onStop, onRetry, o
           {onStop && <Button look="quiet" onClick={onStop}>Stop</Button>}
         </div>
       )}
-      {done && shown.length > 0 && (links ? <NoteList items={shown} by={by} /> : <SourceList items={shown} />)}
+      {done && shown.length > 0 && (links ? <NoteList items={shown} by={by} listed={listed} /> : <SourceList items={shown} />)}
       {done && web && <WebPages text={text} by={by} />}
       {done && (
         <div className="mt-2 flex flex-wrap items-center gap-2">

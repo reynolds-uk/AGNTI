@@ -37,6 +37,13 @@ export function dayMonth(d: Date): string {
   return `${ordinal(date.getDate())} ${MONTHS[date.getMonth()]}`;
 }
 
+/** "the 5th of January", as it is said in a sentence */
+export function theDay(d: Date): string {
+  const date = safeDate(d);
+  if (!date) return "";
+  return `the ${ordinal(date.getDate())} of ${MONTHS[date.getMonth()]}`;
+}
+
 /** "Tuesday 15th December": the date line under Today's title. */
 export function longDay(d: Date): string {
   const date = safeDate(d);

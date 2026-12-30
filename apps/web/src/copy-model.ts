@@ -64,3 +64,12 @@ export function answerPlainText(a: CopyAnswer): string {
   if (lines.length === 0) return words;
   return `${words}\n\nSources:\n${lines.join("\n")}`;
 }
+
+export const COPY_DRAFT_LABEL = "Copy the draft";
+/** An answer that is a draft of a mail, without what is said about it under the line, and without numbers of notes. Null when it holds none. */
+export function draftIn(text: string): string | null {
+  const line = /\n[ \t]*(?:-{3,}|\*{3,}|_{3,})[ \t]*(?:\n|$)/.exec(text);
+  if (line === null) return null;
+  const words = text.slice(0, line.index).split("\n").map((l) => l.replace(/^ {0,3}> ?/, "")).join("\n").replace(/ ?\[\d{1,3}\]/g, "").trim();
+  return words === "" ? null : words;
+}

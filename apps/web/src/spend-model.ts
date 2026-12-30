@@ -138,7 +138,7 @@ export function spendSummary(value: unknown, todayPence: unknown = 0): SpendSumm
 
 export const SPEND_LIMIT_LABEL = "Monthly limit, in pounds";
 export const SPEND_LIMIT_LINE = "AGNTI stops asking anything that is paid by use before this is passed. Plans you pay for and the AI on your own computer don't count towards it.";
-export const SPEND_DOLLAR_LINE = "Companies charge in dollars. AGNTI counts a dollar as a pound, so it stops a little early and never late.";
+export const SPEND_DOLLAR_LINE = "Companies charge in dollars. AGNTI counts a dollar as a pound, so it stops a little early.";
 export const SPEND_LIMIT_WRONG = "Write an amount from £0 to £1,000, such as 20.";
 /** Whole pence from what was typed, or null. */
 export function readLimit(typed: string): number | null {

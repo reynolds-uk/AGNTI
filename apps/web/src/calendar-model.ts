@@ -1,5 +1,6 @@
 // The owner's calendars: what the server says of them, and the words on the screen. Pure functions.
 import { clock, longDay, recentDay, timeWords } from "./dates.ts";
+import { readProject } from "./read-project.ts";
 
 export interface CalendarRow {
   id: string; name: string; host: string; shared: boolean; reading: boolean; readAt: string | null; problem: string | null;
@@ -8,6 +9,7 @@ export interface CalendarRow {
 export interface CalendarsView { calendars: CalendarRow[]; damaged: boolean; most: number; where: { name: string; line: string }[]; /** The AIs of companies that may read notes. */ allowed: string[]; made: string | null }
 
 export interface DayEvent {
+  /** What AGNTI knows it by. Empty in days that an earlier version of the app kept on this device. */ id: string;
   title: string; place: string; allDay: boolean; /** Null when it began on an earlier day. */ from: string | null; /** Null when it goes on after this one. */ to: string | null;
   start: number | null; end: number | null; free: boolean; /** `join` is for a meeting service that AGNTI knows. Any other address is shown whole. */ link: { url: string; host: string; join: boolean } | null; calendars: string[];
 }
@@ -49,7 +51,7 @@ export function parseDays(v: unknown): DaysView | null {
     if (!isObj(d) || typeof d.date !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(d.date) || !Array.isArray(d.events)) return null;
     const more = isObj(d.more) ? d.more : {};
     days.push({ date: d.date, more: { allDay: count(more.allDay), timed: count(more.timed) }, events: d.events.flatMap((e: unknown) => (isObj(e) ? [{
-      title: text(e.title) ?? UNTITLED, place: text(e.place) ?? "", allDay: e.allDay === true, from: clocked(e.from), to: clocked(e.to), start: moment(e.start), end: moment(e.end),
+      id: text(e.id) ?? "", title: text(e.title) ?? UNTITLED, place: text(e.place) ?? "", allDay: e.allDay === true, from: clocked(e.from), to: clocked(e.to), start: moment(e.start), end: moment(e.end),
       free: e.free === true, link: eventLink(e.link), calendars: Array.isArray(e.calendars) ? e.calendars.filter((c): c is string => typeof c === "string") : [],
     }] : [])) });
   }
@@ -59,11 +61,21 @@ export function parseDays(v: unknown): DaysView | null {
   };
 }
 
+/** What stands in one event beside its time and place. */
+export interface OneEvent { id: string; notes: string; who: string[]; cut: boolean; project: { id: number; name: string } | null }
+export function parseEvent(v: unknown): OneEvent | null {
+  const e = isObj(v) ? v.event : null;
+  if (!isObj(e) || !text(e.id)) return null;
+  return { id: String(e.id), notes: typeof e.notes === "string" ? e.notes : "", who: Array.isArray(e.who) ? e.who.filter((w): w is string => text(w) !== null) : [], cut: e.cut === true, project: readProject(e.project) };
+}
+
 export const UNTITLED = "No title";
 export const CALENDARS_TITLE = "Your calendars";
 export const CALENDARS_DOOR_LINE = "For reading only. They show on Today.";
 export const CALENDARS_ADD = "Add a calendar";
-export const CALENDARS_OFFER = "Give AGNTI the private address of a calendar, and Today shows your day. AGNTI can only read it. It never changes an event or answers an invitation.";
+export const CALENDARS_OFFER_FIRST = "Give AGNTI the private address of a calendar, and Today shows your day.";
+export const CALENDARS_OFFER_REST = "AGNTI can only read it. It never changes an event or answers an invitation.";
+export const CALENDARS_OFFER = `${CALENDARS_OFFER_FIRST} ${CALENDARS_OFFER_REST}`;
 export const CALENDARS_DAMAGED = "The list of your calendars can't be read, so nothing here can be changed. The guide says how to mend it.";
 export const ADDRESS_HINT = "It often ends in .ics. Whoever has it can read your calendar, so AGNTI keeps it in a file only you can read and never shows it again.";
 export const DAY_TITLE = "Your day";
@@ -79,7 +91,7 @@ export function seenWords(shared: boolean, allowed: readonly string[]): string {
   return allowed.length === 0 ? "No AI of a company may read your notes, so none is told of it. You allow one under Your AIs." : `${and(allowed)} ${allowed.length === 1 ? "is" : "are"} told of it with your questions.`;
 }
 export const shareBody = (allowed: readonly string[]): string =>
-  `Every AI you allowed to read your notes is then told what is on from yesterday to a week ahead, with each question: the title, the time and the place${allowed.length === 0 ? "" : `. For now that is ${and(allowed)}`}. Events that one of your calendars marks as private are left out. You can turn this off, but not take back what was sent.`;
+  `Every AI you allowed to read your notes is then told what is on from yesterday to a week ahead, with each question: the title, the time and the place${allowed.length === 0 ? "" : `. For now that is ${and(allowed)}`}. Events that one of your calendars marks as private are left out. With Prepare me it is also sent who is asked to that one event and what is written in it. You can turn this off, but not take back what was sent.`;
 
 const start = (words: string): string => words.replace(/^./, (c) => c.toUpperCase());
 /** "today at 09:35", "yesterday at 18:00", "on the 5th at 18:00" */
@@ -164,9 +176,10 @@ export function eventWords(e: DayEvent, place: Place, now: number): string {
   return start([time, e.free ? "marked as free" : ""].filter((w) => w !== "").join(", "));
 }
 
+export const shortTitle = (title: string): string => ([...title].length > 60 ? `${[...title].slice(0, 60).join("").trimEnd()}…` : title);
 /** The things that take the whole day, one after another, each cut where it is long so that "and 40 more" is never lost. */
 export const allDayWords = (day: Pick<CalendarDay, "events" | "more">): string =>
-  `${day.events.filter((e) => e.allDay).map((e) => ([...e.title].length > 60 ? `${[...e.title].slice(0, 60).join("").trimEnd()}…` : e.title)).join(", ")}${day.more.allDay > 0 ? `, and ${day.more.allDay} more` : ""}`;
+  `${day.events.filter((e) => e.allDay).map((e) => shortTitle(e.title)).join(", ")}${day.more.allDay > 0 ? `, and ${day.more.allDay} more` : ""}`;
 
 /** "Today at 14:00", "Tuesday 5th January", for an event that stands apart from its day. */
 export function whenWords(date: string, today: string, e: Pick<DayEvent, "from">): string {

@@ -119,6 +119,8 @@ export class Meter {
     } catch (e) {
       // Refused, or never reached: it was given nothing to answer. Whatever else goes wrong, it may have answered and may charge.
       nothing = e instanceof ModelError && ((e.status !== null && e.status >= 400 && e.status < 500) || e.notSent) && used === null && written === 0;
+      // Cut off or held back by the AI itself: it did come to its end, and its count is right.
+      finished = e instanceof ModelError && e.why !== null;
       throw e;
     } finally {
       const u = used as Used | null;

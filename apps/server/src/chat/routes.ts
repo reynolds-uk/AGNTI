@@ -37,7 +37,7 @@ function turnBody(deps: ChatRouteDeps, turn: Turn, all: Turn[], closed: boolean)
     project: project ? { id: project.id, name: project.name } : null,
     ...(turn.by.id === LOCAL_ID ? {} : { by: { name: turn.by.name, notes: turn.by.notes, ...(turn.by.web ? { web: true, id: turn.by.id } : {}) } }),
     // Who was asked, also when that is the local AI or it never answered.
-    ai: turn.by.id, ...(turn.also === null ? {} : { also: turn.also }), ...(told.length > 0 ? { told } : {}), ...(less.length > 0 ? { less } : {}),
+    ai: turn.by.id, ...(turn.also === null ? {} : { also: turn.also }), ...(turn.picked === null ? {} : { picked: turn.picked }), ...(told.length > 0 ? { told } : {}), ...(less.length > 0 ? { less } : {}),
     unseen: notShown(turn, lastAnswers(saidBefore(all, questionOf(turn)))),
     sources, used: turn.used,
     // It rests on a note made confidential or taken back since, so the app keeps it off the device.

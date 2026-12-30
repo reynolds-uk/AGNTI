@@ -27,7 +27,9 @@ const WAYS: { way: string; host: string; origin: string; origins?: string[]; lis
 ];
 
 for (const { way, host, origin, origins, listen } of WAYS) {
-  test(`the owner gets in: ${way}`, async (t) => {
+  // macOS asks its owner about each program that listens to the whole network. A test must not put that question.
+  const skip = listen !== undefined && process.platform === "darwin";
+  test(`the owner gets in: ${way}`, { skip }, async (t) => {
     const dir = mkdtempSync(join(tmpdir(), "agnti-ways-"));
     t.after(() => rmSync(dir, { recursive: true, force: true }));
     const s = await startServer({ dataDir: join(dir, "data"), port: 0, host: listen ?? "127.0.0.1", allowedOrigins: origins ?? [], aiEnv: {} });

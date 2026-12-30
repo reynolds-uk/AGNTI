@@ -149,11 +149,11 @@ export function webAis(ais: Ais): { id: string; name: string }[] {
 }
 
 /** Whether asking this AI adds to no bill: the local one, or a company's tool that is signed in to a plan and says so, or asks only the plan's own models. */
-export type Paid = "nothing more" | "limited" | "by use" | "away" | "signed out";
+export type Paid = "nothing more" | "limited" | "by use" | "cannot tell" | "away" | "signed out";
 
 export const costsNothingMore = async (door: DoorClient, id: string): Promise<boolean> => (await howPaid(door, id)) === "nothing more";
 
-/** What asking this AI would add to a bill: nothing, something that the monthly limit stops, something it cannot see; or that nobody can say just now: its program cannot be reached, or it is signed out. */
+/** What asking this AI would add to a bill: nothing, something that the monthly limit stops, something it cannot see, or that its tool does not say; or that nobody can say just now: its program cannot be reached, or it is signed out. */
 export async function howPaid(door: DoorClient, id: string): Promise<Paid> {
   if (id === LOCAL_ID) return "nothing more";
   if (!id.startsWith(TOOL_PREFIX)) return "limited";
@@ -163,5 +163,5 @@ export async function howPaid(door: DoorClient, id: string): Promise<Paid> {
   if (tool === undefined) return "away";
   if (tool.signedIn === false) return "signed out";
   if (tool.billed === "use") return "by use";
-  return tool.billed === "plan" || TOOLS.find((t) => t.id === name)?.planOnly !== undefined ? "nothing more" : "by use";
+  return tool.billed === "plan" || TOOLS.find((t) => t.id === name)?.planOnly !== undefined ? "nothing more" : "cannot tell";
 }

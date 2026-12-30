@@ -40,11 +40,12 @@ export function fileSort(name: string, type: string): "picture" | "word" | "pdf"
   return "text";
 }
 
-export type FileFault = "picture" | "pdf" | "kind" | "blank" | "big";
+export type FileFault = "picture" | "huge" | "pdf" | "kind" | "blank" | "big";
 /** Why a file was not added, and what to do about it. */
 export function fileFaultLine(name: string, why: FileFault): string {
   switch (why) {
     case "picture": return `This device can't open ${name} as a picture. Save it as a JPEG and add that.`;
+    case "huge": return `${name} is too large a picture to add. Save a smaller copy, or take a screenshot of it, and add that.`;
     case "pdf": return `${name} is a PDF, and Chat can't read those yet. Copy its words into the box, or add a picture of the page.`;
     case "kind": return `Chat can't read ${name}. It takes pictures, Word documents (.docx) and files of plain words.`;
     case "blank": return `There are no words in ${name}.`;

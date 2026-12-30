@@ -32,5 +32,11 @@ export function markParts(parts: readonly Part[]): Marked[] {
       sentence.push(out.length - 1);
     });
   }
-  return out;
+  // The space before a marked sentence is not marked: at the end of a line it would be a sliver of yellow on its own.
+  return out.flatMap((part, i) => {
+    const space = part.mark && !out[i - 1]?.mark && "text" in part && !part.code ? /^\s+(?=\S)/.exec(part.text)?.[0] : undefined;
+    if (space === undefined || !("text" in part)) return [part];
+    const { mark, ...plain } = part;
+    return [{ ...plain, text: space }, { ...plain, text: part.text.slice(space.length), mark }];
+  });
 }

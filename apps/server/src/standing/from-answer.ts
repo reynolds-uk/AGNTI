@@ -35,7 +35,8 @@ export function firstOfJob(d: AnswerDeps, at: AnswerPlace, job: { ask: string; w
   const turn = turns.find((t) => t.id === at.turnId);
   if (turn === undefined || turn.state !== "done" || !wasSaid(turn)) return null;
   if (turn.asked !== job.ask || turn.by.id !== job.ai || (turn.by.web === true) !== job.web || turn.projectId !== job.projectId) return null;
-  if (turn.files.length > 0 || turn.earlier.length > 0 || (!job.web && !turn.by.notes)) return null;
+  // A job has no mail and no event beside its question.
+  if (turn.picked !== null || turn.files.length > 0 || turn.earlier.length > 0 || (!job.web && !turn.by.notes)) return null;
   const by = d.named(job.ai);
   // Behind one name another model can answer by now, and that one is not shown what this one said.
   if (!by.ok || by.answerer.model !== turn.by.model) return null;
@@ -53,7 +54,7 @@ export function fromAnswer(d: AnswerDeps, at: AnswerPlace): Record<string, unkno
   // Only when it stands right before, and this AI was asked it in the same way: what one AI was asked is not passed to another,
   // and what was asked of the notes does not go to the web.
   const first = new Set(before.map(questionOf)).size === 1
-    ? before.find((t) => wasSaid(t) && t.by.id === turn.by.id && t.projectId === turn.projectId && (t.by.web === true) === web && t.files.length === 0) : undefined;
+    ? before.find((t) => wasSaid(t) && t.by.id === turn.by.id && t.projectId === turn.projectId && (t.by.web === true) === web && t.files.length === 0 && t.picked === null) : undefined;
   return {
     ...at, ask: turn.asked, project: project ? { id: project.id, name: project.name } : null, ai: turn.by.id, aiName: turn.by.name || LOCAL_NAME, web,
     follows: before.length > 0, first: first?.asked ?? null, files: turn.files.map((f) => f.name), told: gone(d, turn), earlier: turn.earlier.length > 0,

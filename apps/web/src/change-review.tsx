@@ -145,6 +145,8 @@ export function ChangeReview({
   const marksOff = saving || marksDisabled;
 
   useEffect(() => {
+    // What was typed and not kept stays in the box, beside the reason.
+    if (problem !== null) return;
     setDraft(note);
     sentNote.current = reviewNote(note);
   }, [note]);
@@ -158,8 +160,10 @@ export function ChangeReview({
     onMark(toggleReviewMark(mark, chosen), text);
   };
 
+  // Leaving the box by pressing a mark sends the note with the mark. Sent on its own, it would swallow that press.
+  const marking = useRef(false);
   const leaveNote = () => {
-    if (marksOff || !onMark) return;
+    if (marksOff || !onMark || marking.current) return;
     const text = reviewNote(draft);
     if (text === sentNote.current) return;
     sentNote.current = text;
@@ -213,6 +217,10 @@ export function ChangeReview({
                   aria-describedby={marksDisabled && !saving && marksWhy ? whyId : undefined}
                   disabled={marksOff}
                   title={marksDisabled && !saving && marksWhy ? marksWhy : undefined}
+                  onPointerDown={() => { marking.current = true; }}
+                  onPointerUp={() => { marking.current = false; }}
+                  onPointerCancel={() => { marking.current = false; leaveNote(); }}
+                  onPointerLeave={() => { if (marking.current) { marking.current = false; leaveNote(); } }}
                   onClick={() => choose(option.id)}
                   className={cx(
                     "inline-flex min-h-tap w-full items-center justify-center rounded-inner px-2 text-center text-sm font-medium",

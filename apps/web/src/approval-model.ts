@@ -57,10 +57,7 @@ function deadlineLine(expiresAt: string, now: Date): { note: string; tone: Appro
   const left = expiresMs - nowMs;
   if (left < 0) return { note: "The time to answer has passed", tone: "warning" };
   const at = clock(expires);
-  const days = Math.round(
-    (Date.UTC(expires.getFullYear(), expires.getMonth(), expires.getDate())
-      - Date.UTC(now.getFullYear(), now.getMonth(), now.getDate())) / 86_400_000,
-  );
+  const days = daysBetween(now, expires);
   const day = days === 0 ? "" : days === 1 ? " tomorrow" : ` on ${shortDay(expires, now)}`;
   const countdown = left < HOUR_MS ? `, in ${durationWords(left)}` : "";
   return {
@@ -117,4 +114,9 @@ export function approvalCard(r: ApprovalRequest, now: Date): ApprovalCard {
     tone: deadline.tone,
     top,
   };
+}
+
+/** Whole days from one to the other, by the calendar and not by the clock. */
+export function daysBetween(from: Date, to: Date): number {
+  return Math.round((Date.UTC(to.getFullYear(), to.getMonth(), to.getDate()) - Date.UTC(from.getFullYear(), from.getMonth(), from.getDate())) / 86_400_000);
 }

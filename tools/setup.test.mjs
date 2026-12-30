@@ -1,14 +1,15 @@
 // ./setup from end to end, on a copy of the code and with stand-ins for the Mac's own programs. No network.
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { after, test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { changeSettings, guardedFolder, launchAgent, settingLine, systemdUnit, toolWall } from "./setup/files.mjs";
-import { NAME, nameOf, servedNow } from "./setup/adapters/phone.mjs";
+import { asTyped, changeSettings, guardedFolder, launchAgent, realPlace, settingLine, systemdUnit, toolWall } from "./setup/files.mjs";
+import { free } from "./setup/service.mjs";
+import { NAME, connected, nameOf, servedNow } from "./setup/adapters/phone.mjs";
 
 const REPO = resolve(fileURLToPath(new URL("..", import.meta.url)));
 const NODE = process.execPath;
@@ -46,10 +47,12 @@ if (how === "-f") {
 process.exit(spawnSync(program, args).status ?? 1);`,
   pbcopy: `writeFileSync(join(at, "clipboard"), readFileSync(0));`,
   open: `writeFileSync(join(at, "opened"), process.argv[2]);`,
+  xattr: `appendFileSync(join(at, "xattr"), process.argv.slice(2).join(" ") + "\\n");`,
+  pmset: `console.log("Currently in use:\\n standby              1\\n sleep                " + (existsSync(join(at, "awake")) ? "0" : "1 (sleep prevented by powerd)") + "\\n displaysleep         10");`,
   npm: `
 appendFileSync(join(at, "npm"), process.argv.slice(2).join(" ") + "\\n");
 if (process.argv[2] === "ci") mkdirSync(join(process.cwd(), "node_modules"), { recursive: true });
-if (existsSync(join(at, "npm-fails")) && process.argv[2] === "run") { console.error("the build broke here"); process.exit(1); }`,
+if (existsSync(join(at, "npm-fails")) && process.argv[2] === "run") { console.error(readFileSync(join(at, "npm-fails"), "utf8") || "the build broke here"); process.exit(1); }`,
   [NAME.toLowerCase()]: `
 const [a, b] = process.argv.slice(2); const served = join(at, "served.json");
 const gone = existsSync(join(at, "signed-out"));
@@ -107,7 +110,9 @@ test("one command sets AGNTI up, runs it, opens it, and a second one brings it u
   const code = readFileSync(join(c.data, "sign-in-code.txt"), "utf8").trim();
   assert.equal(c.read("clipboard"), code);
   assert.ok(!first.out.includes(code), "the code is never printed");
-  assert.deepEqual(c.read("npm").trim().split("\n"), ["--version", "ci --no-audit --no-fund", "run build:web"]);
+  assert.match(first.out, /run\.sh can run in the background[^]*goes to sleep when nobody uses it[^]*To use it from your phone: +~\/agnti\/setup phone\n/);
+  assert.match(c.read("xattr"), /^-d com\.apple\.quarantine .*\/LaunchAgents\/ai\.agnti\.app\.plist$/m);
+  assert.deepEqual(c.read("npm").trim().split("\n"), ["--version", "ci --include=dev --include=optional --no-audit --no-fund", "run build:web"]);
   for (const f of [c.data, join(c.home, ".agnti-ais")]) assert.equal(statSync(f).mode & 0o777, 0o700, f);
   for (const f of [join(c.data, "settings.env"), join(c.home, ".agnti-ais", "password")]) assert.equal(statSync(f).mode & 0o777, 0o600, f);
 
@@ -120,6 +125,7 @@ test("one command sets AGNTI up, runs it, opens it, and a second one brings it u
 
   // A setting of the person's own is kept, and the packages are not fetched twice.
   writeFileSync(join(c.data, "settings.env"), `${c.settings()}# mine\nAGNTI_JOB_TIME_LIMIT_S=900\n`);
+  writeFileSync(join(c.at, "awake"), "");
   const again = c.run("--no-open");
   assert.equal(again.status, 0, again.out);
   assert.match(again.out, /Bringing AGNTI up to date/);
@@ -131,6 +137,7 @@ test("one command sets AGNTI up, runs it, opens it, and a second one brings it u
   // The phone: an https address of its own, and back again.
   const phone = c.run("phone");
   assert.equal(phone.status, 0, phone.out);
+  assert.doesNotMatch(phone.out, /goes to sleep/);
   assert.match(c.settings(), /AGNTI_ORIGINS=https:\/\/box\.tail\.example\nAGNTI_SECURE=1/);
   assert.match(phone.out, /AGNTI is at: +https:\/\/box\.tail\.example\n/);
   assert.equal(c.run("phone", "off").status, 0);
@@ -148,7 +155,7 @@ test("what is in the way is said plainly, and nothing is half done", { skip: roo
   const inside = await computer({ folder: "Downloads/agnti" });
   const r = inside.run();
   assert.equal(r.status, 1);
-  assert.match(r.out, /This folder is inside .*Downloads, and macOS keeps/);
+  assert.match(r.out, /This folder is inside .*Downloads, and macOS keeps[^]*\n   mv ~\/Downloads\/agnti ~\/agnti\n   ~\/agnti\/setup\n/);
   assert.ok(!existsSync(inside.data));
 
   const c = await computer();
@@ -157,7 +164,13 @@ test("what is in the way is said plainly, and nothing is half done", { skip: roo
   assert.equal(broken.status, 1);
   assert.match(broken.out, /the build broke here/);
   assert.ok(!existsSync(c.data));
+  writeFileSync(join(c.at, "npm-fails"), "npm error code ENOTFOUND");
+  assert.match(c.run().out, /npmjs\.org, where the parts come from, could not be reached[^]*ENOTFOUND/);
   rmSync(join(c.at, "npm-fails"));
+  // A record behind a link that leads into Documents.
+  mkdirSync(join(c.home, "Documents"));
+  symlinkSync(join(c.home, "Documents"), join(c.home, "papers"));
+  assert.match(c.runWith({ AGNTI_DATA_DIR: join(c.home, "papers", "agnti") }).out, /data folder[^]*inside .*Documents, and macOS keeps/);
 
   // The part for the AI tools is running, and then its wall no longer holds, or cannot be put up: it goes, and AGNTI stays.
   assert.equal(c.run("--no-open").status, 0);
@@ -210,8 +223,73 @@ test("trouble with the AI tools never leaves AGNTI stopped, and a short refusal 
   writeFileSync(join(c.at, "refuse-ai.agnti.app"), "2");
   const r = c.run("--no-open");
   assert.equal(r.status, 0, r.out);
-  assert.match(r.out, /did not start \(Bootstrap failed[^]*so that part is off/);
+  assert.match(r.out, /did not start \(macOS refused it: Bootstrap failed: 5: Input\/output error\. Open System Settings, General, Login Items[^]*so that part is off/);
   assert.equal((await fetch(`http://127.0.0.1:${c.port}/api/health`)).status, 200);
+});
+
+test("a folder for services that belongs to somebody else is said, with what mends it", { skip: root }, async () => {
+  const c = await computer();
+  const agents = join(c.home, "Library/LaunchAgents");
+  mkdirSync(agents, { recursive: true });
+  chmodSync(agents, 0o500);
+  const r = c.run("--no-open");
+  chmodSync(agents, 0o700);
+  assert.equal(r.status, 1);
+  assert.match(r.out, /AGNTI did not start[^]*belongs to somebody else[^]*sudo chown/);
+  assert.doesNotMatch(r.out, /\n +at /);
+  assert.equal(c.run("--no-open").status, 0);
+});
+
+test("parts fetched on another kind of Mac are fetched again, and a git that a Mac's update took out is named", { skip: root }, async () => {
+  const c = await computer();
+  assert.equal(c.run("--no-open").status, 0);
+  const mark = join(c.app, "node_modules", ".agnti-lock");
+  writeFileSync(mark, readFileSync(mark, "utf8").replace(/\S+$/, "another"));
+  const asked = join(c.at, "git-asked");
+  writeFileSync(join(c.root, "bin", "git"), `#!/bin/sh\ntouch "${asked}"\necho 'xcrun: error: invalid active developer path' >&2\nexit 1\n`, { mode: 0o755 });
+  assert.equal(c.run("--no-open").status, 0);
+  assert.equal(c.read("npm").match(/^ci /gm).length, 2);
+  assert.ok(!existsSync(asked), "a Mac without git is not made to offer it for a folder that did not come from git");
+  mkdirSync(join(c.app, ".git"));
+  const r = c.run("update");
+  assert.equal(r.status, 1);
+  assert.match(r.out, /xcode-select --install[^]*run ~\/agnti\/setup update again/);
+});
+
+test("an old Node that Terminal finds first gives way to a newer one, and without one it says where to get it", () => {
+  const dir = mkdtempSync(join(tmpdir(), "agnti-node-"));
+  const old = join(dir, "old"), home = join(dir, "a home"), kept = join(home, ".nvm/versions/node/v99/bin");
+  for (const f of [old, kept]) mkdirSync(f, { recursive: true });
+  const fake = (folder, version) => writeFileSync(join(folder, "node"), `#!/bin/sh\nif [ "$1" = --version ]; then echo v${version}; exit; fi\nexec "${NODE}" -r "${join(folder, "as.cjs")}" "$@"\n`, { mode: 0o755 });
+  const as = (folder, version) => { fake(folder, version); writeFileSync(join(folder, "as.cjs"), `Object.defineProperty(process.versions, "node", { value: "${version}" });`); };
+  const run = (path) => spawnSync("/bin/sh", [join(REPO, "setup"), "help"], { encoding: "utf8", env: { HOME: home, PATH: `${path}:/usr/bin:/bin` } });
+  const there = ["/opt/homebrew/bin/node", "/usr/local/bin/node", "/usr/bin/node"].some((p) => existsSync(p));
+  for (const version of ["18.20.8", "22.17.1", "23.5.0"]) {
+    as(old, version);
+    if (!there) {
+      const none = run(old);
+      assert.equal(none.status, 1);
+      assert.match(none.stdout, new RegExp(`22\\.18 or newer, and this computer has v${version}[^]*nodejs\\.org/en/download`));
+      assert.match(run(dir).stdout, /it is not on this computer[^]*run this again:\n   .*\/setup\n/);
+    }
+  }
+  as(kept, "24.1.0");
+  const newer = run(old);
+  assert.equal(newer.status, 0, newer.stderr);
+  assert.match(newer.stdout, /Terminal finds Node v23\.5\.0, which is too old\. Going on with[^]*setup update/);
+  assert.doesNotMatch(run(dir).stdout, /too old/);
+  rmSync(dir, { recursive: true, force: true });
+});
+
+test("a port that another program holds is not free, on every address or on this one", async () => {
+  for (const host of ["0.0.0.0", "127.0.0.1"]) {
+    const s = createServer();
+    await new Promise((ok) => s.listen(0, host, ok));
+    const { port } = s.address();
+    assert.equal(await free(port), false, host);
+    await new Promise((ok) => s.close(ok));
+    assert.equal(await free(port), true);
+  }
 });
 
 test("a record kept in a folder of one's own choosing is found again at the next run", { skip: root }, async () => {
@@ -287,7 +365,7 @@ test("phone off gives this computer its own address back whatever happens, and n
   const port = await freePort();
   const moved = c.runWith({ AGNTI_PORT: String(port) }, "--no-open");
   assert.equal(moved.status, 0, moved.out);
-  assert.match(moved.out, /on another port now[^]*Run \.\/setup phone/);
+  assert.match(moved.out, /on another port now[^]*Run ~\/agnti\/setup phone/);
   const again = c.runWith({ AGNTI_PORT: String(port) }, "phone");
   assert.equal(again.status, 0, again.out);
   assert.match(readFileSync(served, "utf8"), new RegExp(`127\\.0\\.0\\.1:${port}`));
@@ -386,6 +464,8 @@ test("the wall keeps the tools out of the record, private folders and the places
   assert.throws(() => toolWall({ home: "/h", closed: ["/a\nb"], kept: [] }));
   assert.equal(guardedFolder("/h/Documents/x", "/h"), "/h/Documents");
   assert.equal(guardedFolder("/h/Documents-old", "/h"), null);
+  assert.equal(realPlace(join(realpathSync(tmpdir()), "not", "there")), join(realpathSync(tmpdir()), "not", "there"));
+  assert.deepEqual(["/h/agnti/setup", "/h/my it's/setup", "/other/setup"].map((p) => asTyped(p, "/h")), ["~/agnti/setup", "'/h/my it'\\''s/setup'", "/other/setup"]);
 });
 
 test("the phone's address: never in place of something else, never open to the internet", () => {
@@ -393,6 +473,8 @@ test("the phone's address: never in place of something else, never open to the i
   const ours = web("b.example:443", "/", "http://127.0.0.1:4317");
   const is = (serve, port = 4317) => { const { what, internet } = servedNow(serve, "b.example", port); return `${what}${internet ? ", internet" : ""}`; };
   assert.equal(is({}), "nothing");
+  assert.equal(connected(["left", "app"], (p) => (p === "app" ? { BackendState: "Running" } : null)), "app");
+  assert.equal(connected(["left", "app"], () => null), "left");
   assert.equal(is(ours), "agnti");
   assert.equal(is(ours, 4318), "other");
   assert.equal(is({ TCP: { 443: { TCPForward: "x" } } }), "other");
@@ -401,5 +483,5 @@ test("the phone's address: never in place of something else, never open to the i
   const reaches = (to) => servedNow(web("b.example:443", "/x", to), "b.example", 4317).reaches;
   assert.deepEqual(["http://127.0.0.1:4317", "http://localhost:4317/a", "127.0.0.1:4317", "http://127.0.0.1:43170", "http://127.0.0.1:80"].map(reaches), [true, true, true, false, false]);
   assert.match(nameOf({ BackendState: "Stopped" }).problem, /not connected/);
-  assert.match(nameOf({ BackendState: "Running", Self: { DNSName: "a.b." }, CertDomains: null }).problem, /certificates off/);
+  assert.match(nameOf({ BackendState: "Running", Self: { DNSName: "a.b." }, CertDomains: null }).problem, /certificates off\. .*https:\/\/login\.[a-z]+\.com\/admin\/dns/);
 });

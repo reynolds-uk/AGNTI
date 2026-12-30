@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { when } from "../src/dates.ts";
+import { clock, recentDay } from "../src/dates.ts";
 import {
   ACTIVITY_DAY_MS,
   ACTIVITY_GROUP_TITLE,
@@ -58,14 +58,16 @@ test("storage that throws never breaks reading or writing last looked", () => {
   assert.doesNotThrow(() => writeLastLooked(NOW, brokenStore));
 });
 
+const whenShown = (hours: number): string => `${recentDay(new Date(ISO(hours)))} at ${clock(new Date(ISO(hours)))}`;
+
 test("activity rows use plain times from dates.ts, say what happened, and sort newest first", () => {
   const rows = activityRows({ events: [EVENTS[2], EVENTS[0]] });
   assert.equal(rows.length, 2);
   assert.equal(rows[0]?.title, "Call the timber yard");
-  assert.equal(rows[0]?.detail, `Added · Garden room · ${when(new Date(ISO(1)))}`);
+  assert.equal(rows[0]?.detail, `Added · Garden room · ${whenShown(1)}`);
   assert.equal(rows[0]?.opens, "/projects");
   assert.ok(rows[0]?.words.startsWith("Call the timber yard · "));
-  assert.equal(rows[1]?.detail, `Job finished · Quotes · ${when(new Date(ISO(3)))}`);
+  assert.equal(rows[1]?.detail, `Job finished · Quotes · ${whenShown(3)}`);
   assert.equal(ACTIVITY_KIND_WORDS["approval-asked"], "Approval asked");
 });
 
@@ -87,7 +89,7 @@ test("activity rows refuse broken events and links outside the app", () => {
   assert.deepEqual(activityRows(null), []);
 });
 
-test("the last group previews five events and leaves the rest for Show all", () => {
+test("the last group previews the first events and leaves the rest for Show all", () => {
   assert.equal(activityGroup({ events: [] }), null);
   assert.equal(activityGroup({}), null);
   assert.equal(ACTIVITY_GROUP_TITLE, "Since you last looked");
@@ -98,14 +100,8 @@ test("the last group previews five events and leaves the rest for Show all", () 
   assert.equal(group.title, ACTIVITY_GROUP_TITLE);
   assert.equal(group.rows.length, ACTIVITY_PREVIEW_LIMIT);
   assert.equal(group.total, 7);
-  assert.equal(group.more, 2);
-  assert.deepEqual(group.rows.map((row) => row.title), [
-    "Call the timber yard",
-    "Building quotes",
-    "Price the oak flooring",
-    "Draft a reply",
-    "Order the tiles",
-  ]);
+  assert.equal(group.more, 7 - ACTIVITY_PREVIEW_LIMIT);
+  assert.deepEqual(group.rows.map((row) => row.title), ["Call the timber yard", "Building quotes", "Price the oak flooring"]);
 });
 
 test("activity rows are capped at 30 and ordered newest first", () => {

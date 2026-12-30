@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { askChat, takeEvents } from "../src/chat-stream.ts";
+import { askChat, setQuiet, takeEvents } from "../src/chat-stream.ts";
 import type { ChatEvent } from "../src/chat-stream.ts";
 
 test("empty input and newline-only input give no events and no rest", () => {
@@ -310,6 +310,25 @@ test("askChat reports a mid-stream read failure after earlier events", async () 
       { type: "error", kind: "lost", message: "Can't reach AGNTI. Check you're on your private network and try again." },
     ]);
   } finally {
+    globalThis.fetch = realFetch;
+  }
+});
+
+test("a line that goes quiet without closing is given up, and the answer is asked for afresh", async () => {
+  const realFetch = globalThis.fetch;
+  let closed = false;
+  globalThis.fetch = async () => new Response(new ReadableStream({
+    start(controller) { controller.enqueue(new TextEncoder().encode('{"type":"delta","text":"part"}\n')); },
+    cancel() { closed = true; },
+  }), { status: 200 });
+  setQuiet(20);
+  try {
+    const events: ChatEvent[] = [];
+    await askChat("q", "c", (e) => events.push(e));
+    assert.deepEqual(events.map((e) => (e.type === "error" ? e.kind : e.type)), ["delta", "lost"]);
+    assert.equal(closed, true);
+  } finally {
+    setQuiet(null);
     globalThis.fetch = realFetch;
   }
 });

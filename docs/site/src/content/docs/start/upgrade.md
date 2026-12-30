@@ -50,7 +50,7 @@ An older AGNTI refuses a record made by a newer one at start, with the message:
 
 > This record was made by a newer AGNTI (schema <record version>; this one knows <supported version>). Use that version or a newer one.
 
-The record is not downgraded. Stop the server first. The restore command checks that the backup's schema matches the code running it, so put the older version of the code in place first (for example, check out the older release), then run that version's restore command and start it:
+The record is not downgraded. Stop the server first. The restore command refuses a backup that is newer than the code running it, and a newer AGNTI brings an older one up to date again when it starts. So put the older version of the code in place first (for example, check out the older release), then run that version's restore command and start it:
 
 ```
 node apps/server/src/record/restore-cli.ts <backup file> <data folder>

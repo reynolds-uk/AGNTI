@@ -183,12 +183,8 @@ function captureResponse() {
 }
 
 async function deadUrl(): Promise<string> {
-  const server = await listen((_req, res) => {
-    res.end();
-  });
-  const url = server.url;
-  await server.close();
-  return url;
+  // Port 2 is given to no program. One that was just let go could be taken by another test before it is asked.
+  return "http://127.0.0.1:2";
 }
 
 test("empty input, only spaces and missing fields are refused with a plain 400", async (t) => {

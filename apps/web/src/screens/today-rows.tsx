@@ -8,9 +8,9 @@ import type { TodayGroup, TodayLine } from "../today-model.ts";
 import { TODAY_GROUP_HIDE, TODAY_GROUP_SHOW } from "../today-model.ts";
 import type { TodayFactoryRow } from "../today-factory-model.ts";
 import type { ToRead, WeekDay } from "../today-needs-model.ts";
-import { WEEK_TITLE } from "../today-needs-model.ts";
+import { READ_TITLE, WEEK_TITLE } from "../today-needs-model.ts";
 import { CHAT_COMPOSER_HINT } from "../chat-composer-model.ts";
-import { Card, SectionHeader, Tag, cx } from "../ui.tsx";
+import { Card, ListGroup, SectionHeader, Tag, cx } from "../ui.tsx";
 
 export function ActivityRowView({ row, isNew, onOpen }: { row: ActivityRow; isNew?: boolean; onOpen?: () => void }) {
   const body = (
@@ -132,13 +132,10 @@ export function PromiseGroupHeader({ group, open, onToggle }: {
   onToggle: () => void;
 }) {
   return (
-    <div className="mb-3 flex min-h-tap items-center justify-between gap-2">
-      <h2 className="text-sm flex min-w-0 items-center gap-2 break-words font-medium text-text-secondary">
-        {group.title}
-        <span className="font-mono tabular text-text-tertiary">{group.lines.length}</span>
-      </h2>
+    <div className="flex min-h-tap items-center justify-between gap-2 [&>h2]:mb-0">
+      <SectionHeader title={group.title} count={group.lines.length} />
       <button type="button" aria-expanded={open} onClick={onToggle}
-        className={cx("btn h-11 rounded-control px-3 text-md font-medium text-text-secondary",
+        className={cx("btn -mr-3 h-11 shrink-0 rounded-pill px-3 text-md font-medium text-text-secondary lg:h-10 lg:text-sm",
           "transition-colors duration-fast ease-out",
           "enabled:hover:bg-surface-hover enabled:hover:text-text enabled:active:bg-surface-selected",
           "focus-visible:-outline-offset-2")}>
@@ -185,7 +182,7 @@ function needDetail(line: TodayLine): string {
 }
 const BLOCK_TITLE = "line-clamp-3 break-words text-lg lg:text-xl";
 
-/** One thing that needs the owner. A promise is theirs, so it is on the marker's yellow; what AGNTI asks or made is outlined. */
+/** One thing that needs the owner, on the marker's yellow. Nothing else on Today is, or stands in a box. */
 export function NeedBlock({ line, onOpen, onDone, busy, offline }: {
   line: TodayLine; onOpen: () => void; onDone?: () => void; busy?: boolean; offline?: boolean;
 }) {
@@ -193,16 +190,16 @@ export function NeedBlock({ line, onOpen, onDone, busy, offline }: {
   const off = Boolean(offline || busy);
   const why = offline ? PROMISE_OFFLINE_WHY : busy ? PROMISE_WORKING_WHY : undefined;
   return (
-    <li className={cx("flex min-w-0 items-stretch overflow-hidden rounded-card", "bg-mark text-mark-text")}>
+    <li className={cx("flex min-w-0 items-stretch overflow-hidden rounded-card", "bg-mark text-mark-text transition-colors duration-fast ease-out hover:bg-mark-pressed")}>
       <button type="button" onClick={onOpen}
-        className={cx("min-h-tap", BLOCK, "transition-colors duration-fast ease-out focus-visible:-outline-offset-4", "hover:bg-mark-pressed active:bg-mark-pressed")}>
+        className={cx("min-h-tap", BLOCK, "active:bg-mark-pressed focus-visible:-outline-offset-4")}>
         <span className={BLOCK_TITLE}>{line.title}</span>
         <span className="break-words text-md">{needDetail(line)}</span>
       </button>
       {promise && (
         <button type="button" aria-label={promiseDoneLabel(line.title)} title={off ? why : "Done"}
           disabled={off && !why} aria-disabled={off && why ? true : undefined} onClick={off ? undefined : onDone}
-          className="flex min-h-tap w-14 shrink-0 items-center justify-center transition-colors duration-fast ease-out hover:bg-mark-pressed active:bg-mark-pressed focus-visible:-outline-offset-4 aria-disabled:cursor-not-allowed">
+          className="flex min-h-tap w-14 shrink-0 items-center justify-center active:bg-mark-pressed focus-visible:-outline-offset-4 aria-disabled:cursor-not-allowed">
           <span className="flex size-8 items-center justify-center rounded-pill border-2 border-mark-text">
             <Check aria-hidden className="size-4" strokeWidth={2.5} />
           </span>
@@ -212,16 +209,26 @@ export function NeedBlock({ line, onOpen, onDone, busy, offline }: {
   );
 }
 
-/** Something AGNTI finished that has not been looked at. */
-export function ReadBlock({ item, onOpen }: { item: ToRead; onOpen: () => void }) {
+/** What AGNTI finished and nobody has read. It can wait for the next meeting, so it is a quiet list. */
+export function ReadSection({ items, onOpen }: { items: readonly ToRead[]; onOpen: (address: string) => void }) {
   return (
-    <li className="flex min-w-0 overflow-hidden rounded-card border-2 border-text">
-      <button type="button" onClick={onOpen}
-        className={cx("min-h-tap", BLOCK, "transition-colors duration-fast ease-out hover:bg-surface-hover active:bg-surface-selected focus-visible:-outline-offset-4")}>
-        <span className={BLOCK_TITLE}>{item.title}</span>
-        <span className="break-words text-md text-text-secondary">{item.detail}</span>
-      </button>
-    </li>
+    <section aria-label={READ_TITLE} className="min-w-0 max-w-reading">
+      <SectionHeader title={READ_TITLE} />
+      <ListGroup label={READ_TITLE}>
+        {items.map((item) => (
+          <li key={item.key} className="list-row">
+            <button type="button" onClick={() => onOpen(item.opens)}
+              className="relative flex min-h-tap w-full items-center gap-3 px-4 py-3 text-left transition-colors duration-fast ease-out hover:bg-surface-hover active:bg-surface-selected focus-visible:-outline-offset-2">
+              <span className="min-w-0 flex-1">
+                <span className="line-clamp-2 break-words text-md font-semibold text-text">{item.title}</span>
+                <span className="mt-0.5 block break-words text-sm text-text-secondary">{item.detail}</span>
+              </span>
+              <ChevronRight aria-hidden className="size-4 shrink-0 text-text-tertiary" strokeWidth={1.75} />
+            </button>
+          </li>
+        ))}
+      </ListGroup>
+    </section>
   );
 }
 
@@ -235,8 +242,7 @@ export function WeekStrip({ days, onOpen }: { days: readonly WeekDay[]; onOpen: 
             <span className={cx("text-sm", d.today ? "font-bold text-text" : "font-medium text-text-tertiary")}>{d.day}</span>
             {d.items.map((item) => (
               <button key={item.id} type="button" onClick={() => onOpen(item.id)}
-                className={cx("min-h-tap rounded-card text-left text-sm font-medium transition-colors duration-fast ease-out focus-visible:-outline-offset-2",
-                  d.today ? "bg-mark px-2 py-2 text-mark-text hover:bg-mark-pressed active:bg-mark-pressed" : "-mx-2 px-2 py-1 hover:bg-surface-hover active:bg-surface-selected")}>
+                className="-mx-2 min-h-tap rounded-card px-2 py-1 text-left text-sm font-medium transition-colors duration-fast ease-out hover:bg-surface-hover active:bg-surface-selected focus-visible:-outline-offset-2">
                 <span className="line-clamp-3 break-words">{item.title}</span>
               </button>
             ))}

@@ -44,9 +44,11 @@ test("day and month dates", () => {
   assert.equal(dueDate("by december 5th", now), "2026-12-05");
 });
 
-test("a past date rolls to next year", () => {
-  assert.equal(dueDate("by 5th January", now), "2027-01-05");
-  assert.equal(dueDate("on January 5", now), "2027-01-05");
+test("a date that went by a week ago or less is late, and an older one rolls to next year", () => {
+  assert.equal(dueDate("by 5th January", now), "2026-01-05");
+  assert.equal(dueDate("on January 5", now), "2026-01-05");
+  assert.equal(dueDate("by 31st December", now), "2025-12-31");
+  assert.equal(dueDate("by 30th December", now), "2026-12-30");
 });
 
 test("no date gives null", () => {

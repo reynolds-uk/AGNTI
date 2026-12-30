@@ -5,7 +5,7 @@ import type { ChatSettings } from "../chat/settings.ts";
 import { COMPANIES } from "./adapters/companies.ts";
 import type { Company } from "./adapters/companies.ts";
 import { isHere, readAddress, siteOf } from "./address.ts";
-import { LOCAL_NAME, TOOL_PREFIX, askKeyed, chooseAnswerer, streamKeyed } from "./answerer.ts";
+import { LOCAL_NAME, OUTSIDE_TIMEOUT_MS, TOOL_PREFIX, askKeyed, chooseAnswerer, streamKeyed } from "./answerer.ts";
 import { OverLimit } from "./meter.ts";
 import type { Meter } from "./meter.ts";
 import type { DoorClient, DoorState, DoorTool } from "./door-client.ts";
@@ -39,7 +39,8 @@ export interface AiDeps {
 
 const MODEL = /^[^\s\u0000-\u001f\u007f][^\u0000-\u001f\u007f]{0,199}$/;
 const LIST_MS = 15_000;
-const TRY_MS = 90_000;
+/** As long as Chat waits. */
+const TRY_MS = OUTSIDE_TIMEOUT_MS;
 const NOT_CHAT = /embed|whisper|tts|dall-e|moderation|transcri|realtime|audio|image|sora|veo|imagen|lyria|rerank|-ocr/i;
 const bad = (error: string, status = 400): Answer => ({ status, body: { error } });
 
@@ -63,7 +64,7 @@ export async function aisView(d: AiDeps): Promise<AisReply> {
   }];
   // With the door shut, the known tools are still named, so the owner can see what is possible.
   const tools: DoorTool[] = door.state === "open" ? door.tools : TOOLS.map((t) => ({
-    id: t.id, name: t.name, company: t.company, installed: false, signedIn: null, billed: null, plan: null, models: [], needsModel: false, page: t.page, note: t.note, signIn: { how: "code" },
+    id: t.id, name: t.name, company: t.company, installed: false, signedIn: null, billed: null, plan: null, models: [], needsModel: false, page: t.page, note: t.note, builds: false, buildsNot: null, signIn: { how: "code" },
   }));
   for (const t of tools) {
     const c = ais.tools[t.id];
@@ -89,10 +90,11 @@ function readKey(raw: unknown): { ok: true; key: string | null } | { ok: false; 
 
 /** One tiny question with a key, before the key is kept. What went wrong, or null. */
 async function tryKey(d: AiDeps, ai: Keyed, key: string): Promise<string | null> {
+  const signal = AbortSignal.timeout(TRY_MS);
   try {
     let said = "";
-    for await (const p of askKeyed(d.store, d.meter, ai, key, QUESTION, AbortSignal.timeout(TRY_MS))) said += p;
-    return said.trim() === "" ? `${ai.name} gave no answer with the new key.` : null;
+    for await (const p of askKeyed(d.store, d.meter, ai, key, QUESTION, signal)) said += p;
+    return said.trim() !== "" ? null : signal.aborted ? `${ai.name} took too long to answer with the new key. Try again.` : `${ai.name} gave no answer with the new key.`;
   } catch (e) {
     // Over the limit it is not tried. The key is kept, and what is wrong with it shows at the first question.
     return e instanceof OverLimit ? null : failureWords(e, ai.name);
@@ -137,7 +139,9 @@ export async function askForModels(root: string, key: string | null, company: Co
 }
 
 async function add(d: AiDeps, body: Record<string, unknown>): Promise<Answer> {
-  if (d.store.get().keyed.length >= MAX_KEYED) return bad(`There is room for ${MAX_KEYED} AIs with a key. Take one away first.`);
+  const full = (): Answer | null => (d.store.get().keyed.length >= MAX_KEYED ? bad(`There is room for ${MAX_KEYED} AIs with a key. Take one away first.`) : null);
+  const none = full();
+  if (none !== null) return none;
   const company = COMPANIES.find((c) => c.id === body.company);
   if (body.company !== undefined && body.company !== null && !company) return bad("no such company");
   let root: string;
@@ -155,6 +159,9 @@ async function add(d: AiDeps, body: Record<string, unknown>): Promise<Answer> {
   if (company && k.key === null) return bad(`Paste the key ${company.name} gave you.`);
   const listed = await askForModels(root, k.key, company, name, d.fetchFn ?? fetch);
   if (listed.kind === "refused") return bad(listed.error);
+  // Another may have been added while this one's company was asked.
+  const late = full();
+  if (late !== null) return late;
   const id = d.store.newId();
   if (k.key !== null) d.store.saveKey(id, k.key);
   try {
@@ -256,15 +263,17 @@ async function tryIt(d: AiDeps, id: string): Promise<Answer> {
     if (!ai) return bad("no such AI", 404);
     if (ai.model === null) return bad("Choose a model first.", 409);
     name = ai.name;
-    pieces = askKeyed(d.store, d.meter, ai, ai.hasKey ? d.store.readKey(id) : null, QUESTION, signal);
-    keep = (t) => { d.store.change((s) => { const k = s.keyed.find((x) => x.id === id); if (k && k.model === ai.model) k.tried = t; }); };
+    const key = ai.hasKey ? d.store.readKey(id) : null;
+    pieces = askKeyed(d.store, d.meter, ai, key, QUESTION, signal);
+    keep = (t) => { d.store.change((s) => { const k = s.keyed.find((x) => x.id === id); // What was tried is said of nothing else: not of another model, and not of a key that was put in meanwhile.
+      if (k && k.model === ai.model && (k.hasKey ? d.store.readKey(id) : null) === key) k.tried = t; }); };
   }
   let tried: Tried;
   try {
     let said = "";
     for await (const p of pieces) said += p;
     const ms = Math.round(performance.now() - start);
-    tried = said.trim() === "" ? { at: d.now(), ok: false, ms, words: `${name} gave no answer.` } : { at: d.now(), ok: true, ms, words: "" };
+    tried = said.trim() === "" ? { at: d.now(), ok: false, ms, words: signal.aborted ? `${name} took too long to answer.` : `${name} gave no answer.` } : { at: d.now(), ok: true, ms, words: "" };
   } catch (e) {
     tried = { at: d.now(), ok: false, ms: null, words: signal.aborted ? `${name} took too long to answer.` : failureWords(e, name) };
   }
@@ -280,6 +289,8 @@ async function choose(d: AiDeps, body: Record<string, unknown>): Promise<Answer>
   if (view.state === "sign-in") return bad(`Sign in to ${view.name} first.`, 409);
   if (view.state === "needs-model") return bad(`Choose a model for ${view.name} first.`, 409);
   if (view.state === "needs-price") return bad(`Say what ${view.name} costs first.`, 409);
+  // Taken away while the others were looked up.
+  if (view.kind === "key" && !d.store.get().keyed.some((k) => k.id === view.id)) return bad("no such AI", 404);
   d.store.change((s) => {
     s.chat = view.id;
     if (view.kind === "tool") {

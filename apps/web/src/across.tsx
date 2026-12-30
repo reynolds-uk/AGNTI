@@ -7,20 +7,30 @@ import { ACROSS_AGAIN, ACROSS_ASK, ACROSS_OFFER, ACROSS_WRITE, acrossWords, left
 import type { AcrossView, StandView } from "./across-model.ts";
 import { itemCountWords, lastChangedWords } from "./projects-model.ts";
 import type { ProjectLine } from "./projects-model.ts";
-import { Button, cx } from "./ui.tsx";
+import { Button, cx, useOnline } from "./ui.tsx";
 
 const LOOK_MS = 2_500;
+/** After a look that got no answer. */
+const AGAIN_MS = 15_000;
 
-export interface Across { view: AcrossView | null; asking: boolean; failed: string | null; readAll: () => void }
+export interface Across { view: AcrossView | null; asking: boolean; failed: string | null; readAll: () => void; /** Looks again now, as after a project was added. */ look: () => void }
 
 export function useAcross(refreshKey: number): Across {
   const [view, setView] = useState<AcrossView | null>(null);
   const [asking, setAsking] = useState(false);
   const [failed, setFailed] = useState<string | null>(null);
+  const online = useOnline();
   const live = useRef(true);
   useEffect(() => { live.current = true; return () => { live.current = false; }; }, []);
-  const look = (): void => { void api.across().then((v) => { if (live.current) setView(v); }).catch(() => { /* the list stands without it */ }); };
-  useEffect(look, [refreshKey]);
+  const [missed, setMissed] = useState(0);
+  // The list stands without it until AGNTI answers.
+  const look = (): void => { void api.across().then((v) => { if (live.current) { setView(v); setMissed(0); } }).catch(() => { if (live.current) setMissed((n) => n + 1); }); };
+  useEffect(look, [refreshKey, online]);
+  useEffect(() => {
+    if (missed === 0 || !online) return;
+    const timer = setTimeout(look, AGAIN_MS);
+    return () => clearTimeout(timer);
+  }, [missed, online]);
   const busy = view !== null && view.left > 0;
   useEffect(() => {
     if (!busy) return;
@@ -34,7 +44,7 @@ export function useAcross(refreshKey: number): Across {
       .catch((e: unknown) => { if (live.current) setFailed(e instanceof Error ? e.message : "They could not be read. Try again."); })
       .finally(() => { if (live.current) setAsking(false); });
   };
-  return { view, asking, failed, readAll };
+  return { view, asking, failed, readAll, look };
 }
 
 /** Over the list: how many need the owner, asking about all of them, and having them read again. */
@@ -74,7 +84,7 @@ export function ProjectRow({ line, stand, onOpen, selected }: { line: ProjectLin
       <button type="button" onClick={onOpen} aria-current={selected || undefined}
         className={cx("relative flex min-h-tap w-full items-start gap-3 px-4 py-4 text-left transition-colors duration-fast ease-out hover:bg-surface-hover active:bg-surface-selected focus-visible:-outline-offset-2", selected && "row-selected bg-surface-selected")}>
         <span className="flex min-w-0 flex-1 flex-col gap-2">
-          <span className="line-clamp-2 break-words text-lg text-text">{line.title}</span>
+          <span className="break-words text-lg text-text">{line.title}</span>
           {need !== "" && <span className="self-start rounded-inner bg-mark px-2 py-1 text-sm font-medium text-mark-text">{need}</span>}
           {parts.map((p) => (
             <span key={p.name} className="flex gap-3 text-md">

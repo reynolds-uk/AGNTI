@@ -49,7 +49,9 @@ export function ChangePage({ id }: { id: string }) {
   const live = useRef(true);
   useEffect(() => { live.current = true; return () => { live.current = false; }; }, []);
   const look = (): void => { void api.buildingOne(id).then((c) => { if (live.current) { setChange(c); setLost(null); } }).catch((e: unknown) => { if (live.current) setLost(failWords(e, "The change could not be read.")); }); };
-  useEffect(() => { setChange(null); setFailed(null); if (online) look(); }, [id, online]);
+  useEffect(() => { setChange(null); setFailed(null); setLost(null); }, [id]);
+  // Also with the line down: what is on the screen stays, and an empty page says why it is empty.
+  useEffect(look, [id, online]);
   const working = change?.state === "working";
   useEffect(() => {
     if (!working || !online) return;

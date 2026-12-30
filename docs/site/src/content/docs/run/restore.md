@@ -31,7 +31,7 @@ Stop the server before restoring. The command refuses while a program has the re
 - the data folder or any parent holds `.git` (`The data folder must be outside every repository.`). A data folder inside a repository would put the restored record among project files, and a link that points into a repository is refused too.
 - a program has the record open (`Stop the server first.`). The server must not be running while its record is replaced.
 
-Before touching the data folder it opens the backup read-only and runs `checkRecord` from `apps/server/src/record/integrity.ts` on it. The check tests SQLite integrity, foreign keys, that the schema version is the one this code expects, and that every expected table is present. If the backup cannot be opened or fails the check, nothing in the data folder is changed: the command prints `check FAILED: <n> problem(s)` and exits with code 1.
+Before touching the data folder it opens the backup read-only and runs `checkRecord` from `apps/server/src/record/integrity.ts` on it. The check tests SQLite integrity, foreign keys, that the schema version is the one this code expects, and that every expected table is present. A backup from an earlier version is brought up to date in a copy first, and that copy is checked; the backup itself is put in place as it is, and the server brings it up to date when it starts. A backup from a newer version is refused. If the backup cannot be opened or fails the check, nothing in the data folder is changed: the command prints `check FAILED: <n> problem(s)` and exits with code 1.
 
 ## The old record is kept
 

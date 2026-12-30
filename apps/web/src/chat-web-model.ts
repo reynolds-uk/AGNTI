@@ -7,6 +7,7 @@ import { addressShown, siteOf } from "./link-words.ts";
 export interface WebAi { id: string; name: string; /** The longest question it takes. */ limit?: number }
 
 export const WEB_LABEL = "Web";
+export const WEB_EMPTY_TITLE = "Ask the web";
 export const WEB_OFF_LABEL = "Turn Web off";
 export const LOOKING_LINE = "Looking on the web. This can take a few minutes.";
 export const STILL_LOOKING_LINE = "Still looking on the web";

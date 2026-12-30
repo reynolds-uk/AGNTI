@@ -6,6 +6,8 @@ import { filesMark, readSaidFiles } from "./chat-files-model.ts";
 import type { SaidFile } from "./chat-files-model.ts";
 import { readTold } from "./chat-second-model.ts";
 import type { Told } from "./chat-second-model.ts";
+import { readPicked, samePicked } from "./picked-model.ts";
+import type { Picked } from "./picked-model.ts";
 import { signedOut } from "./signed-out.ts";
 import { NOT_REACHED, plainReason, statusReason } from "./went-wrong.ts";
 
@@ -15,6 +17,8 @@ export interface KeptTurn {
   id: number; asked: string; answer: string; state: "writing" | "done" | "stopped" | "failed"; problem: string | null;
   at: string; project: ChatProject | null; by?: { name: string; notes: boolean; /** The AI that looked it up on the web. */ web?: string }; unseen: boolean; sources: AnswerSource[]; used: number[];
   files?: SaidFile[];
+  /** The mail or event it was asked from. */
+  picked?: Picked;
   /** The AI that was asked. */
   ai?: string;
   /** The turn it is a second opinion on. */
@@ -69,6 +73,7 @@ function readTurn(v: unknown): KeptTurn | null {
     unseen: v.unseen === true, sources: sources as AnswerSource[], used: Array.isArray(v.used) ? v.used.filter(whole) : [],
     ...(readSaidFiles(v.files) === undefined ? {} : { files: readSaidFiles(v.files) }),
     ...(typeof v.ai === "string" && v.ai !== "" ? { ai: v.ai, ...(whole(v.also) ? { also: v.also } : {}) } : {}),
+    ...(readPicked(v.picked) === null ? {} : { picked: readPicked(v.picked)! }),
     ...(readTold(v.told).length > 0 ? { told: readTold(v.told) } : {}), ...(readTold(v.less).length > 0 ? { less: readTold(v.less) } : {}),
     ...(v.closed === true ? { closed: true as const } : {}),
   };
@@ -127,6 +132,7 @@ export function saidOf(turn: KeptTurn, key: number): Said {
     : turn.state === "stopped" && turn.answer.trim() === "" ? STOPPED : null;
   return {
     key, text: turn.asked, kind: "note", state: "kept", asked: true, turnId: turn.id, askedInProject: turn.project !== null, ...(turn.files === undefined ? {} : { files: turn.files }), ...(turn.closed ? { closed: true as const } : {}),
+    ...(turn.picked === undefined ? {} : { picked: { ...turn.picked, ...(turn.ai === undefined ? {} : { to: { id: turn.ai, name: turn.by?.name ?? LOCAL_AI_NAME } }) } }),
     ...(turn.by?.web === undefined ? {} : { web: { id: turn.by.web, name: turn.by.name } }),
     ...(turn.also === undefined || turn.ai === undefined ? {} : { also: { first: turn.also, to: turn.ai, name: turn.by?.name ?? LOCAL_AI_NAME } }),
     answer: {
@@ -151,7 +157,7 @@ export function mergeSaid(here: Said[], turns: KeptTurn[], nextKey: () => number
     && !(s.answer && !s.answer.writing && s.answer.error === null && s.answer.text.trim() !== "")).reverse();
   for (const turn of [...turns].reverse()) {
     if (keys.has(turn.id)) continue;
-    const same = unsent.find((s) => !places.has(s.key) && s.text === turn.asked && filesMark(s.files) === filesMark(turn.files) && (s.web !== undefined) === (turn.by?.web !== undefined)
+    const same = unsent.find((s) => !places.has(s.key) && s.text === turn.asked && filesMark(s.files) === filesMark(turn.files) && (s.web !== undefined) === (turn.by?.web !== undefined) && samePicked(s.picked, turn.picked)
       && s.also?.first === turn.also && (s.also === undefined || s.also.to === turn.ai));
     if (same) { keys.set(turn.id, same.key); places.set(same.key, turn.id); }
   }

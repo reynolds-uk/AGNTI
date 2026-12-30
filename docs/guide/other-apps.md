@@ -4,18 +4,23 @@ An AI app that speaks the [Model Context Protocol](https://modelcontextprotocol.
 
 It is off until you switch it on, at the computer AGNTI runs on:
 
-1. Make a file with one long random line, at least 32 characters, that only you can read (mode 600). Write it with an editor.
-2. Add two lines to `~/.agnti-data/settings.env`:
+1. In Terminal, make a key: a long random password in a file that only you can read.
+
+```
+(umask 077; openssl rand -hex 32 > ~/.agnti-data/apps-key.txt)
+```
+
+2. Add two lines to `~/.agnti-data/settings.env`, with the whole path of that file:
 
 ```
 AGNTI_MCP=on
-AGNTI_MCP_KEY_PATH=/full/path/to/that/file
+AGNTI_MCP_KEY_PATH=/Users/you/.agnti-data/apps-key.txt
 ```
 
 3. Run `~/agnti/setup`.
 
-The address is AGNTI's own address with `/mcp` after it. The app sends the key as a bearer token.
+Give the app the address under **System**, **Other AI apps**, and the key as what most apps call a bearer token.
 
 **What is offered.** Work projects only, unless you set `AGNTI_MCP_OFFERS` to `personal` or `all`. Confidential notes, notes taken back and earlier versions are never offered.
 
-**System**, **Other AI apps** shows whether it is on, what is offered, and when it was last read.
+The same page shows whether it is on, what is offered, and when it was last read.

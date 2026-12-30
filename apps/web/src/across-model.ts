@@ -11,7 +11,7 @@ export interface AcrossView { stands: Map<number, StandView>; writing: number | 
 
 export const ACROSS_WRITE = "Read them all";
 export const ACROSS_AGAIN = "Bring up to date";
-export const ACROSS_ASK = "Ask about all of them";
+export const ACROSS_ASK = "Ask about all";
 export const ACROSS_OFFER = "AGNTI can read every project and say here what is going on in each, what is stuck and what comes next.";
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);

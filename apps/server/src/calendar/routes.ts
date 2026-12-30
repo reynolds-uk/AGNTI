@@ -3,12 +3,14 @@
 import type { RecordStore } from "../record/record.ts";
 import type { AiStore } from "../ais/store.ts";
 import { allowedNames } from "../ais/allowed.ts";
+import { projectOf } from "../chat/picked-project.ts";
 import { projectsNamed } from "../chat/whole-picture.ts";
 import { WHERE } from "./adapters/where.ts";
 import { MOST_A_DAY, dateOf, daysOf, near, together } from "./days.ts";
 import { hostOf, readAddress } from "./fetch.ts";
 import { DAYS_ON } from "./reader.ts";
 import type { CalendarReader } from "./reader.ts";
+import { EVENT_GONE, eventOf } from "./told.ts";
 import { MOST_CALENDARS, MOST_NAME } from "./store.ts";
 import type { Calendar, CalendarStore } from "./store.ts";
 
@@ -55,6 +57,12 @@ function days(d: CalendarDeps, query: URLSearchParams): CalendarReply {
 /** Answers a request about calendars, or null when the address is not one of these. */
 export async function calendarRoute(d: CalendarDeps, method: string, path: string, query: URLSearchParams, body: (keys: string[]) => Promise<Record<string, unknown> | string>): Promise<CalendarReply | null> {
   if (path === "/api/calendar") return method === "GET" ? days(d, query) : null;
+  const event = /^\/api\/calendar\/([A-Za-z0-9_-]{22})$/.exec(path);
+  if (event) {
+    if (method !== "GET") return null;
+    const e = eventOf(d.calendars, event[1]!);
+    return e === undefined ? no(EVENT_GONE, 404) : { status: 200, body: { event: { id: e.id, notes: e.notes ?? "", who: e.who ?? [], cut: e.cut === true, project: projectOf(d.store, `${e.title}\n${e.place}`) } } };
+  }
   if (path === "/api/calendars" && method === "GET") return { status: 200, body: list(d) };
   if (path === "/api/calendars" && method === "POST") {
     const b = await body(["address", "name"]);

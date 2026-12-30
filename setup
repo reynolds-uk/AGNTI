@@ -1,16 +1,22 @@
 #!/bin/sh
 # Sets AGNTI up on this computer, or brings it up to date.   ./setup      What else it does:   ./setup help
+again=$0
 cd "$(dirname "$0")" || exit 1
-if ! command -v node >/dev/null 2>&1; then
-  echo "AGNTI needs Node, version 22.18 or newer, and it is not on this computer."
-  echo "Get it from https://nodejs.org, open a new Terminal window, and run ./setup again."
-  exit 1
-fi
-if ! node -e 'const [a, b] = process.versions.node.split(".").map(Number); process.exit(a > 22 || (a === 22 && b >= 18) ? 0 : 1)'; then
-  echo "AGNTI needs Node 22.18 or newer, and this computer has $(node --version)."
-  # Code that was just fetched and cannot run here is not left for the next start to run.
-  if [ -n "$SETUP_CAME_FROM" ] && git reset -q --keep "$SETUP_CAME_FROM"; then echo "The code is back to the version you had, and AGNTI was not touched."; fi
-  echo "Get a newer one from https://nodejs.org, open a new Terminal window, and run ./setup again."
-  exit 1
+node=$(command -v node)
+# The Node that Terminal finds can be an old one, put first by a program that keeps several, while a newer one is here too.
+if ! sh tools/setup/run.sh --fits "$node"; then
+  if found=$(sh tools/setup/run.sh --find); then
+    if [ -n "$node" ]; then echo "Terminal finds Node $(node --version), which is too old. Going on with the newer one at $found."; fi
+    PATH="$(dirname "$found"):$PATH"
+    export PATH
+  else
+    if [ -n "$node" ]; then echo "AGNTI needs Node 22.18 or newer, and this computer has $(node --version)."
+    else echo "AGNTI needs Node, version 22.18 or newer, and it is not on this computer."; fi
+    # Code that was just fetched and cannot run here is not left for the next start to run.
+    if [ -n "$SETUP_CAME_FROM" ] && git reset -q --keep "$SETUP_CAME_FROM"; then echo "The code is back to the version you had, and AGNTI was not touched."; fi
+    echo "Get it from https://nodejs.org/en/download (on a Mac, choose the macOS Installer there), and run this again:"
+    echo "   $again"
+    exit 1
+  fi
 fi
 exec node tools/setup.mjs "$@"

@@ -1,10 +1,10 @@
 // What changed since you last looked: plain rows, and the time you last looked kept on this device.
-import { when } from "./dates.ts";
+import { clock, recentDay } from "./dates.ts";
 import type { ActivityKind } from "./today-api.ts";
 
 export const ACTIVITY_GROUP_TITLE = "Since you last looked";
 export const ACTIVITY_SHOW_ALL = "Show all";
-export const ACTIVITY_PREVIEW_LIMIT = 5;
+export const ACTIVITY_PREVIEW_LIMIT = 3;
 export const ACTIVITY_LIMIT = 30;
 export const LAST_LOOKED_KEY = "agnti.last-looked";
 export const ACTIVITY_DAY_MS = 24 * 60 * 60 * 1000;
@@ -100,10 +100,11 @@ export function activityRows(value: unknown, limit = ACTIVITY_LIMIT): ActivityRo
     const opens = typeof own(entry, "opens") === "string" && (own(entry, "opens") as string).startsWith("/")
       ? (own(entry, "opens") as string)
       : null;
-    const time = when(new Date(atMs));
+    const time = `${recentDay(new Date(atMs))} at ${clock(new Date(atMs))}`;
     const detail = [ACTIVITY_KIND_WORDS[kind as ActivityKind], project, time].filter(Boolean).join(" · ");
     dated.push({
-      key: `${atMs}:${kind}:${i}`,
+      // By what it is and not by its place, which changes when one above it is shown elsewhere.
+      key: `${atMs}:${kind}:${title}`,
       atMs,
       order: i,
       title,

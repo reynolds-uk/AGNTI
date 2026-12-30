@@ -23,6 +23,9 @@ quietNode();
 
 const { DatabaseSync } = await import("node:sqlite");
 const { checkRecord } = await import("./integrity.ts");
+const { storedAs } = await import("./keep-before-change.ts");
+const { RecordStore } = await import("./record.ts");
+const { MIGRATIONS } = await import("./schema.ts");
 const { backupMarkerPath } = await import("./backup-marker.ts");
 
 type Db = InstanceType<typeof DatabaseSync>;
@@ -40,6 +43,7 @@ export const HELP = [
   "  --help         print this help",
   "",
   "An existing record is renamed, never deleted. A backup that fails its check changes nothing.",
+  "A backup from an earlier version is brought up to date when AGNTI starts.",
   "Every device signs in with the code again, and Face ID or Touch ID is set up again on each.",
 ].join("\n");
 
@@ -91,6 +95,32 @@ function checkFile(file: string): { ok: boolean; problems: string[] } {
         /* the check result is what matters */
       }
     }
+  }
+}
+
+/**
+ * A backup from an earlier version is as good as a new one, because AGNTI brings it up to date when it starts. Whether that
+ * can be done is tried on a copy, so the backup itself stays as it is.
+ */
+function checkAnyVersion(file: string, folder: string): { ok: boolean; problems: string[] } {
+  const now = checkFile(file);
+  if (now.ok) return now;
+  let dir: string | null = null;
+  try {
+    const db = new DatabaseSync(file, { readOnly: true });
+    let version = 0;
+    try { version = storedAs(db); } finally { db.close(); }
+    if (version < 1 || version >= MIGRATIONS.length) return now;
+    dir = mkdtempSync(join(folder, ".restore-"));
+    const copy = join(dir, "record.sqlite");
+    copyFileSync(file, copy);
+    chmodSync(copy, 0o600);
+    new RecordStore({ path: copy }).close();
+    return checkFile(copy);
+  } catch {
+    return now;
+  } finally {
+    if (dir !== null) rmSync(dir, { recursive: true, force: true });
   }
 }
 
@@ -178,7 +208,7 @@ export function restoreRecord(
   const dataFile = join(folder, "record.sqlite");
   if (inUse(dataFile)) throw new Error("Stop the server first.");
 
-  const firstCheck = checkFile(backup);
+  const firstCheck = checkAnyVersion(backup, folder);
   if (!firstCheck.ok) {
     return { ok: false, kept: null, problems: firstCheck.problems };
   }
@@ -231,7 +261,7 @@ export function restoreRecord(
     throw new Error("The restored record could not be written.");
   }
 
-  const secondCheck = checkFile(dataFile);
+  const secondCheck = checkAnyVersion(dataFile, folder);
   if (!secondCheck.ok) {
     putBack();
     return { ok: false, kept, problems: secondCheck.problems };

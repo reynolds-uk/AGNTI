@@ -1,5 +1,7 @@
 // The files ./setup writes, as text: the settings, the two services and the wall round the AI tools. Nothing here
-// touches the disk.
+// changes the disk.
+import { realpathSync } from "node:fs";
+import { dirname, join, relative } from "node:path";
 
 const NAME = /^[A-Z][A-Z0-9_]*$/;
 
@@ -143,4 +145,17 @@ export const GUARDED = ["Documents", "Desktop", "Downloads", "Library/Mobile Doc
 export function guardedFolder(folder, home) {
   if (folder.startsWith("/Volumes/")) return "/Volumes";
   return GUARDED.map((g) => `${home}/${g}`).find((g) => folder === g || folder.startsWith(`${g}/`)) ?? null;
+}
+
+/** Where a folder really is, also one that is not there yet: past every link, and with the capitals the disk has, which a Mac lets a person leave out. */
+export function realPlace(path) {
+  for (let up = path; ; up = dirname(up)) {
+    try { return join(realpathSync.native(up), relative(up, path)); } catch { if (up === dirname(up)) return path; }
+  }
+}
+
+/** A program's place as a person would type it in Terminal, from any folder. */
+export function asTyped(path, home) {
+  const short = path.startsWith(`${home}/`) ? `~/${path.slice(home.length + 1)}` : path;
+  return /^[A-Za-z0-9_./~@+-]+$/.test(short) ? short : `'${path.replace(/'/g, "'\\''")}'`;
 }

@@ -44,6 +44,8 @@ export const WORK_EMPTY_ACTION = "New job";
 export const WORK_OFFLINE_TITLE = "You're offline";
 export const WORK_OFFLINE_BODY = "Jobs can't be reloaded until you're back online.";
 export const WORK_OFFLINE_WHY = "You're offline";
+/** Pressed in a sheet that was open before AGNTI went out of reach. */
+export const WORK_NOT_SENT = "AGNTI can't be reached just now, so nothing was sent. Try again in a moment.";
 export const WORK_RETRY_LABEL = "Try again";
 export const WORK_ERROR_REASON = "AGNTI did not answer. Try again.";
 export const WORK_BAD_DATA_REASON = "The answer from AGNTI could not be read. Try again.";

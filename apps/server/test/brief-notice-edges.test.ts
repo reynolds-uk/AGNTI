@@ -35,13 +35,14 @@ async function start(t: T, first: Date) {
   const restore = withEnv();
   const clock = { at: first };
   const sent: { what: string; open: string | undefined }[] = [];
+  const line = { up: true };
   const root = mkdtempSync(join(tmpdir(), "agnti-brief-edges-"));
   const data = join(root, "data");
   const server = await startServer({
     dataDir: data,
     port: 0,
     now: () => clock.at.toISOString(),
-    push: { send: (what: string, open?: string) => { sent.push({ what, open }); } },
+    push: { send: (what: string, open?: string) => { sent.push({ what, open }); return Promise.resolve(line.up); } },
   });
   t.after(async () => { await server.close(); restore(); rmSync(root, { recursive: true, force: true }); });
   const code = readFileSync(join(data, "sign-in-code.txt"), "utf8").trim();
@@ -71,7 +72,7 @@ async function start(t: T, first: Date) {
     assert.equal(JSON.stringify(brief.body).includes("Order the tiles"), true, "the brief has a line");
   };
   const briefs = () => sent.filter((notice) => notice.what === "brief");
-  return { server, clock, sent, briefs, call, needYes };
+  return { server, clock, sent, line, briefs, call, needYes };
 }
 
 test("one second before and at each edge of the morning", () => {
@@ -114,6 +115,24 @@ test("a server started before the hour sends once, and ticks at the hour and the
   clock.at = at(2027, 3, 4, 12, 0, 0);
   assert.equal(server.briefTick(), false);
   assert.equal(briefs().length, 1);
+});
+
+test("a brief's notice that did not arrive is tried again at the next minute, until it does", async (t) => {
+  const { server, clock, line, briefs, needYes } = await start(t, at(2027, 3, 4, 6, 30));
+  await needYes();
+  line.up = false;
+  for (const minute of [0, 1]) {
+    clock.at = at(2027, 3, 4, 7, minute);
+    assert.equal(server.briefTick(), true);
+    await new Promise((done) => setImmediate(done));
+  }
+  line.up = true;
+  clock.at = at(2027, 3, 4, 7, 2);
+  assert.equal(server.briefTick(), true);
+  await new Promise((done) => setImmediate(done));
+  clock.at = at(2027, 3, 4, 7, 3);
+  assert.equal(server.briefTick(), false);
+  assert.equal(briefs().length, 3);
 });
 
 test("a server started at seven, late in the morning or after noon never sends that day", async (t) => {

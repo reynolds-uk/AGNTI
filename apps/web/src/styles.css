@@ -65,6 +65,9 @@
   /* On the marker's yellow the page is light, whichever theme is on: ink words, ink buttons. */
   .on-mark { --text: #111111; --text-secondary: #3D3608; --text-tertiary: #3D3608; --text-disabled: #6B6014; --action: #111111; --action-hover: #2E2E2E; --action-pressed: #2E2E2E; --action-text: #FFFFFF; --surface: transparent; --surface-hover: #F2C81C; --surface-selected: #F2C81C; --border: #111111; --border-control: #111111; --accent: #111111; --attention: #111111; --focus: #111111; }
 
+  /* Side by side where there is room for two, and a lone one has all of it. The room counts, not the screen: a panel may stand beside the page. */
+  .columns-that-fit { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr)); }
+
   /* Where you are: the marker's own line under the word. */
   .nav-here { background: linear-gradient(var(--mark), var(--mark)) 0 100% / 100% 4px no-repeat; padding-bottom: 5px; }
   @media (min-width: 80rem) { .xl\:nav-here { background: linear-gradient(var(--mark), var(--mark)) 0 100% / 100% 4px no-repeat; padding-bottom: 4px; } }
@@ -282,6 +285,13 @@
 .answer-action:enabled:active { background: var(--surface-selected); }
 .answer-action:disabled,
 .answer-action[aria-disabled='true'] { color: var(--text-disabled); cursor: not-allowed; }
+/* On a phone the four kinds and Web share one row: each kind is as wide as its word, so the chosen one is filled itself. */
+@media (max-width: 63.99rem) {
+  .kind-segments .segmented { display: flex; padding-inline: 0; }
+  .kind-segments .segmented-thumb { display: none; }
+  .kind-segments [role='radio'] { padding-inline: 8px; }
+  .kind-segments [role='radio'][aria-checked='true'] { background: var(--action); }
+}
 /* T66-18: a long last word still wraps inside a narrow phone instead of pushing sideways. */
 .chat-answer p,
 .chat-answer li { overflow-wrap: anywhere; }

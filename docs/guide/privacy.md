@@ -16,21 +16,17 @@ Open the AI under **Your AIs** and choose **It may read them**. AGNTI asks once 
 
 ## What it looks up
 
-No AI looks anything up on the web unless you press **Web** or set a standing job on it. Its searches could hold what it was given, so such a question goes without your notes and files.
+No AI looks anything up on the web unless you press [**Web**](chat.md#look-something-up-on-the-web) or set a standing job on it. What an AI knows can end up in what it searches for, so such a question goes without your notes, files and project names, also to an AI that may read them.
 
-When you press [**Web**](chat.md#look-something-up-on-the-web) in Chat, the question goes without your notes, files and project names, also to an AI that may read them. Of the conversation it is shown only what it looked up before. Later questions without the web can be answered from those pages and your notes together. A page can hold words meant to mislead an AI, so in such an answer the whole address stands beside each link: look at it before you press.
+Later questions without the web can be answered from those pages and your notes together. A page can hold words meant to mislead an AI, so in such an answer the whole address stands beside each link: look at it before you press.
 
-## Your calendar
+## Your calendar and your mail
 
-Allowing an AI to read your notes doesn't show it your calendar. You switch that on for each calendar, under **System**, **Your calendars**. It is then told the title, time and place of what is on from yesterday to a week from now, with each question. Events that any of your calendars marks as private are left out. When you switch it off again, what was said with that calendar in it is no longer passed on to that AI either.
-
-## Your mail
-
-You switch it on for each mailbox in the same way, under **System**, **Your mail**. The AI is then told who waits for an answer and about what, with each question, and the text of up to five mails when a question names who wrote them or what they are about. Mails their sender marked as private are left out, and so are mails with a sign-in code or a link for a new password. That is judged by their words, so one can slip through. Google AI is never told of your mail: [here is why](mail.md#who-may-see-it). Switching it off works as it does for a calendar.
+Allowing an AI to read your notes doesn't show it these. You switch them on one by one, under **System**, **Your calendars** and **Your mail**. The AI is then told a little [of the calendar](calendar.md#who-may-see-it) or [of the mail](mail.md#who-may-see-it) with each question. What is marked as private is left out, and Google AI is never told of your mail. When you switch one off again, what was said with it is no longer passed on to that AI either.
 
 ## Between one AI and another
 
-What you say to one AI isn't passed to another, also not by way of a project's summary: an AI that may not see one of the conversations a summary was made from isn't shown that summary.
+What you say to one AI isn't passed to another company's, also not by way of a project's summary: an AI that may not see one of the conversations a summary was made from isn't shown that summary.
 
 In Chat you can [ask a second AI](chat.md#ask-a-second-ai) the same question. It gets the question and its files, not the first AI's answer.
 
@@ -46,4 +42,4 @@ That is between you and the company, under the terms of your plan or key. Some f
 
 ## What AGNTI itself sends
 
-Nothing. There is no usage data and no account with us. It connects to the AIs you chose, to your phone if you set that up, to GitHub if you have software built, to the addresses of the calendars you added, and to the servers of the mailboxes you connected.
+Nothing. There is no usage data and no account with us. It connects to the AIs you chose, to the service that shows your notices if you set one up, to GitHub and the places your project's packages come from if you have software built, to the addresses of the calendars you added, and to the servers of the mailboxes you connected.
