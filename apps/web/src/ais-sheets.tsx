@@ -1,12 +1,12 @@
 // The sheets of the AIs screen: choose who answers, one AI's own page, sign in, choose a model, and add one with a key.
 import { useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
-import { ChevronRight } from "lucide-react";
-import { addAi, aiModels, changeAi, chooseForChat, takeAwayAi, signInAi, stopSignIn, tryAi } from "./ais-api.ts";
-import type { Ai, AiCompany, AiPrice, Ais } from "./ais-api.ts";
+import { Check, ChevronRight, X } from "lucide-react";
+import { addAi, aiModels, allowAi, changeAi, chooseForChat, takeAwayAi, signInAi, stopSignIn, testAi, tryAi } from "./ais-api.ts";
+import type { Ai, AiCompany, AiPlan, AiPrice, AiProof, Ais } from "./ais-api.ts";
 import {
   AIS_DOCS_HREF, AIS_DOCS_LABEL, AIS_DOOR, NOTES_PRIVATE, NOTES_SHARED, PRICE_LINE, aiLine, aiState, aiUsable, costSentence, matchModels, modelWords,
-  notesQuestion, notesQuestionBody, notesSentence, notesWords, priceWords, readTypedPrice, siteWords, offersSignIn, toolMissing,
+  PLANS_WITH_KEY, PROOF_TITLE, PROOF_WHAT, blindWords, companiesBy, notesQuestion, notesQuestionBody, planRead, proofWords, notesSentence, notesWords, priceWords, readTypedPrice, siteWords, offersSignIn, toolMissing,
 } from "./ais-model.ts";
 import { AiMark, ChoiceRow, Choices, CopyRow, Part, TextLink, TriedLine, Wrong, useWork } from "./ais-parts.tsx";
 import { Dialog, Sheet } from "./overlays.tsx";
@@ -44,7 +44,7 @@ export function ChooseSheet({ open, ais, onClose, onChanged, onMore }: {
   );
 }
 
-function ModelPicker({ models, value, own, busy, onPick }: {
+export function ModelPicker({ models, value, own, busy, onPick }: {
   models: readonly string[]; value: string | null; own: boolean; busy: string | null; onPick: (model: string | null) => void;
 }) {
   const [typed, setTyped] = useState("");
@@ -126,6 +126,50 @@ function SignInCode({ ai, onDone }: { ai: Ai; onDone: () => void }) {
   );
 }
 
+/** What it showed in the test that every AI has to pass before it works with nobody watching. */
+function ProofPart({ ai, proof, onChanged }: { ai: Ai; proof: AiProof; onChanged: () => void }) {
+  const { doing, wrong, run } = useWork();
+  const [asking, setAsking] = useState(false);
+  const testing = proof.state === "testing";
+  // While it is tested, look every few seconds how far it is.
+  useEffect(() => {
+    if (!testing) return;
+    const timer = window.setInterval(() => { if (!document.hidden) onChanged(); }, 3_000);
+    return () => window.clearInterval(timer);
+  }, [testing]);
+  const does = async (name: string, work: () => Promise<unknown>): Promise<void> => { await run(name, async () => { await work(); }); onChanged(); };
+  const missed = proof.tests.filter((t) => !t.ok), blind = blindWords(proof);
+  return (
+    <Part title={PROOF_TITLE}>
+      <p role="status" className="text-md text-text">{proofWords(ai, proof)}</p>
+      {proof.problem !== null && !testing && <Wrong words={proof.problem} />}
+      {proof.tests.length > 0 && !testing && (
+        <ul aria-label="The test" className="flex flex-col gap-2 text-md lg:text-sm">
+          {proof.tests.map((t) => <li key={t.shows} className="flex items-start gap-2 text-text-secondary"><span className="flex h-6 shrink-0 items-center lg:h-5">{t.ok ? <Check aria-hidden className="size-4 text-ok" strokeWidth={2} /> : <X aria-hidden className="size-4 text-danger" strokeWidth={2} />}</span><span className="min-w-0 break-words"><span className="sr-only">{t.ok ? "Passed: " : "Not passed: "}</span>{t.shows}</span></li>)}
+        </ul>
+      )}
+      {missed.length > 0 && !testing && (
+        <details className="text-md text-text-secondary lg:text-sm">
+          <summary className="flex min-h-tap cursor-pointer items-center text-text">What it answered where it went wrong</summary>
+          <ul className="flex flex-col gap-3">{missed.map((t) => <li key={t.shows}><p className="text-text">{t.shows}</p><p className="whitespace-pre-wrap break-words">{t.said === "" ? "Nothing" : t.said}</p></li>)}</ul>
+        </details>
+      )}
+      {blind !== null && <p className="text-md text-text-secondary lg:text-sm">{blind}</p>}
+      {!testing && (
+        <div className="flex flex-wrap gap-2">
+          <Button look="secondary" waiting={doing === "test"} onClick={() => void does("test", () => testAi(ai.id))}>{proof.tests.length === 0 ? "Test it" : "Test it again"}</Button>
+          {proof.state === "failed" && <Button look="quiet" waiting={doing === "allow"} onClick={() => setAsking(true)}>Let it work anyway</Button>}
+          {proof.state === "allowed" && <Button look="quiet" waiting={doing === "allow"} onClick={() => void does("allow", () => allowAi(ai.id, false))}>Don't let it work by itself</Button>}
+        </div>
+      )}
+      <p className="text-md text-text-secondary lg:text-sm">{PROOF_WHAT}</p>
+      {wrong !== null && <Wrong words={wrong} />}
+      <Dialog open={asking} title={`Let ${ai.name} work by itself?`} body={`It did not pass: ${missed.map((t) => t.shows.replace(/^./, (c) => c.toLowerCase())).join("; ")}. What it writes in your standing jobs and summaries may be wrong in that way, with nobody watching.`} action="Let it" cancel="Not yet"
+        onCancel={() => setAsking(false)} onAction={() => { setAsking(false); void does("allow", () => allowAi(ai.id, true)); }} />
+    </Part>
+  );
+}
+
 type Look = "home" | "model";
 
 export function AiSheet({ ai, ais, onClose, onChanged }: { ai: Ai | null; ais: Ais; onClose: () => void; onChanged: () => void }) {
@@ -136,10 +180,12 @@ export function AiSheet({ ai, ais, onClose, onChanged }: { ai: Ai | null; ais: A
   const [pricing, setPricing] = useState(false);
   const [asking, setAsking] = useState<"notes" | "away" | null>(null);
   const [newKey, setNewKey] = useState<string | null>(null);
-  useEffect(() => { setLook("home"); setAsking(null); setNewKey(null); setPricing(false); setWrong(null); }, [ai?.id]);
+  const [agreed, setAgreed] = useState(false);
+  useEffect(() => { setLook("home"); setAsking(null); setNewKey(null); setAgreed(false); setPricing(false); setWrong(null); }, [ai?.id]);
   if (ai === null) return <Sheet open={false} title="" onClose={onClose}>{null}</Sheet>;
   const answers = ai.id === ais.chat;
   const usable = aiUsable(ai);
+  const plan = ais.companies.find((c) => c.id === ai.company)?.plan;
   const change = async (name: string, o: Parameters<typeof changeAi>[1]): Promise<boolean> => {
     const ok = await run(name, () => changeAi(ai.id, o));
     // Also when it failed: the answer may have been lost and not the change, and this says who may read the notes.
@@ -153,7 +199,7 @@ export function AiSheet({ ai, ais, onClose, onChanged }: { ai: Ai | null; ais: A
   const close = (): void => { if (look === "model") { setLook("home"); return; } onClose(); };
   const saveKey = async (e: FormEvent): Promise<void> => {
     e.preventDefault();
-    if (newKey !== null && await change("key", { key: newKey })) setNewKey(null);
+    if (newKey !== null && await change("key", { key: newKey, ...(plan === undefined ? {} : { agreed }) })) setNewKey(null);
   };
 
   const footer = look === "model" ? undefined : usable ? (
@@ -235,6 +281,8 @@ export function AiSheet({ ai, ais, onClose, onChanged }: { ai: Ai | null; ais: A
             </Part>
           )}
 
+          {ai.proof !== undefined && usable && <ProofPart ai={ai} proof={ai.proof} onChanged={onChanged} />}
+
           {ai.kind === "key" && (
             <Part title="Key">
               {newKey === null ? (
@@ -245,8 +293,9 @@ export function AiSheet({ ai, ais, onClose, onChanged }: { ai: Ai | null; ais: A
               ) : (
                 <form onSubmit={(e) => void saveKey(e)} className="flex flex-col gap-3">
                   <Field label="New key" type="password" autoComplete="off" value={newKey} onChange={(e) => setNewKey(e.target.value)} hint="It is tried with one short question. The old one stays unless the new one answers." />
+                  {plan !== undefined && <MadeThisWay plan={plan} on={agreed} onChange={setAgreed} />}
                   <div className="flex gap-2">
-                    <Button type="submit" look="primary" disabled={newKey.trim() === ""} waiting={doing === "key"}>Save it</Button>
+                    <Button type="submit" look="primary" disabled={newKey.trim() === "" || (plan !== undefined && !agreed)} waiting={doing === "key"}>Save it</Button>
                     <Button look="quiet" onClick={() => setNewKey(null)}>Cancel</Button>
                   </div>
                 </form>
@@ -267,6 +316,29 @@ export function AiSheet({ ai, ais, onClose, onChanged }: { ai: Ai | null; ais: A
   );
 }
 
+/** The owner says that the key can't cost more than the plan. */
+function MadeThisWay({ plan, on, onChange }: { plan: AiPlan; on: boolean; onChange: (on: boolean) => void }) {
+  return (
+    <label className="flex min-h-tap cursor-pointer items-start gap-3 text-md text-text">
+      <input type="checkbox" checked={on} onChange={(e) => onChange(e.target.checked)} className="mt-1 size-5 shrink-0 accent-accent" />
+      <span className="min-w-0 break-words">I have done this: {plan.key}{plan.rules.length > 0 && " I keep to the plan's own rules."}</span>
+    </label>
+  );
+}
+
+/** What a plan gives and asks, before a key is pasted. */
+function PlanFacts({ plan }: { plan: AiPlan }) {
+  return (
+    <div className="flex flex-col gap-3">
+      <dl className="flex flex-col gap-3 text-md">
+        {([["Price", plan.costs], ["What it gives", plan.gives], ["Models", plan.models]] as const).map(([name, what]) => <div key={name}><dt className="text-sm text-text-secondary">{name}</dt><dd className="break-words text-text">{what}</dd></div>)}
+      </dl>
+      {plan.rules.map((r) => <p key={r} className="break-words rounded-card border border-border bg-attention-bg px-4 py-3 text-md text-text">{r}</p>)}
+      <p className="text-sm text-text-tertiary">{planRead(plan)}{plan.page !== null && <> <TextLink href={plan.page} out>{siteWords(plan.page)}</TextLink></>}</p>
+    </div>
+  );
+}
+
 /** Add an AI with a key: choose the company, paste the key, choose a model. */
 export function AddSheet({ open, companies, onClose, onAdded, start = null }: {
   open: boolean; companies: readonly AiCompany[]; onClose: () => void; onAdded: (id: string) => void; start?: string | null;
@@ -276,20 +348,21 @@ export function AddSheet({ open, companies, onClose, onAdded, start = null }: {
   const [address, setAddress] = useState("");
   const [name, setName] = useState("");
   const [key, setKey] = useState("");
+  const [agreed, setAgreed] = useState(false);
   const [added, setAdded] = useState<{ id: string; models: string[]; prices: Record<string, AiPrice> } | null>(null);
-  useEffect(() => { if (open) { setCompany(start); setAddress(""); setName(""); setKey(""); setAdded(null); setWrong(null); } }, [open]);
+  useEffect(() => { if (open) { setCompany(start); setAddress(""); setName(""); setKey(""); setAgreed(false); setAdded(null); setWrong(null); } }, [open]);
   const chosen = companies.find((c) => c.id === company) ?? null;
   const other = company === "other";
   const close = (): void => {
     if (added !== null) { onAdded(added.id); return; }
-    if (company !== null && start === null) { setCompany(null); setKey(""); setWrong(null); return; }
+    if (company !== null && start === null) { setCompany(null); setKey(""); setAgreed(false); setWrong(null); return; }
     onClose();
   };
   const connect = async (e: FormEvent): Promise<void> => {
     e.preventDefault();
     if (doing !== null) return;
     await run("add", async () => {
-      const made = await addAi({ company: other ? null : company, key, ...(other ? { address, name } : {}) });
+      const made = await addAi({ company: other ? null : company, key, ...(other ? { address, name } : {}), ...(chosen?.plan === undefined ? {} : { agreed }) });
       setKey("");
       setAdded(made);
     });
@@ -310,11 +383,20 @@ export function AddSheet({ open, companies, onClose, onAdded, start = null }: {
         </div>
       ) : company === null ? (
         <div className="flex flex-col gap-4">
-          <ListGroup label="Companies">
-            {companies.map((c) => <ListRow key={c.id} title={c.name} leading={<AiMark ai={{ kind: "key", name: c.name }} />} trailing={CHEVRON} onClick={() => setCompany(c.id)} />)}
-            <ListRow title="Another AI" line="Any with a key and an address" leading={<AiMark ai={{ kind: "key", name: "+" }} />} trailing={CHEVRON} onClick={() => setCompany("other")} />
-          </ListGroup>
-          <p className="text-sm text-text-secondary">A key is billed for each use. If you already pay for a plan, use the plan instead.</p>
+          {companiesBy(companies).map((g) => (
+            <Part key={g.title} title={g.title}>
+              <ListGroup label={g.title}>
+                {g.all.map((c) => <ListRow key={c.id} title={c.name} line={c.plan === undefined ? undefined : c.plan.not !== null ? "Can't be used from AGNTI" : c.plan.costs} leading={<AiMark ai={{ kind: "key", name: c.name }} />} trailing={CHEVRON} onClick={() => setCompany(c.id)} />)}
+                {g.other && <ListRow title="Another AI" line="Any with a key and an address" leading={<AiMark ai={{ kind: "key", name: "+" }} />} trailing={CHEVRON} onClick={() => setCompany("other")} />}
+              </ListGroup>
+            </Part>
+          ))}
+          <p className="text-sm text-text-secondary">{PLANS_WITH_KEY}</p>
+        </div>
+      ) : chosen?.plan !== undefined && chosen.plan.not !== null ? (
+        <div className="flex flex-col gap-4">
+          <p role="alert" className="break-words text-md text-text">{chosen.plan.not}</p>
+          <PlanFacts plan={chosen.plan} />
         </div>
       ) : (
         <form onSubmit={(e) => void connect(e)} className="flex flex-col gap-4">
@@ -325,14 +407,19 @@ export function AddSheet({ open, companies, onClose, onAdded, start = null }: {
               <Field label="What to call it" value={name} maxLength={40} onChange={(e) => setName(e.target.value)} hint="Leave it empty to use the site's name." />
             </>
           )}
-          <Field label="Key" type="password" autoComplete="off" value={key} onChange={(e) => setKey(e.target.value)}
-            hint={other ? "Leave it empty if it asks for none." : undefined} />
+          {chosen?.plan !== undefined && <PlanFacts plan={chosen.plan} />}
+          {chosen?.note !== undefined && <p className="break-words text-md text-text-secondary">{chosen.note}</p>}
           {chosen !== null && (
             <TextLink href={chosen.keyPage} out>Get a key at {siteWords(chosen.keyPage)}</TextLink>
           )}
+          {chosen?.plan !== undefined && (
+            <MadeThisWay plan={chosen.plan} on={agreed} onChange={setAgreed} />
+          )}
+          <Field label="Key" type="password" autoComplete="off" value={key} onChange={(e) => setKey(e.target.value)}
+            hint={other ? "Leave it empty if it asks for none." : undefined} />
           {wrong !== null && <Wrong words={wrong} />}
-          <Button type="submit" look="primary" wide waiting={doing === "add"} disabled={other ? address.trim() === "" : key.trim() === ""}>Connect</Button>
-          <p className="text-sm text-text-secondary">{chosen?.name ?? "The company"} bills you for each use. Your notes stay private unless you say otherwise.</p>
+          <Button type="submit" look="primary" wide waiting={doing === "add"} disabled={other ? address.trim() === "" : key.trim() === "" || (chosen?.plan !== undefined && !agreed)}>Connect</Button>
+          <p className="text-sm text-text-secondary">{chosen?.plan !== undefined ? "" : `${chosen?.name ?? "The company"} bills you for each use. `}Your notes stay private unless you say otherwise.</p>
         </form>
       )}
     </Sheet>

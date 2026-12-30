@@ -10,6 +10,8 @@ import { basename, dirname, join, resolve } from "node:path";
 import { Readable } from "node:stream";
 import { createGunzip } from "node:zlib";
 import { MAX_CHANGED_FILES, MAX_OPEN, brokenBy, changeProblems, pathProblem, steersATool, tail } from "../../../shared/src/change-rules.ts";
+import { CHANGE_MOST, QUESTION, worth } from "../../../shared/src/ai-use.ts";
+import type { Took } from "../../../shared/src/ai-use.ts";
 import type { ChangedFile, CheckResult } from "../../../shared/src/change-rules.ts";
 import { Family, ask, toolEnv } from "./run.ts";
 import type { ToolSpec } from "./tools.ts";
@@ -38,11 +40,12 @@ export interface BuildAsk {
   checks: string[] | null;
   onStep: (step: BuildStep, round: number) => void;
   onTool: () => void;
+  onTook?: (took: Took) => void;
   signal: AbortSignal;
   env?: Record<string, string | undefined>;
   /** Folders of programs, where the tool keeps its closer wall. */
   closer?: string[];
-  limits?: { round?: number; check?: number };
+  limits?: { round?: number; check?: number; most?: number };
 }
 export interface BuildDone { files: ChangedFile[]; checks: CheckResult[]; words: string; rounds: number; /** Why it stopped short, when it did. */ short: string | null; problems: string[]; /** New files that are not in it, because the project leaves such names out. */ left: string[] }
 export type BuildEnd = { ok: true; done: BuildDone } | { ok: false; why: string; said?: string };
@@ -390,6 +393,7 @@ export async function build(o: BuildAsk): Promise<BuildEnd> {
     const system = buildSystem({ checks, commands: spec.wall === "own" });
     const task = `${o.earlier === null ? "" : `An earlier change is in the files already. It was made for this:\n<<<\n${o.earlier}\n>>>\n\nGo on from it. `}What is asked now:\n<<<\n${o.ask.trim()}\n>>>`;
     let again = "";
+    let left = o.limits?.most ?? CHANGE_MOST * QUESTION;
     let done: BuildDone | null = null;
     for (let round = 1; round <= MAX_ROUNDS; round++) {
       o.onStep("build", round);
@@ -400,7 +404,7 @@ export async function build(o: BuildAsk): Promise<BuildEnd> {
       const r = await ask({
         tool: o.tool, program: o.program, folders: [...new Set([...o.folders, dirname(process.execPath)])], model: o.model, system, prompt: `${task}${again}`, signal: o.signal, env: o.env,
         wall: spec.wall === "own" ? [] : o.walls.files(place, spec.keeps),
-        totalMs: o.limits?.round ?? ROUND_MS, quietMs: QUIET_MS, onPiece: (t) => { words += t; },
+        totalMs: o.limits?.round ?? ROUND_MS, quietMs: QUIET_MS, most: left, onTook: (t) => { left -= worth(t); o.onTook?.(t); }, onPiece: (t) => { words += t; },
         // What it says before it reaches for something is it thinking aloud. Its last words are the answer.
         build: { root: place, project: own, closer: o.closer, onTool: () => { words = ""; o.onTool(); } },
       });

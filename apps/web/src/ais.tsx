@@ -1,6 +1,6 @@
 // The AIs screen: who does what, the plans the owner already pays for, and any AI added with a key.
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ChevronRight, CloudOff, Hammer, MessageSquare, Plus } from "lucide-react";
+import { ChevronRight, CloudOff, Columns3, Hammer, MessageSquare, Plus } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { getAis } from "./ais-api.ts";
 import type { Ai, Ais } from "./ais-api.ts";
@@ -9,6 +9,9 @@ import {
   aiLine, aiUsable, chatLine,
 } from "./ais-model.ts";
 import { AiMark, AiStateWords, TextLink, Wrong } from "./ais-parts.tsx";
+import { UseSection } from "./ai-use.tsx";
+import { openAddress } from "./address.ts";
+import { COMPARE_LINE, COMPARE_PATH, COMPARE_TITLE } from "./compare-model.ts";
 import { AddSheet, AiSheet, ChooseSheet } from "./ais-sheets.tsx";
 import { SYSTEM_OFFLINE_BODY, SYSTEM_OFFLINE_TITLE } from "./system-model.ts";
 import { Empty, ErrorState, ListGroup, ListRow, SectionHeader, SkeletonRows, useOnline } from "./ui.tsx";
@@ -70,6 +73,7 @@ export function AisView({ ais, onChanged, first = null, stale = null }: {
         <ListGroup label={AIS_WHO}>
           <ListRow title="Everyday chat" line={chatLine(ais)} leading={icon(MessageSquare)} trailing={CHEVRON} onClick={() => setOpen({ what: "choose" })} />
           <ListRow title="Building software" line={AIS_BUILDS} leading={icon(Hammer)} />
+          <ListRow title={COMPARE_TITLE} line={COMPARE_LINE} leading={icon(Columns3)} trailing={CHEVRON} onClick={() => openAddress(COMPARE_PATH)} />
         </ListGroup>
       </section>
       <section className="flex min-w-0 flex-col">
@@ -89,6 +93,7 @@ export function AisView({ ais, onChanged, first = null, stale = null }: {
             trailing={CHEVRON} onClick={() => setOpen({ what: "add" })} />
         </ListGroup>
       </section>
+      <UseSection />
       <TextLink href={AIS_DOCS_HREF} out>{AIS_DOCS_LABEL}</TextLink>
       <ChooseSheet open={open?.what === "choose"} ais={ais} onClose={close} onChanged={onChanged} />
       <AddSheet open={open?.what === "add"} companies={ais.companies} start={open?.what === "add" ? open.company ?? null : null} onClose={close}

@@ -8,6 +8,8 @@ import { delimiter, isAbsolute, join } from "node:path";
 import { failureOf, lineReader, plain, readStatus, saidBy } from "./readers.ts";
 import type { AskFailure, SignedIn } from "./readers.ts";
 import type { ToolSpec } from "./tools.ts";
+import { worth } from "../../../shared/src/ai-use.ts";
+import type { Took } from "../../../shared/src/ai-use.ts";
 
 export const TOTAL_MS = 300_000;
 export const QUIET_MS = 120_000;
@@ -211,6 +213,10 @@ export interface AskOptions {
   /** Look things up on the web as it is now. That takes longer, so more time is given. */
   web?: boolean;
   onPiece: (text: string) => void;
+  /** What it took, each time it says so. */
+  onTook?: (took: Took) => void;
+  /** It is stopped when it has taken more than this. Only some tools say so while they work. */
+  most?: number;
   signal?: AbortSignal;
   totalMs?: number;
   quietMs?: number;
@@ -261,6 +267,7 @@ export function ask(o: AskOptions): Promise<AskResult> {
     let over: AskResult | null = null;
     let closed = false;
     let chars = 0;
+    let taken = 0;
     let errors = "";
     let buffer = "";
     let finished = false;
@@ -284,12 +291,18 @@ export function ask(o: AskOptions): Promise<AskResult> {
 
     const take = (line: string): void => {
       if (over !== null || finished) return;
-      for (const h of read(line)) {
+      const news = read(line), ends = news.some((h) => h.kind === "done");
+      for (const h of news) {
         if (h.kind === "piece") {
           const text = h.text.slice(0, MAX_ANSWER - chars);
           chars += text.length;
           if (text !== "") o.onPiece(text);
           if (chars >= MAX_ANSWER) { finished = true; settle({ ok: true }); return; }
+        } else if (h.kind === "took") {
+          o.onTook?.(h.took);
+          taken += worth(h.took);
+          // Some say it only with the end. What is finished has been paid for, and is kept.
+          if (!ends && taken > (o.most ?? Infinity)) { settle({ ok: false, why: "too-much" }); return; }
         } else if (h.kind === "searched") {
           // It was told not to. What it looked for may hold what it was given.
           if (o.web !== true) { settle({ ok: false, why: "used-a-tool" }); return; }

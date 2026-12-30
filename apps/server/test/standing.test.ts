@@ -8,8 +8,10 @@ import { standingRoute } from "../src/standing/routes.ts";
 import { activitySince } from "../src/attention/activity.ts";
 import type { Answerer, Chosen, Paid } from "../src/ais/answerer.ts";
 import type { AiStore } from "../src/ais/store.ts";
+import type { UseBook } from "../src/ais/use.ts";
+import type { ProofBook } from "../src/ais/proof.ts";
 
-function kit() {
+function kit(more: { use?: UseBook; proof?: ProofBook } = {}) {
   const box = { now: new Date(2026, 11, 29, 16, 30), say: "It is quiet." as string | Error, plan: "nothing more" as Paid, notes: true, web: true, hold: null as Promise<void> | null };
   const store = new RecordStore({ path: ":memory:", now: () => box.now.toISOString() });
   const src = store.addSource({ kind: "conversation", title: "Said in the app", content: "x" });
@@ -28,7 +30,7 @@ function kit() {
     },
   } satisfies Answerer };
   const jobs = new StandingStore(store.db, () => box.now);
-  const runner = new StandingRunner({ store, chat, jobs, named, paid: async () => box.plan, tell: (went, job) => { told.push(`${went}: ${job.title}`); opened.push(job.chatId); } });
+  const runner = new StandingRunner({ store, chat, jobs, named, ...more, paid: async () => box.plan, tell: (went, job) => { told.push(`${went}: ${job.title}`); opened.push(job.chatId); } });
   const ais = { get: () => ({ chat: "tool:strong", keyed: [], tools: { strong: { model: null, notes: true } } }) } as unknown as AiStore;
   const call = (method: string, path: string, body: Record<string, unknown> = {}) => standingRoute({ store, jobs, runner, ais, named, chat }, method, path, async (keys) => Object.keys(body).find((k) => !keys.includes(k)) ?? body) as Promise<{ status: number; body: any }>;
   const make = (more: Record<string, unknown> = {}) => call("POST", "/api/standing", { ask: "What changed at the three cafes?", every: "week", day: 1, hour: 7, minute: 0, ai: "tool:strong", ...more });
@@ -316,6 +318,7 @@ test("however often AGNTI goes down halfway, a job is asked once more and then w
   for (let h = 7; h < 20; h++) { k.box.now = new Date(2027, 0, 11, h); k.runner.tick(); await k.runner.settled(); }
   assert.equal(k.asked.length - before, 2);
   k.jobs.ran = ran;
+  k.jobs.seen(k.jobs.list()[0]!.chatId);
   k.box.now = new Date(2027, 0, 18, 7);
   k.runner.tick();
   await k.runner.settled();
@@ -394,5 +397,53 @@ test("a job that asks of something else is not told of what was kept", async () 
   const all = await again();
   assert.match(all, /KEPT SINCE[^"]*Leeds the weather/);
   assert.doesNotMatch(all, /My son/);
+  k.store.close();
+});
+
+test("a job whose answers nobody reads waits, and goes on when one is read", async () => {
+  const k = kit();
+  await k.make();
+  await k.runner.settled();
+  const week = async (n: number): Promise<void> => { k.box.now = new Date(2027, 0, 4 + 7 * n, 7); k.runner.tick(); await k.runner.settled(); };
+  await week(0); await week(1);
+  assert.equal(k.asked.length, 3);
+  await week(2); await week(3);
+  assert.equal(k.asked.length, 3);
+  const job = k.jobs.list()[0]!;
+  assert.match(job.problem!, /have not been read/);
+  assert.equal(k.told.filter((t) => t.startsWith("failed")).length, 0);
+  // The owner's own press is always done.
+  assert.equal((await k.call("POST", `/api/standing/${job.id}/run`)).status, 202);
+  await k.runner.settled();
+  assert.equal(k.asked.length, 4);
+  k.jobs.seen(k.jobs.list()[0]!.chatId);
+  await week(4);
+  assert.equal(k.asked.length, 5);
+  k.store.close();
+});
+
+test("what the owner starts is done by an AI that is not proven or is used up, and what starts by itself waits", async () => {
+  const say = { use: true, proof: false }, wait = (words: string) => ({ ok: false as const, words, waitMs: 60_000 });
+  const k = kit({
+    use: { may: () => (say.use ? { ok: true } : wait("Used up.")), counted: (by: Answerer) => by } as unknown as UseBook,
+    proof: { may: () => { if (!say.use) throw new Error("not tested when it is used up"); return say.proof ? { ok: true } : wait("Tested first."); } } as unknown as ProofBook,
+  });
+  await k.make();
+  await k.runner.settled();
+  assert.equal(k.asked.length, 1);
+  k.box.now = new Date(2027, 0, 4, 7);
+  k.runner.tick();
+  await k.runner.settled();
+  assert.deepEqual([k.asked.length, k.jobs.list()[0]!.problem, k.jobs.list()[0]!.nextRunAt], [1, "Tested first.", new Date(2027, 0, 4, 7, 1).toISOString()]);
+  say.use = false;
+  k.box.now = new Date(2027, 0, 4, 7, 1);
+  k.runner.tick();
+  await k.runner.settled();
+  assert.equal(k.jobs.list()[0]!.problem, "Used up.");
+  Object.assign(say, { use: true, proof: true });
+  k.box.now = new Date(2027, 0, 4, 7, 2);
+  k.runner.tick();
+  await k.runner.settled();
+  assert.deepEqual([k.asked.length, k.jobs.list()[0]!.problem], [2, null]);
   k.store.close();
 });

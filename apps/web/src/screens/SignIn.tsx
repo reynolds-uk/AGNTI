@@ -106,7 +106,7 @@ export function SignIn({ onDone }: {
 
   return (
     <main className="mx-auto flex min-h-full w-full max-w-form flex-col px-gutter pb-16 pt-8 lg:justify-center lg:pb-16 lg:pt-0">
-      <p className="mb-10 text-lg font-bold">AGNTI</p>
+      <p className="mb-10 flex items-center gap-3 text-lg font-bold"><img src="/icon.svg" alt="" width={36} height={36} />AGNTI</p>
       <h1 className="statement mb-8">{SIGN_IN_TITLE}</h1>
       {passkey === true && (
         <div className="flex flex-col gap-3">

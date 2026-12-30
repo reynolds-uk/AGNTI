@@ -45,6 +45,7 @@ New here? Read [Install](install.md), then [Your first day](first-day.md).
 
 - [Connect an AI](connect.md)
 - [What it works with](works-with.md)
+- [Proof, use and comparing](proof.md)
 - [What each AI may see](privacy.md)
 - [Your monthly limit](limit.md)
 - [Let another app read your notes](other-apps.md)

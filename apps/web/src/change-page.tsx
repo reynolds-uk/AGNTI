@@ -8,11 +8,12 @@ import { openAddress } from "./address.ts";
 import { FileBlock } from "./change-review.tsx";
 import { changeFiles, changeSummary } from "./change-review-model.ts";
 import { Dialog } from "./overlays.tsx";
-import { Button, ErrorState, ListGroup, Page, SectionHeader, SkeletonRows, cx, useOnline, useShowSkeleton } from "./ui.tsx";
+import { Button, ErrorState, ListGroup, Page, SectionHeader, Segmented, SkeletonRows, cx, useDesk, useOnline, useShowSkeleton } from "./ui.tsx";
 import { NewChangeSheet, failWords } from "./building.tsx";
 import { TextLink } from "./ais-parts.tsx";
+import { questionsWords } from "./ai-use-model.ts";
 import * as M from "./building-model.ts";
-import type { BuildingView, ChangeCheck, WholeChange } from "./building-model.ts";
+import type { BuildingView, ChangeCheck, PageView, WholeChange } from "./building-model.ts";
 
 function CheckRow({ check }: { check: ChangeCheck }) {
   const [open, setOpen] = useState(false);
@@ -37,6 +38,52 @@ function CheckRow({ check }: { check: ChangeCheck }) {
   );
 }
 
+const DESK_WIDE = 1280;
+/** The page itself, before anything goes in. The frame may run nothing, send nothing and lead nowhere. */
+function PageLook({ id, project }: { id: string; project: string }) {
+  const [pages, setPages] = useState<PageView[] | null>(null);
+  const [lost, setLost] = useState<string | null>(null);
+  const [at, setAt] = useState(0);
+  const [side, setSide] = useState<"before" | "after">("after");
+  const [size, setSize] = useState<"desk" | "phone">("desk");
+  const desk = useDesk();
+  const frame = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (frame.current === null) return;
+    // On a wide screen the page is drawn as wide as a real one, and made smaller to fit.
+    const at = frame.current, fit = (): void => at.style.setProperty("--page-small", String(desk && size === "desk" && at.clientWidth > 0 ? Math.min(1, at.clientWidth / DESK_WIDE) : 1));
+    fit();
+    const watch = new ResizeObserver(fit);
+    watch.observe(at);
+    return () => watch.disconnect();
+  }, [pages, desk, size]);
+  const read = (): void => { setLost(null); void api.buildingPages(id).then(setPages).catch((e: unknown) => setLost(failWords(e, "The page could not be read."))); };
+  useEffect(read, [id]);
+  const skeleton = useShowSkeleton(pages === null && lost === null);
+  const page = pages?.[at] ?? null;
+  if (lost !== null) return <ErrorState title="The page could not be shown" reason={lost} onRetry={read} />;
+  if (page === null) return skeleton ? <SkeletonRows rows={3} label="Drawing the page" /> : null;
+  const html = page[side];
+  return (
+    <div className="flex min-w-0 flex-col gap-3">
+      {pages!.length > 1 && <Segmented label="Which page" value={String(at)} onChange={(v) => setAt(Number(v))} options={pages!.map((p, i) => ({ value: String(i), label: M.pageName(p.path) }))} />}
+      <div className="flex flex-wrap gap-3">
+        <Segmented label="Which version" value={side} onChange={setSide} options={[{ value: "before", label: "As it is now" }, { value: "after", label: "With the change" }]} />
+        {desk && <Segmented label="How wide" value={size} onChange={setSize} options={[{ value: "desk", label: "Desk" }, { value: "phone", label: "Phone" }]} />}
+      </div>
+      <div ref={frame} className="min-w-0">
+        {html === null ? <p className="rounded-card border border-border px-4 py-6 text-md text-text-secondary">{side === "before" ? "This page is new." : "This page is taken away, or is too large to show here."}</p> : (
+          <div className={cx("h-[75dvh] overflow-hidden rounded-card border border-border page-look", desk && size === "phone" && "page-look-phone")}>
+            <iframe key={`${at}${side}`} title={`${M.pageName(page.path)} of ${project}, ${side === "before" ? "as it is now" : "with the change"}`} sandbox="" referrerPolicy="no-referrer" srcDoc={html}
+              className="block border-0" />
+          </div>
+        )}
+      </div>
+      <p className="text-sm text-text-secondary">{M.PAGE_NOTE}</p>
+    </div>
+  );
+}
+
 type Asking = "put-in" | "throw-away" | null;
 
 export function ChangePage({ id }: { id: string }) {
@@ -48,10 +95,11 @@ export function ChangePage({ id }: { id: string }) {
   const [asking, setAsking] = useState<Asking>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
+  const [looking, setLooking] = useState(false);
   const live = useRef(true);
   useEffect(() => { live.current = true; return () => { live.current = false; }; }, []);
   const look = (): void => { void api.buildingOne(id).then((c) => { if (live.current) { setChange(c); setLost(null); } }).catch((e: unknown) => { if (live.current) setLost(failWords(e, "The change could not be read.")); }); };
-  useEffect(() => { setChange(null); setFailed(null); setLost(null); }, [id]);
+  useEffect(() => { setChange(null); setFailed(null); setLost(null); setLooking(false); }, [id]);
   // Also with the line down: what is on the screen stays, and an empty page says why it is empty.
   useEffect(look, [id, online]);
   const working = change?.state === "working";
@@ -76,7 +124,8 @@ export function ChangePage({ id }: { id: string }) {
   const goOn = (how: "on" | "again"): void => { setFailed(null); void api.building().then((v) => { setView(v); setMore(how); }).catch((e: unknown) => setFailed(failWords(e, "It could not be opened. Try again."))); };
   /** One that goes on from another starts there again, but not when the code has moved on: then all of it is made anew. */
   const back = more === "on" ? change : change.earlier?.there === true && !change.behind ? { id: change.earlier.id, project: change.project } : null;
-  const verdict = M.checksWords(change.checks);
+  const byEye = change.checks.length === 0 && change.pages > 0;
+  const verdict = byEye ? { bad: false, words: M.LOOK_FIRST } : M.checksWords(change.checks);
   const ready = change.state === "ready";
   const place = `the ${change.branch} branch of ${change.repo}`;
   const files = change.diff === null ? [] : changeFiles(change.diff);
@@ -99,6 +148,11 @@ export function ChangePage({ id }: { id: string }) {
               {change.words !== "" && <p className="whitespace-pre-wrap break-words text-md text-text">{change.words}</p>}
             </div>
           )}
+          {!working && change.pages > 0 && (
+            <section aria-label="The page" className="flex min-w-0 flex-col gap-3">
+              {looking ? <PageLook id={change.id} project={change.project?.name ?? change.repo} /> : <div className="flex"><Button look="secondary" onClick={() => setLooking(true)}>{M.SEE_PAGE}</Button></div>}
+            </section>
+          )}
           {change.state === "nothing" && change.words === "" && <p className="text-lg text-text">{change.aiName} changed nothing and did not say why.</p>}
           {change.state === "stopped" && change.problem === null && <p className="text-lg text-text">You stopped it, and nothing was kept.</p>}
           {(change.state === "failed" || change.state === "stopped") && <div className="flex"><Button disabled={!online} why={why} onClick={() => goOn("again")}>Ask again</Button></div>}
@@ -109,7 +163,7 @@ export function ChangePage({ id }: { id: string }) {
             <div className="flex flex-col gap-4">
               {change.problems.length > 0 ? (
                 <div role="alert" className="flex flex-col gap-1 text-md text-danger"><p>It may not be put in as it is:</p><ul className="list-disc pl-5">{change.problems.map((p) => <li key={p} className="whitespace-pre-wrap break-words">{p}</li>)}</ul></div>
-              ) : <p className={cx("text-md font-medium", verdict.bad ? "text-danger" : "text-text")}>{verdict.words}{M.untried(change.checks) && <span className="mt-2 block font-normal text-text-secondary">{M.UNTRIED}</span>}</p>}
+              ) : <p className={cx("text-md font-medium", verdict.bad ? "text-danger" : "text-text")}>{verdict.words}{!byEye && M.untried(change.checks) && <span className="mt-2 block font-normal text-text-secondary">{M.UNTRIED}</span>}</p>}
               {change.behind && failed === null && <p className="text-md text-text">The code has changed there since this was made, so it can't go straight in.</p>}
               <div className="flex flex-wrap gap-2">
                 {change.behind && <Button disabled={!online} why={why} onClick={() => goOn("again")}>Ask again on the newest code</Button>}
@@ -137,6 +191,7 @@ export function ChangePage({ id }: { id: string }) {
             <SectionHeader title="What you asked for" />
             {change.earlier !== null && <p className="whitespace-pre-wrap break-words text-md text-text-secondary">{change.earlier.ask}</p>}
             <p className="whitespace-pre-wrap break-words text-md text-text">{change.ask}</p>
+            {change.took > 0 && <p className="text-sm text-text-secondary">It took about as much of {change.aiName} as {questionsWords(change.took)} to Chat.</p>}
           </section>
         </div>
       </Page>

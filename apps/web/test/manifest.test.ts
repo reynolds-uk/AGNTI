@@ -41,6 +41,8 @@ test("the web app manifest has every field the home screen needs", () => {
   assert.equal(manifest.display, "standalone");
   assert.deepEqual(manifest.icons, [
     { src: "/icon.svg", sizes: "any", type: "image/svg+xml", purpose: "any" },
+    { src: "/icon-512.png", sizes: "512x512", type: "image/png", purpose: "any" },
+    { src: "/icon-maskable-512.png", sizes: "512x512", type: "image/png", purpose: "maskable" },
   ]);
 });
 

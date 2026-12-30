@@ -17,7 +17,7 @@ An AI that thinks at length can cost more than AGNTI could work out before. Then
 | | |
 |---|---|
 | **Counts** | Every question to an AI with a key: Chat, project summaries and standing jobs |
-| **Doesn't** | Plans you already pay for, an address on your own computer, and what you do outside AGNTI with the same key |
+| **Doesn't** | Plans you already pay for, which have [a share for each day](proof.md#use) instead, an address on your own computer, and what you do outside AGNTI with the same key |
 
 A company's own tool that is signed in with a key, not a plan, isn't asked at all: AGNTI could not stop what it costs. A program on your own computer that passes questions on to a paid service isn't counted, because AGNTI can't see that it does.
 

@@ -51,6 +51,7 @@ export type PaletteCommandId =
   | "new-job"
   | "search"
   | "account"
+  | "compare"
   | "marked-wrong"
   | "system"
   | `system-${SystemDoorKey}`
@@ -68,6 +69,7 @@ export type PaletteAction =
   | { type: "new-job" }
   | { type: "search"; query: string }
   | { type: "account" }
+  | { type: "compare" }
   | { type: "marked-wrong" }
   | { type: "system"; section?: SystemDoorKey }
   | { type: "setting"; name: string }
@@ -174,6 +176,13 @@ export const PALETTE_COMMANDS: readonly PaletteCommand[] = [
     detail: "Settings and theme",
     keywords: ["account", "open account", "settings", "setting", "theme", "light", "dark", "profile", "sign out", "face id", "passkey", "preferences"],
     action: { type: "account" },
+  },
+  {
+    id: "compare",
+    label: "Compare AIs",
+    detail: "The same work for several",
+    keywords: ["compare ais", "compare", "comparison", "several ais", "best answer", "second opinion", "which ai", "test models", "battle", "shoot-out"],
+    action: { type: "compare" },
   },
   {
     id: "marked-wrong",
@@ -447,6 +456,7 @@ function copyAction(action: PaletteAction): PaletteAction {
     case "new-job": return { type: "new-job" };
     case "search": return { type: "search", query: action.query };
     case "account": return { type: "account" };
+    case "compare": return { type: "compare" };
     case "marked-wrong": return { type: "marked-wrong" };
     case "system": return action.section === undefined ? { type: "system" } : { type: "system", section: action.section };
     case "setting": return { type: "setting", name: action.name };

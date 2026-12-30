@@ -2,6 +2,7 @@
 import type { Tab } from "./frame-model.ts";
 import { parseWorkFocus } from "./work-focus-model.ts";
 import { readBuildLink } from "./building-model.ts";
+import { readCompareLink } from "./compare-model.ts";
 import { CALENDAR_PATH } from "./calendar-model.ts";
 import { MAIL_PATH } from "./mail-model.ts";
 import { readProjectPageId, readProjectPageLink } from "./project-page-model.ts";
@@ -62,6 +63,7 @@ export function routeFromAddress(address: unknown): Route {
   if (readChatLink(address) !== null) return { kind: "tab", tab: "chat", path: address };
   if (isCalendarLink(address) || isMailLink(address)) return { kind: "tab", tab: "today", path: address };
   if (readBuildLink(address) !== null) return { kind: "tab", tab: "work", path: address };
+  if (readCompareLink(address) !== null) return { kind: "tab", tab: "work", path: address };
   if (parseWorkFocus(address) !== null) {
     return { kind: "tab", tab: "work", path: address };
   }

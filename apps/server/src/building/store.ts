@@ -9,6 +9,7 @@ import type { Diff } from "../../../../packages/shared/src/line-diff.ts";
 import { readPrivate, writePrivate } from "../ais/store.ts";
 import { isBranch, readRepo } from "./adapters/code-host.ts";
 import type { Tried } from "./adapters/code-host.ts";
+import type { PageView } from "./page.ts";
 
 export interface CodeOf { repo: string; branch: string; private: boolean; /** The owner's own checks; null for the ones the project names itself. */ checks: string[] | null }
 
@@ -22,6 +23,10 @@ export interface Change {
   problems: string[];
   /** New files that were left out of it, because the project leaves such names out. */
   left: string[];
+  /** About as many questions as this took of the plan. */
+  took?: number;
+  /** How many of its pages can be looked at. */
+  pages?: number;
   /** Why it failed or stopped short. */
   problem: string | null;
   url: string | null; seen: boolean;
@@ -94,9 +99,16 @@ export class BuildStore {
     const made = { id: randomUUID(), ...c };
     this.keep(made);
     // The oldest that are over with go first. One that waits for the owner stays.
-    for (const old of this.list().filter((x) => x.state !== "ready" && x.state !== "working").slice(KEEP)) { this.changes.delete(old.id); rmSync(join(this.dir, `${old.id}.json`), { force: true }); }
+    for (const old of this.list().filter((x) => x.state !== "ready" && x.state !== "working").slice(KEEP)) { this.changes.delete(old.id); rmSync(join(this.dir, `${old.id}.json`), { force: true }); this.dropPages(old.id); }
     return made;
   }
+  /** Its pages as they were and as they would be, in a file of their own: they are large, and read only when they are looked at. */
+  keepPages(id: string, pages: readonly PageView[]): void { writePrivate(this.pagesFile(id), JSON.stringify(pages)); }
+  pages(id: string): PageView[] | null {
+    try { const v: unknown = JSON.parse(readPrivate(this.pagesFile(id), MAX_FILE)); return Array.isArray(v) ? v as PageView[] : null; } catch { return null; }
+  }
+  dropPages(id: string): void { rmSync(this.pagesFile(id), { force: true }); }
+  private pagesFile(id: string): string { return join(this.dir, `${id}.pages`); }
   /** Keeps it as it now is. */
   keep(c: Change): void { this.changes.set(c.id, c); writePrivate(join(this.dir, `${c.id}.json`), JSON.stringify(c)); }
 }

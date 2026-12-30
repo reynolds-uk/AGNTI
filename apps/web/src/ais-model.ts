@@ -1,5 +1,6 @@
 // The words of the AIs screen: which AI answers, what each one costs, and what each may see. No React here.
-import type { Ai, AiPrice, Ais, AiTried } from "./ais-api.ts";
+import type { Ai, AiCompany, AiPlan, AiPrice, AiProof, Ais, AiTried } from "./ais-api.ts";
+import { theDay } from "./dates.ts";
 import { guide } from "./guide.ts";
 
 export const AIS_TITLE = "Your AIs";
@@ -12,7 +13,7 @@ export const AIS_WHO = "Who does what";
 export const AIS_PLANS = "Plans you already pay for";
 export const AIS_KEYS = "With a key";
 export const AIS_ADD = "Add an AI with a key";
-export const AIS_ADD_LINE = "From a company, or any other address";
+export const AIS_ADD_LINE = "A plan, a company, or any other address";
 export const AIS_BUILDS = "You choose one for each change, on Work";
 export const AIS_DAMAGED = "The list of your AIs can't be read, so nothing here can be changed. The guide says how to mend it.";
 export const AIS_DOOR: Record<"closed" | "not-set-up", string> = {
@@ -43,6 +44,7 @@ export function aiUsable(ai: Ai): boolean { return ai.state === "ready" || ai.st
 /** Under an AI's name in a list. The list's own heading already says whose computer or whose plan it is. */
 export function aiLine(ai: Ai): string {
   if (ai.kind === "local") return ai.model === null ? "Free" : `Free, ${ai.model}`;
+  if (ai.kind === "key" && ai.billed === "plan") return ai.model === null ? "On your plan" : `On your plan, ${ai.model}`;
   if (ai.kind === "tool" && ai.billed === "use") return `${ai.by}, billed for each use`;
   return ai.by;
 }
@@ -68,12 +70,39 @@ export const LOCAL_AI_NAME = "Local AI";
 
 export function costSentence(ai: Ai): string {
   if (ai.billed === "free") return "Free, unless you set it up to pass questions on. AGNTI asks it on your own computer and nowhere else.";
+  if (ai.billed === "plan" && ai.kind === "key") return "Uses the plan you pay for by the month.";
   if (ai.billed === "use") return ai.kind === "tool"
     ? `Signed in with a key, so ${ai.by} bills you for each use.`
     : `Billed for each use by ${ai.by}. AGNTI stops asking it when your monthly limit is reached.`;
   if (ai.kind === "tool") return `Uses the plan you already pay ${ai.by} for, through the company's own tool.`;
   return "AGNTI asks it on your own computer. Whether it passes your words on is up to what runs there.";
 }
+
+export const PLANS_WITH_KEY = "In the order of the alphabet: AGNTI favours none of them, and trusts each only as far as it has shown.";
+/** The plans and the ones paid by use, apart. */
+export function companiesBy(all: readonly AiCompany[]): { title: string; all: AiCompany[]; other: boolean }[] {
+  const plans = all.filter((c) => c.plan !== undefined), use = all.filter((c) => c.plan === undefined);
+  return [...(plans.length > 0 ? [{ title: "Plans, paid by the month", all: plans, other: false }] : []), { title: "Paid by use", all: use, other: true }];
+}
+export function planRead(plan: AiPlan): string {
+  const d = new Date(`${plan.read}T12:00:00`);
+  return `${Number.isNaN(d.getTime()) ? "Read" : `Read on ${theDay(d)}`} on the company's own pages, which may have changed.`;
+}
+
+export const PROOF_TITLE = "Working by itself";
+export const PROOF_WHAT = "Every AI takes the same short test on made-up notes before it does a standing job or writes a summary with nobody watching. What you ask it yourself is never held back.";
+export function proofWords(ai: Pick<Ai, "name" | "model">, p: AiProof): string {
+  const right = p.tests.filter((t) => t.ok).length, all = p.tests.length, of = ai.model === null ? "" : ` with ${ai.model}`;
+  switch (p.state) {
+    case "none": return `Not proven yet${of}.`;
+    case "testing": return `Being tested: ${p.did} of ${p.of} answered.`;
+    case "proven": return `Proven${of}: ${right} of ${all} right.`;
+    case "failed": return `Did not pass${of}: ${right} of ${all} right, so it does nothing by itself.`;
+    case "allowed": return `Did not pass${of}: ${right} of ${all} right. You let it work by itself anyway.`;
+  }
+}
+/** What the owner's own choices said, when the names were hidden. */
+export const blindWords = (p: AiProof): string | null => (p.picks === null || p.picks.of === 0 ? null : `When you compared AIs without seeing the names, you chose its answer ${p.picks.won} of ${p.picks.of} ${p.picks.of === 1 ? "time" : "times"}.`);
 
 export function triedWords(tried: AiTried): string {
   if (!tried.ok) return tried.words;

@@ -7,8 +7,9 @@ AGNTI is a layer over other people's work. It keeps your notes, the rules and th
 | | Which |
 |---|---|
 | **Plans you pay for** | ChatGPT, Claude, Google AI, OpenCode Go |
+| **Plans that come with a key** | NanoGPT Pro, Ollama Pro or Max, Synthetic, Vercel Token Pass |
 | **Companies, with a key** | OpenAI, Anthropic, Google, Mistral |
-| **Many companies, with one key** | OpenRouter |
+| **Many companies, with one key** | Kilo, OpenRouter |
 | **Anything else with a key** | Any address that speaks the common chat format (`/chat/completions`) |
 | **On your own computer** | Ollama, or any model server with the same kind of address |
 

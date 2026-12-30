@@ -122,6 +122,20 @@ test("the Home Screen has a picture an iPhone can draw, and the clock over the a
   assert.deepEqual([bytes.readUInt32BE(16), bytes.readUInt32BE(20), bytes[25]], [180, 180, 2], "180 px, and no part of it see-through");
 });
 
+test("the app opens on its own picture on every size of iPhone, by day and by night, and with nothing else on the page", () => {
+  const html = readFileSync(new URL("../index.html", import.meta.url), "utf8");
+  const links = [...html.matchAll(/media="\(device-width: (\d+)px\) and \(device-height: (\d+)px\) and \(-webkit-device-pixel-ratio: (\d)\) and \(orientation: portrait\) and \(prefers-color-scheme: (light|dark)\)" href="\/(open\/[^"]+)"/g)];
+  assert.equal(links.length, html.match(/apple-touch-startup-image/g)?.length);
+  for (const [, w, h, scale, theme, file] of links) {
+    const bytes = readFileSync(new URL(`../public/${file}`, import.meta.url));
+    // One that is a pixel out is not shown at all.
+    assert.deepEqual([bytes.readUInt32BE(16), bytes.readUInt32BE(20)], [Number(w) * Number(scale), Number(h) * Number(scale)], file);
+    assert.ok(links.some((l) => l[1] === w && l[2] === h && l[3] === scale && l[4] !== theme), file);
+  }
+  const drawing = (s: string): string[] => [...s.matchAll(/ d="([^"]+)"/g)].map((m) => m[1]!);
+  assert.deepEqual(drawing(html), drawing(readFileSync(new URL("../public/icon.svg", import.meta.url), "utf8")), "one drawing, in both places");
+});
+
 test("the question box is given the focus within the press, and hover colours only where something hovers", () => {
   assert.match(read("App.tsx"), /comes later\.\n {4}fill\(\);/);
   const css = read("styles.css");

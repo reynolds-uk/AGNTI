@@ -3,6 +3,8 @@ import { isAbsolute } from "node:path";
 import { MIN_PASSWORD, callProof, doorProof, isNonce, newNonce, same } from "../../../../packages/engines/src/ai-door/proof.ts";
 import { TOOLS } from "../../../../packages/engines/src/ai-door/tools.ts";
 import type { ChangedFile } from "../../../../packages/shared/src/change-rules.ts";
+import { readTook } from "../../../../packages/shared/src/ai-use.ts";
+import type { Took } from "../../../../packages/shared/src/ai-use.ts";
 import { readPrivate } from "./store.ts";
 
 export interface DoorTool {
@@ -12,7 +14,7 @@ export interface DoorTool {
   builds: boolean; buildsNot: string | null;
   signIn: { how: "code" } | { how: "command"; command: string };
 }
-export type BuildEvent = { kind: "step"; step: string; round: number } | { kind: "did" } | { kind: "done"; result: unknown };
+export type BuildEvent = { kind: "took"; took: Took } | { kind: "step"; step: string; round: number } | { kind: "did" } | { kind: "done"; result: unknown };
 export type DoorState = { state: "not-set-up" } | { state: "closed" } | { state: "open"; tools: DoorTool[] };
 
 // One tool can take 15 seconds to say whether it is signed in, and 9 to name its models.
@@ -124,10 +126,11 @@ export class DoorClient {
     } finally { void reader.cancel().catch(() => {}); }
   }
 
-  async *ask(o: { tool: string; model: string | null; system: string; prompt: string; pictures?: { type: string; data: string }[]; web?: boolean }, signal: AbortSignal): AsyncGenerator<string> {
+  async *ask(o: { tool: string; model: string | null; system: string; prompt: string; pictures?: { type: string; data: string }[]; web?: boolean }, signal: AbortSignal, onTook?: (took: Took) => void): AsyncGenerator<string> {
     for await (const e of this.lines("/v1/ask", o, signal)) {
       if (e.done === true) return;
       if (typeof e.piece === "string") yield e.piece;
+      else { const took = readTook(e.took); if (took !== null) onTook?.(took); }
     }
   }
 
@@ -137,6 +140,7 @@ export class DoorClient {
       if (isObj(e.done)) { yield { kind: "done", result: e.done }; return; }
       if (typeof e.step === "string") yield { kind: "step", step: e.step.slice(0, 20), round: typeof e.round === "number" ? e.round : 0 };
       else if (e.did === true) yield { kind: "did" };
+      else { const took = readTook(e.took); if (took !== null) yield { kind: "took", took }; }
     }
   }
 

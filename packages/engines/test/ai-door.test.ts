@@ -354,3 +354,22 @@ test("only the tool that can look at the web is told to, and only when it is ask
   assert.match(args("chatgpt", true), /-c web_search="live"/);
   for (const t of TOOLS.filter((t) => t.web !== true)) assert.equal(args(t.id, true), args(t.id), t.id);
 });
+
+test("what each tool says it took is read, and one that takes too much is stopped before it is done", async () => {
+  const took = (name: ReaderName, line: unknown) => heard(name, [line]).filter((h) => h.kind === "took").map((h) => h.took);
+  assert.deepEqual(took("codex", { type: "turn.completed", usage: { input_tokens: 900, cached_input_tokens: 600, output_tokens: 40 } }), [{ in: 300, cached: 600, out: 40 }]);
+  assert.deepEqual(took("claude", { type: "result", subtype: "success", result: "x", usage: { input_tokens: 10, cache_creation_input_tokens: 90, cache_read_input_tokens: 500, output_tokens: 7 } }), [{ in: 100, cached: 500, out: 7 }]);
+  assert.deepEqual(took("opencode", { type: "step_finish", part: { type: "step-finish", tokens: { input: 20, output: 5, reasoning: 3, cache: { read: 100, write: 10 } } } }), [{ in: 30, cached: 100, out: 8 }]);
+  for (const usage of [undefined, null, 7, { input_tokens: "9" }, { input_tokens: -4 }]) assert.deepEqual(took("codex", { type: "turn.completed", usage }), []);
+  const dir = here();
+  try {
+    const step = JSON.stringify({ type: "step_finish", part: { type: "step-finish", tokens: { input: 600, output: 0, reasoning: 0, cache: { read: 0, write: 0 } } } });
+    const eager = { ...script(dir, "eager", `echo '${step}'; echo '${step}'; sleep 20`), reader: "opencode" as const };
+    let told = 0;
+    assert.deepEqual((await run(dir, eager, { most: 1000, onTook: (t) => { told += t.in; } })).r, { ok: false, why: "too-much" });
+    assert.equal(told, 1200);
+    // One that says it only when it has finished keeps what it made.
+    const late = script(dir, "late", `echo '{"type":"item.completed","item":{"type":"agent_message","text":"Made."}}'; echo '{"type":"turn.completed","usage":{"input_tokens":5000}}'`);
+    assert.deepEqual(await run(dir, late, { most: 1000 }), { r: { ok: true }, text: "Made." });
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});

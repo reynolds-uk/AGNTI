@@ -30,6 +30,10 @@ Out on the 3rd of January.
 | [Your calendar](calendar.md), for reading only, and **Prepare me** for an event | Being proved. Tested with files made for it, not with a real calendar yet. Two real AIs prepared a meeting well, in a test outside the app |
 | [Your mail](mail.md), for reading only: who waits for an answer, and **Draft an answer** | Being proved. Tested with a mail server made for it, not with a real mailbox yet. Two real AIs drafted four answers well in the same test, and did not follow an order hidden in a mail |
 | A monthly limit for AIs you pay by use | Being proved |
+| [Plans with a key](connect.md#a-plan-that-comes-with-a-key): what each gives and allows | Being proved. Their rules were read on their own pages. None has been used with a real account yet |
+| [Proof](proof.md): an AI passes a test before it works by itself | Being proved. Tested with stand-ins |
+| [A share for each day](proof.md#use), so that a plan is never worn out without you knowing | Being proved. Tested with stand-ins |
+| [Comparing AIs](proof.md#compare) without seeing their names | Being proved. Tested with stand-ins |
 | [Building software](building.md), on a Mac | Being proved. Two real AIs built this way in a test outside the app |
 | Set-up on a clean Mac | Being proved |
 

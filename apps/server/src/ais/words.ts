@@ -1,5 +1,6 @@
 // What went wrong with an AI, in words for the owner. What a company's server says to a key is never shown, because it may
 // repeat a part of that key. What a company's own tool says is, once the door has taken out what could be private.
+import { CHANGE_MOST } from "../../../../packages/shared/src/ai-use.ts";
 import { ModelError } from "../model/client.ts";
 import { DoorError } from "./door-client.ts";
 import { OverLimit } from "./meter.ts";
@@ -8,6 +9,7 @@ const DOOR: Record<string, (name: string) => string> = {
   "signed-out": (n) => `${n} is not signed in. Sign in under Your AIs.`,
   "free-used": (n) => `${n} is not signed in to your plan. It used the small free allowance it gives everybody, and that has run out. Sign in under Your AIs.`,
   limit: (n) => `${n} says a limit has been reached. Try again later, or pick another AI under Your AIs.`,
+  "too-much": (n) => `${n} had taken as much of your plan as ${CHANGE_MOST} questions and was not done, so it was stopped. Ask for a smaller change, or part of it.`,
   model: (n) => `${n} does not offer that model on your plan. Pick another under Your AIs.`,
   "needs-model": (n) => `Choose one of the models of your ${n} plan under Your AIs. Without one, its tool would use a free model, and those may keep what you type.`,
   "used-a-tool": (n) => `${n} tried to do something on the computer instead of answering, so it was stopped.`,
@@ -24,6 +26,11 @@ export const UNFINISHED = {
   held: (name: string): string => `${name}'s own filter held its answer back. Ask in other words, or ask another AI.`,
 };
 
+/** Whether a company answers that what was paid for is used up. Some say so where others say that a key is wrong. */
+export function usedUp(e: unknown): e is ModelError {
+  return e instanceof ModelError && (e.status === 429 || e.status === 402 || (e.status === 403 && /no_providers_available|used up|credit|quota|usage limit/i.test(e.detail)));
+}
+
 export function failureWords(e: unknown, name: string): string {
   if (e instanceof DoorError) {
     const words = (DOOR[e.why] ?? ((n: string) => `${n} could not answer.`))(name);
@@ -35,6 +42,7 @@ export function failureWords(e: unknown, name: string): string {
     if (e.kind === "timeout") return `${name} took too long to answer.`;
     if (e.kind === "unreachable") return `${name} could not be reached.`;
     if (e.kind === "bad-reply") return `${name}'s answer could not be read.`;
+    if (usedUp(e) && e.status !== 429) return `${name} says that what your plan or credit gives is used up. Try again later, or pick another AI under Your AIs.`;
     if (e.status === 401 || e.status === 403) return `${name} refused the key.`;
     if (e.status === 402) return `${name} says there is no credit left.`;
     if (e.status === 404) return `${name} does not know that model, or the address is wrong.`;

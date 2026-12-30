@@ -8,8 +8,10 @@ export interface ChangeRow {
 }
 export interface ChangeCheck { name: string; passed: boolean; before: boolean | null; timedOut: boolean; output: string }
 export interface WholeChange extends ChangeRow {
-  ask: string; earlier: { id: string; ask: string; there: boolean } | null; branch: string; checks: ChangeCheck[]; words: string; problems: string[]; left: string[]; diff: ParsedDiff | null; url: string | null; /** The code has moved on since, so it can't go straight in. */ behind: boolean;
+  ask: string; earlier: { id: string; ask: string; there: boolean } | null; branch: string; checks: ChangeCheck[]; words: string; problems: string[]; left: string[]; diff: ParsedDiff | null; url: string | null; /** The code has moved on since, so it can't go straight in. */ behind: boolean; /** About as many questions as it took of the plan. */ took: number; /** How many of its pages can be looked at. */ pages: number;
 }
+/** A page of the project, whole in itself, as it was and as it would be. */
+export interface PageView { path: string; before: string | null; after: string | null }
 export interface Builder { id: string; name: string; company: string; model: string | null; why: string | null }
 export interface ProjectCode { project: { id: number; name: string }; repo: string; branch: string; private: boolean; checks: string[] | null }
 export interface BuildingView {
@@ -61,8 +63,19 @@ export function parseChange(v: unknown): WholeChange | null {
   if (r === null) return null;
   const earlier = isObj(c.earlier) && text(c.earlier.id) ? { id: String(c.earlier.id), ask: text(c.earlier.ask) ?? "", there: c.earlier.there === true } : null;
   const checks = (Array.isArray(c.checks) ? c.checks : []).flatMap((k) => (isObj(k) && text(k.name) ? [{ name: String(k.name), passed: k.passed === true, before: typeof k.before === "boolean" ? k.before : null, timedOut: k.timedOut === true, output: text(k.output) ?? "" }] : []));
-  return { ...r, ask: text(c.ask) ?? "", earlier, branch: text(c.branch) ?? "main", checks, words: text(c.words) ?? "", problems: strings(c.problems), left: strings(c.left), diff: readDiff(c.diff), url: web(c.url), behind: c.behind === true };
+  return { ...r, ask: text(c.ask) ?? "", earlier, branch: text(c.branch) ?? "main", checks, words: text(c.words) ?? "", problems: strings(c.problems), left: strings(c.left), diff: readDiff(c.diff), url: web(c.url), behind: c.behind === true, took: whole(c.took), pages: whole(c.pages) };
 }
+
+export function parsePages(v: unknown): PageView[] | null {
+  if (!isObj(v) || !Array.isArray(v.pages)) return null;
+  return v.pages.flatMap((p) => (isObj(p) && text(p.path) !== null ? [{ path: String(p.path), before: text(p.before), after: text(p.after) }] : []));
+}
+/** A plain page has nothing to try it out but the eye. */
+export const LOOK_FIRST = "This project has no checks that AGNTI can run, so look at the page before you put it in.";
+export const SEE_PAGE = "See the page";
+export const PAGE_NOTE = "Drawn on your own computer from the files of the project. Its links, forms and scripts don't work here, and nothing from other sites is shown.";
+/** "Home" says more than index.html. */
+export const pageName = (path: string): string => (/^(?:public\/|site\/|docs\/)?index\.html?$/i.test(path) ? "Home" : path.replace(/^public\//, "").replace(/\.html?$/i, "").replace(/[-_]+/g, " ").replace(/^./, (c) => c.toUpperCase()));
 
 export const readBuildLink = (address: string): string | null => /^\/build\/([0-9a-f-]{36})$/.exec(address)?.[1] ?? null;
 

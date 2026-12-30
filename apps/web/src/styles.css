@@ -319,6 +319,13 @@ html[data-keyboard]:not(:has(dialog[open])) .page-composer { padding-bottom: cal
 html[data-keyboard] .sheet { bottom: var(--keyboard); max-height: calc(var(--keyboard-free) - 8px); }
 html[data-keyboard] .sheet-foot { padding-bottom: 16px; }
 
+/* Before the app is there. The marker is drawn across once, and only where movement is welcome. */
+.opening { position: fixed; inset: 0; display: grid; place-items: center; background: var(--canvas); }
+@media (prefers-reduced-motion: no-preference) {
+  .opening-mark { transform-box: view-box; transform-origin: 22px 0; animation: marker 420ms 120ms cubic-bezier(0.2, 0.7, 0.2, 1) backwards; }
+  @keyframes marker { from { transform: scaleX(0); } }
+}
+
 /* Only Safari on an iPhone or iPad, and the browsers that are Safari inside. */
 @supports (-webkit-touch-callout: none) {
   /* A finger on a sheet, or beside it, would move the page behind it. */
@@ -328,3 +335,8 @@ html[data-keyboard] .sheet-foot { padding-bottom: 16px; }
   /* A long press is no wish to copy the word on a button. */
   :is(.btn, .answer-action, .tab-bar button) { -webkit-user-select: none; user-select: none; }
 }
+
+/* A page of somebody's own site, looked at before a change goes in. A browser gives a page without a colour of its own white paper, in the dark too. */
+.page-look { background: white; }
+.page-look iframe { width: calc(100% / var(--page-small, 1)); height: calc(100% / var(--page-small, 1)); max-width: none; transform: scale(var(--page-small, 1)); transform-origin: top left; }
+.page-look-phone { max-width: 24.5rem; }

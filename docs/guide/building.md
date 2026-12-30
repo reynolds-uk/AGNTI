@@ -12,7 +12,7 @@ You need three things, and AGNTI asks for the last two when they are missing:
 
 The key is kept in a file on your own computer that only you can read. It is sent to GitHub and nowhere else. AGNTI tries it before any work begins, so you find out at once when it has run out or may only read.
 
-For the first one, choose a small change to words or a colour, in a project that uses npm and has a check or two.
+For the first one, choose a small change to words or a colour, in a project that uses npm and has a check or two, or on a site of plain pages, which you can look at first.
 
 ## Ask for a change
 
@@ -28,6 +28,7 @@ The page of a change says:
 
 - **What is different**, in plain words from the AI that made it.
 - **Whether your checks pass.** A check that failed before the change is told apart from one the change broke.
+- **The page itself**, for a site of plain pages (HTML files that need no building). Press **See the page** to look at it as it is now and with the change, on a desk's width and a phone's. It is drawn on your own computer. Its links, forms and scripts don't work there, and nothing from other sites is shown.
 - **The code**, line by line, if you want to read it.
 
 Then choose:
@@ -57,7 +58,7 @@ What the checks say goes back to the AI, which gets three tries.
 
 A check gets ten minutes. One that never ends, because it keeps watching the files, is not run a second time. Name one that ends.
 
-Where no check can run, the page says that nothing has tried the change out. You can still put it in.
+Where no check can run, the page says that nothing has tried the change out. A site of plain pages often has none: look at the page instead. You can still put it in.
 
 ## When something is in the way
 

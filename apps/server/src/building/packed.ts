@@ -5,7 +5,7 @@ import { MAX_OPEN } from "../../../../packages/shared/src/change-rules.ts";
 
 const BLOCK = 512;
 
-export interface PackedFile { mode: "100644" | "100755"; text: string | null }
+export interface PackedFile { mode: "100644" | "100755"; text: string | null; /** Its bytes, for one that is not text. */ bytes: Buffer | null }
 
 const word = (b: Buffer): string => { const end = b.indexOf(0); return b.subarray(0, end === -1 ? b.length : end).toString("utf8"); };
 
@@ -44,7 +44,7 @@ export function packedFiles(packed: Buffer, want: (path: string) => boolean): Ma
     if (path === "" || !want(path)) continue;
     let text: string | null = null;
     try { text = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(body); } catch { /* not a text file */ }
-    out.set(path, { mode: (Number.parseInt(word(head.subarray(100, 108)).trim() || "0", 8) & 0o100) !== 0 ? "100755" : "100644", text });
+    out.set(path, { mode: (Number.parseInt(word(head.subarray(100, 108)).trim() || "0", 8) & 0o100) !== 0 ? "100755" : "100644", text, bytes: text === null ? body : null });
   }
   return out;
 }

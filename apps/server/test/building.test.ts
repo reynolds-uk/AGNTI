@@ -288,7 +288,7 @@ test("what the AI's side says is measured against the real code", () => {
   const long = `top/${"deep/".repeat(30)}x.md`, record = ` path=${long}\n`, size = record.length + String(record.length + 3).length;
   const packed = gzipSync(Buffer.concat([block("top/", "", "5"), block("top/a.sh", "one\n", "0", "755"), block("top/link", "", "2"), block("PaxHeader", `${size}${record}`, "x"), block("top/cut", "long\n"), Buffer.alloc(1024)]));
   const files = packedFiles(packed, () => true);
-  assert.deepEqual([...files], [["a.sh", { mode: "100755", text: "one\n" }], [long.slice(4), { mode: "100644", text: "long\n" }]]);
+  assert.deepEqual([...files], [["a.sh", { mode: "100755", text: "one\n", bytes: null }], [long.slice(4), { mode: "100644", text: "long\n", bytes: null }]]);
   assert.throws(() => packedFiles(gzipSync(Buffer.concat([block("top/a", "x").subarray(0, 512)])), () => true));
 
   const done = (list: unknown[], more = {}) => ({ files: list, checks: [], words: "x", problems: [], short: null, ...more });

@@ -2,10 +2,13 @@
 import type { ModelSettings } from "../model/client.ts";
 import { ModelError } from "../model/client.ts";
 import type { ChatSettings } from "../chat/settings.ts";
-import { COMPANIES } from "./adapters/companies.ts";
-import type { Company } from "./adapters/companies.ts";
+import { COMPANIES, companyOf, onPlan } from "./adapters/companies.ts";
+import type { Company, PlanFacts } from "./adapters/companies.ts";
 import { PASSED_ON, passedOn } from "../model/passed-on.ts";
 import { isHere, readAddress, siteOf } from "./address.ts";
+import type { Chosen } from "./answerer.ts";
+import { TESTS } from "./proof.ts";
+import type { ProofBook } from "./proof.ts";
 import { LOCAL_NAME, OUTSIDE_TIMEOUT_MS, TOOL_PREFIX, askKeyed, chooseAnswerer, streamKeyed } from "./answerer.ts";
 import { OverLimit } from "./meter.ts";
 import type { Meter } from "./meter.ts";
@@ -28,13 +31,21 @@ export interface AiView {
   signIn: DoorTool["signIn"] | null; tried: Tried | null; company: string | null;
   /** Dollars for a million tokens, for one that is paid by use. */
   price?: Price | null;
+  /** What it showed in the test for working by itself, and how often the owner chose its answer without knowing whose it was. */
+  proof?: ProofView;
+}
+export interface ProofView {
+  state: "none" | "testing" | "proven" | "failed" | "allowed"; at: string | null; /** Questions answered so far in a test that runs. */ did: number; of: number;
+  tests: { shows: string; must: boolean; ok: boolean; said: string }[]; problem: string | null; picks: { won: number; of: number } | null;
 }
 export interface AisReply {
-  chat: string; ais: AiView[]; door: DoorState["state"]; companies: { id: string; name: string; keyPage: string }[]; damaged: boolean;
+  chat: string; ais: AiView[]; door: DoorState["state"]; companies: { id: string; name: string; keyPage: string; note?: string; plan?: PlanFacts }[]; damaged: boolean;
 }
 export interface Answer { status: number; body: unknown }
 export interface AiDeps {
   store: AiStore; door: DoorClient; meter: Meter; ownModel: () => { settings: ChatSettings | null; offReason: string };
+  /** Left out, nobody is tested and nothing is said about it. */
+  proof?: ProofBook; named?: (id: string) => Chosen;
   now: () => string; fetchFn?: typeof fetch; log?: (line: string) => void;
 }
 
@@ -48,10 +59,18 @@ const bad = (error: string, status = 400): Answer => ({ status, body: { error } 
 function stateOf(tried: Tried | null): AiState { return tried === null ? "untried" : tried.ok ? "ready" : "failing"; }
 
 function keyedView(k: Keyed): AiView {
-  const here = isHere(k.root);
+  const here = isHere(k.root), plan = onPlan(k);
   return {
-    id: k.id, kind: "key", name: k.name, by: siteOf(k.root), outside: !here, notes: k.notes, state: k.model === null || (here && passedOn(k.model)) ? "needs-model" : !here && k.price === null ? "needs-price" : stateOf(k.tried), ...(here ? {} : { price: k.price }),
-    model: here && passedOn(k.model ?? "") ? null : k.model, models: [], billed: here ? null : "use", plan: null, note: null, page: null, signIn: null, tried: k.tried, company: k.company,
+    id: k.id, kind: "key", name: k.name, by: siteOf(k.root), outside: !here, notes: k.notes, state: k.model === null || (here && passedOn(k.model)) ? "needs-model" : !here && !plan && k.price === null ? "needs-price" : stateOf(k.tried), ...(here || plan ? {} : { price: k.price }),
+    model: here && passedOn(k.model ?? "") ? null : k.model, models: [], billed: here ? null : plan ? "plan" : "use", plan: null, note: companyOf(k.company)?.plan?.gives ?? companyOf(k.company)?.note ?? null, page: companyOf(k.company)?.plan?.page ?? null, signIn: null, tried: k.tried, company: k.company,
+  };
+}
+
+function proofView(book: ProofBook, ai: Pick<AiView, "id" | "model">): ProofView {
+  const { proof, testing, problem, picks } = book.of(ai);
+  return {
+    state: testing !== null ? "testing" : proof === null ? "none" : proof.passed ? "proven" : proof.allowed ? "allowed" : "failed", at: proof?.at ?? null, did: testing ?? 0, of: TESTS.length, problem, picks,
+    tests: proof === null ? [] : TESTS.map((t) => { const r = proof.results.find((x) => x.id === t.id); return { shows: t.shows, must: t.must, ok: r?.ok === true, said: r?.said ?? "" }; }),
   };
 }
 
@@ -76,8 +95,9 @@ export async function aisView(d: AiDeps): Promise<AisReply> {
     });
   }
   list.push(...ais.keyed.map(keyedView));
+  if (d.proof !== undefined) for (const ai of list) ai.proof = proofView(d.proof, ai);
   // With the list damaged nobody is known to answer, so nobody is said to.
-  return { chat: d.store.damaged ? "" : ais.chat, ais: list, door: door.state, companies: COMPANIES.map(({ id, name, keyPage }) => ({ id, name, keyPage })), damaged: d.store.damaged };
+  return { chat: d.store.damaged ? "" : ais.chat, ais: list, door: door.state, companies: COMPANIES.map(({ id, name, keyPage, note, plan }) => ({ id, name, keyPage, ...(note === undefined ? {} : { note }), ...(plan === undefined ? {} : { plan }) })), damaged: d.store.damaged };
 }
 
 function readKey(raw: unknown): { ok: true; key: string | null } | { ok: false; error: string } {
@@ -128,13 +148,15 @@ export async function askForModels(root: string, key: string | null, company: Co
     void res.body?.cancel().catch(() => {});
     return { kind: "refused", error: key === null ? `${name} asks for a key.` : `${name} refused the key. Copy it again, whole.` };
   }
-  if (!res.ok) { void res.body?.cancel().catch(() => {}); return { kind: "no-list" }; }
+  // The names in a plan are known here too, for one that gives no list.
+  const known = (): Listed => (company?.plan?.only === undefined ? { kind: "no-list" } : { kind: "models", models: [...company.plan.only], prices: {} });
+  if (!res.ok) { void res.body?.cancel().catch(() => {}); return known(); }
   try {
     const text = await res.text();
     const data = (JSON.parse(text.length > 8_000_000 ? "" : text) as { data?: unknown }).data;
     if (!Array.isArray(data)) return { kind: "no-list" };
     const models = data.map((m: unknown) => (typeof m === "object" && m !== null ? (m as { id?: unknown }).id : null))
-      .filter((m): m is string => typeof m === "string" && MODEL.test(m) && !NOT_CHAT.test(m) && !(isHere(root) && passedOn(m))).map((m) => m.replace(/^models\//, ""));
+      .filter((m): m is string => typeof m === "string" && MODEL.test(m) && !NOT_CHAT.test(m) && !(isHere(root) && passedOn(m))).map((m) => m.replace(/^models\//, "")).filter((m) => company?.plan?.only === undefined || company.plan.only.includes(m));
     return models.length === 0 ? { kind: "no-list" } : { kind: "models", models: [...new Set(models)].slice(0, 1000), prices: pricesIn(data) };
   } catch { return { kind: "no-list" }; }
 }
@@ -144,6 +166,9 @@ async function add(d: AiDeps, body: Record<string, unknown>): Promise<Answer> {
   const none = full();
   if (none !== null) return none;
   const company = COMPANIES.find((c) => c.id === body.company);
+  if (company?.plan?.not !== undefined) return bad(company.plan.not, 409);
+  // A key that is not made this way could cost more than the plan, and AGNTI would not see it.
+  if (company?.plan !== undefined && body.agreed !== true) return bad(`Say first that the key is made as it says here. ${company.plan.key}`);
   if (body.company !== undefined && body.company !== null && !company) return bad("no such company");
   let root: string;
   if (company) root = company.root;
@@ -193,6 +218,8 @@ async function change(d: AiDeps, id: string, body: Record<string, unknown>): Pro
     else if (typeof body.model === "string" && MODEL.test(body.model.trim())) model = body.model.trim();
     else return bad("That model name cannot be used.");
     if (ai && model && isHere(ai.root) && passedOn(model)) return bad(PASSED_ON);
+    const only = ai && model ? companyOf(ai.company)?.plan?.only : undefined;
+    if (only !== undefined && !only.includes(model!)) return bad(`${model} is not in this plan.`);
   }
   const price = body.price === undefined ? undefined : readPrice(body.price);
   if (price === null || (price !== undefined && !ai)) return bad("A price is two numbers, in dollars for a million tokens.");
@@ -200,6 +227,8 @@ async function change(d: AiDeps, id: string, body: Record<string, unknown>): Pro
   if (name !== undefined && (!ai || name === "" || name.length > 40)) return bad("A name is 1 to 40 characters.");
   if (body.key !== undefined) {
     if (!ai) return bad("this AI has no key here");
+    const plan = companyOf(ai.company)?.plan;
+    if (plan !== undefined && body.agreed !== true) return bad(`Say first that the key is made as it says here. ${plan.key}`);
     const k = readKey(body.key);
     if (!k.ok) return bad(k.error);
     if (k.key === null) return bad("Paste the new key.");
@@ -305,12 +334,12 @@ async function choose(d: AiDeps, body: Record<string, unknown>): Promise<Answer>
 }
 
 const ALLOWED: Record<string, readonly string[]> = {
-  add: ["company", "address", "name", "key"], change: ["name", "model", "notes", "key", "price"], choose: ["id"], none: [],
+  add: ["agreed", "company", "address", "name", "key"], change: ["agreed", "name", "model", "notes", "key", "price"], choose: ["id"], allow: ["allowed"], none: [],
 };
 
 /** Answers a request under /api/ais, or null when it is not one. `read` gives the body, once the path is known. */
 export async function aiRoute(d: AiDeps, method: string, path: string, read: (keys: readonly string[]) => Promise<Record<string, unknown> | string>): Promise<Answer | null> {
-  const m = /^\/api\/ais(?:\/([a-z0-9:-]{1,60})(?:\/(try|models|sign-in))?)?$/.exec(path);
+  const m = /^\/api\/ais(?:\/([a-z0-9:-]{1,60})(?:\/(try|models|sign-in|proof))?)?$/.exec(path);
   if (!m) return null;
   const [, id, act] = m;
   if (method === "GET" && id === undefined) return { status: 200, body: await aisView(d) };
@@ -321,12 +350,20 @@ export async function aiRoute(d: AiDeps, method: string, path: string, read: (ke
   if (method === "GET") return null;
   if (d.store.damaged) return bad("The list of your AIs cannot be read, so it is left as it is. Look at ais/ais.json in AGNTI's data folder.", 500);
   const what = method === "POST" && id === undefined ? "add" : method === "PUT" && id === "chat" && act === undefined ? "choose"
-    : method === "PUT" && id !== undefined && act === undefined ? "change" : "none";
+    : method === "PUT" && id !== undefined && act === undefined ? "change" : method === "PUT" && act === "proof" ? "allow" : "none";
   const body = await read(ALLOWED[what]);
   if (typeof body === "string") return bad(body);
   if (what === "add") return add(d, body);
   if (what === "choose") return choose(d, body);
   if (what === "change") return change(d, id, body);
+  if (act === "proof" && d.proof !== undefined && d.named !== undefined) {
+    const c = d.named(id);
+    if (!c.ok) return bad(c.reason, 409);
+    if (method === "POST") { d.proof.start(c.answerer); return { status: 202, body: { proof: proofView(d.proof, c.answerer) } }; }
+    if (what !== "allow") return null;
+    if (typeof body.allowed !== "boolean") return bad("allowed must be true or false");
+    return d.proof.allow(c.answerer, body.allowed) ? { status: 200, body: { proof: proofView(d.proof, c.answerer) } } : bad("Test it first.", 409);
+  }
   if (method === "POST" && act === "try") return tryIt(d, id);
   if (act === "sign-in" && id.startsWith(TOOL_PREFIX)) {
     const tool = id.slice(TOOL_PREFIX.length);

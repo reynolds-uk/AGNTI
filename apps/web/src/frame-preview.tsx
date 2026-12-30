@@ -47,7 +47,7 @@ export function FramePreview({ counts = null, tab = "work", title, updated = nul
             : "sticky top-0 z-10 hidden h-dvh lg:flex lg:w-side-bar-rail xl:w-side-bar",
         )}>
           <div className="flex h-top-bar items-center px-4">
-            <span className="text-md font-semibold tracking-wider"><span className="xl:hidden" aria-hidden>A</span><span className="hidden xl:inline">AGNTI</span></span>
+            <span className="flex items-center gap-3 text-lg font-bold"><img src="/icon.svg" alt="" width={32} height={32} /><span className="hidden xl:inline">AGNTI</span></span>
           </div>
           <FrameSideNav items={frame.nav} onGo={stay} quiet={quiet} onQuiet={stay} />
           <div className="mt-auto flex flex-col gap-2 p-2 pb-4">

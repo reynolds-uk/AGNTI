@@ -3,6 +3,8 @@
 // something was kept or said in the project since.
 import type { RecordStore } from "../record/record.ts";
 import type { Chosen, Answerer } from "../ais/answerer.ts";
+import type { UseBook } from "../ais/use.ts";
+import type { ProofBook } from "../ais/proof.ts";
 import { ModelError } from "../model/client.ts";
 import { UNFINISHED } from "../ais/words.ts";
 import { ERROR_WORDS } from "../chat/events.ts";
@@ -28,6 +30,10 @@ export interface KeeperDeps {
   chosen: () => Chosen;
   fallback: () => Chosen;
   now: () => Date;
+  /** Counts what the summaries take, and says when an AI is to be left alone. */
+  use?: UseBook;
+  /** Whether an AI has shown that it may do this with nobody watching. */
+  proof?: ProofBook;
   /** Whether asking this AI costs nothing more: the local one, or a tool that says it is signed in to a plan. */
   onPlan: (id: string) => Promise<boolean>;
   /** The calendars an AI may be told of. What was said with another one in it is not read for a brief. */
@@ -82,8 +88,8 @@ export class BriefKeeper {
     };
   }
 
-  /** Starts writing, or says why not. */
-  start(projectId: number, only: string | null = null): { ok: true } | { ok: false; status: number; error: string } {
+  /** Starts writing, or says why not. `byItself` when the owner did not ask for it. */
+  start(projectId: number, only: string | null = null, byItself = false): { ok: true } | { ok: false; status: number; error: string } {
     const project = this.d.store.getProject(projectId);
     if (!project) return { ok: false, status: 404, error: "no such project" };
     if (this.writing !== null) return this.writing.projectId === projectId ? { ok: true } : { ok: false, status: 409, error: "Another project's brief is being written. Try again in a moment." };
@@ -95,7 +101,7 @@ export class BriefKeeper {
     if (read.from.size === 0) return { ok: false, status: 409, error: NOTHING_KEPT };
     const control = new AbortController();
     this.problems.delete(projectId);
-    const done = this.write(projectId, w.by, read, control).catch((e: unknown) => {
+    const done = this.write(projectId, this.d.use?.counted(w.by, byItself ? "summaries" : "you") ?? w.by, read, control).catch((e: unknown) => {
       if (control.signal.aborted) return;
       const words = e instanceof Error && e.message === NOTHING_TRACED ? e.message : w.by.words !== null ? w.by.words(e) : e instanceof ModelError && e.why !== null ? UNFINISHED[e.why]("The local AI") : ERROR_WORDS[e instanceof ModelError ? e.kind : "bad-reply"];
       this.problems.set(projectId, { words, at: this.d.now().getTime() });
@@ -206,7 +212,8 @@ export class BriefKeeper {
       // One that did not work is tried again a day later too, or a single bad evening would end it for good.
       if (this.early(Date.parse(brief.madeAt)) || this.early(this.problems.get(id)?.at) || newSince(this.d.store.db, brief) === 0) continue;
       if (!await this.d.onPlan(w.by.id).catch(() => false)) continue;
-      if (this.start(id, w.by.id).ok) return id;
+      if (this.d.use?.may(w.by).ok === false || this.d.proof?.may(w.by).ok === false) return null;
+      if (this.start(id, w.by.id, true).ok) return id;
     }
     return null;
   }

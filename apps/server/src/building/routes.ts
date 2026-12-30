@@ -51,7 +51,7 @@ function short(d: BuildingDeps, c: Change): Record<string, unknown> {
 /** Whether another change can go on from this one. */
 const goesOn = (c: Change | null): c is Change => c !== null && c.files.length > 0 && (c.state === "ready" || c.state === "branch");
 function whole(d: BuildingDeps, c: Change): Record<string, unknown> {
-  return { ...short(d, c), ask: c.ask, earlier: c.earlier === null ? null : { id: c.earlier.id, ask: c.earlier.ask, there: goesOn(d.builds.get(c.earlier.id)) }, branch: c.branch, checks: c.checks, words: c.words, problems: c.problems, left: c.left, diff: c.diff, url: c.url, behind: c.behind === true };
+  return { ...short(d, c), ask: c.ask, earlier: c.earlier === null ? null : { id: c.earlier.id, ask: c.earlier.ask, there: goesOn(d.builds.get(c.earlier.id)) }, branch: c.branch, checks: c.checks, words: c.words, problems: c.problems, left: c.left, diff: c.diff, url: c.url, behind: c.behind === true, took: c.took ?? 0, pages: c.pages ?? 0 };
 }
 
 async function list(d: BuildingDeps, more: Record<string, unknown> = {}): Promise<Record<string, unknown>> {
@@ -136,7 +136,7 @@ export async function buildingRoute(d: BuildingDeps, method: string, path: strin
     return { status: 201, body: await list(d, { made: change.id }) };
   }
 
-  const one = /^\/api\/building\/([0-9a-f-]{36})(?:\/(stop|put-in|branch|throw-away))?$/.exec(path);
+  const one = /^\/api\/building\/([0-9a-f-]{36})(?:\/(stop|put-in|branch|throw-away|pages))?$/.exec(path);
   if (!one) return null;
   const c = d.builds.get(one[1]!);
   if (c === null) return no("That change is no longer here.", 404);
@@ -145,6 +145,11 @@ export async function buildingRoute(d: BuildingDeps, method: string, path: strin
     if (c.state !== "working" && !c.seen) { c.seen = true; d.builds.keep(c); }
     return { status: 200, body: { change: whole(d, c) } };
   }
+  if (one[2] === "pages") {
+    if (method !== "GET") return null;
+    const pages = d.builds.pages(c.id);
+    return pages === null ? no("There is no page of it to look at.", 404) : { status: 200, body: { pages } };
+  }
   if (method !== "POST") return null;
   const b = await body([]);
   if (typeof b === "string") return no(b);
@@ -152,6 +157,7 @@ export async function buildingRoute(d: BuildingDeps, method: string, path: strin
   if (one[2] === "throw-away") {
     if (c.state === "working") return no("Stop it first.", 409);
     if (busy.has(c.id)) return no("It is being put in now.", 409);
+    d.builds.dropPages(c.id);
     const done: ChangeState = c.state === "in" ? "in" : "thrown-away";
     d.builds.keep({ ...c, state: done, files: done === "in" ? c.files : [], diff: done === "in" ? c.diff : null, seen: true });
     return { status: 200, body: { change: whole(d, d.builds.get(c.id)!) } };

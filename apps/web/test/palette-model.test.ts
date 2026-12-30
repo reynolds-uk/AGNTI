@@ -20,12 +20,12 @@ import {
 
 const IDS = [
   "today", "chat", "projects", "work", "new-job",
-  "search", "account", "marked-wrong", "system",
+  "search", "account", "compare", "marked-wrong", "system",
   "system-ais", "system-calendars", "system-mail", "system-setup", "system-settings", "system-health", "system-workers", "system-parts",
   "shortcuts", "gallery",
 ];
 
-test("the fixed list names every screen, New job, Search, Account, System and its pages, Shortcuts and the gallery", () => {
+test("the fixed list names every screen, New job, Search, Account, Compare, System and its pages, Shortcuts and the gallery", () => {
   assert.deepEqual(PALETTE_COMMANDS.map((command) => command.id), IDS);
   assert.equal(new Set(IDS).size, PALETTE_COMMANDS.length);
   for (const command of PALETTE_COMMANDS) {
@@ -46,6 +46,7 @@ test("each command carries the action the palette runs", () => {
   assert.deepEqual(action("new-job"), { type: "new-job" });
   assert.deepEqual(action("search"), { type: "search", query: "" });
   assert.deepEqual(action("account"), { type: "account" });
+  assert.deepEqual(action("compare"), { type: "compare" });
   assert.deepEqual(action("marked-wrong"), { type: "marked-wrong" });
   assert.deepEqual(action("system"), { type: "system" });
   assert.deepEqual(action("shortcuts"), { type: "shortcuts" });
@@ -85,7 +86,7 @@ test("Open the factory is available only when the factory is set up", () => {
   assert.equal(enter.kind, "run");
   if (enter.kind !== "run") throw new Error("expected run");
   assert.deepEqual(enter.action, { type: "factory" });
-  assert.equal(paletteAnnouncement(rows, 0), "Today. 1 of 20.");
+  assert.equal(paletteAnnouncement(rows, 0), "Today. 1 of 21.");
 });
 
 test("the best match comes first and the fixed order breaks ties", () => {
@@ -172,6 +173,6 @@ test("the query is capped, reset to the first row, and safe for odd input", () =
   assert.equal(rows.length, 1);
   assert.equal(rows[0]?.label, "Search your record for '😀'");
   const announced = paletteAnnouncement(paletteRows(""), 0);
-  assert.equal(announced, "Today. 1 of 19.");
+  assert.equal(announced, "Today. 1 of 20.");
   assert.equal(paletteAnnouncement([], 0), "");
 });

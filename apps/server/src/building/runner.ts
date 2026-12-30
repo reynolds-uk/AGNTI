@@ -7,12 +7,16 @@ import type { Diff } from "../../../../packages/shared/src/line-diff.ts";
 import { DoorError } from "../ais/door-client.ts";
 import type { DoorClient } from "../ais/door-client.ts";
 import { failureWords } from "../ais/words.ts";
+import { questions } from "../ais/use.ts";
+import type { UseBook } from "../ais/use.ts";
+import { worth } from "../../../../packages/shared/src/ai-use.ts";
 import { HostError, hostWords } from "./adapters/code-host.ts";
 import type { CodeHost } from "./adapters/code-host.ts";
 import { packedFiles } from "./packed.ts";
+import { pagesOf } from "./page.ts";
 import type { BuildStore, Change } from "./store.ts";
 
-export interface BuildDeps { builds: BuildStore; host: CodeHost; door: DoorClient; now: () => string; tell: (went: "ready" | "failed", change: Change) => void }
+export interface BuildDeps { use?: UseBook; builds: BuildStore; host: CodeHost; door: DoorClient; now: () => string; tell: (went: "ready" | "failed", change: Change) => void }
 
 const WORDS: Record<string, (said: string | null) => string> = {
   packages: (s) => `The packages this project needs could not be fetched, so nothing was changed. It may be the connection: ask again in a few minutes. If it says the same again, somebody who knows the project has to look at it.${s === null ? "" : ` This is what was said:\n\n${s}`}`,
@@ -81,7 +85,8 @@ export class BuildRunner {
 
   private async run(c: Change, tool: string, signal: AbortSignal): Promise<void> {
     const { builds, host, door, now } = this.d;
-    const end = (more: Partial<Change>): void => { Object.assign(c, more, { endedAt: now(), step: "" }); builds.keep(c); };
+    let took = 0, went = true;
+    const end = (more: Partial<Change>): void => { Object.assign(c, more, { endedAt: now(), step: "", ...(took > 0 ? { took: questions(took) } : {}) }); builds.keep(c); };
     try {
       const from = c.earlier === null ? null : builds.get(c.earlier.id);
       // Going on from an earlier change starts at the code that one was made on.
@@ -94,7 +99,7 @@ export class BuildRunner {
       let result: unknown;
       for await (const e of door.build({ tool, model: c.model, ask: c.ask, earlier: c.earlier?.ask ?? null, code: code.toString("base64"), start, checks: builds.codeOf(c.projectId)?.checks ?? null }, signal)) {
         // Shown while it works, and not worth writing down each time.
-        if (e.kind === "step") { c.step = e.step; c.round = e.round; } else if (e.kind === "did") c.did += 1; else result = e.result;
+        if (e.kind === "step") { c.step = e.step; c.round = e.round; } else if (e.kind === "did") c.did += 1; else if (e.kind === "took") took += worth(e.took); else result = e.result;
       }
       const { short, ...got } = readBack(result, code);
       if (got.files.length === 0 && got.problems.length > 0) {
@@ -103,13 +108,21 @@ export class BuildRunner {
         return;
       }
       if (got.files.length === 0) { end({ ...got, state: "nothing", problem: null }); this.d.tell("ready", c); return; }
-      end({ ...got, state: "ready", problem: short === null ? null : `It stopped before it was finished with it. ${failureWords(new DoorError(short), c.aiName)}` });
+      // To look at before it goes in. A page that can't be drawn is no reason to lose the change.
+      let pages = 0;
+      try { const drawn = pagesOf(code, got.files); pages = drawn.length; if (pages > 0) builds.keepPages(c.id, drawn); } catch { pages = 0; }
+      end({ ...got, pages, state: "ready", problem: short === null ? null : `It stopped before it was finished with it. ${failureWords(new DoorError(short), c.aiName)}` });
       this.d.tell("ready", c);
     } catch (e) {
+      went = false;
+      if (e instanceof DoorError && e.why === "limit") this.d.use?.limit(c.ai, e.said ?? "");
       if (signal.aborted) { end({ state: "stopped", problem: this.ending ? "AGNTI was stopped while this was being made. Ask for it again." : null }); return; }
       if (!(e instanceof HostError) && !(e instanceof DoorError)) console.error("a change to a project's code could not be made:", e instanceof Error ? e.name : "unknown");
       end({ state: "failed", problem: failed(e, c.aiName, c.repo) });
       this.d.tell("failed", c);
+    } finally {
+      // One that was never asked took nothing.
+      if (took > 0 || c.did > 0) this.d.use?.add(c.ai, "building", took, !went && !signal.aborted);
     }
   }
 }

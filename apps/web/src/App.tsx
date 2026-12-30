@@ -59,6 +59,7 @@ import {
   BringInSheet,
   CalendarPage,
   ChangePage,
+  ComparePage,
   Gallery,
   ItemReader,
   MailPage,
@@ -73,6 +74,7 @@ import { isCalendarLink, isMailLink, readChatLink, FACTORY_PATH, NOT_FOUND_TITLE
 import { settingHref, systemSectionHref } from "./system-hub-model.ts";
 import type { SystemDoorKey } from "./system-hub-model.ts";
 import { readBuildLink } from "./building-model.ts";
+import { COMPARE_PATH, readCompareLink } from "./compare-model.ts";
 import { parseWorkFocus, workJobAddress } from "./work-focus-model.ts";
 import type { WorkFocus } from "./work-focus-model.ts";
 import { ScreenGuard } from "./screen-guard.tsx";
@@ -178,6 +180,7 @@ function MainApp({ path, installHint }: { path: string; installHint: InstallHint
   const [adding, setAdding] = useState(false);
   const [chatFocus, setChatFocus] = useState(false);
   const [buildOpen, setBuildOpen] = useState<string | null>(() => readBuildLink(window.location.pathname));
+  const [compareOpen, setCompareOpen] = useState<string | null>(() => readCompareLink(window.location.pathname));
   const [calendarOpen, setCalendarOpen] = useState(() => isCalendarLink(window.location.pathname));
   const [mailOpen, setMailOpen] = useState(() => isMailLink(window.location.pathname));
   const [chatOpen, setChatOpen] = useState<string | null>(() => readChatLink(window.location.pathname));
@@ -343,6 +346,7 @@ function MainApp({ path, installHint }: { path: string; installHint: InstallHint
       setTab(nextTab);
       setChatOpen(readChatLink(window.location.pathname));
       setBuildOpen(readBuildLink(window.location.pathname));
+      setCompareOpen(readCompareLink(window.location.pathname));
       setCalendarOpen(isCalendarLink(window.location.pathname));
       setMailOpen(isMailLink(window.location.pathname));
       setShare(nextShare);
@@ -412,6 +416,7 @@ function MainApp({ path, installHint }: { path: string; installHint: InstallHint
     setItemId(null);
     setWorkFocus(null);
     setBuildOpen(null);
+    setCompareOpen(null);
     setCalendarOpen(false);
     setMailOpen(false);
     setSystemOpen(false);
@@ -520,6 +525,7 @@ function MainApp({ path, installHint }: { path: string; installHint: InstallHint
     if (action.type === "tab") { go(action.tab); return; }
     if (action.type === "new-job") { setNewJob(true); frontPanel("New job"); return; }
     if (action.type === "account") { openAccountControl(); return; }
+    if (action.type === "compare") { openAddress(COMPARE_PATH); return; }
     if (action.type === "marked-wrong") { setAccountRow("marked-wrong"); return; }
     if (action.type === "system") { openSystem(action.section); return; }
     if (action.type === "setting") { openSystem("settings", action.name); return; }
@@ -677,7 +683,7 @@ function MainApp({ path, installHint }: { path: string; installHint: InstallHint
       {/* B8: the side bar, desk only. A 64 px rail from 1024 to 1279 px. */}
       <aside aria-label="Main" className="sticky top-0 z-10 hidden h-dvh shrink-0 flex-col bg-canvas lg:flex lg:w-side-bar-rail xl:w-side-bar">
         <div className="flex h-top-bar items-center px-5 xl:mt-4 xl:px-8">
-          <span className="text-lg font-bold"><span className="xl:hidden" aria-hidden>A</span><span className="hidden xl:inline">AGNTI</span></span>
+          <span className="flex items-center gap-3 text-lg font-bold"><img src="/icon.svg" alt="" width={32} height={32} /><span className="hidden xl:inline">AGNTI</span></span>
         </div>
         <FrameSideNav items={frame.nav} onGo={go} quiet={quietNav} onQuiet={openQuiet} />
         <div className="mt-auto flex flex-col gap-2 p-2 pb-4 xl:px-5">
@@ -781,7 +787,7 @@ function MainApp({ path, installHint }: { path: string; installHint: InstallHint
                   <ScreenGuard onToday={goToday}><Projects adding={adding} onAdding={setAdding} onOpenProject={openProject} onStart={openStart} refreshKey={projectRefresh}
                     onAskAll={() => { chatStore.set((snap) => ({ ...snap, project: null })); setChatFocus(true); moveToTab("chat", true); }} /></ScreenGuard>
                 ))}
-                {frame.content.tab === "work" && <ScreenGuard onToday={goToday}>{buildOpen !== null ? <ChangePage id={buildOpen} /> : <Work key={workVersion} focus={workFocus} />}</ScreenGuard>}
+                {frame.content.tab === "work" && <ScreenGuard onToday={goToday}>{buildOpen !== null ? <ChangePage id={buildOpen} /> : compareOpen !== null ? <ComparePage id={compareOpen} /> : <Work key={workVersion} focus={workFocus} />}</ScreenGuard>}
               </>
             )}
           </div>

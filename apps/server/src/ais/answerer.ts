@@ -3,6 +3,7 @@
 import type { ChatMessage, ModelSettings, Picture, Used } from "../model/client.ts";
 import { ModelError, streamChat } from "../model/client.ts";
 import type { ChatSettings } from "../chat/settings.ts";
+import { companyOf, onPlan } from "./adapters/companies.ts";
 import { isHere } from "./address.ts";
 import { PASSED_ON, passedOn } from "../model/passed-on.ts";
 import { LOCAL_ID } from "./store.ts";
@@ -13,6 +14,7 @@ import { OverLimit } from "./meter.ts";
 import type { Meter } from "./meter.ts";
 import { TOOLS, isLoose } from "../../../../packages/engines/src/ai-door/tools.ts";
 import { failureWords } from "./words.ts";
+import type { Took } from "../../../../packages/shared/src/ai-use.ts";
 
 export const LOCAL_NAME = "Local AI";
 export const TOOL_PREFIX = "tool:";
@@ -36,8 +38,8 @@ export interface Answerer {
   loose?: true;
   /** Null for the local AI, which keeps its own words for what went wrong. */
   words: ((e: unknown) => string) | null;
-  /** `web` has it look things up on the web as it is now. Without it, nothing is looked up. */
-  stream: (messages: ChatMessage[], signal: AbortSignal, web?: boolean) => AsyncGenerator<string>;
+  /** `web` has it look things up on the web as it is now. Without it, nothing is looked up. `took` is told what it took, where that is known. */
+  stream: (messages: ChatMessage[], signal: AbortSignal, web?: boolean, took?: (t: Took) => void) => AsyncGenerator<string>;
 }
 export type Chosen = { ok: true; answerer: Answerer } | { ok: false; id: string; name: string; reason: string };
 
@@ -79,10 +81,10 @@ export async function* streamKeyed(ai: Keyed, key: string | null, messages: Chat
 }
 
 /** One AI with a key, asked through the month's figure when it is a company's. */
-export function askKeyed(store: AiStore, meter: Meter, ai: Keyed, key: string | null, messages: ChatMessage[], signal: AbortSignal | undefined): AsyncGenerator<string> {
+export function askKeyed(store: AiStore, meter: Meter, ai: Keyed, key: string | null, messages: ChatMessage[], signal: AbortSignal | undefined, took?: (t: Took) => void): AsyncGenerator<string> {
   const learnt = (w: Learnt): void => { store.change((x) => { const k = x.keyed.find((y) => y.id === ai.id); if (k) Object.assign(k, w); }); };
   if (isHere(ai.root)) return streamKeyed(ai, key, messages, signal, learnt);
-  return meter.through({ id: ai.id, name: ai.name, price: ai.price ?? { in: 0, out: 0 } }, messages, OUTSIDE_MAX_TOKENS, (used) => streamKeyed(ai, key, messages, signal, learnt, used));
+  return meter.through({ id: ai.id, name: ai.name, price: ai.price ?? { in: 0, out: 0 } }, messages, OUTSIDE_MAX_TOKENS, (used) => streamKeyed(ai, key, messages, signal, learnt, (u) => { used(u); took?.({ in: u.in, cached: 0, out: u.out }); }));
 }
 
 export const keyWords = (name: string): string => `${name}'s own tool is signed in with a key, so AGNTI cannot see or stop what it costs. Sign it in to your plan, or add the key itself under Your AIs, where your monthly limit counts it.`;
@@ -96,8 +98,8 @@ async function billedByUse(door: DoorClient, tool: string): Promise<boolean> {
 
 export const priceWords = (name: string): string => `Say what ${name} costs under Your AIs, so that AGNTI can stop at your monthly limit.`;
 
-/** The AI chosen for Chat, or the one that is named. */
-export function chooseAnswerer(store: AiStore, door: DoorClient, meter: Meter, local: ChatSettings | null, localOff: string, named: string | null = null): Chosen {
+/** The AI chosen for Chat, or the one that is named. `other` asks it with another model than the one the owner chose for it, where that adds to no bill. */
+export function chooseAnswerer(store: AiStore, door: DoorClient, meter: Meter, local: ChatSettings | null, localOff: string, named: string | null = null, other: string | null = null): Chosen {
   const ais = store.get();
   const id = named ?? ais.chat;
   if (id === LOCAL_ID) {
@@ -106,27 +108,32 @@ export function chooseAnswerer(store: AiStore, door: DoorClient, meter: Meter, l
   }
   if (id.startsWith(TOOL_PREFIX)) {
     const tool = id.slice(TOOL_PREFIX.length);
-    const choice = ais.tools[tool];
+    const known = TOOLS.find((t) => t.id === tool), kept = ais.tools[tool] ?? (other === null || known === undefined ? undefined : { name: known.name, model: other, notes: false, tried: null }), choice = kept === undefined || other === null ? kept : { ...kept, model: other };
     if (choice === undefined) return { ok: false, id, name: tool, reason: "The AI chosen for Chat is no longer here. Pick another under Your AIs." };
     const name = choice.name;
     return { ok: true, answerer: {
       id, name, outside: true, notes: choice.notes, model: choice.model, pictures: (TOOLS.find((t) => t.id === tool)?.pictures ?? null) !== null, web: TOOLS.find((t) => t.id === tool)?.web === true, ...(isLoose(tool) ? { loose: true as const } : {}), words: (e) => failureWords(e, name),
-      async *stream(m, s, web) {
+      async *stream(m, s, web, took) {
         if (await billedByUse(door, tool)) throw new OverLimit(keyWords(name));
-        yield* door.ask({ tool, model: choice.model, ...asOneQuestion(m), ...(web === true ? { web } : {}) }, s);
+        yield* door.ask({ tool, model: choice.model, ...asOneQuestion(m), ...(web === true ? { web } : {}) }, s, took);
       },
     } };
   }
-  const ai = ais.keyed.find((k) => k.id === id);
+  const own = ais.keyed.find((k) => k.id === id);
+  // Its price is that of the model the owner chose, so another one is asked only where there is none.
+  if (own && other !== null && other !== own.model && !isHere(own.root) && !onPlan(own)) return { ok: false, id, name: own.name, reason: `${own.name} is paid by use. Choose the model under Your AIs first, with what it costs.` };
+  const ai = own && other !== null ? { ...own, model: other } : own;
   if (!ai) return { ok: false, id, name: "This AI", reason: "The AI chosen for Chat is no longer here. Pick another under Your AIs." };
   if (ai.model === null) return { ok: false, id, name: ai.name, reason: `Choose a model for ${ai.name} under Your AIs.` };
   if (isHere(ai.root) && passedOn(ai.model)) return { ok: false, id, name: ai.name, reason: PASSED_ON };
-  if (!isHere(ai.root) && ai.price === null) return { ok: false, id, name: ai.name, reason: priceWords(ai.name) };
+  if (!isHere(ai.root) && ai.price === null && !onPlan(ai)) return { ok: false, id, name: ai.name, reason: priceWords(ai.name) };
+  // A plan's address can name other models too, and those would be billed.
+  if (companyOf(ai.company)?.plan?.only?.includes(ai.model) === false) return { ok: false, id, name: ai.name, reason: `${ai.model} is not in your ${ai.name} plan. Choose another model under Your AIs.` };
   const key = ai.hasKey ? store.readKey(ai.id) : null;
   if (ai.hasKey && key === null) return { ok: false, id, name: ai.name, reason: `The key for ${ai.name} cannot be read. Put it in again under Your AIs.` };
   return { ok: true, answerer: {
     id, name: ai.name, outside: !isHere(ai.root), notes: ai.notes, model: ai.model, pictures: true, words: (e) => failureWords(e, ai.name),
-    stream: (m, s) => askKeyed(store, meter, ai, key, m, s),
+    stream: (m, s, _web, took) => askKeyed(store, meter, ai, key, m, s, took),
   } };
 }
 
@@ -153,11 +160,11 @@ export function webAis(ais: Ais): { id: string; name: string }[] {
 /** Whether asking this AI adds to no bill: the local one, or a company's tool that is signed in to a plan and says so, or asks only the plan's own models. */
 export type Paid = "nothing more" | "limited" | "by use" | "cannot tell" | "away" | "signed out";
 
-export const costsNothingMore = async (door: DoorClient, id: string): Promise<boolean> => (await howPaid(door, id)) === "nothing more";
+export const costsNothingMore = async (door: DoorClient, id: string, store?: AiStore): Promise<boolean> => (await howPaid(door, id, store)) === "nothing more";
 
 /** What asking this AI would add to a bill: nothing, something that the monthly limit stops, something it cannot see, or that its tool does not say; or that nobody can say just now: its program cannot be reached, or it is signed out. */
-export async function howPaid(door: DoorClient, id: string): Promise<Paid> {
-  if (id === LOCAL_ID) return "nothing more";
+export async function howPaid(door: DoorClient, id: string, store?: AiStore): Promise<Paid> {
+  if (id === LOCAL_ID || store?.get().keyed.some((k) => k.id === id && onPlan(k)) === true) return "nothing more";
   if (!id.startsWith(TOOL_PREFIX)) return "limited";
   const name = id.slice(TOOL_PREFIX.length);
   const state = await door.look();

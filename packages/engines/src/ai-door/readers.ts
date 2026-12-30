@@ -1,6 +1,9 @@
 // Reading what each tool prints while it answers. A reader is given one line at a time and says what it means:
 // a piece of the answer, the end, a refusal, or that the tool tried to use a tool of its own, which stops the run.
 
+import { readTook } from "../../../shared/src/ai-use.ts";
+import type { Took } from "../../../shared/src/ai-use.ts";
+
 export type ReaderName = "codex" | "claude" | "antigravity" | "opencode" | "text";
 export type StatusReader = "codex" | "claude" | "opencode";
 
@@ -9,6 +12,8 @@ export type Heard =
   /** The whole answer so far, from a tool that repeats it. */
   | { kind: "whole"; text: string }
   | { kind: "done" }
+  /** What it took since it last said so. */
+  | { kind: "took"; took: Took }
   /** It looked something up through its own company. */
   | { kind: "searched" }
   | { kind: "failed"; words: string }
@@ -17,6 +22,9 @@ export type Heard =
 type Obj = Record<string, unknown>;
 const obj = (v: unknown): Obj => (typeof v === "object" && v !== null && !Array.isArray(v) ? (v as Obj) : {});
 const str = (v: unknown): string => (typeof v === "string" ? v : "");
+
+const num = (v: unknown): number => (typeof v === "number" ? v : 0);
+const took = (v: Took): Heard[] => { const t = readTook(v); return t === null ? [] : [{ kind: "took", took: t }]; };
 
 function parse(line: string): Obj | null {
   const text = line.trim();
@@ -35,7 +43,11 @@ function codex(): LineReader {
     const e = parse(line);
     if (!e) return [];
     const type = str(e.type);
-    if (type === "turn.completed") return [{ kind: "done" }];
+    if (type === "turn.completed") {
+      // What it read from its store is part of what it says it read.
+      const u = obj(e.usage), again = Math.min(num(u.cached_input_tokens), num(u.input_tokens));
+      return [...took({ in: num(u.input_tokens) - again, cached: again, out: num(u.output_tokens) }), { kind: "done" }];
+    }
     if (type === "turn.failed") return [{ kind: "failed", words: str(obj(e.error).message) }];
     // A lone error line may be a retry that goes on to succeed; the end of the turn says which.
     if (!type.startsWith("item.")) return [];
@@ -77,8 +89,9 @@ function claude(): LineReader {
       return [];
     }
     if (type !== "result") return [];
-    if (e.is_error === true || str(e.subtype) !== "success") return [{ kind: "failed", words: str(e.result) || str(e.subtype) }];
-    return streamed || str(e.result) === "" ? [{ kind: "done" }] : [{ kind: "piece", text: str(e.result) }, { kind: "done" }];
+    const u = obj(e.usage), used = took({ in: num(u.input_tokens) + num(u.cache_creation_input_tokens), cached: num(u.cache_read_input_tokens), out: num(u.output_tokens) });
+    if (e.is_error === true || str(e.subtype) !== "success") return [...used, { kind: "failed", words: str(e.result) || str(e.subtype) }];
+    return streamed || str(e.result) === "" ? [...used, { kind: "done" }] : [...used, { kind: "piece", text: str(e.result) }, { kind: "done" }];
   };
 }
 
@@ -117,6 +130,10 @@ function opencode(): LineReader {
       return [{ kind: "failed", words: str(obj(err.data).message) || str(err.message) || str(err.name) }];
     }
     if (type === "tool_use" || type === "tool") return [{ kind: "reached", tool: str(obj(e.part).tool) || "unknown", ...(refusedIn(obj(obj(e.part).state)) ? { refused: true as const } : {}) }];
+    if (type === "step_finish" || str(obj(e.part).type) === "step-finish") {
+      const t = obj(obj(e.part).tokens), store = obj(t.cache);
+      return took({ in: num(t.input) + num(store.write), cached: num(store.read), out: num(t.output) + num(t.reasoning) });
+    }
     if (type !== "text") return [];
     const words = str(obj(e.part).text);
     if (words === "") return [];
@@ -170,7 +187,7 @@ export function readStatus(name: StatusReader, output: string, ok: boolean): Sig
   return { signedIn: true, billed: plan !== "" ? "plan" : /key|console/i.test(str(e.authMethod)) ? "use" : null, plan: /^[a-z0-9_ -]{1,24}$/i.test(plan) ? plan : null };
 }
 
-export type AskFailure = "signed-out" | "free-used" | "limit" | "model" | "used-a-tool" | "timeout" | "failed" | "empty" | "not-installed" | "busy" | "needs-model";
+export type AskFailure = "signed-out" | "free-used" | "limit" | "too-much" | "model" | "used-a-tool" | "timeout" | "failed" | "empty" | "not-installed" | "busy" | "needs-model";
 
 /**
  * The tool's own words for what went wrong, fit to be shown to the owner: without an email address, the tail of a web

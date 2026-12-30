@@ -183,7 +183,7 @@ export function startDoor(o: DoorOptions): Promise<{ server: Server; port: numbe
       }
       const result = await ask({
         tool, program, folders: o.folders, model, system: body.system, prompt: body.prompt, pictures, web, wall,
-        onPiece: (text) => line({ piece: text }), signal: control.signal,
+        onPiece: (text) => line({ piece: text }), onTook: (took) => line({ took }), signal: control.signal,
       });
       if (result.ok) line({ done: true });
       else {
@@ -235,7 +235,7 @@ export function startDoor(o: DoorOptions): Promise<{ server: Server; port: numbe
       const end = await build({
         ...(tool.build!.wall === "own" && wall.length > 0 ? { closer: programs } : {}),
         tool, program, folders: o.folders, model, walls: o.walls!, ask: body.ask, earlier: body.earlier, code: Buffer.from(body.code, "base64"), start, checks,
-        onStep: (step, round) => line({ step, round }), onTool: () => line({ did: true }), signal: control.signal,
+        onStep: (step, round) => line({ step, round }), onTool: () => line({ did: true }), onTook: (took) => line({ took }), signal: control.signal,
       });
       if (!end.ok && end.why === "signed-out") seen.delete(tool.id);
       line(end.ok ? { done: end.done } : { error: end.why, ...(end.said === undefined ? {} : { said: end.said }) });

@@ -14,8 +14,8 @@ import { parsePickedAis } from "./picked-model.ts";
 import type { Picked, PickedAis } from "./picked-model.ts";
 import { parseFound, parseMail, parseMailboxes, parseWaiting } from "./mail-model.ts";
 import type { FoundMail, MailboxesView, OneMail, WaitingView } from "./mail-model.ts";
-import { parseBuilding, parseChange } from "./building-model.ts";
-import type { BuildingView, WholeChange } from "./building-model.ts";
+import { parseBuilding, parseChange, parsePages } from "./building-model.ts";
+import type { BuildingView, PageView, WholeChange } from "./building-model.ts";
 import { parseBrief } from "./project-brief-model.ts";
 import type { BriefView } from "./project-brief-model.ts";
 import { onSignedOut, signedOut } from "./signed-out.ts";
@@ -504,6 +504,7 @@ const isAway = (value: unknown): value is { away: boolean } => typeof value === 
 const isNotices = (value: unknown): value is Record<string, unknown> => parseNotices(value) !== null;
 const isStanding = (value: unknown): value is Record<string, unknown> => parseStanding(value) !== null;
 const isBuilding = (value: unknown): value is Record<string, unknown> => parseBuilding(value) !== null;
+const isPages = (value: unknown): value is Record<string, unknown> => parsePages(value) !== null;
 const isChange = (value: unknown): value is Record<string, unknown> => parseChange(value) !== null;
 
 export const api = {
@@ -516,6 +517,7 @@ export const api = {
   buildingCodeAway: async (projectId: number): Promise<BuildingView> => parseBuilding(await call("DELETE", `/api/building/code/${projectId}`, {}, isBuilding))!,
   buildingOne: async (id: string): Promise<WholeChange> => parseChange(await call("GET", `/api/building/${encodeURIComponent(id)}`, undefined, isChange))!,
   buildingDo: async (id: string, what: "stop" | "put-in" | "branch" | "throw-away"): Promise<WholeChange> => parseChange(await call("POST", `/api/building/${encodeURIComponent(id)}/${what}`, {}, isChange, BRING_IN_TIMEOUT_MS))!,
+  buildingPages: async (id: string): Promise<PageView[]> => parsePages(await call("GET", `/api/building/${encodeURIComponent(id)}/pages`, undefined, isPages, BRING_IN_TIMEOUT_MS))!,
   // The calendars, for reading only: an address goes in and never comes out, and there is no call that changes an event.
   calendars: async (): Promise<CalendarsView> => parseCalendars(await call("GET", "/api/calendars", undefined, isCalendars))!,
   calendarAdd: async (body: { address: string; name: string }): Promise<CalendarsView> => parseCalendars(await call("POST", "/api/calendars", body, isCalendars, CALENDAR_TIMEOUT_MS))!,

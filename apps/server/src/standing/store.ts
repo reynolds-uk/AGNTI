@@ -134,6 +134,12 @@ export class StandingStore {
     this.db.prepare("UPDATE standing_jobs SET seen_turn = last_turn WHERE chat_id = ?").run(chatId);
   }
 
+  /** How many of its answers were written since its conversation was last opened. */
+  unread(id: number): number {
+    const r = this.db.prepare(`SELECT count(*) AS n FROM chat_turns t JOIN standing_jobs s ON s.chat_id = t.chat_id WHERE s.id = ? AND t.state = 'done' AND t.id > COALESCE(s.seen_turn, 0)`).get(id) as { n: number };
+    return Number(r.n);
+  }
+
   /** A new conversation, when the old one is full. */
   fresh(id: number): string {
     const chatId = newChat();

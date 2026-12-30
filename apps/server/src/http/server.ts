@@ -123,6 +123,10 @@ import { monthSpend } from "../record/spend.ts";
 import { reservedThisMonth } from "../jobs/start.ts";
 import { monthKey } from "../jobs/money.ts";
 import { Meter, MOST_LIMIT_PENCE } from "../ais/meter.ts";
+import { UseBook } from "../ais/use.ts";
+import { ProofBook } from "../ais/proof.ts";
+import { CompareBook, compareRoute } from "../ais/compare.ts";
+import { useRoute } from "../ais/use-routes.ts";
 import { createMcpMeter, mcpSettings, originAllowed, tokenMatches } from "../mcp/gate.ts";
 import { handleMcp } from "../mcp/protocol.ts";
 import { AiStore, LOCAL_ID } from "../ais/store.ts";
@@ -239,7 +243,7 @@ const MIME: Record<string, string> = {
 
 const SECURITY_HEADERS: Record<string, string> = {
   "Content-Security-Policy":
-    "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; connect-src 'self'; " +
+    "default-src 'self'; img-src 'self' data:; font-src 'self' data:; style-src 'self' 'unsafe-inline'; connect-src 'self'; " +
     "frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
   "X-Content-Type-Options": "nosniff",
   "Referrer-Policy": "no-referrer",
@@ -337,8 +341,10 @@ export function startServer(opts: ServerOptions): Promise<Running> {
     return Math.max(monthSpend(store.db, today).monthPence, reservedThisMonth(store.db, monthKey(today)));
   }, () => aiStore.damaged || aiStore.get().keyed.some((k) => k.price !== null && (k.price.in > 0 || k.price.out > 0)));
   if (meter.damaged) console.error("what was spent cannot be read: ais/spent.json in the data folder");
+  const use = new UseBook(dataDir, () => new Date(now()));
+  const proof = new ProofBook(dataDir, () => new Date(now()), (by, byItself) => use.counted(by, byItself ? "jobs" : "you"));
   const aiDeps: AiDeps = {
-    store: aiStore, meter, door: new DoorClient(opts.aiEnv ?? process.env), now, log: (line) => console.log(line),
+    store: aiStore, meter, door: new DoorClient(opts.aiEnv ?? process.env), now, proof, named: (id) => namedAi(id), log: (line) => console.log(line),
     ownModel: () => ({ settings: chat.settings, offReason: chat.offReason }),
   };
   const calendars = new CalendarStore(dataDir);
@@ -350,7 +356,7 @@ export function startServer(opts: ServerOptions): Promise<Running> {
   const mailReader = new MailReader({ store: mail, net: opts.mailNet, now: () => new Date(now()) });
   chat.mail = (outside, at) => mailToldTo(mail, outside, at);
   chat.picked = (p, by, at) => (p.kind === "mail" ? mailPicked(mail, p.id, by, at, dayOf) : eventPicked(calendars, p.id, by, at));
-  const keeper = new BriefKeeper({ store, calendars: (outside, loose) => [...toldTo(calendars, outside, new Date(now()))?.ids ?? [], ...(loose ? null : mailToldTo(mail, outside, new Date(now())))?.ids ?? []], kept: () => keptFor(chat, store), chosen: () => chosenFor(chat), fallback: () => localAnswerer(chat), now: () => new Date(now()), onPlan: (id) => costsNothingMore(aiDeps.door, id) });
+  const keeper = new BriefKeeper({ use, proof, store, calendars: (outside, loose) => [...toldTo(calendars, outside, new Date(now()))?.ids ?? [], ...(loose ? null : mailToldTo(mail, outside, new Date(now())))?.ids ?? []], kept: () => keptFor(chat, store), chosen: () => (aiStore.damaged ? damagedAis : chooseAnswerer(aiStore, aiDeps.door, meter, chat.settings, chat.offReason)), fallback: () => localAnswerer(chat), now: () => new Date(now()), onPlan: (id) => costsNothingMore(aiDeps.door, id, aiStore) });
   const damagedAis = { ok: false as const, id: "", name: "", reason: "The list of your AIs cannot be read. Look at Your AIs." };
   const namedAi = (id: string): ReturnType<typeof chooseAnswerer> => (aiStore.damaged ? damagedAis : chooseAnswerer(aiStore, aiDeps.door, meter, chat.settings, chat.offReason, id));
   /** The month: what the jobs spent and what the AIs that are paid by use cost, against the one figure. */
@@ -361,18 +367,21 @@ export function startServer(opts: ServerOptions): Promise<Running> {
   };
   const standingJobs = new StandingStore(store.db, () => new Date(now()));
   const standing = new StandingRunner({
-    store, chat, jobs: standingJobs, named: namedAi, paid: (id) => howPaid(aiDeps.door, id),
+    store, chat, use, proof, jobs: standingJobs, named: namedAi, paid: (id) => howPaid(aiDeps.door, id, aiStore),
     tell: (went, job) => notify(went === "ready" ? "job-finished" : "job-failed", `/chat/${job.chatId}`),
   });
   chat.standingWords = (chatId, question) => { const job = standingJobs.inChat(chatId); return job !== null && job.ask === question ? standingTold(job) : undefined; };
   const builds = new BuildStore(dataDir);
   if (builds.damaged) console.error("the list of projects' code cannot be read: building/code.json in the data folder");
   const codeHost = new CodeHost(() => builds.key(), { api: opts.codeHostApi });
-  const builder = new BuildRunner({ builds, host: codeHost, door: aiDeps.door, now, tell: (went, c) => notify(went === "ready" ? "job-finished" : "job-failed", `/build/${c.id}`) });
-  chat.named = namedAi;
+  const builder = new BuildRunner({ use, builds, host: codeHost, door: aiDeps.door, now, tell: (went, c) => notify(went === "ready" ? "job-finished" : "job-failed", `/build/${c.id}`) });
+  // What the owner asks in Chat is counted, and never held back.
+  const asked = (c: ReturnType<typeof chooseAnswerer>): ReturnType<typeof chooseAnswerer> => (c.ok ? { ok: true, answerer: use.counted(c.answerer, "you") } : c);
+  chat.named = (id) => asked(namedAi(id));
+  const compares = new CompareBook(dataDir, { proof, now: () => new Date(now()), named: (id, model) => asked(aiStore.damaged ? damagedAis : chooseAnswerer(aiStore, aiDeps.door, meter, chat.settings, chat.offReason, id, model)) });
   chat.pick = () => aiStore.damaged
     ? { ok: false, id: "", name: "", reason: "The list of your AIs cannot be read, so Chat does not know which one you chose. Look under Your AIs in System." }
-    : chooseAnswerer(aiStore, aiDeps.door, meter, chat.settings, chat.offReason);
+    : asked(chooseAnswerer(aiStore, aiDeps.door, meter, chat.settings, chat.offReason));
   const modelChoices = async (): Promise<string[]> => {
     const settings = modelListSettings(process.env);
     if (settings === null) return [];
@@ -1128,6 +1137,16 @@ export function startServer(opts: ServerOptions): Promise<Running> {
         const body = await readJson(req);
         return onlyKeys(body, keys) ?? body;
       });
+      return answer === null ? send(res, 404, { error: "not found" }) : send(res, answer.status, answer.body);
+    }
+
+    if (path === "/api/compare" || path.startsWith("/api/compare/")) {
+      const answer = await compareRoute(compares, method, path, async (keys) => { const body = await readJson(req, CHAT_MAX_BODY); return onlyKeys(body, keys) ?? body; });
+      return answer === null ? send(res, 404, { error: "not found" }) : send(res, answer.status, answer.body);
+    }
+
+    if (path === "/api/use") {
+      const answer = await useRoute({ use, ais: aiStore, standing: standingJobs }, method, path, async () => { const body = await readJson(req); return onlyKeys(body, ["share"]) ?? body; });
       return answer === null ? send(res, 404, { error: "not found" }) : send(res, answer.status, answer.body);
     }
 
@@ -1967,6 +1986,8 @@ export function startServer(opts: ServerOptions): Promise<Running> {
           try {
             standing.stop();
             builder.stop();
+            compares.end();
+            proof.stop();
             calendarReader.stop();
             mailReader.stop();
             phones.stop();
@@ -2008,7 +2029,7 @@ export function startServer(opts: ServerOptions): Promise<Running> {
             server.close(() => { store.close(); done(); });
             server.closeAllConnections();
           };
-          void Promise.all([linkInFlight, keeper.settled(), standing.settled(), builder.settled(), calendarReader.settled(), mailReader.settled(), downloads.stop(), phones.settled()]).then(finish, finish);
+          void Promise.all([linkInFlight, keeper.settled(), standing.settled(), builder.settled(), compares.settled(), proof.settled(), calendarReader.settled(), mailReader.settled(), downloads.stop(), phones.settled()]).then(finish, finish);
         }),
       });
     });

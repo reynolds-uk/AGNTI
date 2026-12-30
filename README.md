@@ -1,3 +1,5 @@
+<img src="apps/web/public/icon.svg" alt="" width="72" height="72">
+
 # AGNTI
 
 **An AI chief of staff you run yourself.**

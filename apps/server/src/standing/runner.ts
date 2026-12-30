@@ -5,17 +5,25 @@ import type { RecordStore } from "../record/record.ts";
 import type { ChatState } from "../chat/route.ts";
 import { answerTurn, keptFor } from "../chat/route.ts";
 import type { Answerer, Chosen, Paid } from "../ais/answerer.ts";
+import { UNREAD_MOST } from "../ais/use.ts";
+import type { UseBook } from "../ais/use.ts";
+import type { ProofBook } from "../ais/proof.ts";
 import { ruleWords } from "../../../../packages/shared/src/standing-rule.ts";
 import { dbWords } from "../record/db-words.ts";
 import { AGAIN_MS } from "./store.ts";
 import type { StandingJob, StandingStore } from "./store.ts";
 
 const AWAY_MS = 10 * 60_000;
+export const UNREAD_WORDS = `Its last ${UNREAD_MOST} answers have not been read, so it waits and uses none of your plan. Read one, and it goes on at its next time.`;
 
 export interface StandingDeps {
   store: RecordStore; chat: ChatState; jobs: StandingStore;
   named: (id: string) => Chosen;
   paid: (id: string) => Promise<Paid>;
+  /** Counts what the jobs take, and says when an AI is to be left alone. */
+  use?: UseBook;
+  /** Whether an AI has shown that it may do this with nobody watching. */
+  proof?: ProofBook;
   /** Something is ready to read, or did not work. Never says what. */
   tell: (went: "ready" | "failed", job: StandingJob) => void;
 }
@@ -59,12 +67,12 @@ export class StandingRunner {
     return { ok: true, by };
   }
 
-  /** Runs one now. False when another is running. */
-  start(id: number): boolean {
+  /** Runs one now. False when another is running. `byItself` when its time came and the owner did not ask. */
+  start(id: number, byItself = false): boolean {
     if (this.now !== null || this.ending) return false;
     const job = this.d.jobs.get(id);
     if (job === null) return false;
-    const done = this.run(job).catch((e: unknown) => { console.error(`a standing job could not be done: ${dbWords(e)?.error ?? "not known why"}`); }).finally(() => { this.now = null; });
+    const done = this.run(job, byItself).catch((e: unknown) => { console.error(`a standing job could not be done: ${dbWords(e)?.error ?? "not known why"}`); }).finally(() => { this.now = null; });
     this.now = { id, done };
     return true;
   }
@@ -74,7 +82,7 @@ export class StandingRunner {
     if (this.now !== null || this.ending) return;
     this.d.jobs.mend();
     const due = this.d.jobs.due();
-    if (due !== null) this.start(due.id);
+    if (due !== null) this.start(due.id, true);
   }
 
   async settled(): Promise<void> { await this.now?.done; }
@@ -84,10 +92,11 @@ export class StandingRunner {
 
   stop(): void { this.ending = true; }
 
-  private async run(job: StandingJob): Promise<void> {
+  private async run(job: StandingJob, byItself: boolean): Promise<void> {
     const { jobs, chat, store } = this.d;
     const { ok, came } = jobs.take(job);
     if (!ok) return;
+    if (byItself && jobs.unread(job.id) >= UNREAD_MOST) { jobs.ran(job.id, null, UNREAD_WORDS, null, came); return; }
     const fit = await this.fit(job.ai, job.web);
     if (this.ending || jobs.get(job.id) === null) return;
     if (!fit.ok) {
@@ -96,7 +105,13 @@ export class StandingRunner {
       if (job.problem !== fit.error) this.d.tell("failed", job);
       return;
     }
-    const by: Answerer = job.web ? { ...fit.by, notes: false } : fit.by;
+    const left = byItself ? this.d.use?.may(fit.by) : undefined;
+    // Not tested when it would not be asked anyway.
+    const may = left?.ok === false ? left : byItself ? this.d.proof?.may(fit.by) : undefined;
+    // It waits, which is no failure and nothing to call the owner for.
+    if (may?.ok === false) { jobs.ran(job.id, null, may.words, may.waitMs, came); return; }
+    const plain: Answerer = job.web ? { ...fit.by, notes: false } : fit.by;
+    const by = this.d.use?.counted(plain, byItself ? "jobs" : "you", job.id) ?? plain;
     const once = (conversationId: string): ReturnType<typeof answerTurn> => answerTurn(chat, store, by, {
       question: job.ask, conversationId, place: job.projectId, instead: null, files: [], lane: "standing", told: told(job), web: job.web,
     }, () => {});

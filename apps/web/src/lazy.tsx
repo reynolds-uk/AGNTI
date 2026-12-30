@@ -26,6 +26,7 @@ const loadChooseNotes = () => import("./choose-notes.tsx");
 const loadChooseAi = () => import("./ais-choose.tsx");
 const loadChats = () => import("./chats.tsx");
 const loadChangePage = () => import("./change-page.tsx");
+const loadCompare = () => import("./compare.tsx");
 const loadCalendarPage = () => import("./calendar-page.tsx");
 const loadMailPage = () => import("./mail-page.tsx");
 const loadBuilding = () => import("./building.tsx");
@@ -338,6 +339,16 @@ export function ChangePage({ id }: { id: string }) {
     return <Component id={id} />;
   }
   return <Page title="A change">{state.status === "error" ? <LoadFailed what="the change" onRetry={retry} /> : <Loading label="Loading the change" rows={4} />}</Page>;
+}
+
+/** One task for several AIs. */
+export function ComparePage({ id }: { id: string }) {
+  const { state, retry } = useLazyModule(loadCompare, true);
+  if (state.status === "ready") {
+    const Component = state.module.ComparePage;
+    return <Component id={id} />;
+  }
+  return <Page title="Compare AIs">{state.status === "error" ? <LoadFailed what="the comparison" onRetry={retry} /> : <Loading label="Loading the comparison" rows={4} />}</Page>;
 }
 
 /** The next two weeks. */
