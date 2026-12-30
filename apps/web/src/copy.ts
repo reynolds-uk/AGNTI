@@ -36,7 +36,7 @@ export function useCopyButton(restLabel: string = COPY_LABEL) {
     };
   }, []);
 
-  const copy = useCallback(async (text: string) => {
+  const copy = useCallback(async (text: string | Promise<string>) => {
     if (timer.current) clearTimeout(timer.current);
     const ok = await copyText(text);
     if (!alive.current) return ok;

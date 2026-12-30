@@ -2,7 +2,8 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { FolderPlus, Search, Plus, User } from "lucide-react";
 import { api } from "./api.ts";
-import { pushAddress, replaceAddress } from "./address.ts";
+import { openAddress, pushAddress, replaceAddress } from "./address.ts";
+import { onNoticePressed } from "./phone-notices-here.ts";
 import { SignIn } from "./screens/SignIn.tsx";
 import { offerPasskey } from "./passkey-offer.ts";
 import { Today } from "./screens/Today.tsx";
@@ -84,6 +85,7 @@ import { ShareNote } from "./share-note.tsx";
 import type { SavedNote } from "./share-note.tsx";
 import { useAbout, useFrameCounts, usePageTitle, useScrolled, useTyping } from "./frame-hooks.ts";
 import { frontPanel, usePanelRoom } from "./panel-room.ts";
+import { watchMenus } from "./menu-beside.ts";
 import { chatStore } from "./chat-store.ts";
 import { onSignedOut } from "./signed-out.ts";
 import { wordsHeld } from "./typed-words.ts";
@@ -208,6 +210,18 @@ function MainApp({ path, installHint }: { path: string; installHint: InstallHint
     setCaptureOpen(true);
     frontPanel(CAPTURE_TITLE);
   };
+  // A pressed notice opens its page here, over whatever stood open.
+  useEffect(() => onNoticePressed((to) => {
+    setAccount(false);
+    setAccountRow(null);
+    setPalette(false);
+    setShortcuts(false);
+    setSearching(false);
+    setNewJob(false);
+    setAdding(false);
+    closeCapture();
+    openAddress(to);
+  }), []);
   const closeCapture = () => {
     setCaptureOpen(false);
     setCaptureProject(null);
@@ -258,6 +272,9 @@ function MainApp({ path, installHint }: { path: string; installHint: InstallHint
   // Ended on another device. The page is read anew, unless something was typed: then it stays, and the words with it.
   useEffect(() => onSignedOut(() => setSignedIn(false)), []);
   useEffect(() => followSystem(), []);
+  useEffect(() => watchMenus(), []);
+  // Fetched before the press, which an iPhone wants to come right before Face ID.
+  useEffect(() => { if (passkeySetup) void import("./passkey-api.ts").catch(() => { /* Said when it is pressed. */ }); }, [passkeySetup]);
   useEffect(() => {
     const up = () => setNet((s) => onBrowserOnline(s, Date.now()));
     const down = () => setNet((s) => onBrowserOffline(s, Date.now()));
@@ -372,7 +389,8 @@ function MainApp({ path, installHint }: { path: string; installHint: InstallHint
       box.focus();
       setChatFocus(false);
     };
-    frame = requestAnimationFrame(fill);
+    // At once, while the press that asked for it lasts: an iPhone shows no keyboard for a focus that comes later.
+    fill();
     return () => {
       live = false;
       cancelAnimationFrame(frame);

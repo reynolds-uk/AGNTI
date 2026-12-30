@@ -38,9 +38,9 @@
     .btn { overflow: visible; }
     .btn::before { content: ''; position: absolute; inset: -4px; }
   }
-  .btn-danger:enabled:hover { background: color-mix(in srgb, var(--danger) 92%, black); }
+  @media (hover: hover) { .btn-danger:enabled:hover { background: color-mix(in srgb, var(--danger) 92%, black); } }
   .btn-danger:enabled:active { background: color-mix(in srgb, var(--danger) 84%, black); }
-  [data-theme='dark'] .btn-danger:enabled:hover { background: color-mix(in srgb, var(--danger) 92%, white); }
+  @media (hover: hover) { [data-theme='dark'] .btn-danger:enabled:hover { background: color-mix(in srgb, var(--danger) 92%, white); } }
   [data-theme='dark'] .btn-danger:enabled:active { background: color-mix(in srgb, var(--danger) 84%, white); }
 
   /* Page bottom: clear of the tab bar (phone), or of the composer too (Chat). */
@@ -281,7 +281,8 @@
   transition-duration: var(--motion-fast);
   transition-timing-function: var(--ease-out);
 }
-.answer-action:enabled:hover { background: var(--surface-hover); color: var(--text); }
+/* Without the question, what was tapped on a phone would look pressed until the next tap. */
+@media (hover: hover) { .answer-action:enabled:hover { background: var(--surface-hover); color: var(--text); } }
 .answer-action:enabled:active { background: var(--surface-selected); }
 .answer-action:disabled,
 .answer-action[aria-disabled='true'] { color: var(--text-disabled); cursor: not-allowed; }
@@ -302,4 +303,24 @@
   .chat-answer .answer-action:enabled:hover { color: var(--text); }
   .chat-answer .answer-action:disabled,
   .chat-answer .answer-action[aria-disabled='true'] { color: var(--text-disabled); }
+}
+
+/* Off, with the reason beside it: it can still be reached and read out, and must not look, or light up under a pointer, as if it were on. */
+button[aria-disabled='true']:is(.bg-action, .btn-danger) { background: var(--surface-selected); }
+
+/* An iPhone's keyboard lies over the page (keyboard.ts sets how much of it). What stands at the foot stands on the keyboard, the end of
+   a conversation can still be read above it, and a sheet is no taller than what is left. */
+html[data-keyboard] :is(.composer, .toast-place) { bottom: calc(var(--keyboard) + 8px); }
+html[data-keyboard]:not(:has(dialog[open])) .page-composer { padding-bottom: calc(var(--keyboard-tall) + 8px); }
+html[data-keyboard] .sheet { bottom: var(--keyboard); max-height: calc(var(--keyboard-free) - 8px); }
+html[data-keyboard] .sheet-foot { padding-bottom: 16px; }
+
+/* Only Safari on an iPhone or iPad, and the browsers that are Safari inside. */
+@supports (-webkit-touch-callout: none) {
+  /* A finger on a sheet, or beside it, would move the page behind it. */
+  html:has(dialog[open]) { overflow: hidden; }
+  /* Drawn its own way, a day or a time comes out wider than the sheet it stands in. */
+  input:is([type='date'], [type='time']) { appearance: none; min-width: 0; }
+  /* A long press is no wish to copy the word on a button. */
+  :is(.btn, .answer-action, .tab-bar button) { -webkit-user-select: none; user-select: none; }
 }

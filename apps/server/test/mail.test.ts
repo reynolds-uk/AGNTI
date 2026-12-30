@@ -107,6 +107,18 @@ test("who waits is on a list, a mail opens as plain words, and one that is put a
   } finally { await k.close(); }
 });
 
+test("a clock that was a year ahead for a while costs no mail", async () => {
+  const k = await kit();
+  try {
+    const id = await k.add(), all = async (): Promise<number> => { await k.call("POST", `/api/mailboxes/${id}/read`, {}); return (await k.call("GET", "/api/mail")).body.all; }, right = k.box.now;
+    assert.equal(await all(), 2);
+    k.box.now = "2027-12-29T09:00:00.000Z";
+    assert.equal(await all(), 0, "by that clock all of it is old");
+    k.box.now = right;
+    assert.equal(await all(), 2);
+  } finally { await k.close(); }
+});
+
 test("the server is found from the address, and one that lets no program in is said before a password is typed", async () => {
   const net = { ...netTo({ port: 1, ca: "" } as never), takers: async (d: string) => DOMAINS.find((x) => x.domain === d)?.takers ?? [] };
   for (const { domain, is } of DOMAINS) { const f = await findProvider(net, `a@${domain}`); assert.equal(f === null ? "unknown" : "refused" in f ? f.refused.split(" ")[0] : f.provider.host, is, domain); }

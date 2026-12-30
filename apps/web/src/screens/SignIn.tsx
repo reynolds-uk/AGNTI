@@ -53,6 +53,9 @@ export function SignIn({ onDone }: {
     return () => { live = false; clearTimeout(late); window.removeEventListener("online", look); document.removeEventListener("visibilitychange", back); };
   }, []);
 
+  // Fetched before the press, which an iPhone wants to come right before Face ID.
+  useEffect(() => { if (passkey === true) void import("../passkey-api.ts").catch(() => { /* Said when it is pressed. */ }); }, [passkey]);
+
   const useDevice = async () => {
     if (asking) return;
     setAsking(true);
@@ -71,6 +74,9 @@ export function SignIn({ onDone }: {
   const focusField = () => {
     formRef.current?.querySelector<HTMLInputElement>("input")?.focus();
   };
+
+  // With a real keyboard the code can be pasted at once, as setup leaves it on the clipboard. On a phone it would cover the page.
+  useEffect(() => { if (passkey === false && window.matchMedia("(hover: hover) and (pointer: fine)").matches && document.activeElement === document.body) focusField(); }, [passkey]);
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();

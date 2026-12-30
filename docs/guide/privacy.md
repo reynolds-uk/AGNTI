@@ -42,4 +42,8 @@ That is between you and the company, under the terms of your plan or key. Some f
 
 ## What AGNTI itself sends
 
-Nothing. There is no usage data and no account with us. It connects to the AIs you chose, to the service that shows your notices if you set one up, to GitHub and the places your project's packages come from if you have software built, to the addresses of the calendars you added, and to the servers of the mailboxes you connected.
+Nothing. There is no usage data and no account with us. It connects to the AIs you chose, to the service that brings your notices if you turned them on, to GitHub and the places your project's packages come from if you have software built, to the addresses of the calendars you added, and to the servers of the mailboxes you connected.
+
+[A notice](phone.md#notices) is carried by the maker of the phone or the browser: Apple for an iPhone, Google for Chrome. It is encrypted on your computer, and only your device can open it. The maker learns that a notice was sent, when, and from which internet connection, and not what it says. Inside is one of a few fixed titles, such as "A job finished", and which page to open. There is never a word of a note, a project or a job.
+
+If you also have notices sent to an address in the settings file, whoever runs that service can read the title and the page.

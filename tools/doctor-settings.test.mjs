@@ -166,10 +166,10 @@ test("missing chat model address and backup place are suggested with docs pages"
   const suggestion = lines.find((line) => /worth setting AGNTI_MODEL_URL/.test(line));
   assert.ok(suggestion, out);
   assert.match(suggestion, /AGNTI_MODEL_URL/);
-  assert.match(suggestion, /\/run\/models\/|\/run\/configuration\//);
+  assert.match(suggestion, /https:\/\/agnti\.ai\/docs\/connect/);
   const backup = lines.find((line) => /backup folder/.test(line));
   assert.ok(backup, out);
-  assert.match(backup, /\/run\/backups\/|\/run\/nightly-backup\//);
+  assert.match(backup, /https:\/\/agnti\.ai\/docs\/backups/);
   assert.equal(lastLine(lines), "ok: Ready");
 });
 

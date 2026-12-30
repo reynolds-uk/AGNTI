@@ -30,4 +30,4 @@ Your files are not changed.
 
 ## A whole folder
 
-For a large folder of Markdown, a command on the computer does the same. See the [technical reference](reference.md).
+For a large folder of Markdown, a command on the computer does the same. See [Project Packs](../PACKS.md#a-folder-of-notes-you-already-have).

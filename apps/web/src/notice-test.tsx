@@ -40,23 +40,22 @@ async function requestTestNotice(fetchFn: typeof fetch = fetch): Promise<NoticeT
   return reply;
 }
 
-export function NoticeTest({ setUp = null }: {
-  /** Whether phone notices are set up, when the screen knows. Left out, the button can be used. */
-  setUp?: boolean | null;
-} = {}) {
+/** Shown only where notices go somewhere. */
+export function NoticeTest({ onSent }: { /** A device that is no longer there was taken away. */ onSent?: () => void } = {}) {
   const online = useOnline();
   const [sending, setSending] = useState(false);
   const [reply, setReply] = useState<NoticeTestReply | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const state = noticeTestSurface({ online, sending, reply, error, setUp });
+  const state = noticeTestSurface({ online, sending, reply, error });
 
   const send = async () => {
-    if (sending || !online || setUp === false) return;
+    if (sending || !online) return;
     setSending(true);
     setError(null);
     try {
       const next = await requestTestNotice();
       setReply(next);
+      onSent?.();
     } catch (cause) {
       setReply(null);
       setError(cause instanceof Error && cause.message ? cause.message : NOTICE_TEST_REFUSED);

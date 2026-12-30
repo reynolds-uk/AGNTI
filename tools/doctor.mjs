@@ -609,7 +609,7 @@ async function registrySettingResults(env, inputProblems = []) {
       results.push({
         ok: false,
         fatal: STARTUP_SETTINGS.has(name),
-        message: `Settings: ${plain}; fix ${name || "the setting"} or see /run/configuration/`,
+        message: `Settings: ${plain}; fix ${name || "the setting"} or see https://agnti.ai/docs/reference`,
       });
     }
   }
@@ -627,7 +627,7 @@ async function worthSettingResults(env, dataFolder) {
     results.push({
       ok: true,
       fatal: false,
-      message: "Settings: worth setting AGNTI_MODEL_URL to the local chat model address and AGNTI_MODEL to its model name; see /run/models/ and /run/configuration/",
+      message: "Settings: worth setting AGNTI_MODEL_URL to the local chat model address and AGNTI_MODEL to its model name; see https://agnti.ai/docs/connect",
     });
   }
   let hasBackup = false;
@@ -643,7 +643,7 @@ async function worthSettingResults(env, dataFolder) {
     results.push({
       ok: true,
       fatal: false,
-      message: "Settings: worth choosing a backup folder outside every repository and making a backup; see /run/backups/ and /run/nightly-backup/",
+      message: "Settings: worth choosing a backup folder outside every repository and making a backup; see https://agnti.ai/docs/backups",
     });
   }
   return results;

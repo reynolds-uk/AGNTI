@@ -15,14 +15,14 @@ export type InstallState =
   | { kind: "desk"; visible: false };
 
 export const INSTALL_ROW_TITLE = "Put AGNTI on your home screen";
-export const INSTALL_WHY = "so it opens like an app and can send you notices";
+export const INSTALL_WHY = "so it opens like an app, without the bars of the browser";
 export const INSTALL_WHY_SENTENCE = `${INSTALL_ROW_TITLE} ${INSTALL_WHY}.`;
 export const INSTALL_ACTION = "Install AGNTI";
 
 export const IPHONE_INSTALL_STEPS: readonly string[] = [
   "Open this site in Safari.",
-  "Tap Share, then tap Add to Home Screen.",
-  "Tap Add. AGNTI will appear on your home screen.",
+  "Tap Share, which newer iPhones keep under the three dots, then tap Add to Home Screen.",
+  "Tap Add. AGNTI will appear on your home screen. Sign in there once more: an iPhone keeps it apart from Safari.",
 ];
 
 export const ANDROID_INSTALL_STEPS: readonly string[] = [

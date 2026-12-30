@@ -37,7 +37,7 @@ export function expireDue(db: DatabaseSync, jobs: JobStore, nowIso: string): str
     db.exec("COMMIT");
     return expired;
   } catch (error) {
-    db.exec("ROLLBACK");
+    if (db.isTransaction) db.exec("ROLLBACK");
     throw error;
   }
 }

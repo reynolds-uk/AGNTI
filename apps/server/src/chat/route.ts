@@ -2,6 +2,7 @@
 // one answer runs at a time, and nothing about a chat is logged.
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { RecordStore } from "../record/record.ts";
+import { dbWords } from "../record/db-words.ts";
 import { dayWords } from "../brief/keeper.ts";
 import type { BriefKeeper } from "../brief/keeper.ts";
 import { OUTSIDE_WORDS_OF_NOTES, wholePicture } from "./whole-picture.ts";
@@ -318,6 +319,9 @@ export interface TurnAsk {
   picked?: Picked | null;
 }
 
+/** What stands under the question of a standing job from its second answer on. */
+export const ASKED_AGAIN = "You have answered this before, and the owner has read it. Write only what is new since then, what changed, and what became due or late, in under 150 words. Do not list again what you listed before: say in one last sentence that the rest still stands. If nothing changed, one sentence is enough.";
+
 /** A standing job on the web is told only what it wrote itself. What the owner typed or added in its conversation since could end up in a search. */
 function ownRuns(turns: Turn[], question: string): Turn[] {
   const own = new Set<number>();
@@ -361,9 +365,10 @@ export async function answerTurn(chat: ChatState, store: RecordStore, by: Answer
     const without = { items: new Set([...hidden, ...again.items]), turns: new Set(again.turns) };
     const turns = !web ? all.filter((t) => !resting.has(t.id)) : o.lane === "standing" ? ownRuns(all, question) : webTurns(all, who, place);
     const local = by.id === LOCAL_ID;
+    const last = o.lane !== "standing" ? undefined : turns.findLast((t) => t.asked === question && t.also === null && t.state === "done" && mayRead(who, place, t));
     // An AI that may not see the notes is not shown them, and the record is not even searched for it.
     const pack = who.notes ? wholePicture(store, {
-      question, projectId: place, who, now, chatId: conversationId, calendar, mail: mail === null || picked?.kind !== "mail" ? mail : { ...mail, given: picked.id }, without,
+      question, projectId: place, who, now, chatId: conversationId, calendar, since: last?.askedAt ?? null, mail: mail === null || picked?.kind !== "mail" ? mail : { ...mail, given: picked.id }, without,
       words: local ? chat.settings?.contextWords ?? 600 : OUTSIDE_WORDS_OF_NOTES,
       before: turns.filter((t) => t.id !== instead && mayRead(who, place, t)).map((t) => t.asked),
     }) : NO_NOTES;
@@ -383,6 +388,8 @@ export async function answerTurn(chat: ChatState, store: RecordStore, by: Answer
     if (about !== null) messages.push({ role: "user", content: `${about.text}\n\n${messages.pop()!.content}` });
     const told = [...(o.told === undefined ? [] : [o.told]), ...(asks === null ? [] : [asks.how]), ...(earlier.turns.some((id) => fromTheWeb(all).has(id)) ? [EARLIER_FROM_THE_WEB] : [])];
     if (told.length > 0) messages[0] = { ...messages[0]!, content: [messages[0]!.content, ...told].join("\n\n") };
+    // Beside the question, because a small AI that reads its last answer above gives it once more.
+    if (last !== undefined) messages.push({ role: "user", content: `${messages.pop()!.content}\n\n${ASKED_AGAIN}` });
     if (files.length > 0) messages.push(withFiles(messages.pop()!.content, files, { words: most, pictures: MAX_FILES }));
     const sources = pack.sources.map((source) => ({ ...source, at: store.get(source.id)?.importedAt ?? null }));
 
@@ -421,6 +428,8 @@ export async function answerTurn(chat: ChatState, store: RecordStore, by: Answer
       emit({ type: "done", used });
       return { turnId, state, problem: null };
     } catch (e) {
+      // The answer was there, and could not be kept.
+      if (dbWords(e) !== null) throw e;
       if (control.signal.aborted) {
         const used = validCitations(answer, offered);
         kept.end(turnId, "stopped", written(), used);
@@ -431,21 +440,25 @@ export async function answerTurn(chat: ChatState, store: RecordStore, by: Answer
         const seen = hasPicture(files) && e instanceof ModelError && (e.status === 400 || e.status === 404 || e.status === 415 || e.status === 422 || e.status === 500);
         const message = `${by.words !== null ? by.words(e) : e instanceof ModelError && e.why !== null ? UNFINISHED[e.why]("The local AI") : ERROR_WORDS[kind]}${seen ? " A picture was sent, and not every model can see one. Try without it, or choose another model." : ""}`;
         // Never the question, the notes or the answer.
-        console.error(by.words !== null ? "the chosen AI could not answer" : e instanceof ModelError ? e.kind : "chat error");
+        console.error(by.words !== null ? "the chosen AI could not answer" : `the local AI could not answer: ${e instanceof ModelError ? e.kind : "not known why"}`);
         kept.end(turnId, "failed", written(), [], message);
         emit({ type: "error", kind, message });
         return { turnId, state: "failed", problem: message };
       }
     }
-  } catch {
-    console.error("chat");
+  } catch (e) {
+    const unkept = dbWords(e);
+    // Nothing was asked yet, so the one who asked is told why.
+    if (turnId === null && unkept !== null) throw e;
+    console.error(`an answer could not be ${unkept === null ? "made" : `kept: ${unkept.error}`}`);
+    const problem = unkept?.error ?? ERROR_WORDS["bad-reply"];
     try {
-      if (turnId !== null) kept?.end(turnId, "failed", written(), [], ERROR_WORDS["bad-reply"]);
+      if (turnId !== null) kept?.end(turnId, "failed", written(), [], problem);
     } catch {
       // The record cannot be written: the start of the server closes what was left open.
     }
-    if (turnId !== null) emit({ type: "error", kind: "bad-reply", message: ERROR_WORDS["bad-reply"] });
-    return { turnId, state: "failed", problem: ERROR_WORDS["bad-reply"] };
+    if (turnId !== null) emit({ type: "error", kind: "bad-reply", message: problem });
+    return { turnId, state: "failed", problem };
   } finally {
     chat[o.lane] = undefined;
   }

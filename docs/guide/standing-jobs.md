@@ -30,7 +30,7 @@ When an answer was useful, press **More** under it, and **Ask this again regular
 
 ## Read what it wrote
 
-The answer waits on **Today** until you open it. It is a conversation of its own, so you can ask on from there. The next time, the job is shown its last answer and says what changed.
+The answer waits on **Today** until you open it. It is a conversation of its own, so you can ask on from there. The next time, the job is shown its last answer and the notes you kept since then, and it says only what is new.
 
 ## Notes or the web, never both
 

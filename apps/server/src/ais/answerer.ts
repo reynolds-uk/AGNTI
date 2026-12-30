@@ -4,6 +4,7 @@ import type { ChatMessage, ModelSettings, Picture, Used } from "../model/client.
 import { ModelError, streamChat } from "../model/client.ts";
 import type { ChatSettings } from "../chat/settings.ts";
 import { isHere } from "./address.ts";
+import { PASSED_ON, passedOn } from "../model/passed-on.ts";
 import { LOCAL_ID } from "./store.ts";
 import type { Ais, AiStore, Keyed } from "./store.ts";
 import { DoorError } from "./door-client.ts";
@@ -119,6 +120,7 @@ export function chooseAnswerer(store: AiStore, door: DoorClient, meter: Meter, l
   const ai = ais.keyed.find((k) => k.id === id);
   if (!ai) return { ok: false, id, name: "This AI", reason: "The AI chosen for Chat is no longer here. Pick another under Your AIs." };
   if (ai.model === null) return { ok: false, id, name: ai.name, reason: `Choose a model for ${ai.name} under Your AIs.` };
+  if (isHere(ai.root) && passedOn(ai.model)) return { ok: false, id, name: ai.name, reason: PASSED_ON };
   if (!isHere(ai.root) && ai.price === null) return { ok: false, id, name: ai.name, reason: priceWords(ai.name) };
   const key = ai.hasKey ? store.readKey(ai.id) : null;
   if (ai.hasKey && key === null) return { ok: false, id, name: ai.name, reason: `The key for ${ai.name} cannot be read. Put it in again under Your AIs.` };

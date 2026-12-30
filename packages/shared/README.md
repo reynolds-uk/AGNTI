@@ -1,24 +1,28 @@
 # packages/shared
 
-Types shared by every part: the job manifest, its schema, and the stages a job moves through.
+Rules that more than one part of AGNTI uses, so that the server, the web app and the programs beside them never disagree. No packages.
 
-| File | What it is |
+| File, in `src` | What it is |
 |---|---|
-| `src/index.ts` | The entry point: what the package exports |
-| `src/manifest.schema.json` | The job manifest. Anything not declared is denied |
-| `src/manifest.ts` | Its type, `manifestSchema`, and `checkManifest()` |
-| `src/schema.ts` | A small validator for the schema features AGNTI uses. It refuses any it does not enforce |
-| `src/stages.ts` | Job stages and which may follow which |
-| `src/approval.ts` | An approval request: a spend that needs the owner's yes |
-| `src/build-spec.ts` | Checks a build job's spec with plain software |
-| `src/due.ts` | Reads a due date in plain words |
-| `src/model-rules.ts` | Reads model rules and picks a model for a job |
-| `src/pack.ts` | Checks a Project Pack's manifest |
-| `src/research.ts` | The research brief and result schemas, and their checks |
-| `src/research-check.ts` | Checks a research result's sources with plain software |
-| `src/schedule.ts` | Reads a schedule and works out its next run |
-| `src/schedule-cost.ts` | Works out how many runs a month has and what they cost |
-| `src/worker-profile.ts` | Checks a worker profile and writes its one-line label |
-| `examples/manifest.example.json` | A valid manifest |
+| `day.ts` | A day, on the computer AGNTI runs on |
+| `due.ts` | Reads the day a promise is due, out of its words |
+| `standing-rule.ts` | When a standing job runs next |
+| `bring-in.ts` | The limits for notes that are brought in, and what kind each becomes |
+| `source-marks.ts` | The numbers in an answer that name a note |
+| `answer-place.ts` | Where a note that was kept from an answer says it came from |
+| `same-words.ts` | Whether two questions are the same to a reader |
+| `change-rules.ts` | What a change to somebody's code may not touch. Names of companies' files are in `adapters/` |
+| `line-diff.ts` | What differs between two versions of a file |
+| `pack.ts` | Checks the manifest of a [Project Pack](../../docs/PACKS.md) |
 
-<!-- checked against the code: 17th December -->
+For jobs on a second computer, which are not switched on:
+
+| File, in `src` | What it is |
+|---|---|
+| `manifest.ts`, `manifest.schema.json` | What one job may do. Anything it does not name is refused. `examples/manifest.example.json` is a valid one |
+| `schema.ts` | A small validator. It refuses a schema that uses anything it does not know |
+| `research.ts`, `research-check.ts` | The shape of a research answer, and the check of its sources |
+| `model-rules.ts`, `worker-profile.ts` | Which model a job uses, and the limits of a named worker |
+| `approval.ts` | A spend that needs the owner's yes |
+| `schedule.ts`, `schedule-cost.ts` | When a scheduled job runs, and what it costs in a month |
+| `stages.ts`, `build-spec.ts` | An older design. Only their tests use them |

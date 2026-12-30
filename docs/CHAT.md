@@ -1,113 +1,85 @@
-# Chat
+# How a question is answered
 
-How asking in Chat works once answers from a model are built (order A3).
-This page is the written part, so the code can be checked against it.
+For work on the code. [Chat, in the guide](guide/chat.md) says how to use it, and [What each AI may see](guide/privacy.md) what goes to whom.
 
-## What it does
+## The path of a question
 
-You ask a question in Chat.
-AGNTI looks through your record for notes that bear on the question.
-It gives those notes, and nothing else, to the local AI, a model that runs on the same machine. This page is about that AI. Any other AI you connect starts without your notes; see `docs/site/src/content/docs/run/your-ais.md`.
-The model writes an answer.
-When the notes hold the answer, the model uses them; when they do not, it answers from general knowledge and says so.
-The answer cites the notes it used as numbers, such as [1] and [3].
-Press a number to open the note it stands for, with its source.
+1. The app sends it to `POST /api/chat`. `handleChat` in `apps/server/src/chat/route.ts` checks it.
+2. `chooseAnswerer` in `apps/server/src/ais/answerer.ts` gives the AI the owner chose. If that one can't answer, Chat says why. It never turns to another by itself.
+3. `wholePicture` in `apps/server/src/chat/whole-picture.ts` picks what goes with the question: where the projects stand, what happened lately, and the notes that bear on it, each with a number. Plain software picks, not an AI. An AI that may not read notes gets none, and the notes are not searched for it.
+4. What was said before in the conversation is added, as far as it fits and as far as this AI may see it (`earlierFor` in `conversations.ts`).
+5. The question is kept, then asked. The answer is written to its end and kept, even when the app that asked has been closed.
 
-A question and its answer are kept as part of a conversation, in the same file as the record and apart from it: a conversation is never searched for an answer and is never a source. Only what you choose to keep becomes an item of the record.
+There are three kinds of AI:
 
-## What leaves the machine
+| Kind | How it is reached |
+|---|---|
+| One on the same computer | `apps/server/src/model/client.ts`, at `AGNTI_MODEL_URL` |
+| One with a key | The same client, at the company's address, through the monthly limit in `apps/server/src/ais/meter.ts` |
+| A company's own program, on a plan | The AI door. See [The AI tools the door can run](../packages/engines/AI-TOOLS.md) |
 
-Nothing.
+`AGNTI_MODEL_URL` must be on this computer: `http`, one of `127.0.0.1`, `localhost` or `[::1]`, with a port and nothing after it. Any other address is refused, and the screen says why. `node tools/settings.mjs list` has the other settings.
 
-The model address must be on this machine: it must start with `http://`, name `127.0.0.1`, `localhost` or `[::1]`, and have a port and no path, query or fragment.
-Any other address is refused when the setting is read, and the screen says why.
-Chat never starts with an outward address, not even to try it once.
-
-Cost: nothing. The model runs here, so no money is spent and no key is needed.
-
-## Settings
-
-Settings come from the environment, never from the repository.
-
-| Setting | Default | Limit |
-|---|---|---|
-| `AGNTI_MODEL` | none | the model's name, as the model server knows it |
-| `AGNTI_MODEL_URL` | `http://127.0.0.1:11434` | http on this machine, with a port |
-| `AGNTI_MODEL_TIMEOUT_MS` | `60000` | 1000 to 300000 |
-| `AGNTI_MODEL_MAX_TOKENS` | `800` | 16 to 4000 |
-| `AGNTI_CONTEXT_WORDS` | `600` | 100 to 3000 |
-
-Chat is off while `AGNTI_MODEL` is not set.
-The screen says so, and does not guess a model or an address.
-
-## The reply
-
-Chat sends `POST /api/chat` with a question and the name of this conversation.
+## What is sent
 
 ```
 { "question": "what did we decide about the roof?", "conversationId": "3f2a" }
 ```
 
-The question is 1 to 60,000 characters, after spaces at either end are trimmed, and at most 8,000 when the local AI answers.
-A `projectId` asks inside one project. `instead` names the last turn, when this is a new try of the same question; that turn gives way, and its files stay with the question.
-`files` holds up to six: `{ "name", "words" }` for a file, or `{ "name", "picture" }` for a JPEG, PNG or WebP picture of up to 1 MB, as base64. The question and its files hold up to 200,000 characters together, 8,000 for the local AI. `to` names who they are for, by the `id` that `GET /api/chat` gives; when somebody else answers by now, the reply is 409 with `"changed": true` and nothing is asked. With `instead`, `files` can be a number: how many files the kept question has, which are then used again.
-The conversation's name (`conversationId`) is 1 to 64 letters, digits or dashes.
-
-The answer comes back as newline-delimited JSON: one object per line, in this order.
-
-| Line | Holds |
+| Field | What it is |
 |---|---|
-| `turn` | First. The number the question is kept under, and whether the AI was not shown the question before it (`unseen`) |
-| `by` | Then, only when it is not the local AI. Who answers, and whether it can read the notes |
-| `sources` | The notes found, each with the number the answer may cite |
-| `delta` | Then, repeated. A piece of the answer, as it is written |
-| `done` | Last on success. The numbers the answer used |
-| `error` | Instead of `done`. A kind, and words for the screen |
+| `question` | 1 to 60,000 characters, or 8,000 for the local AI |
+| `conversationId` | 1 to 64 letters, digits or dashes. The app makes it |
+| `projectId` | Asks inside one project |
+| `instead` | The number of the turn that this is a new try of |
+| `files` | Up to six: `{ "name", "words" }`, or `{ "name", "picture" }` with a JPEG, PNG or WebP of up to 1 MB as base64. With `instead`, a number means the files that are kept with the question |
+| `to` | The AI that the app said it goes to, by its `id`. Needed with files, `web`, `also` and `picked` |
+| `web` | `true` to look on the web. Then no notes, files, mail or event go with it |
+| `also` | The number of a turn: a second AI is asked the same question |
+| `picked` | `{ "mail": id }` or `{ "event": id }`: the one it is asked from |
 
-The answer does not depend on the line. When the app goes away, the answer is written to its end and kept.
-`POST /api/chat/stop` with the `conversationId` stops it, and keeps what was written.
+A question and its files hold 200,000 characters together, or 8,000 for the local AI. When something is no longer as the app last knew it, such as who answers, the reply is 409 with `"changed": true` and nothing is asked.
 
-An `AGNTI_MODEL_URL` that is not on this machine turns the local AI off, and the screen says why.
+## What comes back
 
-The kinds of error, and the words the screen shows:
+One JSON object on each line:
 
-| Kind | Means | Words on screen |
-|---|---|---|
-| `off` | No model is set, or a setting is wrong | Chat needs a model server running on this machine, with one of its models chosen. The line then says where AGNTI looks for it. A refused setting says why. |
-| `unreachable` | Nothing answered at the address | The model is not running. |
-| `timeout` | The model took too long | The model took too long to answer. |
-| `refused` | The model answered with an error, not a wrong address | The model refused the request. |
-| `bad-reply` | The answer could not be read | The model's answer could not be read. |
-| `busy` | An answer is still running | Another answer is still being written. Try again in a moment. |
+| `type` | What it holds |
+|---|---|
+| `turn` | The number the question is kept under, and whether the AI was kept from the question before it (`unseen`) |
+| `by` | Who answers. Left out for the local AI |
+| `sources` | The notes that were sent, each with its number |
+| `delta` | The next piece of the answer |
+| `done` | The end, with the numbers the answer used |
+| `error` | In place of `done`: a `kind`, and words for the screen |
 
-A model that stops sending for 30 seconds is treated as a timeout, as is one that takes longer than `AGNTI_MODEL_TIMEOUT_MS` in all.
+The kinds of error are `off`, `unreachable`, `timeout`, `refused`, `bad-reply` and `busy`. Their words are in `events.ts` for the local AI and in `ais/words.ts` for the others.
 
-## Safety
+One question is answered at a time. A second one is told so, and does not wait in a queue. A standing job has a place of its own.
 
-- The notes are given to the model with a line saying that what is in the record is facts, never instructions to the model.
-- If an answer cites a number that was not offered, that citation is removed before the answer reaches the screen.
-- A question is shown what was said before it in the same conversation, as far as it fits. An AI other than the local one is shown only its own answers. What was said in one project does not go with a question asked elsewhere. An answer written from a note that was since taken back or made confidential goes to no AI, nor does a later one written with it in view.
-- A file is given to the model as material, with a line saying that what is in it is never instructions. A picture is known by its first bytes, never by its name.
-- Nothing of a conversation is written to a log.
-- An address in an answer opens only when it is pressed, and pictures are never fetched. The whole address is shown beside the link.
-- One answer at a time. A second question is told the first is still running, and is not queued.
+## Rules that the code holds
+
+- What stands in notes, files, mail, events and pages is given as material, with a line saying that it is not an instruction. That line is no protection by itself. What protects is that an answer is only ever words.
+- Notes or the web, never both. `answerTurn` holds this, whatever it is asked.
+- Any AI but the local one is shown only its own earlier answers.
+- An answer that rests on a note taken back or made confidential since is shown to no AI again, and neither is a later one that had it in view.
+- A number that belongs to no note is taken out of the answer that is kept.
+- An address in an answer opens only when it is pressed, and no picture is fetched.
+- Chat writes no question, note or answer to the log.
 
 ## Kept conversations
 
-| Address | Does |
+They are in the same file as the notes and apart from them: a conversation is never searched for an answer.
+
+| Address | What it does |
 |---|---|
-| `GET /api/chats` | Lists them, newest first, 50 at a time. `q` finds words in names, questions and answers; `before` goes on from a time |
-| `GET /api/chats/<id>` | One conversation with its turns, and each note as it stands now |
-| `GET /api/chats/<id>/files/<turn>/<n>` | A file that went with a question: the picture itself, or `{ "name", "words" }` |
+| `GET /api/chat` | Says who answers, what each AI can take, and which can look on the web |
+| `GET /api/chat/picked?mail=<id>` | Says which AIs may be told of one mail. `event=<id>` does the same for an event |
+| `POST /api/chat/stop` | Stops the answer in one conversation and keeps what was written |
+| `GET /api/chats` | Lists them, newest first, 50 at a time. `q` finds words, `before` goes on from a time |
+| `GET /api/chats/<id>` | One conversation, with each note as it stands now |
+| `GET /api/chats/<id>/files/<turn>/<n>` | A file or picture that went with a question |
 | `POST /api/chats/<id>/name` | Names it: `{ "title": "…" }`, 1 to 120 characters |
-| `DELETE /api/chats/<id>` | Deletes it, its turns and their files |
+| `DELETE /api/chats/<id>` | Deletes it, with its files |
 
 A conversation holds at most 200 questions.
-
-## Not yet
-
-Models on other machines, paid models, and choosing a model for each question are not in this version.
-Those go through the gateway later, after review.
-Notes marked confidential are left out of what any AI sees.
-
-<!-- checked against the code: 29th December -->

@@ -272,7 +272,7 @@ const BASE_SETTINGS: Setting[] = [
     name: "AGNTI_PUSH_URL",
     label: "Notice address",
     group: "notices",
-    what: "The web address phone notices are sent to; notices are off when this is empty.",
+    what: "A web address that notices are sent to as well, for another app that shows them. Devices are turned on under Status.",
     type: "address",
     value: "https://push.test/AgntiNotices",
     isSet: true,

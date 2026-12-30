@@ -6,6 +6,8 @@ You need:
 - [Node](https://nodejs.org/en/download) 22.18 or newer, which runs AGNTI. On a Mac, choose the macOS Installer (.pkg) on that page, open it, and follow it to the end;
 - git, which fetches AGNTI. A Mac offers to install it when you need it.
 
+`setup` is new. If it stops, [say where](https://github.com/reynolds-uk/AGNTI/issues), and leave out anything that is yours.
+
 Open Terminal (on a Mac, it is in Applications, Utilities) and run these two lines:
 
 ```

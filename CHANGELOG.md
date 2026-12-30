@@ -15,4 +15,7 @@ The first release.
 - **Your calendar and your mail,** for reading only. From a mail to a draft of the answer, and from an event to what you need for it.
 - **You decide who reads what,** one AI at a time, and one monthly limit covers every AI you pay by use.
 - **On your phone,** with Face ID, over your own private network.
+- **Notices from AGNTI itself:** one press on the phone. A notice only says that there is something to see.
+- **A backup every night,** checked, with the last seven kept. A copy on another disk is yours to keep.
+- **Download everything:** one press gives you all your notes and conversations as plain files, in one .zip file.
 - **`setup`** builds it, starts it, updates it from version to version, and turns it off again.

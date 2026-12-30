@@ -1,5 +1,5 @@
 // The AI door: a small server on this computer only, that lets AGNTI ask a company's own tool a question.
-// It runs as a different user from the record, so a tool it starts cannot open the record. It keeps no question
+// It runs apart from the record: behind the system's own wall on a Mac, as ./setup has it, or as a user of its own. It keeps no question
 // and no answer, and logs neither. A tool that takes a picture as a file finds it in a folder of its own, which goes with the run.
 import { createServer } from "node:http";
 import type { IncomingMessage, Server, ServerResponse } from "node:http";

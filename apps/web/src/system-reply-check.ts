@@ -57,6 +57,8 @@ export interface SystemStatus {
   workshop: { configured: boolean; reachable: boolean | null; running: number | null };
   notices: { configured: boolean; devices: number };
   lastBackup: string | null;
+  /** The last copy AGNTI made by itself. An older server does not send it. */
+  lastNightly?: string | null;
   factory: { configured: boolean };
   workers: SystemWorker[];
   startedAt: string;
@@ -126,6 +128,7 @@ function checkStatus(value: unknown): value is SystemStatus {
   const devices = field(notices, "devices");
   if (typeof devices !== "number" || !Number.isSafeInteger(devices) || devices < 0) return false;
   if (!nullableText(field(value, "lastBackup"))) return false;
+  if (field(value, "lastNightly") !== undefined && !nullableText(field(value, "lastNightly"))) return false;
   if (typeof field(factory, "configured") !== "boolean") return false;
   const workers = field(value, "workers");
   if (!Array.isArray(workers)) return false;

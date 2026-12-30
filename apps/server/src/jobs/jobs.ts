@@ -170,7 +170,7 @@ export class JobStore {
       new StepStore(this.db, this.now).add(id, line);
       this.db.exec("COMMIT");
     } catch (error) {
-      this.db.exec("ROLLBACK");
+      if (this.db.isTransaction) this.db.exec("ROLLBACK");
       throw error;
     }
     return this.get(id)!;

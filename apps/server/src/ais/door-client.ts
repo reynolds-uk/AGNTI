@@ -1,4 +1,4 @@
-// Talks to the AI door: the small program, run by another user of this computer, that runs the companies' own tools.
+// Talks to the AI door: the small program beside AGNTI on this computer that runs the companies' own tools.
 import { isAbsolute } from "node:path";
 import { MIN_PASSWORD, callProof, doorProof, isNonce, newNonce, same } from "../../../../packages/engines/src/ai-door/proof.ts";
 import { TOOLS } from "../../../../packages/engines/src/ai-door/tools.ts";

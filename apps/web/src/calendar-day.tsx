@@ -81,15 +81,17 @@ export function DayEvents({ day, now, today = false, fold = false, links = true,
   return (
     <div className="min-w-0">
       {all !== "" && (
-        <div className="flex flex-wrap items-center gap-x-1.5 pb-1 text-md text-text-secondary">
-          <span className="text-text">All day:</span>
+        <div className="flex min-w-0 items-baseline gap-4 pb-1 text-md text-text-secondary">
+          <span className="w-12 shrink-0 whitespace-nowrap text-sm text-text">All day</span>
+          <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-5">
           {days.map((e, i) => (
             <button key={i} type="button" onClick={opens(e)} disabled={e.id === ""} aria-current={isOpen(e) || undefined}
               className={cx("inline-flex -mx-1 min-h-tap min-w-0 max-w-full items-center rounded-control px-1 text-left transition-colors duration-fast ease-out enabled:hover:bg-surface-hover enabled:hover:text-text enabled:active:bg-surface-selected focus-visible:-outline-offset-2", isOpen(e) && "bg-surface-selected")}>
-              <span className="min-w-0 break-words">{shortTitle(e.title)}{i < days.length - 1 && ","}</span>
+              <span className="min-w-0 break-words">{shortTitle(e.title)}</span>
             </button>
           ))}
           {day.more.allDay > 0 && <span>and {day.more.allDay} more</span>}
+          </div>
         </div>
       )}
       {fold && over > 0 && (

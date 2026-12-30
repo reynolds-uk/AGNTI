@@ -11,21 +11,11 @@ export interface NoticeTestInput {
   sending: boolean;
   reply: NoticeTestReply | null;
   error: string | null;
-  /** Whether phone notices are set up: true, false, or null or left out when not known. */
-  setUp?: boolean | null;
 }
 
 export type NoticeTestState =
   | {
     kind: "offline";
-    buttonLabel: string;
-    line: string;
-    why: string;
-    disabled: true;
-    waiting: false;
-  }
-  | {
-    kind: "off";
     buttonLabel: string;
     line: string;
     why: string;
@@ -71,8 +61,6 @@ export const NOTICE_TEST_SENDING_LINE = "Sending the test notice.";
 export const NOTICE_TEST_SENDING_WHY = "Wait for the test notice to finish.";
 export const NOTICE_TEST_OFFLINE_WHY = "You're offline";
 export const NOTICE_TEST_OFFLINE_LINE = "The test notice can't be sent until you're back online.";
-export const NOTICE_TEST_OFF_WHY = "Phone notices are off";
-export const NOTICE_TEST_OFF_LINE = "Phone notices are off. Where they are sent is a line in the settings file. The guide has it.";
 export const NOTICE_TEST_IDLE_LINE = "No test notice has been sent yet.";
 export const NOTICE_TEST_NONE_LINE = "No test notice was sent.";
 export const NOTICE_TEST_SENT_ONE = "The test notice was sent.";
@@ -121,7 +109,7 @@ export function noticeTestLine(reply: NoticeTestReply | null | undefined): strin
   return `Sent ${clean.sent} test notices.`;
 }
 
-/** The button's state and its one line for any input. Offline wins over all else; not known behaves as set up. */
+/** The button's state and its one line for any input. Offline wins over all else. */
 export function noticeTestSurface(input: NoticeTestInput): NoticeTestState {
   const raw: Partial<NoticeTestInput> =
     input !== null && typeof input === "object" && !Array.isArray(input) ? input : {};
@@ -150,16 +138,6 @@ export function noticeTestSurface(input: NoticeTestInput): NoticeTestState {
       why: NOTICE_TEST_SENDING_WHY,
       disabled: true,
       waiting: true,
-    };
-  }
-  if (raw.setUp === false) {
-    return {
-      kind: "off",
-      buttonLabel: NOTICE_TEST_LABEL,
-      line: NOTICE_TEST_OFF_LINE,
-      why: NOTICE_TEST_OFF_WHY,
-      disabled: true,
-      waiting: false,
     };
   }
   if (error !== null) {

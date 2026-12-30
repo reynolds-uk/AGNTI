@@ -1,6 +1,6 @@
 # Your mail
 
-A hundred mails a day, and a few of them wait for you. Connect a mailbox, and [Today](today.md) shows who.
+Connect a mailbox, and [Today](today.md) shows who is waiting for an answer from you.
 
 AGNTI only reads. It can't send, answer, move or delete a mail, and it never marks one as read. This is new, and has not been used with a real mailbox yet.
 

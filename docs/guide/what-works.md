@@ -11,16 +11,20 @@ Out on the 3rd of January.
 | | State |
 |---|---|
 | Notes, decisions, facts and promises, with search and every earlier version | Works |
-| Chat with any AI you connect, with sources, pictures and files | Works |
+| Chat, with sources, pictures and files | Works with ChatGPT, OpenCode Go and Ollama. Other AIs are being proved, [see below](#which-ais-have-been-used-for-real) |
 | Every project on one page | Works |
 | Today, with what is due and what is ready to read | Works |
 | Bringing notes in from files | Works |
-| Taking everything out | Works |
+| [Taking everything out](export.md) with a command | Works |
+| [Download everything](export.md#download-everything) as one file, with one press | Being proved. Tested in a browser on a phone's size and a desk's, not yet on a real iPhone |
+| [A backup every night](backups.md), made by AGNTI itself | Being proved. The command to make one yourself works |
+| [Keeping something from another app](phone.md#keep-something-from-another-app) on your phone | Being proved. Tested in a browser, not yet from a real iPhone |
+| [Notices on your phone](phone.md#notices) from AGNTI itself | Being proved. Tested with a stand-in, not yet on a real phone |
 | Letting another AI app read your notes | Works. Off until you switch it on |
 | [A second opinion](chat.md#ask-a-second-ai) from another AI, and [an answer kept as a note](notes.md#keep-an-answer) | Being proved: tested with stand-ins |
 | Where each project stands, written by an AI you choose | Being proved. Two real AIs wrote twelve of them from made-up projects, in a test outside the app |
 | Bringing in what another AI knows about you | Being proved. Two real AIs' answers were read rightly, in the same test |
-| Standing jobs from your notes | Being proved |
+| Standing jobs from your notes | Being proved. Two real AIs answered three of them, and a small one answered them again after new notes came in, in a test outside the app |
 | Looking something up on the web from Chat, through ChatGPT | Being proved. Tested with a stand-in, not yet with a real account |
 | Standing jobs from the web, through ChatGPT | Being proved |
 | [Your calendar](calendar.md), for reading only, and **Prepare me** for an event | Being proved. Tested with files made for it, not with a real calendar yet. Two real AIs prepared a meeting well, in a test outside the app |

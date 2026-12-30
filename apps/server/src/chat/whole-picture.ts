@@ -287,10 +287,30 @@ function toDoIn(store: RecordStore, projects: number[] | null, not: ReadonlySet<
   return [...all.filter((d) => d.day !== null).sort((a, b) => a.day!.localeCompare(b.day!)), ...all.filter((d) => d.day === null)];
 }
 
-/** Where a project stands, what was asked about first. */
-function aboutProject(sheet: Sheet, name: string, brief: ProjectBrief | null, items: (ids: number[]) => PictureItem[], now: Date, room: number, first: BriefLine["part"] | null): void {
-  sheet.put(`ABOUT ${name}${brief === null ? "" : `, as AGNTI read it ${dayOf(brief.madeAt, now)}`}`, room);
+/** Where a project stands, what was asked about first. `newest` is when the last of its notes was kept. */
+function aboutProject(sheet: Sheet, name: string, brief: ProjectBrief | null, items: (ids: number[]) => PictureItem[], now: Date, room: number, first: BriefLine["part"] | null, newest: string | undefined): void {
+  const behind = brief !== null && brief.lines.length > 0 && newest !== undefined && newest > brief.madeAt ? ". Notes were kept after that. Where they say otherwise, go by the notes" : "";
+  sheet.put(`ABOUT ${name}${brief === null ? "" : `, as AGNTI read it ${dayOf(brief.madeAt, now)}${behind}`}`, room);
   for (const line of [...(brief?.lines ?? [])].sort((a, b) => Number(b.part === first) - Number(a.part === first))) sheet.resting(`- ${TITLES[line.part]}`, line.text, items(line.items), room);
+}
+
+/** The most that is said to be new, and the most words of one of them. */
+const MOST_NEW = 20, WORDS_OF_NEW = 60;
+
+/**
+ * What was kept since a standing job last answered. An AI that is only told to say what changed has to find it by itself, and a
+ * small one gives its last answer again. Each stands here with its number, and once more in its place below.
+ */
+function sinceThen(sheet: Sheet, items: PictureItem[], since: string, nameOf: (id: number) => string, now: Date, room: number): void {
+  const fresh = items.filter((i) => i.at > since), when = `your last answer, which was given ${dayOf(since, now)}`;
+  if (fresh.length === 0) { sheet.put(`NO NOTE THAT BEARS ON THIS WAS KEPT SINCE ${when}.`, room); return; }
+  if (!sheet.put(`KEPT SINCE ${when}. Start with what matters of it:`, room)) return;
+  let n = 0;
+  for (const i of fresh.slice(0, MOST_NEW)) {
+    const words = oneLine(i.text).split(" "), of = i.projectId === null ? "" : nameOf(i.projectId);
+    if (sheet.resting(`- ${of === "" ? "" : `${of}, `}${i.kind === "commitment" ? "promise" : i.kind}: ${i.origin === "inferred" ? `(${writtenBy(i)}) ` : ""}`, words.length > WORDS_OF_NEW ? `${words.slice(0, WORDS_OF_NEW).join(" ")}…` : words.join(" "), [i], room)) n++;
+  }
+  if (n < fresh.length) sheet.put(`- And ${fresh.length - n} more, which stand below as far as there is room.`, room);
 }
 
 /** The newest file first, and each file from its top, where it says what matters most. */
@@ -388,6 +408,8 @@ export interface PictureOptions {
   without?: LeftOut;
   /** What the owner asked before in this conversation, for a project that is talked about without its name. */
   before?: string[];
+  /** When a standing job last answered this. What was kept since then is said first. */
+  since?: string | null;
   /** What this AI may be told of the owner's calendars. Left out, it is told nothing of them. */
   calendar?: Told | null;
   /** What this AI may be told of the owner's mail. Left out, it is told nothing of it. */
@@ -461,12 +483,16 @@ export function wholePicture(store: RecordStore, o: PictureOptions): Picture {
   const first = stuck ? "stuck" : decided ? "decided" : null;
   const nameOf = (id: number): string => (projects.find((p) => p.id === id) ?? store.getProject(id))?.name ?? "";
   const one = view.length === 1 ? view[0]! : null;
-  if (one !== null && !closed.has(one)) aboutProject(sheet, nameOf(one), briefOf(one), byId, o.now, share, first);
+  // A question about something else, such as the capital of France, is no reason to show anybody the notes. And a small AI
+  // does better with the few notes that match than with all of them.
+  const ofWork = view.length > 0 || subject.length === 0, hits = new Set(found.map((i) => i.id));
+  if (o.since) sinceThen(sheet, ofWork || across ? items : items.filter((i) => hits.has(i.id)), o.since, one === null ? nameOf : () => "", o.now, sheet.words + Math.round(budget * 0.15));
+  if (one !== null && !closed.has(one)) aboutProject(sheet, nameOf(one), briefOf(one), byId, o.now, share, first, items[0]?.at);
   // What there is to do is known without a search. A question that asks for it has all of it, and before anything else.
   if (due || across || scope !== null) {
     const toDo = toDoIn(store, scope, not.items).filter((d) => due || d.day !== null).slice(0, due ? undefined : 10);
     const room = Math.min(budget, due ? sheet.words + Math.round(budget * 0.5) : Math.max(share, sheet.words + Math.round(budget * 0.1)));
-    if (toDo.length > 0 && one === null) sheet.put("WHAT THERE IS TO DO", room);
+    if (toDo.length > 0 && one === null) sheet.put("WHAT THERE IS TO DO. Go by the day in front: a \"today\" or \"tomorrow\" inside a line was meant from the day it was kept.", room);
     for (const { item, day } of toDo) {
       const when = day === null ? "Open" : `${day < dayKey(o.now) ? "Was due" : "Due"} ${dayOf(`${day}T12:00:00`, o.now)}`;
       sheet.toDo(`- ${when}${one !== null || item.projectId === null ? "" : `, ${nameOf(item.projectId)}`}: `, item, room);
@@ -480,16 +506,13 @@ export function wholePicture(store: RecordStore, o: PictureOptions): Picture {
   const notes = (list: PictureItem[]): void => {
     if (list.some((i) => !sheet.has(i.id))) { sheet.put("NOTES"); sheet.sections(list, o.now, budget, scope === null || meant.length > 0 ? nameOf : undefined); }
   };
-  // A question about something else, such as the capital of France, is no reason to show anybody the notes. And a small AI
-  // does better with the few notes that match than with all of them.
-  const ofWork = view.length > 0 || subject.length === 0;
   if (inTurn) {
     // Each project in its turn, so that none fills the room alone. The smallest go first, and what they leave is for the others.
     const each = (across ? listed.map((p) => p.id) : view).map((id) => ({ id, own: open([id]) }));
     each.sort((a, b) => a.own.length - b.own.length);
     for (const [n, { id, own }] of each.entries()) {
       const room = sheet.words + Math.floor((budget - sheet.words) / (each.length - n));
-      aboutProject(sheet, nameOf(id), briefOf(id), byId, o.now, room, first);
+      aboutProject(sheet, nameOf(id), briefOf(id), byId, o.now, room, first, own[0]?.at);
       const asked = decided ? own.filter((i) => i.kind === "decision" || /decision/i.test(headingOf(i))) : [];
       const newest = newestFirst(own), under = new Map<string, number>();
       // The first few under each heading, before one long list takes it all.

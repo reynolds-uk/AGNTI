@@ -19,7 +19,7 @@ const loadItemReader = () => import("./item-reader.tsx");
 const loadModelRules = () => import("./rules.tsx");
 const loadWorkers = () => import("./workers.tsx");
 const loadSchedules = () => import("./schedules.tsx");
-const loadNoticeTest = () => import("./notice-test.tsx");
+const loadPhoneNotices = () => import("./phone-notices.tsx");
 const loadPasskeySetup = () => import("./passkey-setup.tsx");
 const loadBringIn = () => import("./bring-in.tsx");
 const loadChooseNotes = () => import("./choose-notes.tsx");
@@ -222,16 +222,16 @@ export function SchedulesSection() {
     : <Loading label="Loading the schedules" rows={2} />;
 }
 
-/** The account sheet's test-notice control loads when the sheet opens. */
-export function NoticeTest() {
-  const { state, retry } = useLazyModule(loadNoticeTest, true);
+/** Notices on this device load when the account sheet's row opens. */
+export function PhoneNotices() {
+  const { state, retry } = useLazyModule(loadPhoneNotices, true);
   if (state.status === "ready") {
-    const Component = state.module.NoticeTest;
+    const Component = state.module.PhoneNotices;
     return <Component />;
   }
   return state.status === "error"
-    ? <LoadFailed what="the phone notice test" onRetry={retry} />
-    : <Loading label="Loading the phone notice test" rows={1} />;
+    ? <LoadFailed what="the phone notices" onRetry={retry} />
+    : <Loading label="Loading the phone notices" rows={1} />;
 }
 
 /** Passkey set-up loads only when the device sheet asks for it. */

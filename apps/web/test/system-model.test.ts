@@ -476,7 +476,7 @@ test("the checklist has all six set-up steps with a next step and a docs link", 
     "Face ID or Touch ID signs you in",
     "Your notes are in order",
     "An AI answers in Chat",
-    "A backup has been made",
+    "A backup of your own",
     "Your phone can get notices",
     "Jobs can run on another computer",
   ]);
@@ -512,7 +512,7 @@ test("the checklist shows not-done steps and a half-done machine counts three do
   assert.equal(half.filter((item) => item.state === "unknown").length, 1);
   const notices = half.find((item) => item.key === "notices");
   assert.equal(notices?.stateWords, "Not done");
-  assert.equal(notices?.nextStep, "Say where they are sent. The guide has the line to add.");
+  assert.equal(notices?.nextStep, "On your phone, open System, then Status, and press Turn on notices.");
   assert.equal(notices?.docsHref, "https://agnti.ai/docs/phone");
   const worker = half.find((item) => item.key === "worker");
   assert.equal(worker?.state, "todo");

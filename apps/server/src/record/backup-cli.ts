@@ -32,8 +32,8 @@ export const HELP = [
   "An existing backup file is never overwritten.",
 ].join("\n");
 
-function backupName(now: Date): string {
-  return `record-${stampHere(now)}.sqlite`;
+function backupName(now: Date, first: string): string {
+  return `${first}-${stampHere(now)}.sqlite`;
 }
 
 export function enoughSpace(recordBytes: number, freeBytes: number): boolean {
@@ -58,12 +58,14 @@ export function backupRecord(
   dataDir: string,
   destDir: string,
   now: Date,
+  /** What its name begins with. Only one that the owner has made is written down as their last backup. */
+  first: "record" | "nightly" = "record",
 ): { file: string; bytes: number; ok: boolean; problems: string[] } {
   const dataFolder = resolve(requireText(dataDir, "The data folder"));
   const folder = resolve(requireText(destDir, "The backup folder"));
   const when = requireDate(now);
   const dataFile = join(dataFolder, "record.sqlite");
-  const file = join(folder, backupName(when));
+  const file = join(folder, backupName(when, first));
 
   let dataFolderStat;
   try {
@@ -129,7 +131,7 @@ export function backupRecord(
     copy.close();
   }
 
-  if (checked.ok) {
+  if (checked.ok && first === "record") {
     writeBackupMarker(dataFolder, { time: when.toISOString(), file: basename(file), bytes });
   }
 

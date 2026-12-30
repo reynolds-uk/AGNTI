@@ -50,7 +50,7 @@ test("with one step open it comes first and the done steps keep today's order", 
     "notices", "record", "chat", "backup", "passkey", "worker",
   ]);
   assert.equal(items[0].state, "todo");
-  assert.equal(items[0].nextStep, "Say where they are sent. The guide has the line to add.");
+  assert.equal(items[0].nextStep, "On your phone, open System, then Status, and press Turn on notices.");
   assert.deepEqual(items.slice(1).map((item) => item.state), ["done", "done", "done", "done", "done"]);
 });
 
@@ -64,7 +64,7 @@ test("with two steps open they come first in today's order and done steps follow
   ]);
   assert.deepEqual(items.slice(0, 2).map((item) => item.state), ["todo", "todo"]);
   assert.equal(items[0].nextStep, "Start the model server on this machine and check that it answers. AGNTI looks for it at the Chat model address in Settings.");
-  assert.equal(items[1].nextStep, "Make a backup of your notes.");
+  assert.equal(items[1].nextStep, "Keep a backup on another disk.");
   assert.deepEqual(items.slice(2).map((item) => item.state), ["done", "done", "done", "done"]);
 });
 
@@ -87,7 +87,7 @@ test("with every step done the order is today's", () => {
   assert.deepEqual(items.map((item) => item.title), [
     "Your notes are in order",
     "An AI answers in Chat",
-    "A backup has been made",
+    "A backup of your own",
     "Your phone can get notices",
     "Face ID or Touch ID signs you in",
     "Jobs can run on another computer",

@@ -30,25 +30,16 @@ import {
   Empty,
   ErrorState,
   Page,
-  SectionHeader,
   SkeletonRows,
   cx,
   useOnline,
 } from "./ui.tsx";
 import { SettingsList } from "./system-settings.tsx";
 import type { SettingPreview } from "./system-settings.tsx";
-import { useCopyButton } from "./copy.ts";
-import {
-  RECORD_OUT_COMMAND,
-  RECORD_OUT_CONFIDENTIAL,
-  RECORD_OUT_DOCS_HREF,
-  RECORD_OUT_DOCS_LABEL,
-  RECORD_OUT_LEAD,
-  RECORD_OUT_TITLE,
-} from "./record-out-model.ts";
+import { RecordOutBlock } from "./record-out.tsx";
 
 export type { SettingPreview };
-import { NoticeTest } from "./notice-test.tsx";
+import { PhoneNotices } from "./phone-notices.tsx";
 import { Diagnostics } from "./diagnostics.tsx";
 import { SystemParts } from "./system-parts.tsx";
 import { SystemBack, SystemHubView, SystemSectionView } from "./system-hub.tsx";
@@ -82,8 +73,9 @@ const TONE_WORDS: Record<StatusTone, string> = {
   unknown: "Not known",
 };
 
-function StatusRows({ view, changedKeys }: {
+function StatusRows({ view, changedKeys, onRefresh }: {
   view: SystemView;
+  onRefresh: () => void;
   changedKeys?: readonly string[];
 }) {
   const changed = new Set(changedKeys ?? []);
@@ -103,8 +95,9 @@ function StatusRows({ view, changedKeys }: {
               {row.detail !== undefined && (
                 <span className="block break-words text-sm text-text-tertiary">{row.detail}</span>
               )}
-              {row.key === "notices" && <NoticeTest setUp={row.tone !== "off"} />}
-              {changed.has(row.key) && (
+              {row.key === "notices" && <PhoneNotices onChanged={onRefresh} />}
+              {/* Notices are turned on and off right here. */}
+              {changed.has(row.key) && row.key !== "notices" && (
                 <span className="block text-sm text-text-tertiary">Changed since the last check</span>
               )}
             </div>
@@ -204,36 +197,6 @@ function SetupChecklist({ items }: { items: readonly SetupItem[] }) {
   );
 }
 
-function RecordOutCopy({ text }: { text: string }) {
-  const { label, announcement, copy } = useCopyButton();
-  return (
-    <>
-      <Button look="quiet" onClick={() => void copy(text)}>{label}</Button>
-      <span role="status" className="sr-only">{announcement}</span>
-    </>
-  );
-}
-
-function RecordOutBlock() {
-  return (
-    <section className="flex min-w-0 flex-col">
-      <SectionHeader title={RECORD_OUT_TITLE} />
-      <div className="flex min-w-0 flex-col gap-2">
-        <p className="break-words text-md text-text-secondary">{RECORD_OUT_LEAD}</p>
-        <div className="flex min-w-0 items-center gap-2 rounded-card bg-field py-2 pl-4 pr-2">
-          <code className="min-w-0 flex-1 break-all font-mono text-sm text-text">{RECORD_OUT_COMMAND}</code>
-          <RecordOutCopy text={RECORD_OUT_COMMAND} />
-        </div>
-        <p className="break-words text-sm text-text-secondary">{RECORD_OUT_CONFIDENTIAL}</p>
-        <a href={RECORD_OUT_DOCS_HREF} target="_blank" rel="noreferrer"
-          className="inline-flex min-h-tap items-center self-start text-sm font-medium text-link underline underline-offset-2 transition-colors duration-fast ease-out hover:text-text active:text-text-secondary focus-visible:-outline-offset-2">
-          {RECORD_OUT_DOCS_LABEL}
-        </a>
-      </div>
-    </section>
-  );
-}
-
 function WorkersBlock({ workers }: { workers: readonly SystemWorkerView[] }) {
   return (
     <section className="flex flex-col">
@@ -295,7 +258,7 @@ function ReadyContent({ view, section, onOpen, onRefresh, previewEdit, lastCheck
       )}
       {section === "health" && (
         <>
-          <StatusRows view={view} changedKeys={changedKeys} />
+          <StatusRows view={view} changedKeys={changedKeys} onRefresh={onRefresh} />
           <SystemRequests refreshKey={lastCheckedAt} />
           <section aria-label="Diagnostics" className="flex flex-col items-start gap-2">
             <p className="break-words text-sm text-text-tertiary">

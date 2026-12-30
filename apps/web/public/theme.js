@@ -12,6 +12,6 @@
   var theme = choice === "system" ? (dark ? "dark" : "light") : choice;
   document.documentElement.setAttribute("data-theme", theme);
   document.documentElement.setAttribute("data-theme-choice", choice);
-  var bar = document.querySelector('meta[name="theme-color"]');
-  if (bar) bar.setAttribute("content", theme === "dark" ? "#121212" : "#FFFFFF");
+  var bars = document.querySelectorAll('meta[name="theme-color"]');
+  for (var i = 0; i < bars.length; i += 1) bars[i].setAttribute("content", theme === "dark" ? "#121212" : "#FFFFFF");
 })();

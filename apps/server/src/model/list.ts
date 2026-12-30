@@ -3,6 +3,7 @@
 // gives an empty list rather than an error.
 
 import type { ModelSettings } from "./client.ts";
+import { passedOn } from "./passed-on.ts";
 
 export const LIST_LIMIT_MS = 2000;
 export const LIST_KEEP_MS = 30_000;
@@ -91,7 +92,7 @@ function readModels(value: unknown): string[] {
     if (!isRecord(entry)) return [];
     const id = entry.id;
     if (typeof id !== "string" || id.trim() === "") return [];
-    models.push(id);
+    if (!passedOn(id)) models.push(id);
   }
   return models;
 }

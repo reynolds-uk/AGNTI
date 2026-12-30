@@ -53,7 +53,7 @@ export interface BriefView {
 export class BriefKeeper {
   private readonly d: KeeperDeps;
   private writing: { projectId: number; control: AbortController; done: Promise<void> } | null = null;
-  private readonly problems = new Map<number, string>();
+  private readonly problems = new Map<number, { words: string; at: number }>();
   private ending = false;
   /** The projects still to be written, one after another, and by whom. */
   private line: { ids: number[]; by: string } | null = null;
@@ -71,7 +71,7 @@ export class BriefKeeper {
   view(projectId: number): BriefView {
     const brief = readBrief(this.d.store, projectId);
     const w = this.writer();
-    const problem = this.problems.get(projectId) ?? null;
+    const problem = this.problems.get(projectId)?.words ?? null;
     return {
       state: this.writing?.projectId === projectId ? "writing" : brief === null ? "none" : "ready",
       lines: (brief?.lines ?? []).map(({ part, text, items }) => ({ part, text, items })),
@@ -98,7 +98,7 @@ export class BriefKeeper {
     const done = this.write(projectId, w.by, read, control).catch((e: unknown) => {
       if (control.signal.aborted) return;
       const words = e instanceof Error && e.message === NOTHING_TRACED ? e.message : w.by.words !== null ? w.by.words(e) : e instanceof ModelError && e.why !== null ? UNFINISHED[e.why]("The local AI") : ERROR_WORDS[e instanceof ModelError ? e.kind : "bad-reply"];
-      this.problems.set(projectId, words);
+      this.problems.set(projectId, { words, at: this.d.now().getTime() });
       // An AI that cannot answer for one cannot for the next either, and asking on would use up the plan.
       if (words !== NOTHING_TRACED) this.line = null;
       // Never what was read or written.
@@ -191,6 +191,9 @@ export class BriefKeeper {
     saveBrief(this.d.store, projectId, { id: by.id, name: by.name, model: by.model }, lines, read, this.d.now().toISOString());
   }
 
+  /** Whether this was less than a day ago. After now, the clock was wrong then, and it does not count. */
+  private early(at = Number.NaN): boolean { const gone = this.d.now().getTime() - at; return gone >= 0 && gone < DAILY_MS; }
+
   /** Called now and then: writes one brief again, when it is a day old and something is new. */
   async daily(): Promise<number | null> {
     if (this.writing !== null || this.line !== null || this.ending) return null;
@@ -199,8 +202,9 @@ export class BriefKeeper {
       const brief = readBrief(this.d.store, id);
       const w = this.writer();
       // By the same AI as the owner saw write it, and never by one that is paid for by use, or that does not say.
-      if (!brief || !w.ok || w.by.id !== brief.by.id || this.problems.has(id)) continue;
-      if (this.d.now().getTime() - Date.parse(brief.madeAt) < DAILY_MS || newSince(this.d.store.db, brief) === 0) continue;
+      if (!brief || !w.ok || w.by.id !== brief.by.id) continue;
+      // One that did not work is tried again a day later too, or a single bad evening would end it for good.
+      if (this.early(Date.parse(brief.madeAt)) || this.early(this.problems.get(id)?.at) || newSince(this.d.store.db, brief) === 0) continue;
       if (!await this.d.onPlan(w.by.id).catch(() => false)) continue;
       if (this.start(id, w.by.id).ok) return id;
     }

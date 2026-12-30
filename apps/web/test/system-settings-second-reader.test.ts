@@ -547,7 +547,7 @@ test("status counts read plainly for zero and one, and a 1,500-row summary stays
     }),
   }), NOW);
   const zeroRows = new Map(zero.rows.map((row) => [row.key, row.value]));
-  assert.equal(zeroRows.get("notices"), "0 devices");
+  assert.equal(zeroRows.get("notices"), "on", "sent through another app, AGNTI does not know to how many");
   assert.equal(zeroRows.get("workshop"), "on, nothing running");
 
   const one = systemView(replyOf([], {

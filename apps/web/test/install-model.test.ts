@@ -48,7 +48,7 @@ test("an offered install prompt gives one tap with the plain title, why and acti
     kind: "one-tap",
     visible: true,
     title: "Put AGNTI on your home screen",
-    why: "so it opens like an app and can send you notices",
+    why: "so it opens like an app, without the bars of the browser",
     action: "Install AGNTI",
   });
   assert.equal(state.kind === "one-tap" && state.action, INSTALL_ACTION);
@@ -118,7 +118,7 @@ test("every step and why line is plain, with three steps and no exclamation mark
       assert.doesNotMatch(step, /\b(?:please|invalid|successfully)\b/i);
     }
   }
-  assert.equal(INSTALL_WHY, "so it opens like an app and can send you notices");
+  assert.equal(INSTALL_WHY, "so it opens like an app, without the bars of the browser");
   assert.doesNotMatch(INSTALL_WHY, /!/);
   assert.equal(platformFamily(IPHONE_UA), "ios");
   assert.equal(platformFamily(IPAD_UA), "ios");

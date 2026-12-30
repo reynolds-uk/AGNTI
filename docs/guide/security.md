@@ -10,7 +10,8 @@
 | **An AI's answer** | Is only ever shown as text. It can't press a button or change a note |
 | **Company programs** | Answer in an empty folder with their own tools switched off, and are stopped if they use one. On a Mac they are also behind the system's sandbox, which keeps them out of your notes |
 | **Software they build** | Is made on a copy, checked with no network, and shown to you line by line. Only you can put it in |
-| **Keys, app passwords, and the private addresses of your calendars** | Each in a file only you can read. Never shown, logged or backed up |
+| **[Notices](phone.md#notices)** | Are encrypted for the one device they go to, and stop when it is signed out |
+| **Keys, app passwords, where your devices get notices, and the private addresses of your calendars** | Each in a file only you can read. Never shown, logged or backed up |
 
 ## What does not
 

@@ -256,6 +256,8 @@ test("where a meeting is, and what it is called, are told without the part that 
   assert.equal(partsWithoutCodes("The studio, 14 Quay Street"), "The studio, 14 Quay Street");
   assert.equal(partsWithoutCodes("Budget (first quarter) - draft 2"), "Budget (first quarter) - draft 2");
   assert.equal(partsWithoutCodes("PIN 4471"), "");
+  assert.equal(partsWithoutCodes("https://zoom.us/j/1?pwd=abc,KEYTAIL9, passcode 774411"), "https://zoom.us/j/1?pwd=abc%KEYTAIL9");
+  assert.equal(partsWithoutCodes("zoom.us/j/1?pwd=abc,KEYTAIL9, passcode 774411"), "zoom.us/j/1?pwd=abc%KEYTAIL9");
   for (const title of ["Meeting number 12 about the roof", "Code review 1400", "Code freeze 2027", "Pass the PIN test"]) assert.equal(partsWithoutCodes(title, true), title);
   assert.equal(partsWithoutCodes("Board call, passcode 774411", true), "Board call");
   assert.equal(withoutCodes("Agenda\nToegangscode 551122\nZugangscode: 99812\nOne tap: +442034815237,,81234567890#\nor +4420,,812345#\nThe rent is 1,200,300 a year\nLunch"), "Agenda\nThe rent is 1,200,300 a year\nLunch");

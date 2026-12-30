@@ -1,7 +1,7 @@
 // The AIs the owner has connected, kept in files beside the record and never in it: `ais.json` for what each one is, and one
 // file for each key. A key is written once and read only to make a request. It is never in the record, a reply or a log, and
 // is not part of a backup of the record.
-import { chmodSync, closeSync, constants, fstatSync, fsyncSync, mkdirSync, openSync, readFileSync, readdirSync, renameSync, rmSync, writeSync } from "node:fs";
+import { chmodSync, closeSync, constants, fstatSync, fsyncSync, mkdirSync, openSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { randomBytes } from "node:crypto";
 import { dirname, join } from "node:path";
 
@@ -146,9 +146,10 @@ export function writePrivate(path: string, words: string): void {
   const dir = dirname(path);
   mkdirSync(dir, { recursive: true, mode: 0o700 });
   chmodSync(dir, 0o700);
+  // To its end, or not at all: one write alone stops short on a disk that is nearly full, and says nothing.
   const part = `${path}.${randomBytes(6).toString("hex")}.part`;
   const fd = openSync(part, constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | (constants.O_NOFOLLOW ?? 0), 0o600);
-  try { writeSync(fd, words); fsyncSync(fd); } catch (e) { closeSync(fd); rmSync(part, { force: true }); throw e; }
+  try { writeFileSync(fd, words); fsyncSync(fd); } catch (e) { closeSync(fd); rmSync(part, { force: true }); throw e; }
   closeSync(fd);
   renameSync(part, path);
 }

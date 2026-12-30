@@ -29,7 +29,8 @@ function paint(choice: ThemeChoice): void {
   const theme = safe === "system" ? (window.matchMedia(SYSTEM).matches ? "dark" : "light") : safe;
   document.documentElement.setAttribute("data-theme", theme);
   document.documentElement.setAttribute("data-theme-choice", safe);
-  document.querySelector('meta[name="theme-color"]')?.setAttribute("content", BAR[theme]);
+  // Both of them: the browser reads the one for its own setting, which may not be the one that was chosen here.
+  for (const bar of document.querySelectorAll('meta[name="theme-color"]')) bar.setAttribute("content", BAR[theme]);
 }
 
 export function applyChoice(choice: ThemeChoice): void {

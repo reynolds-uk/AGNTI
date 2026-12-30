@@ -4,7 +4,7 @@ import type { NoticeGateOptions, NoticeKind } from "./notice-rules.ts";
 const PUSH_BODY = "Open AGNTI to see it.";
 const PUSH_TIMEOUT_MS = 5000;
 
-const TITLES: Record<NoticeKind, string> = {
+export const TITLES: Record<NoticeKind, string> = {
   approval: "A spend needs your yes",
   "job-finished": "A job finished",
   "job-failed": "A job failed",
@@ -59,7 +59,7 @@ export interface PushNoticeOptions extends NoticeGateOptions {
   open?: string | null;
 }
 
-function openPath(value: unknown): string | null {
+export function openPath(value: unknown): string | null {
   if (typeof value !== "string") return null;
   if (value.length < 2 || value.length > 512) return null;
   // The Factory's own address, exactly: it carries nothing about any task.
@@ -72,40 +72,23 @@ function openPath(value: unknown): string | null {
   return value;
 }
 
-export async function pushNotice(
-  s: { url: string },
-  what: NoticeKind,
-  fetchFn: typeof fetch = fetch,
-  options: PushNoticeOptions = {},
-  open?: string | null,
-): Promise<boolean> {
-  const title =
-    typeof what === "string" && Object.hasOwn(TITLES, what)
-      ? TITLES[what as NoticeKind]
-      : undefined;
-  if (title === undefined) return false;
+/** The way to one device or service: a fixed title and the page a tap opens. Whether it got there. */
+export type NoticeWay = (title: string, open: string | null, what: NoticeKind) => Promise<boolean>;
 
+/** The address in the settings file, or null when it is not one that can be used. */
+export function addressWay(s: { url: string }, fetchFn: typeof fetch = fetch): NoticeWay | null {
   let settings: { url: string } | null = null;
   try {
-    if (s === null || typeof s !== "object") return false;
+    if (s === null || typeof s !== "object") return null;
     settings = pushSettings({ AGNTI_PUSH_URL: s.url });
   } catch {
-    return false;
+    return null;
   }
-  if (settings === null) return false;
-  if (typeof fetchFn !== "function") return false;
+  if (settings === null) return null;
+  if (typeof fetchFn !== "function") return null;
   const target = settings.url;
-  let targetOpen: string | null = null;
-  try {
-    const value = open ?? (options !== null && typeof options === "object"
-      ? ((options as PushNoticeOptions).open)
-      : null);
-    targetOpen = openPath(value);
-  } catch {
-    targetOpen = null;
-  }
 
-  const send = async (): Promise<boolean> => {
+  return async (title, targetOpen) => {
     const controller = new AbortController();
     let timer: ReturnType<typeof setTimeout> | undefined;
     const timeout = new Promise<never>((_, reject) => {
@@ -136,6 +119,38 @@ export async function pushNotice(
       if (timer !== undefined) clearTimeout(timer);
     }
   };
+}
 
-  return gateNotice(what as NoticeKind, options, send);
+/**
+ * Asks the notice rules once, and then sends by every way there is: a notice held back is held back from all of them. True when
+ * one got through, so that what is tried again when it was lost never comes twice.
+ */
+export async function noticeByAll(
+  ways: readonly NoticeWay[],
+  what: NoticeKind,
+  options: NoticeGateOptions = {},
+  open?: string | null,
+): Promise<boolean> {
+  if (typeof what !== "string" || !Object.hasOwn(TITLES, what) || ways.length === 0) return false;
+  const title = TITLES[what];
+  const page = openPath(open);
+  return gateNotice(what, options, async () => (await Promise.all(ways.map((way) => way(title, page, what)))).includes(true));
+}
+
+export async function pushNotice(
+  s: { url: string },
+  what: NoticeKind,
+  fetchFn: typeof fetch = fetch,
+  options: PushNoticeOptions = {},
+  open?: string | null,
+): Promise<boolean> {
+  const way = addressWay(s, fetchFn);
+  if (way === null) return false;
+  let page: string | null = null;
+  try {
+    page = open ?? options?.open ?? null;
+  } catch {
+    page = null;
+  }
+  return noticeByAll([way], what, options, page);
 }

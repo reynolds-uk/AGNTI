@@ -1,7 +1,6 @@
 #!/usr/bin/env node
-// Builds the empty app: every workspace must load, and the example manifest must pass.
-// There is no bundler yet. Node runs the TypeScript directly, with types removed.
-// A full type check arrives with the first dependency.
+// Builds nothing: every workspace must load, the example manifest must pass, and Node's SQLite must have full-text search.
+// Node runs the server's TypeScript directly, with types removed. The web app is built by `npm run build:web`.
 import { readFileSync, readdirSync, existsSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";

@@ -34,7 +34,7 @@ export function AskAgainSheet({ chatId, turnId, onClose }: { chatId: string; tur
     <>
       <NewSheet open={!open} start={again?.start ?? EMPTY} view={again === null ? null : view} again={again} lost={lost} onRead={read} onClose={onClose}
         onMade={(v) => { if (v.made === null) onClose(); else show(v, v.made, v.had ? "had" : v.jobs.find((j) => j.id === v.made)?.nextRunAt ? "set" : "begun"); }} />
-      <OneSheet job={open ? job : null} now={new Date()} busy={busy} failed={failed} note={how === "had" ? HAD_LINE : how === "set" ? SET_LINE : null} foot={FOUND_ON_WORK} onClose={onClose}
+      <OneSheet job={open ? job : null} now={new Date()} busy={busy} failed={failed} note={how === "had" ? HAD_LINE : how === "set" ? SET_LINE : null} foot={FOUND_ON_WORK} fresh={how === "set"} onClose={onClose}
         onDo={(what) => { setHow("begun"); void act(what); }} onEnd={() => setEnding(true)} onRead={onClose} onDone={how === "set" ? onClose : undefined} />
       <EndDialog open={ending && job !== null} onEnd={() => { setEnding(false); void act("end").then((done) => { if (done) onClose(); }); }} onCancel={() => setEnding(false)} />
     </>

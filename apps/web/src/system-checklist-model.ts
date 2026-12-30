@@ -119,19 +119,19 @@ export function systemChecklist(
   let backupStep: string;
   if (status.lastBackup === null) {
     backupState = "todo";
-    backupStep = "Make a backup of your notes.";
+    backupStep = "Keep a backup on another disk.";
   } else if (readableDate(status.lastBackup)) {
     backupState = "done";
     backupStep = "";
   } else {
     backupState = "unknown";
-    backupStep = "Make a backup of your notes.";
+    backupStep = "Keep a backup on another disk.";
   }
 
   const noticesState: SetupState = status.notices.configured ? "done" : "todo";
   const noticesStep = noticesState === "done"
     ? ""
-    : "Say where they are sent. The guide has the line to add.";
+    : "On your phone, open System, then Status, and press Turn on notices.";
 
   const passkeyKnown = passkeyFact(firstDayFacts);
   const passkeyState: SetupState = passkeyKnown === true ? "done" : passkeyKnown === false ? "todo" : "unknown";
@@ -153,7 +153,7 @@ export function systemChecklist(
   const items = [
     setupItem("record", "Your notes are in order", recordState, recordStep, guide("notes"), "Read about notes"),
     setupItem("chat", "An AI answers in Chat", chatState, chatStep, guide("connect"), "How to connect an AI"),
-    setupItem("backup", "A backup has been made", backupState, backupStep, guide("backups"), "How to make a backup"),
+    setupItem("backup", "A backup of your own", backupState, backupStep, guide("backups"), "How to make a backup"),
     setupItem("notices", "Your phone can get notices", noticesState, noticesStep, guide("phone"), "How phone notices are set up"),
     setupItem("passkey", "Face ID or Touch ID signs you in", passkeyState, passkeyStep, guide("phone"), "How it is set up"),
     // Only for an owner who has a second computer for jobs: nobody else needs it.

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -15,13 +15,17 @@ function tmp() {
 }
 
 // Every protected API route and method the server answers. Keep this table in step
-// with the routes in apps/server/src/http/server.ts.
+// with the routes in apps/server/src.
 const ROUTES: { method: string; path: string; body?: unknown }[] = [
+  { method: "GET", path: "/api/notify" },
+  { method: "PUT", path: "/api/notify", body: { endpoint: "https://push.example/a" } },
+  { method: "DELETE", path: "/api/notify" },
   { method: "POST", path: "/api/notify/test" },
   { method: "GET", path: "/api/about" },
   { method: "GET", path: "/api/system" },
   { method: "GET", path: "/api/system/diagnostics" },
   { method: "GET", path: "/api/system/requests" },
+  { method: "POST", path: "/api/download", body: { confidential: true } },
   { method: "PUT", path: "/api/system/settings/AGNTI_MODEL", body: { value: "x" } },
   { method: "DELETE", path: "/api/system/settings/AGNTI_MODEL" },
   { method: "GET", path: "/api/ais" },
@@ -48,6 +52,7 @@ const ROUTES: { method: string; path: string; body?: unknown }[] = [
   { method: "GET", path: "/api/chats/a" },
   { method: "POST", path: "/api/chats/a/name", body: { title: "x" } },
   { method: "DELETE", path: "/api/chats/a" },
+  { method: "GET", path: "/api/chats/a/files/1/1" },
   { method: "POST", path: "/api/feedback", body: { kind: "screen", note: "not saved" } },
   { method: "GET", path: "/api/feedback" },
   { method: "POST", path: "/api/feedback/1/close" },
@@ -147,34 +152,29 @@ const ROUTES: { method: string; path: string; body?: unknown }[] = [
 // Routes that are meant to answer without a session: the health check and signing in.
 const SIGN_IN_FREE = ["/api/health", "/api/session", "/api/session/passkey-options", "/api/session/passkey"];
 
-const SERVER = fileURLToPath(new URL("../src/http/server.ts", import.meta.url));
+const SRC = fileURLToPath(new URL("../src/", import.meta.url));
 
 function pathnameOf(path: string): string {
   const cut = path.indexOf("?");
   return cut === -1 ? path : path.slice(0, cut);
 }
 
-test("the route table names every route in server.ts that needs sign-in", () => {
-  const source = readFileSync(SERVER, "utf8");
-  const listed = new Set(ROUTES.map((route) => pathnameOf(route.path)));
-  const missing: string[] = [];
-
-  for (const match of source.matchAll(/path === "(\/api\/[^"]+)"/g)) {
-    const route = match[1];
-    if (SIGN_IN_FREE.includes(route) || listed.has(route)) continue;
-    missing.push(route);
+test("the route table names every route of the server that needs sign-in", () => {
+  const listed = [...new Set(ROUTES.map((route) => pathnameOf(route.path)))], missing: string[] = [];
+  let exact = 0, shaped = 0;
+  for (const file of readdirSync(SRC, { recursive: true, encoding: "utf8" }).filter((f) => f.endsWith(".ts"))) {
+    const source = readFileSync(join(SRC, file), "utf8");
+    for (const [, route] of source.matchAll(/path === "(\/api\/[^"]+)"/g)) {
+      exact++;
+      if (!SIGN_IN_FREE.includes(route!) && !listed.includes(route!)) missing.push(`${route} in ${file}`);
+    }
+    // A pattern, wherever it stands: path.match(/^\/api\/…$/) or /^\/api\/…$/.exec(path).
+    for (const [, text] of source.matchAll(/\/(\^\\\/api\\\/(?:\\.|\[(?:\\.|[^\]\\])*\]|[^/\\[\n])*)\//g)) {
+      shaped++;
+      if (!listed.some((route) => new RegExp(text!).test(route))) missing.push(`${text!.replace(/\\\//g, "/")} in ${file}`);
+    }
   }
-
-  for (const line of source.split("\n")) {
-    const match = line.match(/path\.match\(\/(.+)\/\)/);
-    if (!match) continue;
-    const text = match[1];
-    if (!text.startsWith("^\\/api\\/")) continue;
-    const pattern = new RegExp(text);
-    const covered = [...listed].some((route) => pattern.test(route));
-    if (!covered) missing.push(text.replace(/\\\//g, "/"));
-  }
-
+  assert.ok(exact > 50 && shaped > 20, `the routes were found: ${exact} and ${shaped}`);
   assert.deepEqual(missing, [], `routes missing from the sign-in list: ${missing.join(", ")}`);
 });
 

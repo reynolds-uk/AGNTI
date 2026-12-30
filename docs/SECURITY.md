@@ -24,12 +24,13 @@ AGNTI does not trust an AI. The operating system and AGNTI's own server are the 
 
 | Boundary | What it is meant to stop |
 |---|---|
-| Sign-in on every address that holds something, for one owner | Anyone else on your network reading or changing notes |
-| AGNTI listens on its own computer only. A phone comes in over a private network you set up | Anyone on the internet reaching it |
-| Each AI starts without your notes, and what is confidential goes to none outside your computer | A company getting what you did not mean to give it |
-| Company programs answer in an empty folder with their own tools off, and on a Mac behind the system's sandbox | A program reading the record, or acting on words it was sent |
+| Sign-in on every address that holds something, for one owner. Another AI app needs a key of its own, and that is off until you switch it on | Anyone else on your network reading or changing notes |
+| AGNTI listens on its own computer only, unless you change that setting. A phone comes in over a private network you set up | Anyone on the internet reaching it |
+| Each company's AI starts without your notes, and what is confidential goes to none outside your computer | A company getting what you did not mean to give it |
+| Company programs answer in an empty folder, with their own tools switched off where the program has a switch for each, and on a Mac behind the system's sandbox | A program reading the record, or acting on words it was sent |
 | Notes or the web, never both at once | Words of yours ending up in what an AI searches for |
 | Software is built on a copy and checked without a network. Only the owner puts it in | A change that nobody looked at |
+| A notice holds a fixed title and a page, is encrypted for one device, and goes only to devices that are signed in, never to an address inside your network | The maker of a phone reading it; a page using AGNTI to reach into your home |
 | Calendars and mail are only ever read | An AI, or a fault, sending or deleting something |
 
 **For jobs on a second computer,** planned for 0.2 and off until then:
@@ -44,13 +45,13 @@ AGNTI does not trust an AI. The operating system and AGNTI's own server are the 
 | Checks run outside the agent, with test files it cannot change | An agent passing its own work |
 | No route from the machine that runs jobs to the machine that holds the record | A job reaching the owner's data, even if everything else fails |
 
-Credential-shaped text is masked before it is written to a job's evidence.
+What looks like a key or a password is masked before it is kept with a job. The parts of web pages that a job used are kept as they were.
 
 ## What is not a boundary
 
 - **An AI.** Its instructions and promises are not a security control. Assume it will try anything its permissions allow.
 - **Anything an AI reads,** including web pages, mail, invitations and files. It is untrusted input, and it can make an answer wrong.
-- **Dependencies.** Every borrowed program is pinned. None is trusted.
+- **Dependencies.** Every package in the code is pinned to an exact version. The companies' programs and a model server are not, because you install those yourself. None is trusted.
 - **Hosted models.** Anything sent to a hosted model leaves your machine.
 - **Your own sign-in on the computer.** Someone signed in as you can read what you can. AGNTI does not encrypt the record.
 

@@ -1,6 +1,7 @@
 // The record: what the owner knows, decided and promised, each with its source.
 // Plain software. No model is involved in saving or finding.
 import { DatabaseSync } from "node:sqlite";
+import type { StatementSync } from "node:sqlite";
 import { createHash } from "node:crypto";
 import { MIGRATIONS } from "./schema.ts";
 
@@ -215,11 +216,14 @@ const MAX_EXACT_PHRASE = 1000;
 export class RecordStore {
   readonly db: DatabaseSync;
   private readonly now: () => string;
+  /** Made once: a question in Chat looks up thousands of items by their number. */
+  private one: StatementSync | undefined;
 
   constructor(opts: RecordOptions) {
     this.db = new DatabaseSync(opts.path);
     this.now = opts.now ?? (() => new Date().toISOString());
-    this.db.exec("PRAGMA foreign_keys = ON; PRAGMA journal_mode = WAL; PRAGMA busy_timeout = 5000;");
+    // The wait comes first: the next one needs the record to itself for a moment.
+    this.db.exec("PRAGMA busy_timeout = 5000; PRAGMA foreign_keys = ON; PRAGMA journal_mode = WAL;");
     this.migrate();
   }
 
@@ -491,7 +495,7 @@ export class RecordStore {
 
   get(id: number): Item | null {
     if (!isId(id)) return null;
-    const r = this.db.prepare(`${SELECT_ITEM} WHERE r.id = ?`).get(id) as Row | undefined;
+    const r = (this.one ??= this.db.prepare(`${SELECT_ITEM} WHERE r.id = ?`)).get(id) as Row | undefined;
     return r ? toItem(r) : null;
   }
 

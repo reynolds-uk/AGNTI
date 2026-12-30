@@ -38,7 +38,9 @@ export function withoutCodes(text: string, holds = (l: string): boolean => [ABOU
 const inTitle = (l: string): boolean => [GIVEN, BUILT, ONE_TAP].some((r) => r.test(l)) || (/(?:\d[ -]?){4}/.test(l) && ABOUT.test(l)) || (/(?:\d[ -]?){6}/.test(l) && A_ROOM.test(l));
 /** The same for words that stand on one line, such as where a meeting is: the part with the code is left out, and the rest stays. */
 export function partsWithoutCodes(text: string, title = false): string {
-  const parts = text.split(/\s*[\n,;|()]\s*|\s+[–—-]\s+/).filter((p) => p !== "").join("\n"), left = title ? withoutCodes(parts, inTitle) : withoutCodes(parts);
+  // An address can hold the signs that part the words, and its end can be the key to a room: it stays one piece.
+  const whole = text.replace(/(?:https?:\/\/|www\.|[\w-]+(?:\.[\w-]+)+\/)\S*[^\s,;|()]/gi, (a) => a.replace(/[,;|()]/g, "%"));
+  const parts = whole.split(/\s*[\n,;|()]\s*|\s+[–—-]\s+/).filter((p) => p !== "").join("\n"), left = title ? withoutCodes(parts, inTitle) : withoutCodes(parts);
   return left === parts ? text : left.split("\n").join(", ");
 }
 

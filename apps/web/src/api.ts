@@ -8,6 +8,8 @@ import { parseStanding } from "./standing-model.ts";
 import type { StandingBody, StandingView } from "./standing-model.ts";
 import { parseCalendars, parseDays, parseEvent } from "./calendar-model.ts";
 import type { CalendarsView, DaysView, OneEvent } from "./calendar-model.ts";
+import { parseNotices } from "./phone-notices-model.ts";
+import type { NoticesView } from "./phone-notices-model.ts";
 import { parsePickedAis } from "./picked-model.ts";
 import type { Picked, PickedAis } from "./picked-model.ts";
 import { parseFound, parseMail, parseMailboxes, parseWaiting } from "./mail-model.ts";
@@ -25,6 +27,8 @@ import { recentSearchStore } from "./search-filters-model.ts";
 import { searchStore } from "./search-model.ts";
 import type { Filter, JobRow } from "./work-model.ts";
 import type { BringInFile } from "../../../packages/shared/src/bring-in.ts";
+import { parseHolds } from "./record-out-model.ts";
+import type { TakenOut } from "./record-out-model.ts";
 import { recordChanged } from "./record-changed.ts";
 import { SAVE_ID_HEADER, saveIds } from "./save-id.ts";
 import { forgetWords } from "./typed-words.ts";
@@ -78,9 +82,14 @@ export const BRING_IN_TIMEOUT_MS = 120_000;
 /** A calendar is fetched from the other side while the app waits. The server gives up after a minute. */
 export const CALENDAR_TIMEOUT_MS = 75_000;
 
+/** Everything as one file is made while the app waits, and the server gives up after ten minutes. Then it comes without a pause. */
+export const TAKE_OUT_TIMEOUT_MS = 11 * 60_000;
+const TAKE_OUT_SILENT_MS = 60_000;
+
 const UNREADABLE = "The answer from AGNTI could not be read. Try again.";
 const OFFLINE = "You're offline. Try again when you're back online.";
 const TIMED_OUT = "AGNTI took too long to answer. Try again.";
+const CUT_SHORT = "The line dropped before the whole file was here. Try again.";
 /** A change that got no answer in time may have been made: a second press could make it twice. */
 const TIMED_OUT_CHANGE = "AGNTI took too long to answer. It may have been done all the same, so look before you try again.";
 
@@ -333,11 +342,18 @@ async function call<T>(
   /** The number of this save. With it, sending the same again is safe. */
   saveId?: string,
 ): Promise<T> {
-  activeCalls += 1;
-  try {
+  return counted(async () => {
     const reply = await request(method, path, body, check, timeoutMs, saveId);
     if (method !== "GET") recordChanged();
     return reply;
+  });
+}
+
+/** Calls that are refused together sign out once. */
+async function counted<T>(run: () => Promise<T>): Promise<T> {
+  activeCalls += 1;
+  try {
+    return await run();
   } finally {
     activeCalls -= 1;
     if (activeCalls === 0) signedOutNotified = false;
@@ -414,6 +430,63 @@ async function request<T>(
   return payload as T;
 }
 
+/** Everything as one file. It is asked for by a call and not by a link, so that no other page can start it. */
+async function fetchEverything(confidential: boolean, stop?: AbortSignal, onPart?: (got: number, all: number) => void): Promise<TakenOut> {
+  if (isOffline()) throw new Error(OFFLINE);
+  const controller = new AbortController();
+  let end: (why: Error) => void = () => {};
+  const ended = new Promise<never>((_, reject) => { end = reject; });
+  const cut = (why: Error): void => { end(why); controller.abort(); };
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const within = (ms: number): void => { clearTimeout(timer); timer = setTimeout(() => cut(new Error(TIMED_OUT)), ms); };
+  const stopped = (): void => cut(new Error("Stopped."));
+  stop?.addEventListener("abort", stopped);
+  let begun = false;
+  const run = async (): Promise<TakenOut> => {
+    const response = await fetch("/api/download", {
+      method: "POST", credentials: "same-origin", headers: { "X-AGNTI": "1", "Content-Type": "application/json" },
+      body: JSON.stringify({ confidential }), signal: controller.signal,
+    });
+    if (!response.ok) {
+      const payload: unknown = await response.json().catch(() => null);
+      if (response.status === 401) notifySignedOut();
+      throw new ApiError(errorWords(response, payload, true), response.status);
+    }
+    const name = /filename="(agnti-\d{4}-\d{2}-\d{2}\.zip)"/.exec(response.headers.get("content-disposition") ?? "")?.[1];
+    const all = Number(response.headers.get("content-length"));
+    if (response.headers.get("content-type") !== "application/zip" || name === undefined || response.body === null) throw new ApiError(UNREADABLE, response.status);
+    begun = true;
+    const reader = response.body.getReader();
+    // A browser keeps a Blob outside the page's own memory, so what has come is put into one now and then.
+    const kept: Blob[] = [];
+    let parts: Uint8Array<ArrayBuffer>[] = [], held = 0, got = 0;
+    const keep = (): void => { kept.push(new Blob(parts)); parts = []; held = 0; };
+    for (;;) {
+      within(TAKE_OUT_SILENT_MS);
+      const { done, value } = await reader.read();
+      if (done) break;
+      parts.push(value);
+      held += value.length;
+      got += value.length;
+      if (held > 8 * 1024 * 1024) keep();
+      onPart?.(got, all);
+    }
+    keep();
+    if (got !== all) throw new TypeError("cut short");
+    return { file: new Blob(kept, { type: "application/zip" }), name, holds: parseHolds(response.headers.get("x-agnti-holds")) };
+  };
+  within(TAKE_OUT_TIMEOUT_MS);
+  try {
+    return await Promise.race([run(), ended]);
+  } catch (e) {
+    if (e instanceof ApiError || (controller.signal.aborted && e instanceof Error)) throw e;
+    throw new Error(begun ? CUT_SHORT : NOT_REACHED);
+  } finally {
+    clearTimeout(timer);
+    stop?.removeEventListener("abort", stopped);
+  }
+}
+
 const isBrief = (value: unknown): value is BriefView => parseBrief(value) !== null;
 const isAcross = (value: unknown): value is Record<string, unknown> => parseAcross(value) !== null;
 
@@ -426,6 +499,7 @@ const isMail = (value: unknown): value is Record<string, unknown> => parseMail(v
 const isEvent = (value: unknown): value is Record<string, unknown> => parseEvent(value) !== null;
 const isPickedAis = (value: unknown): value is Record<string, unknown> => parsePickedAis(value) !== null;
 const isAway = (value: unknown): value is { away: boolean } => typeof value === "object" && value !== null && "away" in value;
+const isNotices = (value: unknown): value is Record<string, unknown> => parseNotices(value) !== null;
 const isStanding = (value: unknown): value is Record<string, unknown> => parseStanding(value) !== null;
 const isBuilding = (value: unknown): value is Record<string, unknown> => parseBuilding(value) !== null;
 const isChange = (value: unknown): value is Record<string, unknown> => parseChange(value) !== null;
@@ -462,6 +536,10 @@ export const api = {
   mailPut: async (key: string, where: "away" | "back"): Promise<{ away: boolean }> => call("POST", `/api/mail/${pathPart(key)}/${where}`, {}, isAway),
   // Standing jobs: something asked for once and done again and again.
   standing: async (): Promise<StandingView> => parseStanding(await call("GET", "/api/standing", undefined, isStanding))!,
+  // Notices on this device. Where its browser is reached goes in and never comes out.
+  notices: async (): Promise<NoticesView> => parseNotices(await call("GET", "/api/notify", undefined, isNotices))!,
+  noticesOn: async (body: { endpoint: string; p256dh: string; auth: string; name: string }): Promise<NoticesView> => parseNotices(await call("PUT", "/api/notify", body, isNotices))!,
+  noticesOff: async (): Promise<NoticesView> => parseNotices(await call("DELETE", "/api/notify", {}, isNotices))!,
   standingAdd: async (body: StandingBody): Promise<StandingView> => parseStanding(await call("POST", "/api/standing", body, isStanding))!,
   /** What a standing job can take from an answer in Chat, with the jobs there are. */
   standingFrom: async (chatId: string, turnId: number): Promise<{ view: StandingView; from: FromAnswer }> => {
@@ -525,5 +603,7 @@ export const api = {
   bringIn: async (body: BringInBody) => call<BringInReply>("POST", "/api/bring-in", body, isBringInReply, BRING_IN_TIMEOUT_MS),
   // The sample is always the one that ships with AGNTI, so neither call names anything.
   loadSample: async () => call<{ items: number; projectId: number | null }>("POST", "/api/sample", {}, isLoadSampleReply),
+  /** Everything as one .zip file. Nothing is changed by it. */
+  takeOut: async (confidential: boolean, stop?: AbortSignal, onPart?: (got: number, all: number) => void) => counted(() => fetchEverything(confidential, stop, onPart)),
   takeOutSample: async () => call<{ items: number }>("POST", "/api/sample/take-out", {}, isTakeOutSampleReply),
 };

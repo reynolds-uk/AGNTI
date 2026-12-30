@@ -351,7 +351,7 @@ function renderLoose(items: Item[], byId: Map<number, Item>): string {
   return lines.join("\n") + "\n";
 }
 
-interface Output {
+export interface Output {
   path: string;
   content: string | Buffer;
 }
@@ -563,21 +563,26 @@ function renderChats(chats: ExportedChat[]): string {
     ...chat.turns.flatMap((t) => [t.secondOpinion ? "The same question, put to another AI:" : quoted(t.asked), ...(t.secondOpinion ? [] : t.files ?? []).map((f) => (f.picture === undefined ? `With the file: ${oneLine(f.name)} (its words are in conversations.json)` : `With the picture: ${oneLine(f.name)} (${f.picture})`)), `${t.answeredBy}${t.fromTheWeb ? ", from the web" : ""}, ${plainDate(t.at)}:`, t.answer === "" ? "(no answer)" : t.answer])].join("\n\n")).join("\n\n---\n\n") + "\n";
 }
 
-export function exportAll(
-  store: RecordStore | DatabaseSync,
-  dir: string,
-  opts: ExportAllOptions = {},
-): ExportAllResult {
-  const includeConfidential = opts?.includeConfidential === true;
+/** All that is taken out, before it is written anywhere. */
+export interface Everything {
+  outputs: Output[];
+  folders: string[];
+  items: number;
+  chats: number;
+  confidentialLeftOut: number;
+  schema: number;
+}
+
+function shapeOf(opts: ExportAllOptions): "record" | "notes" {
   const as = opts?.as ?? "record";
-  if (as !== "record" && as !== "notes") {
-    throw new Error("The export shape must be record or notes.");
-  }
-  const folder = requireTarget(dir);
-  if (insideRepository(folder)) {
-    throw new Error("The export folder is inside a repository.");
-  }
-  const existed = checkTarget(folder);
+  if (as !== "record" && as !== "notes") throw new Error("The export shape must be record or notes.");
+  return as;
+}
+
+/** Reads the whole record in one go, as it was at one moment. The folder and the .zip file are both written from this. */
+export function everything(store: RecordStore | DatabaseSync, opts: ExportAllOptions = {}): Everything {
+  const includeConfidential = opts?.includeConfidential === true;
+  const as = shapeOf(opts);
 
   const db = recordDatabase(store);
   let projects: ProjectRow[];
@@ -704,6 +709,22 @@ export function exportAll(
     for (const p of talk.pictures) outputs.push({ path: p.path, content: p.data });
   }
 
+  return { outputs, folders: subfolders, items: items.length, chats: talk.chats.length, confidentialLeftOut, schema };
+}
+
+export function exportAll(
+  store: RecordStore | DatabaseSync,
+  dir: string,
+  opts: ExportAllOptions = {},
+): ExportAllResult {
+  shapeOf(opts);
+  const folder = requireTarget(dir);
+  if (insideRepository(folder)) {
+    throw new Error("The export folder is inside a repository.");
+  }
+  const existed = checkTarget(folder);
+  const { outputs, folders, items, confidentialLeftOut, schema } = everything(store, opts);
+
   let created = false;
   if (!existed) {
     try {
@@ -716,7 +737,7 @@ export function exportAll(
   const written: string[] = [];
   const madeFolders: string[] = [];
   try {
-    for (const name of subfolders) {
+    for (const name of folders) {
       mkdirSync(join(folder, name), { mode: 0o700 });
       madeFolders.push(name);
     }
@@ -755,7 +776,7 @@ export function exportAll(
   return {
     folder,
     files: outputs.map((output) => output.path),
-    items: items.length,
+    items,
     confidentialLeftOut,
     format: EXPORT_FORMAT,
     schema,

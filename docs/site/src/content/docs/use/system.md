@@ -48,7 +48,7 @@ Beneath the status rows, the **Requests** block sums the server's last hour in o
 
 At the foot of the **Status** page, under everything else, sits **Copy diagnostics**, with one quiet line above it: **A summary with no secrets, to paste when asking for help.** The button copies a summary of the status and the settings that differ from their defaults, with secrets, addresses, host names and key-like values hidden, ready to paste into a bug report.
 
-Below that, at the very foot of the **Status** page, is a quiet block titled **Your notes are yours to take**. It says all of it comes out as plain files, or as notes, and that the command is run in AGNTI's folder on the computer it runs on. It shows the exact command from [Taking everything out](/run/export/) with **Copy** beside it, and says that confidential notes are left out unless you add `--include-confidential`. A link below goes to the guide's page about it. AGNTI does not run the export itself and the block sends no request to the server.
+Below that, at the very foot of the **Status** page, is a block titled **Your notes are yours to take**. It says what is in the file and what is not. **Download everything** gives one `.zip` file with the files that [the export command](/run/export/) writes with `--as notes`. **Confidential** beside it is off, so confidential notes are left out unless you turn it on. The line under the button says that the file is being made, that it worked, or what went wrong, and **Stop** ends it. In an app on an iPhone's Home Screen the file is given to the phone's own sheet, and **Save the file** opens that again. The command is folded away under **Or with a command**, with **Copy** beside it, and a link goes to the guide's page.
 
 ## Other AI apps
 
@@ -87,8 +87,8 @@ While the reply is on its way, the screen shows a loading skeleton of five rows.
 - `apps/web/src/system-hub.tsx` draws the overview, its doors with their icons and the way back from a detail page.
 - `apps/web/src/system-apps-model.ts` checks the other AI apps reply and holds the **Other AI apps** words and door line.
 - `apps/web/src/system-apps.tsx` shows the **Other AI apps** page.
-- `apps/web/src/record-out-model.ts` holds the words, the export command and the docs link for the quiet block at the foot of **Status**.
-- `apps/web/src/system.tsx` draws the System overview and each detail page, with the settings edit controls, **Copy diagnostics** and the record-out block at the foot of **Status**.
+- `apps/web/src/record-out.tsx` draws **Your notes are yours to take** at the foot of **Status**, `record-out-model.ts` holds its words and steps, and `record-out-save.ts` hands the file over. On the server, `apps/server/src/record/download.ts` sends it, `download-make.ts` makes it in a process of its own, and `zip.ts` writes it.
+- `apps/web/src/system.tsx` draws the System overview and each detail page, with the settings edit controls and **Copy diagnostics**.
 - `apps/web/src/frame-model.ts` and `apps/web/src/App.tsx` show the Account attention dot, and `apps/web/src/account-attention-model.ts` works out its words and the page it opens.
 - `apps/web/src/gallery/system-data.ts` and `apps/web/src/gallery/system-entries.tsx` show it in the gallery in every state, including all well, two problems, a half-done checklist, editing and saving a setting.
 

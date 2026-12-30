@@ -165,7 +165,7 @@ function CodeSheet({ open, view, onClose, onView }: { open: boolean; view: Build
           <Field label="Branch" value={branch} autoCapitalize="none" autoCorrect="off" spellCheck={false} onChange={(e) => setBranch(e.target.value)} hint="Changes start from it, and are put into it." />
           <div className="flex flex-col">
             <label htmlFor={checksId} className="mb-2 text-sm font-medium text-text">Checks, one on a line</label>
-            <textarea id={checksId} value={checks} rows={4} placeholder="npm test" autoCapitalize="none" autoCorrect="off" spellCheck={false} onChange={(e) => setChecks(e.target.value)} className={cx(fieldBase, "min-h-24 border-border-control py-2 font-mono text-sm")} />
+            <textarea id={checksId} value={checks} rows={4} placeholder="npm test" autoCapitalize="none" autoCorrect="off" spellCheck={false} onChange={(e) => setChecks(e.target.value)} className={cx(fieldBase, "min-h-24 border-border-control py-2 font-mono lg:text-sm")} />
             <p className="mt-1 text-sm text-text-secondary">Commands that say whether the code is sound. Left empty, AGNTI runs the ones the project names itself: types, style and tests. They run without the internet.</p>
           </div>
           {failed !== null && <p role="alert" className="break-words text-md text-danger">{failed}</p>}

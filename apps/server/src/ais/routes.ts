@@ -4,6 +4,7 @@ import { ModelError } from "../model/client.ts";
 import type { ChatSettings } from "../chat/settings.ts";
 import { COMPANIES } from "./adapters/companies.ts";
 import type { Company } from "./adapters/companies.ts";
+import { PASSED_ON, passedOn } from "../model/passed-on.ts";
 import { isHere, readAddress, siteOf } from "./address.ts";
 import { LOCAL_NAME, OUTSIDE_TIMEOUT_MS, TOOL_PREFIX, askKeyed, chooseAnswerer, streamKeyed } from "./answerer.ts";
 import { OverLimit } from "./meter.ts";
@@ -49,8 +50,8 @@ function stateOf(tried: Tried | null): AiState { return tried === null ? "untrie
 function keyedView(k: Keyed): AiView {
   const here = isHere(k.root);
   return {
-    id: k.id, kind: "key", name: k.name, by: siteOf(k.root), outside: !here, notes: k.notes, state: k.model === null ? "needs-model" : !here && k.price === null ? "needs-price" : stateOf(k.tried), ...(here ? {} : { price: k.price }),
-    model: k.model, models: [], billed: here ? null : "use", plan: null, note: null, page: null, signIn: null, tried: k.tried, company: k.company,
+    id: k.id, kind: "key", name: k.name, by: siteOf(k.root), outside: !here, notes: k.notes, state: k.model === null || (here && passedOn(k.model)) ? "needs-model" : !here && k.price === null ? "needs-price" : stateOf(k.tried), ...(here ? {} : { price: k.price }),
+    model: here && passedOn(k.model ?? "") ? null : k.model, models: [], billed: here ? null : "use", plan: null, note: null, page: null, signIn: null, tried: k.tried, company: k.company,
   };
 }
 
@@ -133,7 +134,7 @@ export async function askForModels(root: string, key: string | null, company: Co
     const data = (JSON.parse(text.length > 8_000_000 ? "" : text) as { data?: unknown }).data;
     if (!Array.isArray(data)) return { kind: "no-list" };
     const models = data.map((m: unknown) => (typeof m === "object" && m !== null ? (m as { id?: unknown }).id : null))
-      .filter((m): m is string => typeof m === "string" && MODEL.test(m) && !NOT_CHAT.test(m)).map((m) => m.replace(/^models\//, ""));
+      .filter((m): m is string => typeof m === "string" && MODEL.test(m) && !NOT_CHAT.test(m) && !(isHere(root) && passedOn(m))).map((m) => m.replace(/^models\//, ""));
     return models.length === 0 ? { kind: "no-list" } : { kind: "models", models: [...new Set(models)].slice(0, 1000), prices: pricesIn(data) };
   } catch { return { kind: "no-list" }; }
 }
@@ -191,6 +192,7 @@ async function change(d: AiDeps, id: string, body: Record<string, unknown>): Pro
     if (body.model === null && tool) model = null;
     else if (typeof body.model === "string" && MODEL.test(body.model.trim())) model = body.model.trim();
     else return bad("That model name cannot be used.");
+    if (ai && model && isHere(ai.root) && passedOn(model)) return bad(PASSED_ON);
   }
   const price = body.price === undefined ? undefined : readPrice(body.price);
   if (price === null || (price !== undefined && !ai)) return bad("A price is two numbers, in dollars for a million tokens.");

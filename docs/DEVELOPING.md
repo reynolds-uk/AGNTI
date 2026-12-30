@@ -1,62 +1,104 @@
 # Developing
 
-AGNTI is in development. This page is for people working on the repository.
+From a clone to a running copy and a passing test. [AGENTS.md](../AGENTS.md) then says how the code fits together, where to add things, and the rules.
 
-## What you need
+You need [Node](https://nodejs.org) 22.18 or newer, which brings npm, and git. The server is TypeScript that Node runs as it is, with no packages. Only the web app has packages and a build.
 
-- **Node 22.18 or newer.** Node runs the server's TypeScript directly; the server needs no packages.
-- **npm**, for the web app's packages: `npm install` at the repository root. Versions are exact and install scripts are off.
-- **git.**
+## Run it with made-up data
 
-## Commands
+1. Clone the repository. Its address is under [Install](../README.md#install).
 
-| Command | Does |
+```
+git clone <the address> agnti
+cd agnti
+```
+
+2. Get the web app's packages and build it.
+
+```
+npm ci
+npm run build:web
+```
+
+3. Start a copy with a made-up owner and made-up projects.
+
+```
+node tools/try-it.mjs
+```
+
+It prints an address, `http://127.0.0.1:4517`, and a sign-in code. Open the address and paste the code. Ctrl+C stops it and takes the made-up data away. Your own settings and notes are not read.
+
+No AI is connected in this copy. If a model server runs on your computer, add `--model-url http://127.0.0.1:11434 --model <a model's name>` to ask it in Chat.
+
+4. Run a test, in another terminal.
+
+```
+node --test apps/server/test/record.test.ts
+```
+
+It ends with `pass 16` and `fail 0`.
+
+## See your change
+
+**On the server:** stop it and start it again. There is nothing to build.
+
+**In the web app:** keep a copy running on port 4317, and start the web app's own development server beside it. Open `http://127.0.0.1:5173`, which shows a change as you save it.
+
+```
+node tools/try-it.mjs --port 4317
+```
+
+```
+npm run dev:web
+```
+
+Without it, run `npm run build:web` again and reload the page. If an AGNTI of your own runs on this computer, it may have port 4317. Stop it first, with `setup off` in its folder.
+
+## Run it by hand, with notes that stay
+
+`./setup` is for using AGNTI. To work on it, start the server yourself, with a folder of its own. `~/.agnti-data` is where `setup` keeps your real notes, so use another.
+
+```
+AGNTI_DATA_DIR=~/.agnti-dev AGNTI_PORT=4318 npm start
+```
+
+The folder is made if it is not there, and must be outside every git repository. The sign-in code is in `sign-in-code.txt` in it.
+
+| To | Run |
 |---|---|
-| `npm run check` | The repository checks on every tracked file |
-| `npm test` | The tests |
-| `npm run build` | Loads every workspace, checks the example manifest, and checks SQLite with full-text search |
-| `npm run build:web` | Builds the web app into `apps/web/dist` |
-| `npm run typecheck:web` | Type-checks the web app |
-| `AGNTI_DATA_DIR=<folder> npm start` | Runs the server and the built app at `http://127.0.0.1:4317`. The folder must be outside every repository |
+| Check the settings and the folder | `AGNTI_DATA_DIR=~/.agnti-dev npm run doctor` |
+| See every setting | `node tools/settings.mjs list` |
+| Read about one | `node tools/settings.mjs explain AGNTI_PORT` |
 
 ## The checks
 
-They run before every commit and again on every push to `main`. They fail on:
+| Command | What it does |
+|---|---|
+| `npm test` | Every test but those in `tools/`. Run it as an ordinary user: some tests of file permissions fail for root |
+| `npm run check` | Looks for secrets, personal details, vendor names in the wrong place, and files that must not be in the repository |
+| `npm run typecheck:web` | Type-checks the web app. The server has no type check yet |
+| `npm run build:web` | Builds the web app into `apps/web/dist` |
+| `npm run build` | Builds nothing. It loads each package, checks the example job, and checks that Node's SQLite can search |
+| `node tools/check-all.mjs --only design-check` | One of the smaller checks. `--list` names them. `words-check` is not clean today |
 
-| Check | Fails on |
+They run in CI on a push to `main`, all but the last. Nothing runs on a pull request, so run them before you open one.
+
+`npm run check` looks for four things:
+
+| | What it refuses |
 |---|---|
 | **secrets** | Anything that looks like a key, a token or a private key |
-| **names** | Email addresses, private network addresses and host names, home folders, and any name on your private list |
-| **vendors** | A vendor or product name outside an adapter. The names are in `tools/checks/vendors.txt` |
-| **excluded** | A path on `tools/public-tree-exclusions.txt`: data files, keys, project documents, archives |
+| **names** | Email addresses, private network addresses and host names, home folders, and every name on your private list |
+| **vendors** | A name from `tools/checks/vendors.txt` outside the places that `tools/checks/run.mjs` allows |
+| **excluded** | A path on `tools/public-tree-exclusions.txt`, such as data files, keys and archives |
 
-## Turn on the checks before your first commit
+### Before each commit
+
+A hook can check what you are about to commit:
 
 ```
 git config core.hooksPath .githooks
-git config agnti.denylist /path/to/your/private-list.txt
+git config agnti.denylist ~/agnti-private-names.txt
 ```
 
-**The private list** holds names that must never appear: people, machines, places. It lives **outside the repository**, and `git config` keeps its location on your machine only.
-One name per line. A plain line is matched as a whole word, with case. A line starting `i:` ignores case. Lines starting `#` are notes.
-The checks report a match by its line number in your list, never by the name.
-
-In CI the same list comes from the repository secret `AGNTI_DENYLIST`.
-
-## Layout
-
-| Folder | Holds |
-|---|---|
-| `apps/web` | The wrapper: screens and components |
-| `apps/server` | The Record role |
-| `apps/helper` | The Workshop role |
-| `packages/shared` | The job manifest, its schema, the job stages |
-| `packages/engines` | Engine adapters |
-| `packages/isolation` | Isolation adapters |
-| `packages/checks` | Built-in checks, run outside the agent |
-| `packs` | The sample Project Pack |
-| `deploy` | Service file templates |
-| `docs` | This page, the security policy, the third-party list |
-| `tools/checks` | The repository checks and their tests |
-
-<!-- checked against the code: 17th December -->
+The second line names your private list: people, computers and places that must never appear. **With the hook on, every commit is refused until that file has at least one name in it.** Keep it outside the repository. One name goes on a line and is matched as a whole word, with its capitals. `i:` in front ignores capitals, and a line that starts with `#` is a note. A match is reported by its place in the list, never by the name.

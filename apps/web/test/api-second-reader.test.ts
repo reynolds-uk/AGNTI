@@ -1,7 +1,7 @@
 // T87-13: a second reader of the web app's calls to the server in api.ts.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { api, ApiError, API_TIMEOUT_MS, BRING_IN_TIMEOUT_MS, CALENDAR_TIMEOUT_MS } from "../src/api.ts";
+import { api, ApiError, API_TIMEOUT_MS, BRING_IN_TIMEOUT_MS, CALENDAR_TIMEOUT_MS, TAKE_OUT_TIMEOUT_MS } from "../src/api.ts";
 import type { Item, Project } from "../src/api.ts";
 import type { Filter, JobRow } from "../src/work-model.ts";
 import { onSignedOut } from "../src/signed-out.ts";
@@ -21,6 +21,15 @@ function jsonResponse(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
     status,
     headers: { "Content-Type": "application/json" },
+  });
+}
+
+function zipResponse(bytes: string, headers: Record<string, string> = {}): Response {
+  return new Response(bytes, {
+    headers: {
+      "Content-Type": "application/zip", "Content-Length": String(bytes.length),
+      "Content-Disposition": 'attachment; filename="agnti-2027-01-03.zip"', "X-AGNTI-Holds": '{"notes":3,"chats":1,"leftOut":2}', ...headers,
+    },
   });
 }
 
@@ -73,6 +82,7 @@ function successFor(url: string, method: string): Response {
   if (url.startsWith("/api/calendar?")) return jsonResponse({ today: "2026-12-29", offset: 0, days: [], calendars: [] });
   if (url === "/api/calendar/event-a") return jsonResponse({ event: { id: "event-a", notes: "", who: [], cut: false, project: null } });
   if (url.startsWith("/api/chat/picked?")) return jsonResponse({ ais: [] });
+  if (url === "/api/notify") return jsonResponse({ key: "k".repeat(87), on: true, others: [], address: false });
   if (url.startsWith("/api/calendars")) return jsonResponse({ calendars: [], where: [], allowed: [] });
   if (url === "/api/mailboxes/find") return jsonResponse({ found: null, refused: null });
   if (url.startsWith("/api/mailboxes")) return jsonResponse({ mailboxes: [], where: [], allowed: [] });
@@ -98,6 +108,7 @@ function successFor(url: string, method: string): Response {
   if (url === "/api/bring-in/check") return jsonResponse({ files: [], notes: 0 });
   if (url === "/api/bring-in") return jsonResponse({ files: [], notes: 0, projectId: 7, projectName: "Kitchen", firstId: null }, 201);
   if (url.startsWith("/api/sample")) return jsonResponse({ items: 30, projectId: 7 }, 201);
+  if (url === "/api/download") return zipResponse("PK a file");
   if (url.startsWith("/api/projects/")) return jsonResponse({ id: 7, name: "Pantry" });
   throw new Error(`unexpected request ${method} ${url}`);
 }
@@ -154,8 +165,12 @@ function exportedCalls(): Array<{ name: string; run: () => Promise<unknown> }> {
     { name: "renameProject", run: () => api.renameProject(7, "Pantry") },
     { name: "checkNotes", run: () => api.checkNotes([{ name: "a.md", text: "- One" }]) },
     { name: "bringIn", run: () => api.bringIn({ files: [], confidential: false, projectId: 7 }) },
+    { name: "notices", run: () => api.notices() },
+    { name: "noticesOn", run: () => api.noticesOn({ endpoint: "https://push.example/a", p256dh: "a", auth: "b", name: "iPhone" }) },
+    { name: "noticesOff", run: () => api.noticesOff() },
     { name: "loadSample", run: () => api.loadSample() },
     { name: "takeOutSample", run: () => api.takeOutSample() },
+    { name: "takeOut", run: () => api.takeOut(false) },
   ];
 }
 
@@ -226,8 +241,12 @@ test("every exported api call goes only to a relative /api/ path on its own orig
     "PUT /api/projects/7",
     "POST /api/bring-in/check",
     "POST /api/bring-in",
+    "GET /api/notify",
+    "PUT /api/notify",
+    "DELETE /api/notify",
     "POST /api/sample",
     "POST /api/sample/take-out",
+    "POST /api/download",
   ]);
 
   for (const entry of calls) {
@@ -567,11 +586,11 @@ test("a reply that never arrives or never finishes stops at the time limit for e
         const promise = entry.run();
         const rejection = assert.rejects(promise, (error: unknown) => {
           assert.ok(error instanceof Error, entry.name);
-          assert.equal(error.message, method === "GET" || entry.name === "save" ? TIMED_OUT : TIMED_OUT_CHANGE, entry.name);
+          assert.equal(error.message, method === "GET" || entry.name === "save" || entry.name === "takeOut" ? TIMED_OUT : TIMED_OUT_CHANGE, entry.name);
           assert.equal(error instanceof ApiError, false, entry.name);
           return true;
         });
-        t.mock.timers.tick(["checkNotes", "bringIn", "buildingDo"].includes(entry.name) ? BRING_IN_TIMEOUT_MS : ["calendarAdd", "calendarRead", "mailboxAdd", "mailboxChange", "mailboxRead"].includes(entry.name) ? CALENDAR_TIMEOUT_MS : API_TIMEOUT_MS);
+        t.mock.timers.tick(entry.name === "takeOut" ? TAKE_OUT_TIMEOUT_MS : ["checkNotes", "bringIn", "buildingDo"].includes(entry.name) ? BRING_IN_TIMEOUT_MS : ["calendarAdd", "calendarRead", "mailboxAdd", "mailboxChange", "mailboxRead"].includes(entry.name) ? CALENDAR_TIMEOUT_MS : API_TIMEOUT_MS);
         await rejection;
         assert.equal(calls, before + 1, entry.name);
       }
@@ -762,4 +781,35 @@ test("nothing from a success, failure, 401, malformed reply, network failure or 
   }
 
   assert.deepEqual(recorded, []);
+});
+
+test("everything as one file: whole, named and counted, or plain words on why not", async () => {
+  const bodies: unknown[] = [], parts: number[][] = [];
+  const answer = (make: () => Response): typeof fetch => (async (_url: unknown, init?: RequestInit) => { bodies.push(JSON.parse(String(init?.body))); return make(); }) as typeof fetch;
+  await withFetch(answer(() => zipResponse("PK a file")), async () => {
+    const out = await api.takeOut(true, undefined, (got, all) => parts.push([got, all]));
+    assert.equal(await out.file.text(), "PK a file");
+    assert.equal(out.file.type, "application/zip");
+    assert.equal(out.name, "agnti-2027-01-03.zip");
+    assert.deepEqual(out.holds, { notes: 3, chats: 1, leftOut: 2 });
+    assert.deepEqual(parts, [[9, 9]]);
+    await api.takeOut(false);
+    assert.deepEqual(bodies, [{ confidential: true }, { confidential: false }]);
+  });
+  await withFetch(answer(() => zipResponse("PK a", { "Content-Length": "9" })), async () => {
+    await assert.rejects(api.takeOut(false), { message: "The line dropped before the whole file was here. Try again." });
+  });
+  await withFetch(answer(() => zipResponse("PK a file", { "Content-Disposition": 'attachment; filename="../x.sh"' })), async () => {
+    await assert.rejects(api.takeOut(false), { message: UNREADABLE });
+  });
+  await withFetch(answer(() => jsonResponse({ error: "The computer AGNTI runs on has no room left for the file." }, 507)), async () => {
+    await assert.rejects(api.takeOut(false), { message: "The computer AGNTI runs on has no room left for the file." });
+  });
+  let given: AbortSignal | undefined;
+  await withFetch((async (_url: unknown, init?: RequestInit) => { given = init?.signal ?? undefined; return new Promise<Response>(() => {}); }) as typeof fetch, async () => {
+    const stop = new AbortController(), asked = assert.rejects(api.takeOut(false, stop.signal));
+    stop.abort();
+    await asked;
+    assert.equal(given?.aborted, true, "the server is told, and ends the making");
+  });
 });

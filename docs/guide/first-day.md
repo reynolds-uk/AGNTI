@@ -1,6 +1,6 @@
 # Your first day
 
-Four steps. The third is the one that makes the difference.
+Four steps. After them, AGNTI knows your projects.
 
 ## 1. Choose who answers
 
@@ -28,4 +28,4 @@ On **Projects**, press **Read them all**. The AI you chose reads each project an
 - Put it [on your phone](phone.md).
 - Connect [your calendar](calendar.md) and [your mail](mail.md), so that Today knows your day and who waits for an answer.
 - Set a [standing job](standing-jobs.md), such as a summary every Monday.
-- Set up a [nightly backup](backups.md).
+- Keep a copy of your [backups](backups.md) on another disk.

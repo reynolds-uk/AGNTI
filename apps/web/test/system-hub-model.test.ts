@@ -101,17 +101,17 @@ test("a step with no next-step words falls back to its title", () => {
   const hub = systemHub(view({
     checklist: [
       step("record", "The record is sound", "done"),
-      step("backup", "A backup has been made", "todo"),
+      step("backup", "A backup of your own", "todo"),
     ],
   }));
-  assert.equal(hub.doors[0].line, "1 of 2 done. Next: A backup has been made.");
+  assert.equal(hub.doors[0].line, "1 of 2 done. Next: A backup of your own.");
 });
 
 test("with only set-up left, the sentence counts the steps not done", () => {
   const one = systemHub(view({
     checklist: [
       step("record", "The record is sound", "done"),
-      step("backup", "A backup has been made", "todo"),
+      step("backup", "A backup of your own", "todo"),
     ],
   }));
   assert.equal(one.sentence, "Working. 1 set-up step left.");
@@ -119,7 +119,7 @@ test("with only set-up left, the sentence counts the steps not done", () => {
     checklist: [
       step("record", "The record is sound", "done"),
       step("chat", "A chat model answers", "done"),
-      step("backup", "A backup has been made", "todo"),
+      step("backup", "A backup of your own", "todo"),
       step("passkey", "A passkey is added", "unknown"),
     ],
   }));
@@ -138,7 +138,7 @@ test("a fault is listed even when its set-up step is not done: record, chat mode
       step("record", "The record is sound", "todo"),
       step("chat", "A chat model answers", "todo"),
       step("worker", "A worker is connected", "todo"),
-      step("backup", "A backup has been made", "todo"),
+      step("backup", "A backup of your own", "todo"),
     ],
   }));
   assert.deepEqual(hub.needs.map((need) => need.key), ["record", "chat-model", "workshop"]);

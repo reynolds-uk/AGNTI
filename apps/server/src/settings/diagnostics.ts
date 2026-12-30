@@ -17,6 +17,7 @@ export interface DiagnosticsStatus {
   workshop?: { configured?: boolean; reachable?: boolean | null; running?: number | null } | null;
   notices?: { configured?: boolean; devices?: number } | null;
   lastBackup?: string | null;
+  lastNightly?: string | null;
   factory?: { configured?: boolean } | null;
   startedAt?: string | null;
 }
@@ -155,6 +156,8 @@ export function statusLines(status: DiagnosticsStatus, now = new Date(), home?: 
     ? line("Last backup", "not known")
     : line("Last backup", backup ?? "none yet");
 
+  const nightlyLines = status.lastNightly === undefined ? [] : [line("Nightly copy", dateWords(status.lastNightly, now) ?? "not yet")];
+
   const version = typeof status.version === "string" && status.version.trim() !== ""
     ? status.version.trim()
     : null;
@@ -165,7 +168,7 @@ export function statusLines(status: DiagnosticsStatus, now = new Date(), home?: 
 
   const factoryLine = line("Factory", status.factory?.configured ? "on" : "not set up");
 
-  return [record, chat, workshopLine, noticesLine, backupLine, versionLine, startedLine, factoryLine];
+  return [record, chat, workshopLine, noticesLine, backupLine, ...nightlyLines, versionLine, startedLine, factoryLine];
 }
 
 /** One setting line, or null when it is at its default and need not be said. */

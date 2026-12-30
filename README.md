@@ -46,7 +46,7 @@ AGNTI is a layer over other people's models and open-source agents. You can chan
 
 ## How it compares with the ChatGPT or Claude app
 
-AGNTI uses the same AIs. What changes is who holds what they know about you.
+AGNTI uses the same AIs. The difference is that what they learn about you stays with you.
 
 | | AGNTI | An AI company's app |
 |---|---|---|
@@ -82,7 +82,7 @@ Then, in the app:
 | Get the newest version | `~/agnti/setup update` |
 | Stop it and keep everything | `~/agnti/setup off` |
 
-To look first with made-up data, run `npm ci`, `npm run build:web` and `node tools/try-it.mjs` in the folder. If `setup` stops, [When something is wrong](docs/guide/trouble.md) says what to do, and [every step is written down](docs/site/src/content/docs/run/by-hand.md).
+To look first with made-up data, run `npm ci`, `npm run build:web` and `node tools/try-it.mjs` in the folder. If `setup` stops, [When something is wrong](docs/guide/trouble.md) says what to do, and [Developing](docs/DEVELOPING.md#run-it-by-hand-with-notes-that-stay) says how to run it by hand.
 
 ## Where it runs
 

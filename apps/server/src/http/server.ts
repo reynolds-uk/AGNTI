@@ -7,6 +7,8 @@ import { randomBytes, createHash, timingSafeEqual } from "node:crypto";
 import { readFileSync, writeFileSync, chmodSync, existsSync, mkdirSync, statSync, realpathSync } from "node:fs";
 import { join, resolve, extname, sep, relative } from "node:path";
 import { RecordStore } from "../record/record.ts";
+import { NightlyBackup } from "../record/nightly.ts";
+import { Downloads } from "../record/download.ts";
 import { dbWords, fromDb } from "../record/db-words.ts";
 import { keepBeforeChange } from "../record/keep-before-change.ts";
 import { SavedOnce } from "../record/saved-once.ts";
@@ -29,6 +31,7 @@ import { CalendarStore } from "../calendar/store.ts";
 import { CalendarReader } from "../calendar/reader.ts";
 import { calendarRoute } from "../calendar/routes.ts";
 import { eventPicked, toldTo } from "../calendar/told.ts";
+import { REAL_NET } from "../calendar/fetch.ts";
 import type { Net } from "../calendar/fetch.ts";
 import { MailStore } from "../mail/store.ts";
 import { MailReader } from "../mail/reader.ts";
@@ -71,8 +74,11 @@ import { DeviceCode, PasskeySignIn, SESSION_MS, Tries, renewed } from "./sign-in
 import { RequestCounts } from "./request-counts.ts";
 import { BRING_IN_MAX_BODY, BRING_IN_TOO_LARGE, bringInNotes, checkNotes } from "../packs/bring-in.ts";
 import { emptiedBySample, holdsSample, loadSample, packsInUse, takeOutSample } from "../packs/sample.ts";
-import { pushNotice, pushSettings } from "../notify/push.ts";
-import { sendTestNotice } from "../notify/test-notice.ts";
+import { addressWay, noticeByAll, pushSettings } from "../notify/push.ts";
+import type { NoticeWay } from "../notify/push.ts";
+import { Phones } from "../notify/phones.ts";
+import { notifyRoute } from "../notify/routes.ts";
+import { TEST_NOTICE_WORDS, sendTestNotice } from "../notify/test-notice.ts";
 import { workApprovalAddress, workJobAddress } from "../../../web/src/work-focus-model.ts";
 import { jobDetail, startRoute } from "./job-routes.ts";
 import { activitySince } from "../attention/activity.ts";
@@ -148,7 +154,7 @@ export interface ServerOptions {
   now?: () => string;
   /** When given, the runner ticks against the Workshop helper at this link. */
   link?: LinkSettings | null;
-  /** When given, notices go to this sender instead of AGNTI_PUSH_URL (used by tests). */
+  /** When given, notices go to this sender instead of AGNTI_PUSH_URL and the devices (used by tests). */
   push?: { send: (what: PushNotice, open?: string) => void | Promise<unknown> };
   /** Path to a model rules file. Optional: a missing or bad file leaves rules off. */
   rulesFile?: string | null;
@@ -168,6 +174,8 @@ export interface ServerOptions {
   codeHostApi?: string;
   /** How a calendar's address is looked up and fetched, for tests. Optional: unset is the real network. */
   calendarNet?: Net;
+  /** How the push service of a device is looked up and reached, for tests. Optional: unset is the real network. */
+  noticeNet?: Net;
   /** How a mail server is looked up and reached, for tests. Optional: unset is the real network. */
   mailNet?: MailNet;
   /** The two settings of the AI door, for tests. Optional: unset comes from the environment. */
@@ -392,28 +400,27 @@ export function startServer(opts: ServerOptions): Promise<Running> {
   }
   // T14-24: read push settings once, when the server starts. A bad setting keeps push off.
   let pushConfig: { url: string } | null = null;
-  const suppliedPush = opts.push?.send ?? null;
-  let pushSend: ((what: PushNotice, open?: string) => unknown) | null = suppliedPush === null
-    ? null
-    : (what, open) => suppliedPush(what, open);
   try {
-    const settings = pushSettings(process.env);
-    pushConfig = settings;
-    if (!pushSend && settings) {
-      pushSend = (what, open) => pushNotice(
-        settings,
-        what,
-        fetch,
-        open === undefined ? {} : { open },
-      );
-    }
+    pushConfig = pushSettings(process.env);
   } catch (e) {
     const reason = e instanceof Error ? e.message : String(e);
     console.error(`push off: ${reason}`);
   }
+  const noticeNet = opts.noticeNet ?? REAL_NET;
+  const phones = new Phones(dataDir, (session) => (sessions.get(session) ?? 0) > Date.now(), noticeNet);
+  // A brief that comes in the afternoon is no use. Everything else waits a day for a phone that is switched off.
+  const phonesWay: NoticeWay = async (title, open) => (await phones.send(title, open)).sent > 0;
+  const suppliedPush = opts.push?.send ?? null;
+  /** Asked each time: a device is turned on and off while the server runs. */
+  const noticesOn = (): boolean => suppliedPush !== null || pushConfig !== null || phones.count() > 0;
+  const pushSend = (what: PushNotice, open?: string): unknown => {
+    if (suppliedPush !== null) return suppliedPush(what, open);
+    const address = pushConfig === null ? null : addressWay(pushConfig, fetch);
+    return noticeByAll([...(address === null ? [] : [address]), phonesWay], what, {}, open);
+  };
   const notify = (what: PushNotice, open?: string, lost?: () => void): void => {
-    if (!pushSend) return;
     try {
+      if (!noticesOn()) return;
       const pending = pushSend(what, open);
       if (pending && typeof (pending as Promise<unknown>).then === "function") {
         void Promise.resolve(pending).then((sent) => { if (sent === false) lost?.(); }, () => lost?.());
@@ -442,6 +449,7 @@ export function startServer(opts: ServerOptions): Promise<Running> {
   const deviceCode = new DeviceCode(() => Date.now());
   const undoSeconds = opts.undoSeconds ?? 300;
   const savedOnce = new SavedOnce();
+  const downloads = new Downloads(dataDir);
   let staticRoot: string | null = null;
   if (opts.staticDir) {
     try {
@@ -457,6 +465,7 @@ export function startServer(opts: ServerOptions): Promise<Running> {
   let factoryTimer: ReturnType<typeof setInterval> | undefined;
   let briefTimer: ReturnType<typeof setInterval> | undefined;
   let keeperTimer: ReturnType<typeof setInterval> | undefined;
+  let nightlyTimer: ReturnType<typeof setInterval> | undefined;
   let standingTimer: ReturnType<typeof setInterval> | undefined;
   let calendarTimer: ReturnType<typeof setInterval> | undefined;
   let mailTimer: ReturnType<typeof setInterval> | undefined;
@@ -472,6 +481,14 @@ export function startServer(opts: ServerOptions): Promise<Running> {
   let scheduleStopping = false;
   let linkDispatch: Dispatch | null = null;
   let lastTestNoticeAt: number | null = null;
+
+  /**
+   * What AGNTI does by itself, again and again. A time that goes wrong, as while another program holds the record, is let go,
+   * and the next one comes as always. Without this it would end AGNTI, and every answer being written with it.
+   */
+  const safely = (what: string, run: () => void): (() => void) => () => {
+    try { run(); } catch (e) { console.error(`${what}, and is tried again: ${dbWords(e)?.error ?? (e instanceof Error ? e.message : "not known why")}`); }
+  };
 
   const nowMillis = (): number => {
     const value = Date.parse(now());
@@ -586,6 +603,8 @@ export function startServer(opts: ServerOptions): Promise<Running> {
     if (before !== null) sessions.delete(before);
     const token = randomBytes(32).toString("base64url");
     sessions.set(sha(token).toString("hex"), Date.now() + SESSION_MS);
+    // And its notices stay on.
+    if (before !== null) phones.moved(before, sha(token).toString("hex"));
     // One device too many ends the sign-in that has been left alone the longest, here and in the file.
     while (sessions.size > MAX_SESSIONS) sessions.delete([...sessions].reduce((a, b) => (b[1] < a[1] ? b : a))[0]);
     sessionFile.save(sessions);
@@ -746,7 +765,8 @@ export function startServer(opts: ServerOptions): Promise<Running> {
           : null),
       link: opts.link ?? null,
       jobs,
-      noticesConfigured: pushSend !== null,
+      noticesConfigured: noticesOn(),
+      noticeDevices: phones.count(),
       factoryFile: firstFactoryFile(),
     });
   };
@@ -899,11 +919,19 @@ export function startServer(opts: ServerOptions): Promise<Running> {
       return send(res, 200, { code, until: new Date(until).toISOString() });
     }
 
+    if (path === "/api/notify") {
+      const answer = await notifyRoute({ phones, net: noticeNet, address: pushConfig !== null, now }, method, path, sessionIdOf(req)!, async (keys) => {
+        const body = await readJson(req);
+        return onlyKeys(body, keys) ?? body;
+      });
+      return answer === null ? send(res, 404, { error: "not found" }) : send(res, answer.status, answer.body);
+    }
+
     if (path === "/api/notify/test" && method === "POST") {
       const body = await readJson(req);
       const keys = onlyKeys(body, []);
       if (keys) return send(res, 400, { error: keys });
-      if (pushConfig === null) {
+      if (pushConfig === null && phones.count() === 0) {
         return send(res, 200, { sent: 0, failed: 0, reason: "Phone notices are off." });
       }
       const at = nowMillis();
@@ -911,8 +939,11 @@ export function startServer(opts: ServerOptions): Promise<Running> {
         return send(res, 429, { error: "Send one test notice every 30 seconds at most." });
       }
       lastTestNoticeAt = at;
-      const result = await sendTestNotice([pushConfig]);
-      return send(res, 200, result);
+      const [toAddress, toPhones] = await Promise.all([
+        pushConfig === null ? { sent: 0, failed: 0 } : sendTestNotice([pushConfig]),
+        phones.send(TEST_NOTICE_WORDS, null),
+      ]);
+      return send(res, 200, { sent: toAddress.sent + toPhones.sent, failed: toAddress.failed + toPhones.failed });
     }
 
     if (path === "/api/about" && method === "GET") {
@@ -939,6 +970,15 @@ export function startServer(opts: ServerOptions): Promise<Running> {
 
     if (path === "/api/system/requests" && method === "GET") {
       return send(res, 200, requestCounts.summary(nowMillis()));
+    }
+
+    // Everything as one file. A POST with the app's own header, so no link and no other site can start it.
+    if (path === "/api/download" && method === "POST") {
+      const body = await readJson(req);
+      const keys = onlyKeys(body, ["confidential"]);
+      if (keys) return send(res, 400, { error: keys });
+      if (body.confidential !== undefined && typeof body.confidential !== "boolean") return send(res, 400, { error: "confidential must be true or false" });
+      return downloads.send(res, { confidential: body.confidential === true, now: new Date(now()), headers: SECURITY_HEADERS });
     }
 
     const systemSetting = path.match(/^\/api\/system\/settings\/([^/]+)$/);
@@ -1199,7 +1239,7 @@ export function startServer(opts: ServerOptions): Promise<Running> {
     }
 
     if (path === "/api/activity" && method === "GET") {
-      // The server does not yet record when a backup was made, so no backup time is known here.
+      // One is made every night, so a backup is no news: System says when the last was.
       return send(res, 200, { events: activitySince(store.db, url.searchParams.get("since"), now(), null, buildingNews(builds)) });
     }
 
@@ -1807,7 +1847,8 @@ export function startServer(opts: ServerOptions): Promise<Running> {
       // Only words that were written for the person are passed on.
       const told = e instanceof Unreadable ? { status: 400, error: e.message } : dbWords(e) ?? { status: 500, error: "something went wrong" };
       if (!res.headersSent) send(res, told.status, { error: told.error });
-      if (!(e instanceof Unreadable)) console.error(e);
+      // A full disk or a busy record is no fault in AGNTI, so its words are enough. Anything else says where it came from.
+      if (!(e instanceof Unreadable)) console.error(told.status > 500 ? told.error : e);
     }
   });
 
@@ -1831,30 +1872,34 @@ export function startServer(opts: ServerOptions): Promise<Running> {
 
   return new Promise((ok) => {
     server.listen(opts.port ?? 4317, opts.host ?? "127.0.0.1", () => {
-      expireNow();
-      approvalTimer = setInterval(expireNow, 60_000);
+      const expiry = safely("Which approvals ran out could not be looked at", expireNow);
+      expiry();
+      approvalTimer = setInterval(expiry, 60_000);
       scheduleTimer = setInterval(runSchedules, opts.scheduleEveryMs ?? 60_000);
       // T53-13: the factory watch. Off unless phone notices are set up.
       // T80-01: it watches every factory there is, asked afresh at each reading, so a factory
       // added while the server runs is watched too. The notice names a kind only, as before.
-      const factoryWatch = pushSend
-        ? createFactoriesWatch({
-          list: () => listFactories(opts).factories
-            .filter((factory) => factory.file !== null)
-            .map((factory) => ({ name: factory.name, read: () => readFactoryStatus(factory.file) })),
-          gate: (kind) => {
-            const decision = noticeDecision(kind, new Date(now()));
-            if (decision.action === "send") return "send";
-            return decision.reason === "quiet-hours" ? "wait" : "drop";
-          },
-          send: (kind) => notify(kind, "/factory"),
-        })
-        : null;
-      const factoryTick = (): string[] => (factoryWatch === null ? [] : factoryWatch.tick());
-      if (factoryWatch !== null) {
-        factoryTick();
-        factoryTimer = setInterval(factoryTick, opts.factoryWatchEveryMs ?? 60_000);
-      }
+      const watchFactories = () => createFactoriesWatch({
+        list: () => listFactories(opts).factories
+          .filter((factory) => factory.file !== null)
+          .map((factory) => ({ name: factory.name, read: () => readFactoryStatus(factory.file) })),
+        gate: (kind) => {
+          const decision = noticeDecision(kind, new Date(now()));
+          if (decision.action === "send") return "send";
+          return decision.reason === "quiet-hours" ? "wait" : "drop";
+        },
+        send: (kind) => notify(kind, "/factory"),
+      });
+      // While no device gets notices nothing is watched, and the first reading after that is the starting point: no old news.
+      let factoryWatch: ReturnType<typeof watchFactories> | null = null;
+      const factoryTick = (): string[] => {
+        if (!noticesOn()) { factoryWatch = null; return []; }
+        factoryWatch ??= watchFactories();
+        return factoryWatch.tick();
+      };
+      const watch = safely("The factory could not be looked at", factoryTick);
+      watch();
+      factoryTimer = setInterval(watch, opts.factoryWatchEveryMs ?? 60_000);
       // T81-01: the morning brief speaks first. From the brief hour, once a day, the fixed
       // notice "Your morning brief is ready" goes to the phone, and only when the brief has
       // something in it. Nothing from the record leaves the machine and no model is asked: the
@@ -1862,8 +1907,9 @@ export function startServer(opts: ServerOptions): Promise<Running> {
       // A restart during the morning starts from "already dealt with", so it never sends twice.
       briefNoticeDay = briefNoticeStart(new Date(now()), opts.briefNoticeHour);
       const briefTick = (): boolean => {
-        if (!pushSend) return false;
         const at = new Date(now());
+        // Turned on later in the morning, notices begin with the next day's brief, as after a restart.
+        if (!noticesOn()) { briefNoticeDay = briefNoticeStart(at, opts.briefNoticeHour); return false; }
         if (!briefNoticeDue(briefNoticeDay, at, opts.briefNoticeHour)) return false;
         const decision = noticeDecision("brief", at);
         const gate = decision.action === "send" ? "send" : decision.reason === "quiet-hours" ? "wait" : "drop";
@@ -1888,16 +1934,19 @@ export function startServer(opts: ServerOptions): Promise<Running> {
         notify("brief", undefined, () => { if (briefNoticeDay === step.day) briefNoticeDay = dayBefore; });
         return true;
       };
-      if (pushSend) briefTimer = setInterval(briefTick, 60_000);
+      briefTimer = setInterval(safely("The morning brief could not be looked at", briefTick), 60_000);
       keeperTimer = setInterval(() => { void keeper.daily().catch(() => { /* tried again in an hour */ }); }, 60 * 60_000);
       keeperTimer.unref();
-      standingTimer = setInterval(() => standing.tick(), opts.scheduleEveryMs ?? 60_000);
+      const nightly = new NightlyBackup({ dataDir, now: () => new Date(now()), busy: () => chat.running !== undefined || chat.standing !== undefined });
+      nightlyTimer = setInterval(() => { void nightly.tick().catch((e: unknown) => { console.error(`The nightly copy of your notes was not made, and is tried again in an hour: ${dbWords(e)?.error ?? (e instanceof Error ? e.message : "not known why")}`); }); }, 60_000);
+      nightlyTimer.unref();
+      standingTimer = setInterval(safely("The standing jobs could not be looked at", () => standing.tick()), opts.scheduleEveryMs ?? 60_000);
       standingTimer.unref();
       calendarReader.tick();
-      calendarTimer = setInterval(() => calendarReader.tick(), opts.scheduleEveryMs ?? 60_000);
+      calendarTimer = setInterval(safely("The calendars could not be looked at", () => calendarReader.tick()), opts.scheduleEveryMs ?? 60_000);
       calendarTimer.unref();
       mailReader.tick();
-      mailTimer = setInterval(() => mailReader.tick(), opts.scheduleEveryMs ?? 60_000);
+      mailTimer = setInterval(safely("The mailboxes could not be looked at", () => mailReader.tick()), opts.scheduleEveryMs ?? 60_000);
       mailTimer.unref();
       if (opts.link) startLink(opts.link);
       const a = server.address();
@@ -1913,6 +1962,7 @@ export function startServer(opts: ServerOptions): Promise<Running> {
             builder.stop();
             calendarReader.stop();
             mailReader.stop();
+            phones.stop();
             chat.running?.cut();
             chat.standing?.cut();
           } catch {
@@ -1937,6 +1987,7 @@ export function startServer(opts: ServerOptions): Promise<Running> {
             factoryTimer = undefined;
           }
           clearInterval(keeperTimer);
+          clearInterval(nightlyTimer);
           clearInterval(standingTimer);
           clearInterval(calendarTimer);
           clearInterval(mailTimer);
@@ -1950,7 +2001,7 @@ export function startServer(opts: ServerOptions): Promise<Running> {
             server.close(() => { store.close(); done(); });
             server.closeAllConnections();
           };
-          void Promise.all([linkInFlight, keeper.settled(), standing.settled(), builder.settled(), calendarReader.settled(), mailReader.settled()]).then(finish, finish);
+          void Promise.all([linkInFlight, keeper.settled(), standing.settled(), builder.settled(), calendarReader.settled(), mailReader.settled(), downloads.stop(), phones.settled()]).then(finish, finish);
         }),
       });
     });

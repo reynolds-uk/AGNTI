@@ -1,13 +1,13 @@
 # packs
 
-Project Packs hold a project's context as plain files. See [docs/PACKS.md](../docs/PACKS.md) for the pack format, where a pack lives, and how to load one onto the Record machine. Only the invented sample pack belongs in this repository; real packs hold real knowledge and are never committed. In `.gitignore`, `/packs/*` ignores every entry in this folder except `README.md` and the `sample/` folder.
+A Project Pack is a project's notes as plain files. [Project Packs](../docs/PACKS.md) has the format and the commands.
 
-`packs/sample/` is an invented pack. **Look around with the sample** on Today loads it, and its project's page takes it out again. It must stay at this path: `apps/server/src/packs/sample.ts` names it. To try the import commands with it instead: the loader refuses a folder inside a repository, so copy it out first:
+`sample/` is a made-up pack, and the only one that belongs here. **Look around with the sample** on Today loads it, and its project's page takes it out again. It must stay in this place, because `apps/server/src/packs/sample.ts` names it. Real packs hold real notes: `.gitignore` leaves out everything else in this folder.
+
+To try the commands with it, copy it out first, because a folder inside a repository is refused:
 
 ```
 cp -r packs/sample ~/agnti-sample
 node apps/server/src/packs/cli.ts check ~/agnti-sample
-node apps/server/src/packs/cli.ts ~/agnti-sample <data folder>
+node apps/server/src/packs/cli.ts ~/agnti-sample ~/.agnti-dev
 ```
-
-<!-- checked against the code: 28th December -->

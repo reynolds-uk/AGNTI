@@ -13,6 +13,9 @@ onSignedOut((anew) => {
   window.location.reload();
 });
 
+// A page of its own for when AGNTI can't be reached (public/sw.js). Without it everything else still works.
+if ("serviceWorker" in navigator && window.isSecureContext) void navigator.serviceWorker.register("/sw.js").catch(() => {});
+
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <App />

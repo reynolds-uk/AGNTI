@@ -74,9 +74,9 @@ export const PARTS: readonly PartData[] = [
   },
   {
     role: "Phone notices",
-    does: "Sends one fixed phone notice when a job needs your yes, finishes or fails, carrying nothing from the record.",
-    builtOn: "A push service at an https address you choose, reached with Node.js's built-in HTTP client. AGNTI does not install or provide a push service.",
-    adds: "Fixed titles and the fixed line 'Open AGNTI to see it.', no job title, ask, result, money or record text, and a test notice that carries nothing from the record.",
+    does: "Sends a fixed notice to the devices it was turned on for when a job needs your yes, finishes or fails, carrying nothing from the record.",
+    builtOn: "The Web Push standard, with Node.js's built-in cryptography and HTTP client, over the push service of the browser's maker; or a service of your own at an https address you choose.",
+    adds: "A key of its own, encryption that only your device can open, every notice of the same length, fixed titles, no job title, ask, result, money or record text, and a test notice that carries nothing from the record.",
   },
 ];
 

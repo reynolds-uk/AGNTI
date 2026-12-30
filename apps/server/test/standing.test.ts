@@ -84,7 +84,7 @@ test("it runs when its time comes, knows what it said before, and makes up a mis
   assert.equal(k.runner.running, null, "three Mondays were missed, and it runs once");
   assert.equal(k.asked.length, 2);
   assert.match(k.asked[1]!.all, /It is quiet\./);
-  assert.match(k.asked[1]!.system, /say what changed since then/);
+  assert.match(k.asked[1]!.all, /Write only what is new since then/);
   assert.equal(k.jobs.list()[0]!.nextRunAt, new Date(2027, 0, 25, 7).toISOString());
   k.store.close();
 });
@@ -363,5 +363,36 @@ test("what the owner typed or added in the conversation of a web job is not in i
   await k.runner.settled();
   assert.match(k.asked.at(-1)!.all, /It is quiet/, "it knows what it said before");
   assert.doesNotMatch(k.asked.at(-1)!.all, /PRIVATE|HIDDEN/);
+  k.store.close();
+});
+
+test("the next time, a job on the notes is told what was kept since its last answer", async () => {
+  const k = kit(), id = k.store.addProject("Harbour Cafe");
+  k.note("The kitchen is finished.", id);
+  await k.make({ ask: "What needs me this week?" });
+  await k.runner.settled();
+  assert.doesNotMatch(k.asked[0]!.all, /SINCE your last answer/, "the first time there is no last answer");
+  const job = k.jobs.list()[0]!, again = async (): Promise<string> => { await k.call("POST", `/api/standing/${job.id}/run`); await k.runner.settled(); return k.asked.at(-1)!.all; };
+  // The clock of the notes is the kit's, and the answer's is the real one.
+  k.box.now = new Date(Date.now() - 60_000);
+  assert.match(await again(), /NO NOTE THAT BEARS ON THIS WAS KEPT SINCE your last answer, which was given today\./);
+  k.box.now = new Date(Date.now() + 60_000);
+  k.note("The glass is late.", id);
+  assert.match(await again(), /KEPT SINCE your last answer, which was given today\. Start with what matters of it:\\n- Harbour Cafe, note: The glass is late\. \[1\]/);
+  k.store.close();
+});
+
+test("a job that asks of something else is not told of what was kept", async () => {
+  const k = kit();
+  await k.make({ ask: "What is the weather in Leeds?" });
+  await k.runner.settled();
+  k.box.now = new Date(Date.now() + 60_000);
+  k.note("My son is ill.", k.store.addProject("Home"));
+  const id = k.jobs.list()[0]!.id, again = async (): Promise<string> => { await k.call("POST", `/api/standing/${id}/run`); await k.runner.settled(); return k.asked.at(-1)!.all; };
+  assert.doesNotMatch(await again(), /My son/);
+  k.note("In Leeds the weather is of no use to the roofers before March.");
+  const all = await again();
+  assert.match(all, /KEPT SINCE[^"]*Leeds the weather/);
+  assert.doesNotMatch(all, /My son/);
   k.store.close();
 });

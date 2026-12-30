@@ -1,6 +1,6 @@
 # Chat
 
-Chat does two things: it answers, and it keeps.
+Ask a question about your work, or keep a note.
 
 ## Ask
 

@@ -1,9 +1,3 @@
 # packages/checks
 
-Built-in checks, run outside the agent: a brief, a result and evidence in; pass, fail or needs a person out.
-
-**Empty.** Nothing is built here yet.
-
-It exports one value: `part` (`"checks"`).
-
-<!-- checked against the code: 17th December -->
+Empty. It was meant for checks that run outside an agent, and nothing uses it. The checks that exist are in `packages/engines/src`: `files-research.ts` for research, and `ai-door/build.ts` for changes to code.

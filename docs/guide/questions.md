@@ -6,7 +6,7 @@ AGNTI is free. You pay for the AIs you choose. A plan you already have costs not
 
 ## Why not just use ChatGPT or Claude?
 
-You still do, through AGNTI. What changes is who holds what they know about you: it is in a file of yours, and any AI you allow can use it. Their apps are easier to start with and do more, such as voice and pictures.
+You still do, through AGNTI. What they know about you is then in a file of yours, and any AI you allow can use it. Their apps are easier to start with and do more, such as voice and pictures.
 
 ## How is it different from OpenClaw or Hermes Agent?
 

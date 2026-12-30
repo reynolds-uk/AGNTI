@@ -2,6 +2,7 @@
 // The model runs on this machine only, so the address must point at this machine.
 // Input is read defensively: wrong types, wrong shapes and throwing readers
 // become plain Errors instead of TypeErrors.
+import { PASSED_ON, passedOn } from "../model/passed-on.ts";
 import type { DatabaseSync } from "node:sqlite";
 import { closeSync, constants, fstatSync, lstatSync, openSync, readFileSync } from "node:fs";
 import { isAbsolute } from "node:path";
@@ -277,6 +278,7 @@ export function chatSettings(env: unknown, db?: DatabaseSync | null): ChatSettin
     "AGNTI_MODEL",
   );
   if (!model) return null;
+  if (passedOn(model)) throw new Error(PASSED_ON);
   const keyPath = settingText(readSetting(env, "AGNTI_MODEL_KEY_PATH"), "AGNTI_MODEL_KEY_PATH");
   const headers = readModelHeaders(readSetting(env, "AGNTI_MODEL_HEADERS"));
   const settings: ChatSettings = {

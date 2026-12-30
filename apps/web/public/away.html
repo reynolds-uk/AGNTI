@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en-GB">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="theme-color" content="#FFFFFF" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#121212" media="(prefers-color-scheme: dark)" />
+    <title>AGNTI can't be reached</title>
+    <style>
+      /* On its own on the phone, so it has no styles of the app: the same ink, paper and sizes, written out once. */
+      :root { --ink: #111111; --soft: #454545; --paper: #FFFFFF; --line: #DCDCDC; }
+      @media (prefers-color-scheme: dark) { :root { --ink: #F2F2F2; --soft: #BDBDBD; --paper: #121212; --line: #333333; } }
+      * { box-sizing: border-box; }
+      body { margin: 0; background: var(--paper); color: var(--ink); font: 16px/24px Geist, -apple-system, system-ui, sans-serif; -webkit-text-size-adjust: 100%; }
+      main { max-width: 560px; margin: 0 auto; padding: calc(env(safe-area-inset-top) + 72px) 20px calc(env(safe-area-inset-bottom) + 32px); }
+      h1 { margin: 0 0 16px; font-size: 46px; line-height: 1; font-weight: 700; letter-spacing: -0.045em; text-wrap: balance; }
+      p { margin: 0; color: var(--soft); }
+      ol { margin: 32px 0; padding: 0; list-style: none; border-top: 2px solid var(--ink); }
+      li { padding: 16px 0; border-bottom: 1px solid var(--line); }
+      strong { display: block; font-weight: 600; }
+      li span { color: var(--soft); }
+      a { display: flex; min-height: 48px; align-items: center; justify-content: center; border-radius: 999px; background: var(--ink); color: var(--paper); font-weight: 600; text-decoration: none; }
+      a:active { opacity: 0.85; }
+      a:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>AGNTI can't be reached</h1>
+      <p>The computer it runs on did not answer. Your notes are safe there.</p>
+      <ol>
+        <li><strong>Is your private network on?</strong><span>Open its app on this device and look that it says connected.</span></li>
+        <li><strong>Is that computer on?</strong><span>It must be awake, and have a network.</span></li>
+        <li><strong>Was AGNTI just updated or restarted?</strong><span>Then give it a minute.</span></li>
+      </ol>
+      <a href="">Try again</a>
+    </main>
+  </body>
+</html>

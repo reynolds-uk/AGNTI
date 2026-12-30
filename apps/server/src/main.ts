@@ -23,7 +23,7 @@ import "./quiet-node.ts";
 //   AGNTI_MODEL_HEADERS          extra headers sent to the chat model, Name: value pairs separated by semicolons (optional)
 import { resolve, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
-import { accessSync, constants, existsSync, mkdirSync, statSync } from "node:fs";
+import { accessSync, constants, existsSync, mkdirSync, statSync, statfsSync } from "node:fs";
 import { createServer as createNetServer } from "node:net";
 import { DatabaseSync } from "node:sqlite";
 import { checkOrigins, startServer, assertOutsideRepository } from "./http/server.ts";
@@ -33,6 +33,7 @@ import { chatSettings } from "./chat/settings.ts";
 import { recordHealth } from "./record/health.ts";
 import { releaseName } from "./settings/release.ts";
 import { startSummary } from "./start-summary.ts";
+import { dayKey } from "../../../packages/shared/src/day.ts";
 
 /** Replaces setting values that may hold a key, token, password or address with a placeholder. */
 function redact(message: string): string {
@@ -40,7 +41,8 @@ function redact(message: string): string {
   for (const [name, value] of Object.entries(process.env)) {
     if (!value) continue;
     if (/(KEY|TOKEN|SECRET|PASSWORD|PASS|URL)/i.test(name)) {
-      values.push(value, value.trim());
+      // A switch such as "1" is no secret, and taking it out would spoil every number.
+      if (value.trim().length >= 4) values.push(value, value.trim());
     }
   }
   values.sort((a, b) => b.length - a.length);
@@ -88,6 +90,14 @@ function dataFolderFailure(error: unknown): string {
   return `The data folder cannot be created or used: ${reason}. Set AGNTI_DATA_DIR to a folder you can write to, outside every repository.`;
 }
 
+/** A disk that is all but full lets some files be made and others not, and the words that come of it are of many kinds. */
+function noRoom(): boolean {
+  try {
+    const space = statfsSync(resolve(process.env.AGNTI_DATA_DIR ?? ""));
+    return space.bavail * space.bsize < 256 * 1024;
+  } catch { return false; }
+}
+
 function startFailure(error: unknown, port: number): string {
   const details = error instanceof Error ? error : new Error(String(error));
   const code = String((details as { code?: unknown }).code ?? "");
@@ -109,6 +119,16 @@ function startFailure(error: unknown, port: number): string {
   if (code === "ENOTFOUND" || code === "EADDRNOTAVAIL") {
     return "AGNTI_HOST is not an address on this machine. Set AGNTI_HOST to a local address such as 127.0.0.1, or leave it unset.";
   }
+  const why = Number((details as { errcode?: unknown }).errcode) & 0xff;
+  if (code === "ENOSPC" || code === "EDQUOT" || why === 13 || (code === "ERR_SQLITE_ERROR" && noRoom())) {
+    return "There is no room left on the disk that holds the data folder. Make room, and start AGNTI again.";
+  }
+  if (why === 5 || why === 6) {
+    return "Another program holds your record and does not let go of it. End that program, and start AGNTI again.";
+  }
+  if (why === 11 || why === 26) {
+    return `Your record cannot be read: ${reason}. Put your newest backup in its place, as docs/guide/backups.md says.`;
+  }
   if (code === "ERR_SQLITE_ERROR" || /unable to open database file/i.test(message)) {
     return "The data folder cannot be written. Set AGNTI_DATA_DIR to a folder you can write to, outside every repository.";
   }
@@ -119,6 +139,27 @@ function startFailure(error: unknown, port: number): string {
     return "The data folder must be outside any repository. Set AGNTI_DATA_DIR to a folder outside every repository.";
   }
   return `The server could not start: ${reason}. Check the settings and try again.`;
+}
+
+/**
+ * Holds the data folder for as long as this AGNTI runs. The system lets go of it however AGNTI ends. Two on one folder would
+ * end each other's answers and write over each other's sign-ins and lists.
+ */
+function holdFolder(dataPath: string): DatabaseSync | null {
+  let hold: DatabaseSync | null = null;
+  try {
+    hold = new DatabaseSync(resolve(dataPath, "running.lock"));
+    // The one before may still be on its way out.
+    hold.exec("PRAGMA busy_timeout = 3000; BEGIN EXCLUSIVE");
+    return hold;
+  } catch (e) {
+    hold?.close();
+    if ((Number((e as { errcode?: unknown }).errcode) & 0xff) === 5) {
+      fail("AGNTI is running already on this data folder. Stop that one first, or give this one a folder of its own with AGNTI_DATA_DIR.");
+    }
+    // A disk that cannot be written, or has no locks, is told of when the record is opened.
+    return null;
+  }
 }
 
 function folderProblem(dataPath: string): string | null {
@@ -251,12 +292,13 @@ async function run(): Promise<void> {
   const port = parsedPort.port;
   const dataPath = resolve(dataDir);
 
-  process.on("uncaughtException", (error) => {
-    fail(startFailure(error, port));
-  });
-  process.on("unhandledRejection", (reason) => {
-    fail(startFailure(reason, port));
-  });
+  let up = false;
+  const over = (error: unknown): never => {
+    if (!up) fail(startFailure(error, port));
+    fail(`AGNTI stopped, because something in it went wrong: ${error instanceof Error ? error.stack ?? error.message : String(error)}`);
+  };
+  process.on("uncaughtException", over);
+  process.on("unhandledRejection", over);
 
   try {
     assertOutsideRepository(dataPath);
@@ -271,6 +313,8 @@ async function run(): Promise<void> {
   } catch (e) {
     fail(dataFolderFailure(e));
   }
+
+  const hold = holdFolder(dataPath);
 
   let link: LinkSettings | null = null;
   try {
@@ -317,6 +361,7 @@ async function run(): Promise<void> {
     }
   })();
 
+  up = true;
   if (chatOff !== null) console.error(`chat off: ${chatOff}`);
   console.log(`AGNTI is running at ${running.url}`);
   console.log(`Sign-in code: in ${resolve(dataDir, "sign-in-code.txt")}`);
@@ -326,7 +371,8 @@ async function run(): Promise<void> {
     process.on(sig, () => {
       if (stopping) return;
       stopping = true;
-      running.close().then(() => process.exit(0), () => process.exit(0));
+      const end = (): never => { hold?.close(); process.exit(0); };
+      running.close().then(end, end);
     });
   }
 
@@ -343,6 +389,11 @@ async function run(): Promise<void> {
   }
   if (!pagesReady) {
     console.log("The app is not built: the pages are not there. Run: npm run build:web");
+  }
+  // The log goes on for months, so what comes after the start says when.
+  for (const how of ["log", "error"] as const) {
+    const say = console[how].bind(console);
+    console[how] = (...said: unknown[]) => { const at = new Date(); say(`${dayKey(at)} ${at.toTimeString().slice(0, 5)}`, ...said); };
   }
 }
 

@@ -1,3 +1,4 @@
+import { onIphone, watchKeyboard } from "./keyboard.ts";
 import { afterPress, watchPresses } from "./press.ts";
 import { useEffect, useState } from "react";
 import { FRAME_COUNTS_REFRESH_MS, frameCounts, pageTitle } from "./frame-model.ts";
@@ -17,6 +18,8 @@ export function usePageTitle(screen: PageTitleScreen): void {
 /** True while a phone's keyboard is likely open: a text field has focus. The tab bar hides then (B7). */
 export function useTyping(): boolean {
   const [typing, setTyping] = useState(false);
+  const [keyboard, setKeyboard] = useState(false);
+  useEffect(() => watchKeyboard(setKeyboard), []);
   useEffect(() => {
     watchPresses();
     const isField = (t: EventTarget | null) =>
@@ -29,7 +32,8 @@ export function useTyping(): boolean {
     document.addEventListener("focusout", off);
     return () => { document.removeEventListener("focusin", on); document.removeEventListener("focusout", off); };
   }, []);
-  return typing;
+  // An iPhone gives a field the focus without a keyboard when no finger asked for it. The tab bar would be gone with nothing in its place.
+  return typing && (keyboard || !onIphone());
 }
 
 /** True once the page has scrolled past `threshold` px: the phone top bar shows its bottom edge then (B9). */

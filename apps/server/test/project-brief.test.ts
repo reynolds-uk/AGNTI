@@ -160,6 +160,32 @@ test("it is written again by itself once a day, only when something is new, and 
   k.store.close();
 });
 
+test("one that did not work by itself is tried again a day later, and one from a clock that was wrong does not hold it up", async () => {
+  const k = kit(), error = console.error;
+  k.keep("The window is in.");
+  k.say("NOW: The window is in. [1]");
+  await write(k);
+  k.keep("The door is in.");
+  k.clock.at += 25 * 3_600_000;
+  k.say(new Error("no"));
+  console.error = () => {};
+  assert.equal(await k.keeper.daily(), k.id);
+  await k.keeper.settled();
+  console.error = error;
+  assert.equal(k.keeper.view(k.id).problem, "Strong AI says no.");
+  k.say("NOW: The door is in. [1]");
+  assert.equal(await k.keeper.daily(), null, "not again within the day");
+  k.clock.at += 25 * 3_600_000;
+  assert.equal(await k.keeper.daily(), k.id);
+  await k.keeper.settled();
+  assert.equal(k.keeper.view(k.id).problem, null);
+  k.keep("The roof is in.");
+  k.clock.at -= 300 * 86_400_000;
+  assert.equal(await k.keeper.daily(), k.id, "made in a year that has not come yet");
+  await k.keeper.settled();
+  k.store.close();
+});
+
 test("the brief goes with a question about its project, with its sources", async () => {
   const k = kit();
   const a = k.keep("The council visits on the 9th of January.");

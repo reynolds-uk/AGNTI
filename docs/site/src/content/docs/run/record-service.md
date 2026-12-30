@@ -111,6 +111,12 @@ the origins and any existing record, prints the same six lines, and exits
 without creating the data folder. It exits 0 when AGNTI can start and 1 when it
 cannot, with the reason printed first.
 
+Only one AGNTI can run on a data folder. It holds the empty file `running.lock`
+there for as long as it runs, and a second one says so and ends without touching
+anything. The file can stay when AGNTI is off.
+
+What the log says after the start begins with the day and the time.
+
 ## Stop it
 
 ```

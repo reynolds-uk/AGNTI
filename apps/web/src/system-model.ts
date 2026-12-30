@@ -307,7 +307,8 @@ function statusRows(status: SystemStatus, now: Date, answers: string | null): Sy
     ? {
       key: "notices",
       label: "Phone notices",
-      value: countWords(status.notices.devices, "device", "devices"),
+      // Through another app AGNTI does not know how many there are.
+      value: status.notices.devices === 0 ? "on" : countWords(status.notices.devices, "device", "devices"),
       tone: "good",
     }
     : { key: "notices", label: "Phone notices", value: "off", tone: "off" };
@@ -318,6 +319,12 @@ function statusRows(status: SystemStatus, now: Date, answers: string | null): Sy
     : status.lastBackup === null
       ? { key: "last-backup", label: "Last backup", value: "none yet", tone: "attention" }
       : { key: "last-backup", label: "Last backup", value: "not known", tone: "unknown" };
+
+  // Made by AGNTI every night, so one that is days old says that it could not.
+  const nightlyWords = dateWords(status.lastNightly ?? null, now);
+  const nightlyRow: SystemStatusRow = nightlyWords === null
+    ? { key: "nightly-copy", label: "Nightly copy", value: "not yet", tone: "off" }
+    : { key: "nightly-copy", label: "Nightly copy", value: nightlyWords, tone: now.getTime() - Date.parse(status.lastNightly!) > 3 * 86_400_000 ? "attention" : "good" };
 
   const versionRow: SystemStatusRow = status.version !== null && status.version.trim() !== ""
     ? { key: "version", label: "Version", value: status.version, tone: "good" }
@@ -333,7 +340,7 @@ function statusRows(status: SystemStatus, now: Date, answers: string | null): Sy
     : { key: "factory", label: "Factory", value: "not set up", tone: "off" };
 
   // Few people have a factory, so it is only listed for those who do.
-  return [recordRow, chatRow, workshopRow, noticesRow, backupRow, versionRow, startedRow, ...(status.factory.configured ? [factoryRow] : [])];
+  return [recordRow, chatRow, workshopRow, noticesRow, backupRow, ...(status.lastNightly === undefined ? [] : [nightlyRow]), versionRow, startedRow, ...(status.factory.configured ? [factoryRow] : [])];
 }
 
 const COUNT_ONES = [
@@ -374,6 +381,7 @@ function rowNeedsLook(row: SystemStatusRow): string | null {
   if (row.key === "notices") {
     return row.tone === "off" ? "phone notices are off" : null;
   }
+  if (row.key === "nightly-copy") return row.tone === "attention" ? "no nightly copy was made for days" : null;
   if (row.key === "last-backup") {
     return row.value === "none yet" ? "no backup yet" : null;
   }

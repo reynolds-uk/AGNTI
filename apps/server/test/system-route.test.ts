@@ -175,7 +175,7 @@ test("GET /api/system answers the exact Status and Setting shapes", async () => 
 
     assert.deepEqual(Object.keys(reply).sort(), ["parts", "settings", "status"]);
     assert.deepEqual(Object.keys(reply.status).sort(), [
-      "chatModel", "factory", "lastBackup", "notices", "record", "recordReason",
+      "chatModel", "factory", "lastBackup", "lastNightly", "notices", "record", "recordReason",
       "schema", "startedAt", "version", "workers", "workshop",
     ]);
     assert.equal(reply.parts.length, 7);

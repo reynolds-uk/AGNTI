@@ -6,6 +6,7 @@ import type { ChatState } from "../chat/route.ts";
 import { answerTurn, keptFor } from "../chat/route.ts";
 import type { Answerer, Chosen, Paid } from "../ais/answerer.ts";
 import { ruleWords } from "../../../../packages/shared/src/standing-rule.ts";
+import { dbWords } from "../record/db-words.ts";
 import { AGAIN_MS } from "./store.ts";
 import type { StandingJob, StandingStore } from "./store.ts";
 
@@ -31,7 +32,7 @@ export function told(job: StandingJob): string {
   return [
     `This is a standing job. The owner set it up and is not there to answer a question. ${ruleWords(job.rule)} it is asked again, so write for someone who reads it each time.`,
     ...(job.web ? ["Look things up on the web as it is today. After each thing you found, give the page as a Markdown link. Say when you could not find something."] : []),
-    "Start with what is new or needs a decision. If you answered this before, say what changed since then and leave out what did not. If nothing changed, say so in one sentence.",
+    "Start with what is new or needs a decision.",
   ].join(" ");
 }
 
@@ -63,7 +64,7 @@ export class StandingRunner {
     if (this.now !== null || this.ending) return false;
     const job = this.d.jobs.get(id);
     if (job === null) return false;
-    const done = this.run(job).catch(() => { console.error("a standing job"); }).finally(() => { this.now = null; });
+    const done = this.run(job).catch((e: unknown) => { console.error(`a standing job could not be done: ${dbWords(e)?.error ?? "not known why"}`); }).finally(() => { this.now = null; });
     this.now = { id, done };
     return true;
   }

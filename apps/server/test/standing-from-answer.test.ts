@@ -56,7 +56,7 @@ test("an answer from the web is the first of its job: nothing is asked now, and 
   k.runner.tick();
   await k.runner.settled();
   assert.match(k.asked[0]!, /Quayside has cut its prices/);
-  assert.match(k.asked[0]!, /say what changed since then/);
+  assert.match(k.asked[0]!, /Write only what is new since then/);
   assert.deepEqual(k.kept.turns(job.chatId).map((t) => t.answer), ["Quayside has cut its prices.", "The grill has closed."]);
   assert.equal(k.kept.turns("talk").length, 1, "the conversation it came from is as it was");
   k.store.close();

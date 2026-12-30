@@ -1,7 +1,7 @@
 {
   "name": "AGNTI",
   "short_name": "AGNTI",
-  "description": "A private record of your projects, notes, decisions and jobs.",
+  "description": "An AI chief of staff you run yourself.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",

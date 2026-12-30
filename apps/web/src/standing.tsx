@@ -7,6 +7,7 @@ import { ChevronRight, Plus } from "lucide-react";
 import { api } from "./api.ts";
 import type { Project } from "./api.ts";
 import { openAddress } from "./address.ts";
+import { NoticesOffer } from "./notices-offer.tsx";
 import { Dialog, Sheet } from "./overlays.tsx";
 import { frontPanel } from "./panel-room.ts";
 import { Button, Field, ListGroup, SectionHeader, Segmented, SkeletonRows, cx, fieldBase, useDesk, useShowSkeleton } from "./ui.tsx";
@@ -130,7 +131,7 @@ export function NewSheet({ open, start, view: read, again = null, lost = null, o
   );
 }
 
-export function OneSheet({ job, now, busy, failed, note = null, foot = null, onClose, onDo, onEnd, onRead, onDone }: { job: StandingJob | null; /** Said over and under all else. */ note?: string | null; foot?: string | null; onRead?: () => void; /** There is nothing new to read: the last button closes. */ onDone?: () => void; now: Date; busy: string | null; failed: string | null; onClose: () => void; onDo: (what: "run" | "pause" | "resume") => void; onEnd: () => void }) {
+export function OneSheet({ job, now, busy, failed, note = null, foot = null, fresh = false, onClose, onDo, onEnd, onRead, onDone }: { job: StandingJob | null; /** It was made just now. */ fresh?: boolean; /** Said over and under all else. */ note?: string | null; foot?: string | null; onRead?: () => void; /** There is nothing new to read: the last button closes. */ onDone?: () => void; now: Date; busy: string | null; failed: string | null; onClose: () => void; onDo: (what: "run" | "pause" | "resume") => void; onEnd: () => void }) {
   const state = job === null ? null : M.stateWords(job, now);
   return (
     <Sheet open={job !== null} title={job?.title ?? ""} onClose={onClose}
@@ -147,6 +148,7 @@ export function OneSheet({ job, now, busy, failed, note = null, foot = null, onC
             <div><dt className="text-sm text-text-tertiary">How</dt><dd className="text-text">{job.aiName}, from {job.web ? "the web and none of your notes" : "your notes"}</dd></div>
             {job.project !== null && <div><dt className="text-sm text-text-tertiary">Project</dt><dd className="break-words text-text">{job.project.name}</dd></div>}
           </dl>
+          {fresh && <NoticesOffer />}
           {failed !== null && <p role="alert" className="break-words text-md text-danger">{failed}</p>}
           <div className="flex flex-wrap gap-2">
             {!job.running && <Button look="secondary" waiting={busy === "run"} onClick={() => onDo("run")}>Run it now</Button>}
@@ -196,6 +198,7 @@ export function StandingSection({ beside = null, online = true, now = new Date()
   const { view, setView, lost, look, job, chosen, setChosen, busy, failed, setFailed, act } = useJobs(online);
   const [making, setMaking] = useState<Partial<StandingForm> | null>(null);
   const [ending, setEnding] = useState(false);
+  const [made, setMade] = useState<number | null>(null);
   const start = useRef<Partial<StandingForm>>({});
   if (making !== null) start.current = making;
   const skeleton = useShowSkeleton(view === null && lost === null && online);
@@ -205,8 +208,8 @@ export function StandingSection({ beside = null, online = true, now = new Date()
   const sheets = view !== null && (
     <>
       <NewSheet open={making !== null} start={start.current} view={view} onClose={() => setMaking(null)}
-        onMade={(v) => { setView(v); setMaking(null); const made = v.jobs.find((j) => j.id === v.made); if (made) openOne(made); }} />
-      <OneSheet job={job} now={now} busy={busy} failed={failed} onClose={() => setChosen(null)} onDo={(what) => { void act(what); }} onEnd={() => setEnding(true)} />
+        onMade={(v) => { setView(v); setMaking(null); setMade(v.made); const made = v.jobs.find((j) => j.id === v.made); if (made) openOne(made); }} />
+      <OneSheet job={job} fresh={job !== null && job.id === made} now={now} busy={busy} failed={failed} onClose={() => setChosen(null)} onDo={(what) => { void act(what); }} onEnd={() => setEnding(true)} />
     </>
   );
   return (

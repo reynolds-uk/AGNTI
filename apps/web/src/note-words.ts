@@ -12,7 +12,7 @@ function wordsOf(block: Block): string {
   switch (block.kind) {
     case "paragraph": case "heading": return line(block.text);
     case "list": return block.items.map((item, i) => `${block.start === null ? "-" : `${block.start + i}.`} ${item.map(wordsOf).join("\n").replace(/\n/g, "\n   ")}`).join("\n");
-    case "quote": return block.blocks.map(wordsOf).join("\n");
+    case "quote": return block.blocks.map(wordsOf).join("\n\n");
     case "table": return block.rows.map((row) => row.map((cell, i) => (i === 0 || (block.head[i] ?? "") === "" ? line(cell) : `${line(block.head[i]!)}: ${line(cell)}`)).filter((c) => c !== "").join(", ")).join("\n");
     case "code": return block.text;
     case "rule": return "";

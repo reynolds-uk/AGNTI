@@ -73,8 +73,8 @@ function makeDocument() {
   return {
     documentElement,
     meta,
-    querySelector(selector: string) {
-      return selector === 'meta[name="theme-color"]' ? meta : null;
+    querySelectorAll(selector: string) {
+      return selector === 'meta[name="theme-color"]' ? [meta] : [];
     },
   };
 }
@@ -478,7 +478,7 @@ test("the system changing its theme while the app is open repaints only while Sy
 });
 
 test("repeated theme reads and applies give the same answer and a missing meta tag is safe", () => {
-  doc.querySelector = () => null;
+  doc.querySelectorAll = () => [];
   for (let i = 0; i < 20; i += 1) {
     assert.doesNotThrow(() => theme.applyChoice("dark"));
     assert.equal(doc.documentElement.getAttribute("data-theme"), "dark");

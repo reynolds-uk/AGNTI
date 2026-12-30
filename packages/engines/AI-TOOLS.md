@@ -13,7 +13,7 @@ Install a tool as its own page says, as the user the door runs as: with `./setup
 
 ## What each run is given
 
-- An empty folder that is taken away afterwards, and a short list of environment names. Keys in the door's own environment are not passed on.
+- A folder that is empty but for the pictures that go with the question, and is taken away afterwards, and a short list of environment names. Keys in the door's own environment are not passed on.
 - The question on its input, never in the words of a command, where another user of the computer could read it.
 - Its own tools turned off, by the switches the company gives. A run that still starts a command, changes a file or calls another tool is stopped, with everything it started.
 - Its words with every `@` that could name a file broken by a mark that is not seen. Some tools open such a file and send it.
@@ -22,6 +22,7 @@ Install a tool as its own page says, as the user the door runs as: with `./setup
 
 - `codex` looks things up on the web, through OpenAI, only when it is asked to. AGNTI asks it to only for a question with no notes and no files. One that looks something up all the same is stopped.
 - `codex` is started without the apps you connected to ChatGPT, plugins and hooks. A call to one stops it.
+- The tools of `agy` can't be switched off for sure. It is stopped once it says that it used one, and it is never told of your mail.
 - `agy` and `opencode` keep a history of their own in the door user's folder. AGNTI has no switch for that.
 - The switches differ from one company to another, and a tool runs with the rights of the door's user. Run the door as a user that cannot open AGNTI's data folder and has nothing private of its own.
 - A run is stopped by looking up what it started. A helper that hides both who started it and its environment may not be found.

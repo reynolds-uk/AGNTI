@@ -1,29 +1,47 @@
 # apps/helper
 
-The Workshop role: starts jobs inside the sandbox, keeps their leases, stops them and proves they stopped.
+Runs jobs on a second computer, a Mac: it starts each one in a sandbox, stops it, and checks that it has stopped. **Built and not switched on.** Two jobs have run, with a person watching. [How AGNTI runs an agent](../../docs/ENGINES.md) has the short version.
+
+In the code this computer is still called the *workshop*, and the computer with the notes the *Record machine*. Those are old names.
+
+It does one kind of job: research from files the owner chose, or from web pages when that is switched on. It refuses any other.
 
 ## A job, in order
 
-1. **Checks, or refuse** (nothing is made or started if any fails): the manifest; the sandbox runtime is version 0.0.83 and its program matches the sha256 recorded at install; `agnti-priv firewall-check` (the packet filter is enabled and the job users' anchor holds exactly the recorded rules); a free job user exists, is not root and is not an administrator. `agnti-priv` checks the runtime's whole tree again before it prepares or runs anything.
-2. **One job per job user.** A small pool; a user whose stop was not verified is held out until a person looks.
-3. **Run**, through `agnti-priv prepare` then `run`: as the job user, inside the sandbox runtime, with settings built by `packages/isolation` and checked again by `agnti-priv`, a short environment (the gateway key goes in on `prepare`'s input, never on a command line; the job's temp folder is its own `home/tmp`, set in `TMPDIR` and in the sandbox runtime's own variables for it, because the runtime ignores `TMPDIR` and would otherwise give the job a folder that does not exist: `priv/runtime-env.ts`), started in the job's own `work/`, and the lease as a hard time limit.
-4. **Evidence** is masked before it is written.
-5. **Verified stop**, always, even after a failure, done by `agnti-priv stop`: kill every process of the job user, end the user's launchd session, delete the job's `home/` and `work/`, then check all four points (no process, no socket, no file outside the job folder found by a privileged sweep, `home/` and `work/` gone). The sweep passes over exactly five folders of the job user's own, as entries only: its macOS per-user folder (worked out by running `getconf DARWIN_USER_DIR` as that user) and that folder's `0`, `T`, `C` and `X` (`X` only where macOS has made it; a missing `X` is not a problem). Each must be a real folder, not a link, owned by that user, with no group or other write and no setuid or setgid bit, with the per-user folder's parent owned by root, checked after the kill on every pass; otherwise the stop is not verified. Anything inside them still counts. A stop that finds files reports how many, and the first three. Nothing reads a job's `work/` after the job; keeping a result is a separate step. A check that cannot run counts as **not** stopped, and so does a report the helper cannot read. Must hold within 10 s.
+`src/engine-runner.ts`:
+
+1. **It refuses before anything is made** when the job is not one it does, or names another engine, version or model than this computer has; when the budget is not in pence; or when the engine's program is not root's own file, can be written by others, or does not match the sha256 recorded for it.
+2. **It checks the computer:** the sandbox runtime is version 0.0.83 and its program matches the recorded sha256; the firewall is on with exactly the recorded rules; and a job user is free, who exists and is neither root nor an administrator. One job has one job user.
+3. **`agnti-priv prepare`** makes the job's folders and writes the sandbox settings, which it checks for itself.
+4. **`agnti-priv mint`** makes a key at the gateway for this job, with its budget, one model and a life of the job's time limit plus 2 minutes. The key goes into a file only root can read. The helper never holds it, nor the gateway's token.
+5. **`agnti-priv run`** starts the engine as the job user, in the sandbox. The engine and the helper talk over its input and output, in the Agent Client Protocol. The session is opened with no outside tool server and no extension.
+6. **For a job from the web** the engine first gives search phrases, having seen only the question. The helper searches and reads the pages itself (`src/web.ts`), outside the sandbox: https only, public addresses only, at most three redirects. The engine never reaches the web.
+7. **The engine writes its answer** from the words it is handed. Its messages are limited: 256 KB each, 200 in a second, 20,000 in all, and 200,000 characters of answer. Every permission it asks for is refused, and each refusal is a step the owner can see.
+8. **Plain software checks the answer** (`packages/engines/src/files-research.ts`): its shape, each quote in the file it names, and each figure. The engine gets one chance to put it right. If at least half of its points hold, those are kept and the answer says what was left out.
+9. **`agnti-priv stop`** runs whatever happened, and closes the key first. The job fails when the stop could not be verified, or when what it spent could not be read back; then the whole budget counts as spent.
+
+**The job ends early** at its time limit, when the owner stops it, or when the server has not asked after it for `renewWithinSeconds`. `agnti-priv` has a limit of its own, 15 seconds longer.
+
+**What is kept** goes into the job's `evidence/`: the steps, the engine's error output and the stop report, with whatever looks like a key or a password masked; a sha256 of each file; and for a job from the web the parts of the pages that were used, as they were.
+
+**When the helper starts** it first stops every job that a run before it left behind.
 
 ## agnti-priv: the only thing the helper may run as root
 
-The helper never runs a command through `sudo` itself. It calls **one** program, `agnti-priv` (`priv/`). The sudo rule lets the helper's user run `/usr/local/sbin/agnti-priv` as root, with no password, and **nothing else**; `sudo -l` for that user shows one line.
+The helper runs one program through `sudo`, `agnti-priv` (`priv/`). It is made to be the only one that the helper's user may run as root, by a sudo rule that whoever sets it up writes.
 
-| Verb | Does | Refuses |
+| Command | What it does | What it refuses |
 |---|---|---|
-| `check` | The sandbox runtime matches the tree hash recorded at install and is root-owned throughout; the Node that runs jobs is a root-owned file; the firewall is on and the job users' anchor holds exactly the recorded rules | Any difference |
-| `firewall-check` | The firewall part of `check` | As above |
-| `prepare <user> <job id>` | Reads `{ settings, env }` on its input. Checks the settings against its own config (only the two doors on loopback, no local binding, the job's own folder the only writable one, reads only the job and the tools named in its config, every denied folder kept). Makes the job's folder (root's), `evidence/` (the helper's), `home/` and `work/` (the job user's, mode 700); writes a note of whose job it is first (root's), then the settings (root's), and the variables to a root-only file (mode 600). **Only `AGNTI_` variables are accepted:** a job's variables reach the sandbox runtime's own Node, which is not sandboxed, so `NODE_OPTIONS` and the like must never get through | A user not on its list, root or an administrator, a bad job id, a job that already has a folder, bad settings, any variable whose name does not start `AGNTI_` |
-| `run <user> <job id> <lease s> -- <program> [args]` | Checks again, reads the variables **once and removes the file**, then runs the program as the job user inside the pinned sandbox runtime, for at most the lease. **The job's input and output are `run`'s own**, so an engine that speaks ACP talks to the helper through them; the helper sends nothing on them otherwise. **When the lease runs out it ends the whole job:** every process of the job user is killed and its launchd jobs ended (one job per job user), not only the first process, then exit 124 | A job it did not prepare for that user, a bad lease, a program that is not an absolute path |
-| `mint <user> <job id>` | Reads `{ budgetPence, model, seconds }` on its input; refuses anything above root's caps (`gateway.maxKeyPence`, `gateway.mintModels`, `gateway.maxKeySeconds`). Reads the gateway's admin token from its root-only file (mode 600), mints one key at the admin door on loopback, writes the key's id to a root-only file and the key **only** into the job's variables file. Prints `minted`; **never the key, and never to the helper** | No `gateway` in its config; a job it did not prepare for that user; a job already minted or already run; a token file that is not root's mode 600 |
-| `stop <user> <job id>` | **Closes the job's key first,** if `mint` made one, and puts what it spent (`spent`, `requests`, `overshoots`) in its report; a key it cannot close makes the stop not verified. Then kills every process of the user, ends the user's launchd session, deletes the job's `home/`, then checks the four points (R4) within 10 s and prints a JSON report; exit 0 when verified, 3 when not | A user not on its list; a job it never prepared (no folder: "nothing to stop"; a folder without its owner note: refused); another user's job (checked against the owner note, even after `home/` is gone). The helper takes "nothing to stop" after a refused `prepare` as clean, since nothing was made or started |
+| `check` | Checks the sandbox runtime against the hash recorded at install, the Node that runs jobs, the firewall, the folders in `sweepPrune`, and that the gateway takes its token | Any difference |
+| `firewall-check` | The part about the firewall | The same |
+| `prepare <user> <job>` | Reads `{ settings, env }` on its input. Makes the job's folder, `evidence/`, `home/` and `work/`, and writes the settings and the variables | A user not on its list, a job that has a folder already, settings that allow more than its config does, and any variable whose name does not start with `AGNTI_` |
+| `mint <user> <job>` | Reads `{ budgetPence, model, seconds }`. Makes one key and writes it only into the job's variables. Prints `minted` | Anything over the limits in its config, and a job that has a key or has run |
+| `run <user> <job> <seconds> -- <program> [args]` | Reads the variables, removes their file, and runs the program as the job user in the sandbox. When the time is up it ends every process of that user, and exits 124 | A job that was not prepared for that user, and a program that is not a full path |
+| `stop <user> <job>` | Closes the key. Ends every process of the user, deletes `home/` and `work/`, then checks four things: no process, no network connection, no file outside the job's folder, and both folders gone. Prints a report, and exits 0 when all is so and 3 when not | A job it did not prepare, and another user's job |
 
-**Its config** is fixed at `/etc/agnti-priv/config.json`; it and its folder must be owned by root and writable by no one else. Nothing on its command line or in its environment can point it elsewhere. Shape (invented values):
+A check that can't be run counts as **not** stopped. A job user whose stop was not verified gets no more jobs until a person has looked.
+
+**Its config** is `/etc/agnti-priv/config.json`. The file and its folder must be root's, and nobody else's to write. Nothing on the command line points it elsewhere. With invented values:
 
 ```json
 {
@@ -52,30 +70,19 @@ The helper never runs a command through `sudo` itself. It calls **one** program,
 }
 ```
 
-**`gateway`** is optional; without it `mint` is refused. Its door must be on `127.0.0.1` and never one of a job's two doors. The token file must be root's own, mode 600: the helper's user cannot read it. `check` proves the token works (a read of a key that cannot exist must answer 404, not 401).
+- **`gateway`** can be left out, and then `mint` is refused. Its token file must be root's, with mode 600.
+- **`sweepRoots`** are searched for files that the job user left. The user's own macOS folders are passed over, as entries only, and only while each is a real folder of that user that nobody else can write in. What is in them still counts.
+- **`sweepPrune`** names folders that macOS keeps even root out of, because one of them would make every search fail. An entry is taken only while root itself can't list it, or while nothing is there, so it can never hide a file that the search would have found. `core.ts` has the exact rule.
 
-**`sweepPrune`** lists folders, inside `sweepRoots`, that macOS keeps even root out of. Without it, one such folder makes `find` exit 1, so every stop fails and every job user is held. `find` is told to skip each one (`-path <folder> -prune`). The list is narrow by design:
-- each entry is one named folder, strictly inside a sweep root; never a sweep root, never one that holds a sweep root or the jobs folder; no pattern characters;
-- **`check` and every pass of `stop` (after the kill) look at each entry as root.** It is accepted only as one of three things, and `check` prints which, one line each before `ok`:
-  - **present (protected):** a folder whose listing the system refuses to root;
-  - **refused (EPERM or EACCES):** the system refuses root's `lstat` of it (macOS does this for some of its own folders) and its listing too; counted as present and protected. This holds for `sweepPrune` entries only: anywhere else (own folders, sweep roots, the jobs folder, `readOnly`) a refused `lstat` is a problem;
-  - **missing:** nothing is there, so there is nothing to hide.
-- Anything else is refused by `check` and makes a `stop` not verified: a folder root can list (such as `/private/tmp`), a link or a file, or a listing or `lstat` that fails for another reason (its error code is printed). A folder made at a missing entry's path is caught at the next pass.
-- macOS's `find` reports an entry it cannot even `lstat` as an error, `-prune` or not. So `stop` accepts `find` exiting 1 only when every one of its error lines is exactly `find: <entry>: Operation not permitted` (or `Permission denied` for `EACCES`) for an entry found **refused** in that same pass; any other error line fails the stop. So a pruned folder is always one the sweep could not have looked inside anyway: pruning never hides a file the sweep would otherwise find.
+It is made to be installed as root's own, with the files of `priv/` beside it, and started by a small script at `/usr/local/sbin/agnti-priv`. That is why nothing in `priv/` imports from outside that folder.
 
-**Installed** root-owned, with its files beside it (`priv/*.ts`), run by a root-owned Node, through a root-owned two-line wrapper at `/usr/local/sbin/agnti-priv` (`exec <root-owned node> <folder>/agnti-priv.ts "$@"`). The helper's config names it: `"privileged": ["/usr/bin/sudo", "-n", "/usr/local/sbin/agnti-priv"]`. **Not switched on** until Review has read it and Hardware's batch has proved it on the workshop machine.
+## The door to the helper
 
-## The door for the Record machine
-
-The helper listens on a small HTTP endpoint that only the Record machine calls. Every request needs `Authorization: Bearer <token>`; the helper compares the sha256 of the token with its stored hash. The token lives in a file only the helper's user can read, and is never typed on a command line.
-
-On the workshop machine, open the door with:
+The server on the other computer calls the helper; the helper never calls back. Each request needs `Authorization: Bearer <token>`.
 
 ```
 node apps/helper/src/serve.ts <config.json>
 ```
-
-The config is JSON with these fields (invented example):
 
 ```json
 {
@@ -86,45 +93,30 @@ The config is JSON with these fields (invented example):
 }
 ```
 
-- `host`: the address to listen on. `0.0.0.0` and `::` are refused.
-- `port`: the port to listen on (0 picks a free port).
-- `helperTokenPath`: the token file. It must be a regular file, owned by this user, with no group or other permission bits, holding 20 to 200 characters. Only its sha256 is kept in memory.
-- `runner`: `"dry"` (steps and a verdict, nothing runs) or `"engine"`, the real runner below. Anything else exits 1.
-- With `"engine"` only: `helper` (the helper's settings, `src/config.ts`), `engine` (`src/engine-config.ts`) and, optionally, `heldUsersPath` (job users whose stop was not verified are written there, so a restart keeps them out). The helper reads no gateway setting and no admin token: keys are `agnti-priv`'s (`mint`). The command exits 1 on any bad setting.
+- `host` is the address to listen on. `0.0.0.0` and `::` are refused.
+- `helperTokenPath` is a file of this user's own that nobody else can read, with 20 to 200 characters.
+- `runner` is `"dry"`, which goes through the steps and runs nothing, or `"engine"`. The second also needs `helper` (`src/config.ts`) and `engine` (`src/engine-config.ts`). `engine.web` must be `true` for jobs from the web. `heldUsersPath` keeps the users who get no more jobs over a restart.
 
-The command prints `helper door open at <url>` once, then per request only the method, path and status. It closes cleanly on SIGINT and SIGTERM.
-
-| Route | Does |
+| Route | What it does |
 |---|---|
-| `POST /v1/jobs` | Starts a job from `{ manifest, prompt }`, and for research from files `files`: 1 to 10 of `{ name, text }` (plain names, 20,000 characters each, 40,000 in all); 400 on a bad manifest, prompt or files, 409 if the job id is known, 202 `{ jobId }` |
-| `GET /v1/jobs/:id` | Returns `{ jobId, state, lastStep, startedAt, endedAt }` |
-| `POST /v1/jobs/:id/stop` | Stops the job; the job ends as `stopped`, 202. When its stop could not be verified: 500 with what was left, and the same again each time it is asked |
-| `POST /v1/jobs/:id/redirect` | Takes a new instruction `{ text }` (1 to 2000 characters, no control characters other than newline and tab) for a running job; 400 on bad text, 404 unknown job, 409 when the job is not running, 501 when the runner cannot take a new instruction, 202 |
-| `GET /v1/jobs/:id/result` | Returns `{ verdict, reasons, output, pence }`, and `usage` `{ requests, overshoots, known }` from the engine runner; 409 while running |
+| `POST /v1/jobs` | Starts a job from `{ manifest, prompt }`, with either `files`, 1 to 10 of `{ name, text }` with 20,000 characters each and 40,000 in all, or `web: true` |
+| `GET /v1/jobs/<id>` | Says how it goes, and lets it go on: see `renewWithinSeconds` |
+| `POST /v1/jobs/<id>/stop` | Stops it. 500, with what was left, when the stop could not be verified |
+| `POST /v1/jobs/<id>/redirect` | Takes a new instruction. Only the dry runner can: the real one answers 501 |
+| `GET /v1/jobs/<id>/result` | The verdict, the reasons, the answer and what it spent. 409 while it runs |
 
-## The engine runner (order R1)
+Jobs are kept in memory, so a restart forgets them.
 
-`src/engine-runner.ts`. **Today it runs one kind of job: research from files the owner supplied** (stage 0's check 2, now through AGNTI). In order:
+## Send one job by hand
 
-1. **Refuses before anything is made, minted or started:** no files or bad files; a job id the gateway would not take (8 to 64 characters); an engine or version this workshop does not run (`engine.adapter`, `engine.version`); **an engine program that is not a root-owned file no one else can write, or whose sha256 is not `engine.sha256`** (checked before every job); any network but the gateway door (no web, no search); a budget not in pence; none of the job's models offered here (`models`).
-2. **The checks every job gets**, as above, and a free job user.
-3. **`agnti-priv prepare`.** No key goes on its input.
-4. **`agnti-priv mint`, a key for this job alone** (Review's J5): the job's budget, the first of its models offered here and no other, a life of the lease plus 2 minutes. `agnti-priv` checks each against root's caps, mints the key at the gateway's admin door as root, and writes it only into the job's root-only variables file (`AGNTI_GATEWAY_KEY`). It does not ask for tools, so on this key the gateway removes any the engine offers. **The helper never holds the admin token or the key.**
-5. **`agnti-priv run`** starts the engine over ACP inside the sandbox (`packages/engines/src/launch.ts` builds the command). The engine reads the key from its own variable at run time; the key is never on a command line. The files go into the prompt (`packages/engines/src/files-research.ts`), so the engine needs no tool: its session is opened with every extension switched off and no outside tool server (`packages/engines/src/acp/client.ts`), its automatic session naming is off, and every permission it asks for is answered from an empty authority.
-6. **Steps come back** as the engine reports them, plus the runner's own (key, sandbox ready, engine started, writing the answer, checked). **The engine's messages are untrusted:** at most 256 KB a message, 200 a second, 20,000 in all, an answer of 200,000 characters; past any limit the session is closed and the job fails. **Every permission it asks for is denied unless the manifest grants it** (strict: reading needs `authority.read`, and so on), and each denial is a step. **The lease:** the Record side renews it each time it asks after the job (`GET /v1/jobs/:id`); with no renewal for `renewWithinSeconds`, the job ends and is stopped. The time limit and `agnti-priv run`'s own limit still hold: the runner cancels the engine at the time limit, and `agnti-priv`'s lease, 15 seconds longer, ends anything still running. The owner's stop cancels the engine and returns only once the verified stop has run.
-7. **Always:** the engine's input is closed, then **`agnti-priv stop`**, the verified stop, which **closes the key first** (no more spending) and reports what it spent. A user whose stop was not verified is held.
-8. **The verdict, by plain software:** the answer must be JSON in the research result's shape, every source one of the supplied files, every quote found in the file it names. A source no claim cites needs the owner (failed, `needs you: …`). The run fails on a stop not verified, the time limit, an engine error, or a spend that could not be read back (then it counts as the whole budget).
-9. **Returns** the answer as plain text, the reasons, `pence` (what the key spent, from `stop`'s report) and `usage`.
+On the computer with the notes, with the settings for the helper that `deploy/record/record.env.example` names:
 
-Evidence (`steps.txt`, the engine's error output, the stop report) is masked, including the job's key, before it is written to the job's `evidence/`. `frozen.txt` holds the sha256 of each supplied file, taken before the job started: the check uses that copy, never anything the job made.
+```
+node apps/server/src/jobs/first-job.ts <folder of files> "<question>"
+```
 
-**On start,** before its door opens, `serve.ts` stops every job a previous run left prepared (a job folder that still has `home/` or `work/`), through `agnti-priv stop`. A user whose stop is not verified is held. A left job whose owner note names no job user stops the start: a person must look.
-
-**Not switched on** until Review has read it and Hardware's check on the workshop machine has shown: the engine runs inside the sandbox runtime as a job user, ACP passes through `sudo` and the sandbox runtime unchanged, the engine reaches the gateway through the sandbox's proxy, and its requests carry `max_tokens` (the gateway refuses them otherwise).
-
-**The first job, from the Record machine:** `node apps/server/src/jobs/first-job.ts <folder of files> "<question>"`, with the server's helper link settings. Budget 0 pence, the gateway door only. It prints each step, the verdict, the spend and the answer, and exits 0 only when the job passed.
+Its budget is 0 pence. It prints each step, the verdict and the answer, and exits 0 only when the job passed.
 
 ## Tests
 
-- `npm test` runs the unit tests against a stand-in for macOS (`test/fake-mac.ts`).
-- **On the workshop machine:** `node apps/helper/test/workshop/run.ts <private-config.json> <results-file>`. Its config also holds `testSudo`, the tester's own sudo for the checks around the jobs; the probe folder must be in `agnti-priv`'s `readOnly` list for the probe runs. Shape: `test/workshop/config.example.json` (invented values). Runs the R1 and R2 probe suite three times, R4's ten stops, the firewall backstop and the two refusals; prints `RESULT: PASS` or `RESULT: FAIL (n)`.
+`npm test` runs the tests here against a stand-in for macOS (`test/fake-mac.ts`). `test/workshop/run.ts` tries the walls themselves, on a Mac that is set up for jobs, and is not part of `npm test`. Its config has the shape of `test/workshop/config.example.json`.

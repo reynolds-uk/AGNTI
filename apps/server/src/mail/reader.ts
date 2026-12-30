@@ -4,6 +4,7 @@ import { createHash } from "node:crypto";
 import { MailError, REFUSED_NOW, mailWords } from "./errors.ts";
 import { REAL_MAIL_NET } from "./net.ts";
 import type { MailNet } from "./net.ts";
+import { NEW_READ } from "./store.ts";
 import type { MailStore, Mailbox } from "./store.ts";
 import { tryDoor, visit } from "./visit.ts";
 
@@ -12,6 +13,7 @@ const MOST_WAIT_MS = 2 * 60 * 60_000;
 /** While words of mails are still to come, the next visit is soon. */
 const SOON_MS = 60_000;
 const VISIT_MS = 5 * 60_000;
+const DAY_MS = 86_400_000;
 const DOOR_MS = 60_000;
 
 export interface ReaderDeps { store: MailStore; net?: MailNet; now: () => Date }
@@ -53,12 +55,14 @@ export class MailReader {
 
   private async once(id: string, halt: AbortSignal): Promise<void> {
     const { store } = this.d, box = store.get(id)!, was = store.how(id), now = this.d.now(), at = now.toISOString(), slow = AbortSignal.timeout(VISIT_MS);
+    // Read while the clock was days ahead: what was too old by that clock was put out, and its number is passed. All is read again.
+    const read = was.readAt !== null && Date.parse(was.readAt) - now.getTime() > DAY_MS ? NEW_READ : store.read(id);
     // Written down before it begins: should AGNTI be ended in the middle of it, it does not begin the same again at once.
     store.keepHow(id, { ...was, triedAt: at, fails: was.fails + 1 });
     try {
       const password = store.password(id);
       if (password === null) throw new MailError("no-password");
-      const got = await visit(this.net, { box, password, was: store.read(id), now, signal: AbortSignal.any([halt, slow]) });
+      const got = await visit(this.net, { box, password, was: read, now, signal: AbortSignal.any([halt, slow]) });
       if (halt.aborted) { store.keepHow(id, was); return; }
       store.keepRead(id, got.read);
       if (got.failed !== null) throw got.failed;

@@ -1,12 +1,6 @@
 # Project Packs
 
-A Project Pack is a folder holding a project's knowledge as plain files: a `pack.json` manifest and the Markdown files it lists. The manifest must have `packVersion` set to `1`, a non-blank `name` of 1 to 80 characters, a `life` of `work` or `personal`, `confidential` as true or false, and a `files` list of 1 to 500 entries. An optional `project` gives a project name of 1 to 80 characters. Each file entry has a `path` and a `kind` (`note`, `decision`, `fact` or `commitment`). A path is at most 200 characters, does not start with `/`, contains no backslash or `..`, ends with `.md`, and appears only once. Unknown keys are problems.
-
-A pack file must be a regular file inside the pack folder: symbolic links and paths that resolve outside the folder are refused. Each file is at most 1 MB and the pack is at most 20 MB in all.
-
-Each list item in a Markdown file starts with `- `; lines indented by two or more spaces continue the item above. Any other line ends the current item.
-
-Here is a made-up example. `pack.json`:
+A Project Pack is a folder with a project's notes as Markdown files, and a `pack.json` that lists them. In the app, [Bring in what you have](guide/bring-in.md) does the same for a few files. The commands here are for a large folder, and for work on the code.
 
 ```json
 {
@@ -18,75 +12,36 @@ Here is a made-up example. `pack.json`:
 }
 ```
 
-And `notes.md`, with two items:
+| In `pack.json` | What it is |
+|---|---|
+| `packVersion` | Always 1 |
+| `name` | 1 to 80 characters |
+| `project` | The project the notes go into, 1 to 80 characters. Can be left out |
+| `life` | `work` or `personal` |
+| `confidential` | `true` or `false`, for all of it |
+| `readAs` | `notes` or `paragraphs`, for files that were written in another app. Can be left out |
+| `files` | 1 to 500 of them, each with a `path` that ends in `.md` and a `kind`: `note`, `decision`, `fact` or `commitment` (a promise) |
 
-```markdown
-- The garden room faces south.
-- Use cedar cladding for the garden room.
-```
+Any other key is refused. So is a path that leads out of the folder, and a file that is a link. A file can be 1 MB, and all of them together 20 MB.
 
-## Where a pack lives
+**What becomes a note.** Without `readAs`, each line that starts with `- ` does, with the lines under it that are indented by two spaces or more. With `notes`, every bullet point and numbered line does. With `paragraphs`, each paragraph and table row does too. The rest is left out, and each command says how many lines that was.
 
-A pack lives on the Record machine, outside every repository. The record's data folder must also be outside every repository. The loader reads the pack folder and writes the record into the data folder; it opens no network connection, so the owner's data never leaves the Record machine.
-
-## Checking a pack first
-
-Run the command on the Record machine:
-
-```
-node apps/server/src/packs/cli.ts check <pack folder>
-```
-
-It checks `pack.json` and reads the pack without opening any record, so nothing is written. An item that is too long to load is named by its file and line. It prints the pack's name and counts, then either `ready to load` or one `problem: <message>` line for each problem:
+## A folder of notes you already have
 
 ```
-pack <name>: <files> files, <items> items
-<path>: <items> items, <lines> lines left out because they do not start with "- "
-ready to load
+node apps/server/src/packs/from-folder-cli.ts --folder ~/notes --project "My notes" --write
+node apps/server/src/packs/cli.ts check ~/notes
+node apps/server/src/packs/cli.ts ~/notes ~/.agnti-data
 ```
 
-The middle line appears once for each file that lost lines, such as a heading or a paragraph. A pack with `"readAs": "notes"` says `because they are not bullet points or numbered lines` instead.
+The first command writes a `pack.json` in the folder and changes none of the notes. Without `--write` it only shows it. Add `--paragraphs` to bring in paragraphs, `--confidential` to mark all of it confidential, and `--life work` for a work project. The second checks it and keeps nothing. The third loads it into AGNTI's data folder. Loading it again adds nothing twice: a file that has not changed is skipped.
 
-It prints only counts and file names, never an item's text. It exits with 0 when the pack is ready and 1 when there are problems.
+Neither folder may be inside a git repository. The commands open no network connection, and print counts and file names, never the words of a note.
 
-## Loading a pack
-
-Run the command on the Record machine:
+## Write a project out
 
 ```
-node apps/server/src/packs/cli.ts <pack folder> <data folder>
+node apps/server/src/packs/cli.ts export "My notes" ~/my-notes-pack ~/.agnti-data
 ```
 
-It checks `pack.json`, reads the pack, opens the record in the data folder, and imports the pack. It prints only counts and file names, never an item's text:
-
-```
-pack <name>: <files> files, <items> items, <skipped> unchanged
-```
-
-It then prints the same line as the check for each file that lost lines, unless every file was unchanged.
-
-It exits with 0 on success and 1 with a plain message on any error, including when the pack folder or the data folder is inside a git working copy.
-
-It is safe to run twice: files whose contents have not changed since the last load are skipped, and the count line shows how many were `unchanged`.
-
-On the Record machine, `deploy/record/import-pack.sh <pack folder>` runs the same command with the service's data folder.
-
-## Writing a project out
-
-Run the command on the Record machine:
-
-```
-node apps/server/src/packs/cli.ts export <project> <out folder> <data folder> [--confidential]
-```
-
-It writes the project as a pack into the out folder, which must be empty and outside every git working copy, and prints only counts, never an item's text:
-
-```
-project <name>: <files> files, <items> items written
-```
-
-The data folder must also be outside every git working copy. It exits with 0 on success and 1 with a plain message on any error.
-
-It leaves out items that have been taken back, items that have been superseded, and confidential items unless `--confidential` is given.
-
-<!-- checked against the code: 17th December -->
+The folder must be new or empty. Notes that were taken back or replaced are left out, and so are confidential ones unless you add `--confidential`. To take everything out, not one project, see [Take everything out](guide/export.md).

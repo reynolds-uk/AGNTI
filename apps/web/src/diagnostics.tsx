@@ -43,15 +43,8 @@ export function Diagnostics() {
   const start = async () => {
     if (busy || !online) return;
     setBusy(true);
-    let text = "";
-    try {
-      text = await readDiagnostics();
-    } catch {
-      text = "";
-    }
-    if (!mounted.current) return;
-    setBusy(false);
-    await copy(text);
+    await copy(readDiagnostics());
+    if (mounted.current) setBusy(false);
   };
 
   const waiting = online && busy;

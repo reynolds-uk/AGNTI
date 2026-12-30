@@ -41,11 +41,11 @@ export function parsePickedAis(v: unknown): PickedAis | null {
 const MOST = { name: 60, about: 100 };
 /** A stranger's words in the owner's question: on one line, cut short, and with no sign in them that ends the quote. */
 export function inQuotes(words: string, most: number): string {
-  const line = [...words.replace(/[\s\p{Cc}\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]+/gu, " ").replace(/["\u201c\u201d\u201e]/g, "'").trim()];
+  const line = [...words.replace(/[\s\p{Cc}\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]+/gu, " ").replace(/["\u201c\u201d\u201e]/g, "'").replace(/</g, "\u2039").replace(/>/g, "\u203a").trim()];
   return line.length > most ? `${line.slice(0, most).join("").trimEnd()}…` : line.join("");
 }
 /** A name as names are stands bare. Anything else a sender may have put in its place stands in quotes, so that it can't pass for the owner's words. */
-const A_NAME = /^[\p{L}\p{M}][\p{L}\p{M}'’-]*(?: (?:[\p{L}\p{M}][\p{L}\p{M}'’-]*|\p{Lu}\.)){0,3}$/u, AN_ADDRESS = /^[^\s"]+@[^\s"]+$/;
+const A_NAME = /^[\p{Lu}\p{Lt}\p{Lo}][\p{L}\p{M}'’-]*(?: (?:[\p{Lu}\p{Lt}\p{Lo}][\p{L}\p{M}'’-]*|\p{Lu}\.|d[aeiou]|d[eo]s|de[lnr]|la|le|van|von|zu|al|bin|ibn|y|e)){0,3}$/u, AN_ADDRESS = /^[^\s"]+@[^\s"]+$/;
 const asName = (words: string): string => (A_NAME.test(words) && words.length <= 40 || AN_ADDRESS.test(words) ? words : `"${words}"`);
 interface MailNamed { name: string; address: string; about: string }
 const toWhom = (m: MailNamed): string => {
@@ -60,7 +60,10 @@ export function eventTime(date: string, today: string, e: Pick<DayEvent, "from">
   const day = new Date(`${date}T12:00:00`), away = Math.round((day.getTime() - new Date(`${today}T12:00:00`).getTime()) / 86_400_000);
   return `${away === 0 ? "today" : away === 1 ? "tomorrow" : `on ${theDay(day)}`}${e.from === null ? "" : ` at ${e.from}`}`;
 }
-export const prepareWords = (e: Pick<DayEvent, "title" | "from">, date: string, today: string): string => `Prepare me for "${inQuotes(e.title, MOST.about)}", ${eventTime(date, today, e)}`;
+/** The code to get in that some titles carry. The owner sees the question and would send it along. */
+const TITLE_CODE = /[\s,;:|(\u2013\u2014-]*(?<!\p{L})(?:(?:(?:pass|access|dial-in|zugangs|toegangs|adgangs)[ -]?codes?|pass ?words?|pwd|pin|otp|kennwort|passwort)\s*(?:is|:|=|#)?\s*(?:\d{3} \d{3,4}|(?=[\w-]*\d)[\w-]{4,})|code\s*(?:(?:is|:|=|#)\s*(?=[\w-]*\d)[\w-]{4,}|\d{5,})|(?:meeting|conference|webinar)[ -]?(?:id|number)\s*[:=#]?\s*\d(?:[ -]?\d){5,})\)?/giu;
+const titleWords = (title: string): string => inQuotes(title.replace(TITLE_CODE, "").trim() || "an event with a code in its title", MOST.about);
+export const prepareWords = (e: Pick<DayEvent, "title" | "from">, date: string, today: string): string => `Prepare me for "${titleWords(e.title)}", ${eventTime(date, today, e)}`;
 
 // ---------------------------------------------------------------- the buttons, and what is said over the box
 

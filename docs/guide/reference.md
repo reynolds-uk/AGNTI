@@ -1,19 +1,17 @@
 # Technical reference
 
-These pages are long and exact. They are for changing AGNTI, or for running it in a way that `setup` does not. They use the code's own words: the **Record** is the part that holds your notes, and the **Workshop** is the part that runs jobs on a second computer.
+For changing AGNTI, or for running it in a way that `setup` does not. The code is on [GitHub](https://github.com/reynolds-uk/AGNTI), and these files are in it.
 
-| Subject | Page |
+| Subject | Where |
 |---|---|
-| How the parts fit together | [How AGNTI fits together](../site/src/content/docs/start/how-it-fits.md) |
-| Setting up by hand, step by step | [Set up by hand](../site/src/content/docs/run/by-hand.md) |
-| Every setting | [Configuration](../site/src/content/docs/run/configuration.md) |
-| Models on the same computer | [Models and providers](../site/src/content/docs/run/models.md) |
+| Working on the code, and running it by hand | [Developing](../DEVELOPING.md) |
+| How the parts fit together, and where to add something | [AGENTS.md](../../AGENTS.md) |
+| Every setting | [The example settings file](../../deploy/record/record.env.example), or `node tools/settings.mjs list` in AGNTI's folder |
 | The companies' programs, and adding your own | [The AI tools the door can run](../../packages/engines/AI-TOOLS.md) |
-| Nightly backups | [Nightly backup](../site/src/content/docs/run/nightly-backup.md) |
-| Restoring | [Restore](../site/src/content/docs/run/restore.md) |
-| A large folder of notes | [Bringing in a folder of notes](../site/src/content/docs/run/notes-folder-import.md) |
-| The address for other AI apps | [Let another AI app read your record](../site/src/content/docs/run/other-ai-apps.md) |
-| The walls round a job | [Security](../site/src/content/docs/run/security.md) |
-| The database | [Record tables](../site/src/content/docs/build/record-tables.md) |
-| Swapping a part | [Swapping a part](../site/src/content/docs/build/swapping-a-part.md) |
-| Working on the code | [Developing](../DEVELOPING.md) |
+| How a question is answered, and the address the app uses for it | [How a question is answered](../CHAT.md) |
+| How agents are run, and jobs on a second computer | [How AGNTI runs an agent](../ENGINES.md) |
+| A large folder of notes | [Project Packs](../PACKS.md#a-folder-of-notes-you-already-have) |
+| A backup every night | [Backups](backups.md#every-night) |
+| The database | [The tables](../../apps/server/src/record/schema.ts) |
+| What is a protection and what is not | [Security policy](../SECURITY.md) |
+| What it is built with | [Third-party software](../THIRD-PARTY.md) |

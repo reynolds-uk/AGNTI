@@ -240,7 +240,8 @@ export class Conversations {
       this.db.exec("COMMIT");
       return turnId;
     } catch (e) {
-      this.db.exec("ROLLBACK");
+      // A disk that is full has ended it already, and that is what is told then.
+      if (this.db.isTransaction) this.db.exec("ROLLBACK");
       throw e;
     }
   }
@@ -269,7 +270,8 @@ export class Conversations {
       this.db.exec("COMMIT");
       return Number(made.lastInsertRowid);
     } catch (e) {
-      this.db.exec("ROLLBACK");
+      // A disk that is full has ended it already, and that is what is told then.
+      if (this.db.isTransaction) this.db.exec("ROLLBACK");
       throw e;
     }
   }

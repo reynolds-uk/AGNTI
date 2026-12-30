@@ -19,6 +19,8 @@ This costs nothing more. AGNTI runs the company's own program, unchanged, on you
 
 An OpenCode Go plan also needs a model. Choose one from the plan's list. That plan is made for building software, and a lot of everyday chat on it may be seen as the wrong use. The programs of Google AI and OpenCode Go keep a history of their own on your computer.
 
+Read the company's terms before you do this. A plan is for your own use, and a company can decide that it does not allow a program such as AGNTI. An AI with a key is the safer way.
+
 This works on a Mac for now.
 
 ## An AI with a key
@@ -33,6 +35,6 @@ Press **Add an AI with a key** and choose OpenAI, Anthropic, Google, Mistral or 
 
 ## An AI on your own computer
 
-Free for each question, and nothing leaves the computer. Install [Ollama](https://ollama.com), fetch a model with it, and choose that model in AGNTI under **System**, **Settings**, **Chat model**. Other model servers that offer the same kind of address work too.
+Free for each question, and nothing leaves the computer. AGNTI leaves out models that Ollama passes on to a company, whose names end in "cloud". It goes by the name, so don't rename such a model, and don't put a program here that passes your questions on to a company: AGNTI would take it for an AI on your computer, which may read everything that isn't confidential. Install [Ollama](https://ollama.com), fetch a model with it, and choose that model in AGNTI under **System**, **Settings**, **Chat model**. Other model servers that offer the same kind of address work too.
 
 A small model answers simple questions about your notes. It is weaker than the companies' models.

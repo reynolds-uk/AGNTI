@@ -1,35 +1,40 @@
 # apps/gateway
 
-AGNTI's own gateway (order P4). The Workshop role's only door to a model. **No packages:** Node's `http` and `fetch`.
-
-**What it does:** checks a job's key, the model, the request's size and the money; forwards to the model; counts what it cost; refuses everything else. **Any error refuses.**
+The only way a job on a second computer reaches a model. [The gateway](../../docs/GATEWAY.md) says what it is for, how it holds the money, and that it is not switched on. No packages: Node's own `http` and `https`.
 
 | Part | File |
 |---|---|
-| The two doors: the jobs' chat route, and the helper's admin door | `src/gateway.ts` |
-| One key per job, stored only as a hash; reserve and settle | `src/keys.ts` |
+| The two doors: the jobs' chat route, and the one for keys | `src/gateway.ts` |
+| One key for each job, kept only as a hash. Holds and settles the money | `src/keys.ts` |
 | What a key without tools may not send or receive | `src/tools.ts` |
-| The pinned price table, pence per million tokens | `src/prices.ts` |
-| The upstream adapter (any chat server of the common shape). The only file that names one | `src/adapters/chat-compatible.ts` |
-| Start-up from the environment | `src/main.ts` |
+| The price table, in pence for a million tokens | `src/prices.ts` |
+| The way to the model server. The only file that names a company | `src/adapters/chat-compatible.ts` |
+| Starts it | `src/main.ts` |
 
-**Money:** before a request is forwarded, the worst case is held: every byte of the request as sent counted as a token, plus the request's `max_tokens`, at the model's price. If that would pass the job's budget, it is refused. After the reply, the real cost is charged and the rest released. **A charge above the hold closes the key** and writes an `overshoot` line to stderr. **No usage on a reply, a cut stream, or a failing model: the whole hold is charged.** So requests in flight together can never pass the cap.
+## Start it
 
-**Doors:** both on loopback. The jobs' door (`4320`) has one route, `POST /v1/chat/completions`. The admin door (`4321`) needs the helper's token, has `POST /keys`, `GET /keys/:id` and `DELETE /keys/:id`, and is never among a job's doors.
+```
+node apps/gateway/src/main.ts
+```
 
-**Tools:** a key may use tools only if it was minted with `tools: true`; `agnti-priv` never asks for that, so no job's key allows them today. On any other key the gateway removes `tools` and `tool_choice` before pricing and forwarding, refuses (400) a conversation that already holds a tool call or a tool's answer, and removes tool calls from the model's reply, whole or streamed.
+| Setting | What it is |
+|---|---|
+| `AGNTI_GW_PRICES` | Required. The file with the price table: `{ "<model>": { "inPerMillion": 0, "outPerMillion": 0 } }`, in whole pence |
+| `AGNTI_GW_UPSTREAM` | Required. The model server's address |
+| `AGNTI_GW_ADMIN_TOKEN` | Required. The file with the token for the keys' door |
+| `AGNTI_GW_UPSTREAM_KEY` | The file with the company's key, when it needs one |
+| `AGNTI_GW_THINKING` | `off` asks every model to answer without thinking first |
+| `AGNTI_GW_PORT`, `AGNTI_GW_ADMIN_PORT` | 4320 and 4321 |
 
-**Logs:** key id, model, tokens, cost, result. On a key without tools, also what was removed: the fields, how many tools, their names (cleaned, 20 at most, 64 characters each) and how many calls. Never the prompt, never a key, never a tool's description or arguments.
+The keys' door has `POST /keys`, `GET /keys/<id>` and `DELETE /keys/<id>`.
 
 ## Limits to know
 
-- **Request bodies are capped at 1,000,000 bytes.** A larger body is refused with 413.
-- **Keys and spend live in memory.** A restart forgets every key. **Planned:** the Record side will treat a key it cannot read back as fully spent, so a job whose key vanished does not keep spending.
-- **Expiry and closing are checked when a request starts.** A stream already running carries on until the helper stops the job.
-- **A model priced at 0 has only the per-request limit.** Its cost does not count against the key's budget; `max_tokens` per request is the only cap.
+- **A request can hold 1,000,000 bytes.** A larger one is refused with 413. Only text messages are taken, and only the fields on the list in `src/gateway.ts`.
+- **Keys and what they spent are in memory.** A restart forgets them all.
+- **The end of a key is looked at when a request starts.** An answer that is being written goes on until the helper stops the job.
+- **A model with the price 0** is held back only by the most tokens for one answer.
 
-**Not switched on, and no paid model goes through it. Not in code, and required before it is switched on** (rule R5): its own user; the provider key in a file only that user can read; outbound traffic limited, outside the gateway, to the model's host.
+## The log
 
-Its code was read and passed by review on 16th December. The rule for tools was written on 28th December and has not been yet.
-
-<!-- checked against the code: 17th December -->
+One line for each request that a good key made: the key's id, the model, the tokens, the cost and how it went. On a key without tools it also says what was taken out: the fields, how many tools and calls, and up to 20 names, cleaned and cut short. It never holds a prompt or a key, or what a tool was described as. A request with no good key, and one refused because it would pass the budget, leave no line.

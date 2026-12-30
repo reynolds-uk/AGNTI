@@ -5,6 +5,7 @@
 import type { DatabaseSync } from "node:sqlite";
 import { dirname } from "node:path";
 import { readBackupMarker } from "../record/backup-marker.ts";
+import { lastNightly } from "../record/nightly.ts";
 import { recordHealth } from "../record/health.ts";
 import type { ChatSettings } from "../chat/settings.ts";
 import type { LinkSettings } from "../jobs/link.ts";
@@ -26,7 +27,10 @@ export interface SystemStatus {
   chatModel: { name: string | null; reachable: boolean | null; listed: boolean | null };
   workshop: { configured: boolean; reachable: boolean | null; running: number | null };
   notices: { configured: boolean; devices: number };
+  /** The last backup the owner made or had made. */
   lastBackup: string | null;
+  /** The last copy AGNTI made by itself, beside the record. */
+  lastNightly: string | null;
   factory: { configured: boolean };
   workers: WorkerStatus[];
   startedAt: string;
@@ -48,6 +52,8 @@ export interface StatusInput {
   link: Pick<LinkSettings, "baseUrl"> | null;
   jobs: { list(filter: "running"): { status: string }[] };
   noticesConfigured: boolean;
+  /** The devices that show notices themselves. One reached through another app is not known to AGNTI. */
+  noticeDevices?: number;
   factoryFile: string | null;
   /** The data folder holding the record and its backup marker; when omitted it is read from the record or AGNTI_DATA_DIR. */
   dataDir?: string | null;
@@ -234,8 +240,9 @@ export async function buildStatus(input: StatusInput): Promise<SystemStatus> {
       reachable: workshopReachable,
       running: workshopRunning,
     },
-    notices: { configured: input.noticesConfigured, devices: 0 },
+    notices: { configured: input.noticesConfigured, devices: input.noticeDevices ?? 0 },
     lastBackup: backup === null ? null : backup.time,
+    lastNightly: dataFolder === null ? null : lastNightly(dataFolder, clock()),
     factory: { configured: factoryConfigured },
     workers,
     startedAt: input.startedAt,

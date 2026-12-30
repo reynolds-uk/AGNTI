@@ -378,7 +378,7 @@ export const SETTINGS: readonly SettingDefinition[] = [
     name: "AGNTI_PUSH_URL",
     label: "Notice address",
     group: "notices",
-    what: "The web address phone notices are sent to; notices are off when this is empty.",
+    what: "A web address of another notice app, which gets each notice as well.",
     type: "address",
   }),
   entry({

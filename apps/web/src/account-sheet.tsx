@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import { Sun, Monitor, Moon, ChevronRight } from "lucide-react";
 import { ListGroup, ListRow, Segmented, SkeletonRows, ErrorState } from "./ui.tsx";
 import { Sheet } from "./overlays.tsx";
-import { ModelRules, NoticeTest, SchedulesSection, Workers, MarkedWrong } from "./lazy.tsx";
+import { ModelRules, PhoneNotices, SchedulesSection, Workers, MarkedWrong } from "./lazy.tsx";
 import { accountRowsWithMarkedWrong } from "./account-rows-model.ts";
 import { aboutLine } from "./about-model.ts";
 import { DeviceSheet } from "./device-sheet.tsx";
@@ -132,8 +132,8 @@ export function AccountSheet({
       {row === "notices" && (
         <Sheet open title="Notices" onClose={onCloseRow}>
           <div className="flex flex-col gap-2">
-            <p className="break-words text-md text-text-secondary">Phone notices are sent when a job needs your yes or finishes.</p>
-            <NoticeTest />
+            <p className="break-words text-md text-text-secondary">AGNTI can tell you when a job is done or did not work, or something waits for your yes.</p>
+            <PhoneNotices />
           </div>
           <div aria-hidden className="sheet-foot -mb-4 lg:hidden" />
         </Sheet>

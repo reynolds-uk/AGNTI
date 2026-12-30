@@ -100,7 +100,7 @@ export function keepAnswer(record: RecordStore, jobs: JobStore, jobId: string, o
     db.exec("COMMIT");
     return item.id;
   } catch (e) {
-    db.exec("ROLLBACK");
+    if (db.isTransaction) db.exec("ROLLBACK");
     throw e;
   }
 }

@@ -62,8 +62,8 @@ function makeDocument() {
   return {
     documentElement,
     meta,
-    querySelector(selector: string) {
-      return selector === 'meta[name="theme-color"]' ? meta : null;
+    querySelectorAll(selector: string) {
+      return selector === 'meta[name="theme-color"]' ? [meta] : [];
     },
   };
 }

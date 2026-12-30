@@ -1,17 +1,17 @@
 # packages/isolation
 
-Isolation adapters: run a process tree under limits, stop it, and prove it stopped.
+The settings of the sandbox round a job on a second computer. For macOS only, and not switched on: see [How AGNTI runs an agent](../../docs/ENGINES.md).
 
-## macOS: the pinned sandbox runtime
+The sandbox is [sandbox-runtime](https://github.com/anthropics/sandbox-runtime), at version 0.0.83 and no other. `apps/helper` refuses a job when it finds another version. This package does not hold it: whoever sets the computer up installs it there.
 
-- **Pinned at exactly 0.0.83** (`SANDBOX_RUNTIME_VERSION`). It is pre-1.0: any upgrade re-runs the isolation tests (R1, R2) before use.
-- **Settings are built by code** (`buildSettings`), in the runtime's own format, and checked by `assertSafe` before every write:
-  - `allowLocalBinding` is always `false`; a settings object without it, or with it on, is refused.
-  - The only network doors are the gateway port and the search port, on `127.0.0.1`. A job with `network: "none"` gets none.
-  - The job writes one folder: its own.
-- **Loopback goes through the runtime's proxy.** The runtime puts loopback in `NO_PROXY`; `wrappedCommand` clears it inside the sandbox, so every client sends loopback through the proxy.
-- **Evidence is masked** (`maskCredentials`): URL user and password, bearer tokens, job keys, secret-named values, long opaque strings.
+| File | What it does |
+|---|---|
+| `src/settings.ts` | `buildSettings` makes the settings for one job, and `assertSafe` checks them |
+| `src/environment.ts` | The words that start the job's program in the sandbox |
+| `src/mask.ts` | `maskCredentials` hides what looks like a key or a password, before it is kept with a job |
 
-`linux`: planned.
+What `assertSafe` holds: a job can't open a port of its own, reaches at most two addresses, both ports on `127.0.0.1`, and writes in one folder. `buildSettings` allows the gateway's port, or the gateway's and the search's, or none.
 
-<!-- checked against the code: 17th December -->
+The sandbox leaves `127.0.0.1` out of its own proxy, so a program that goes there directly is refused. `wrappedCommand` clears that, so that it goes through the proxy too.
+
+The walls for building software on one computer are not here but in `packages/engines/src/ai-door/walls.ts`.

@@ -90,7 +90,7 @@ export const FRAME_ACCOUNT_ROWS: readonly FrameAccountRow[] = [
   {
     id: "install",
     title: "Put AGNTI on your home screen",
-    line: "Open it like an app and get phone notices.",
+    line: "Open it like an app.",
     deskOnly: false,
     needsInstall: true,
   },

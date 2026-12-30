@@ -1,5 +1,4 @@
 // What agents are doing, and what waits on the owner's yes (DS1 B18, B19).
-// The server does not send jobs yet (orders P3 and P5); screens show these with made-up data only in tests.
 import { useEffect, useState } from "react";
 import { Card, Button, StatusPill, cx } from "./ui.tsx";
 import type { Status } from "./ui.tsx";

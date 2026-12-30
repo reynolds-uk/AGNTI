@@ -1,144 +1,46 @@
-# How AGNTI runs an engine
+# How AGNTI runs an agent
 
-## Status
+An agent is a program that lets a model do things. AGNTI runs other people's agents in two places, and the code for each is separate.
 
-The protocol client and permission rules are built and tested. No engine is run by AGNTI yet. Nothing here is switched on.
-The sections below describe the design; each says what is built.
+| | The AI door | Jobs on a second computer |
+|---|---|---|
+| **What for** | Answering in Chat and standing jobs on a plan the owner pays for, and changing a project's code | Research jobs |
+| **Code** | `packages/engines/src/ai-door` | `apps/helper`, `apps/gateway`, `packages/isolation`, and the rest of `packages/engines` |
+| **State** | Switched on by `setup`, on a Mac | Built, and not switched on. Two jobs have run, with a person watching |
 
-An engine does the work of a job. This page explains how AGNTI starts it,
-talks to it, keeps it within the job's authority, and stops it.
+[What works today](guide/what-works.md) says how far each has been proved.
 
-## What an engine is (**Planned**)
+## The AI door
 
-An engine is a program that does a job's work, such as an engine that speaks
-the Agent Client Protocol (ACP). AGNTI starts it inside the sandbox, as the
-job user, with a capped key. The key can only do what the job allows.
+The door is a small server on `127.0.0.1`, started apart from AGNTI's own. AGNTI and the door each show that they hold the same password before anything is said, and neither sends it. The door starts a company's own program for one question or one change, reads what it prints, and stops it with everything it started that can be found.
 
-AGNTI starts the engine for one job and stops it when the job ends. The
-engine does not run as the service user and does not have its own key.
+- **A question** is asked in an empty folder, with the program's own tools switched off as far as the company lets that be done. One that uses a tool all the same is stopped.
+- **A change to a project** is made on a copy. The project's checks run on another copy, without a network, and what they say goes back to the agent, three rounds at most. The door puts nothing anywhere: it hands back whole files. The server looks at them again (`apps/server/src/building`), and only the owner puts them in.
 
-## How AGNTI talks to it
+[The AI tools the door can run](../packages/engines/AI-TOOLS.md) says what each program is given, what the walls do and don't do, and how to add one.
 
-AGNTI talks to an ACP engine with JSON-RPC 2.0 over standard input and
-standard output, one message per line. Both sides send only messages for
-this protocol on these streams.
+## Jobs on a second computer
 
-The messages are:
+The server sends the job to the helper on the second computer, which runs one engine over the Agent Client Protocol: JSON messages on its input and output. In order:
 
-- `initialize`: start the conversation and agree on what each side can do.
-- `session/new`: open a working session for the job in the sandbox.
-- `session/prompt`: send the job's prompt to the engine.
-- `session/update`: report progress, output and other changes.
-- `session/request_permission`: ask AGNTI to approve or refuse an action.
-- `session/cancel`: ask the engine to stop the current work.
+1. **The helper checks** the job, the sandbox, the firewall and the engine's own file. If anything is not as it was recorded, nothing is started.
+2. **A key is made** at the gateway for this job alone, with the job's budget and one model. [The gateway](GATEWAY.md) says what it does.
+3. **The engine starts** in the sandbox, as a user that is there for jobs only. The sandbox is set to let it reach the gateway and nothing else.
+4. **It is given words.** They come from files the owner chose, or from web pages that the helper searched for and read itself, when that is switched on. The engine has no tools: each permission it asks for is refused.
+5. **Plain software checks the answer.** Each quote must stand in the file it names, and each figure too. The engine gets one chance to put it right. If at least half of the points hold, those are kept and the rest is left out.
+6. **It is always stopped,** whatever happened. The key is closed, every process of the job's user is ended, and the helper looks whether anything is left.
 
-## Permissions
+[apps/helper](../apps/helper/README.md) has every step and every limit.
 
-The job's authority decides what the engine may do. When an engine asks for
-permission, AGNTI checks the request against that authority and answers
-either "allow once" or "reject". AGNTI never answers "always". Each request
-is decided on its own, so one approval never widens what comes next.
+### What it does not do
 
-## The fallback
+- The helper does research from given files or from the web, and refuses every other job. Changes to code are made through the AI door.
+- It can't take a new instruction for a job that is running. The app and the helper have the route for it, and the runner answers that it can't.
+- An older design for research and build jobs is still in `packages/engines/src`: `research-job.ts`, `build-job.ts`, `build-prompt.ts`, `build-report.ts`, `frozen.ts`, `judge.ts` and `touched.ts`. Only tests use these files.
 
-Some engines do not speak ACP. For them AGNTI uses one-shot mode: it sends
-one prompt to the command and waits for it to exit. One-shot mode has no
-session and no live permission requests, so the sandbox and the job user
-still limit what the engine can reach.
+### Add an engine
 
-## The result (**Planned**)
-
-When the work is done, the engine writes `work/RESULT.md`. AGNTI reads at
-most 200 KB of this file and uses that text as the job's result. Anything
-beyond that limit is not read.
-
-## Stop (**Planned**)
-
-Redirect sends the engine a new prompt for the same job. Stop ends the work
-in two steps: first AGNTI sends `session/cancel`, then the helper performs
-its verified stop. The verified stop makes sure the process has really
-ended and that no child process is left running.
-
-## Adding an engine
-
-To add an engine, add one row to the profiles table with its adapter name,
-its ACP command (or `null`), its one-shot command and its version command.
-Pin its version exactly, and add the tests that cover its start,
-permissions, result and stop. An engine that speaks ACP uses the steps
-above; an engine without ACP uses one-shot mode.
-
-## A build job, step by step
-
-A build job gives an engine a change to make and then checks the result
-with code, not with a model.
-
-**What the engine is told.** The build prompt is assembled from the job's
-title and goal, the list of files the job may change, the list of fixed
-tests (when there are any), the Done-when commands, and the time limit in
-whole minutes. It also tells the engine not to commit, push, install
-anything or reach the internet, and ends with the instruction to write
-`work/RESULT.md`. Any Markdown heading in the goal is indented so it does
-not blend into the prompt's own headings.
-
-**Fixed tests and how that is proved.** Before the engine starts, AGNTI
-computes a SHA-256 fingerprint of each fixed test file. After the engine
-finishes, it computes the fingerprints again and compares them. A fixed
-test that was changed, removed or added is reported as a changed fixed
-test and fails the job.
-
-**Files and permissions.** The patch is read back after the run, and the
-files it touched are compared with the job's May-touch list. Every touched
-file outside that list is reported and fails the job.
-
-**What the judge looks at.** The judge runs only when the engine did not
-time out and did not go over budget. It checks: the engine did not time
-out or go over budget, the engine changed at least one file, no file
-outside May touch was changed, no fixed test changed, at least one
-Done-when command was run, and each Done-when command exited 0 and did
-not time out. The job passes only when there are no reasons to fail; every
-reason is kept in the result. When the engine timed out or went over
-budget, the Done-when commands are not run.
-
-**What the report holds.** The build report is Markdown. It records the
-verdict, the reasons why, the files the patch touched, the fixed tests,
-the checks that ran, the cost and the time taken.
-
-These build-job pieces exist as code with tests. Wiring the helper to run
-a build job through them, including writing the report for a live job, is
-**Planned**.
-
-## A research job, step by step
-
-Two paths are in the code. The one the helper's engine runner uses is described
-in the [jobs page](site/src/content/docs/build/jobs.md): the engine is handed
-words, from files the owner supplied or from pages the helper read on the web,
-and it has no tools and no web. The one below was written first, for an engine
-that would search for itself; nothing runs it, and nothing is planned to while
-the first path does the work.
-
-**What the engine is told.** The research prompt states the question, the
-source limit, that each source must be quoted, and that the result must be
-written as JSON in `work/RESULT.md`.
-
-**How the result is checked.** The job first checks the engine verdict:
-a timeout or an over-budget run fails immediately. It then reads the
-result file; a missing file fails the job. The text must parse as JSON;
-text that is not valid JSON fails the job. The parsed value is checked
-against the research result shape; shape problems fail the job, and the
-answer is kept when one can be read. For a well-formed result, plain
-software fetches each source URL and checks the sources against the
-fetched page text. Failures in that check fail the job; warnings do not
-fail it but send the job to the "needs-you" verdict. Otherwise the job
-passes with the answer.
-
-The pieces of this older path exist as code with tests only.
-
-Files: `packages/engines/src/acp/`, `packages/engines/src/build-job.ts`,
-`packages/engines/src/build-prompt.ts`, `packages/engines/src/build-report.ts`,
-`packages/engines/src/frozen.ts`, `packages/engines/src/index.ts`,
-`packages/engines/src/judge.ts`, `packages/engines/src/profiles.ts`,
-`packages/engines/src/redirect.ts`, `packages/engines/src/research-job.ts`,
-`packages/engines/src/research-prompt.ts`, `packages/engines/src/result.ts`,
-`packages/engines/src/touched.ts`.
-
-<!-- checked against the code: 17th December -->
+1. Add a row to `packages/engines/src/profiles.ts`, with its command.
+2. Write the file that makes its command line, as the `-launch.ts` file beside it does, and name it in `LAUNCHABLE` in `launch.ts`.
+3. Pin its version and list it in [THIRD-PARTY.md](THIRD-PARTY.md).
+4. Test how it starts, that it is refused every permission, and that it stops.
