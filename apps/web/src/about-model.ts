@@ -21,5 +21,8 @@ export function isAboutReply(value: unknown): value is AboutReply {
 
 export function aboutLine(reply: unknown): string | null {
   if (!isAboutReply(reply)) return null;
-  return `Version ${reply.release ?? "not set"}, record schema ${reply.schema}`;
+  // "0.1.0-3d1e238" is version 0.1 and what it was built from. The last number is said only when it is not nothing.
+  const [, version, patch, build] = /^(\d+\.\d+)\.(\d+)(?:-([0-9a-f]{7,40}))?$/.exec(reply.release ?? "") ?? [];
+  const name = version === undefined ? reply.release ?? "not set" : `${version}${patch === "0" ? "" : `.${patch}`}${build === undefined ? "" : ` (${build})`}`;
+  return `Version ${name}, record schema ${reply.schema}`;
 }

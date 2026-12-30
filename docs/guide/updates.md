@@ -16,3 +16,5 @@ An update that can't be built goes back to the version you had. When a new versi
 Most are in the app under **System**, **Settings**. The rest are lines in `~/.agnti-data/settings.env`. Change the file and run `~/agnti/setup`.
 
 To keep your notes in another folder, start with `AGNTI_DATA_DIR=/your/folder ~/agnti/setup`. It is remembered.
+
+An update takes you to the newest version that was given out. What is still being worked on waits for the next one. **System** in the app says which version you have.

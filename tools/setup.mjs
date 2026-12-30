@@ -15,7 +15,7 @@ import * as phone from "./setup/adapters/phone.mjs";
 quietNode();
 
 const HELP = `./setup              sets AGNTI up on this computer, or brings it up to date with the code in this folder
-./setup update       gets the newest code first, then does the same
+./setup update       gets the newest version first, then does the same
 ./setup code         puts your sign-in code on the clipboard
 ./setup phone        lets your own phone reach AGNTI
 ./setup phone off    stops that
@@ -281,8 +281,9 @@ async function setUp({ browser = true } = {}) {
     while (!await free(port)) if (++port > FIRST_PORT + 20) stop("No free port was found.");
   }
   const due = await checkRecordFits(schema);
-  const version = quiet("git", ["-C", APP, "rev-parse", "--short", "HEAD"]);
-  save({ AGNTI_DATA_DIR: DATA, AGNTI_PORT: port, AGNTI_RELEASE: version.ok ? version.out.trim() : null });
+  const built = quiet("git", ["-C", APP, "rev-parse", "--short", "HEAD"]);
+  const release = [JSON.parse(readFileSync(join(APP, "package.json"), "utf8")).version, ...(built.ok ? [built.out.trim()] : [])].join("-");
+  save({ AGNTI_DATA_DIR: DATA, AGNTI_PORT: port, AGNTI_RELEASE: release });
   if (DATA !== USUAL || notes().data) remember({ data: DATA });
   say(`   It is kept in ${DATA}, which only you can open`);
 
@@ -321,8 +322,16 @@ function update() {
   if (!changed.ok || changed.out.trim() !== "") stop("AGNTI's own code was changed in this folder, so it is left alone. Keep or undo your changes, then run this again.");
   const old = git("rev-parse", "HEAD").out.trim();
   say("Getting the newest code.");
-  const r = git("pull", "--ff-only");
+  const r = git("fetch", "--tags", "--quiet");
   if (!r.ok) stop(`The newest code could not be fetched: ${r.err.split("\n").at(-1)}`);
+  // The newest version that was given out, where there is one. What was written since then waits for the next.
+  const newest = git("tag", "--list", "v[0-9]*", "--sort=-v:refname", "--merged", "@{upstream}").out.split("\n")[0];
+  if (newest && git("merge-base", "--is-ancestor", newest, "HEAD").ok) say(`You have the newest version, ${newest.slice(1)}.`);
+  else {
+    const went = git("merge", "--ff-only", "--quiet", newest || "@{upstream}");
+    if (!went.ok) stop(`The newest code does not fit on what is in this folder: ${went.err.split("\n").at(-1)}`);
+    if (newest) say(`This is version ${newest.slice(1)}.`);
+  }
   // What was fetched may hold a newer ./setup, so that one goes on from here, and goes back to the old code if it cannot be built.
   process.exitCode = spawnSync(join(APP, "setup"), process.argv.slice(3), { stdio: "inherit", env: { ...process.env, SETUP_CAME_FROM: old } }).status ?? 1;
 }

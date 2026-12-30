@@ -64,3 +64,8 @@ test("getAbout refuses a wrong-shaped reply", async () => {
   await assert.rejects(getAbout(reply({ release: "1.0" }).fetchFn), { message: UNREADABLE });
   await assert.rejects(getAbout(reply({ release: 7, schema: 9 }).fetchFn), { message: UNREADABLE });
 });
+
+test("a version is said the short way, with what it was built from", () => {
+  assert.equal(aboutLine({ release: "0.1.0-3d1e238", schema: 17 }), "Version 0.1 (3d1e238), record schema 17");
+  assert.equal(aboutLine({ release: "0.1.2", schema: 17 }), "Version 0.1.2, record schema 17");
+});

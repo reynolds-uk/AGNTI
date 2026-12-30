@@ -193,7 +193,8 @@ test("a record from an older AGNTI is copied before this one changes it, and a n
   const newer = c.run("--no-open");
   assert.equal(newer.status, 1);
   assert.match(newer.out, /made by a newer AGNTI/);
-  set("DROP TABLE chat_turns; DROP TABLE chats; PRAGMA user_version = 13");
+  // What came after version 13 is taken out again, as it was before it was there.
+  set("DROP TABLE standing_jobs; DROP TABLE project_briefs; DROP TABLE chat_files; DROP TABLE chat_turns; DROP TABLE chats; PRAGMA user_version = 13");
   const older = c.run("--no-open");
   assert.equal(older.status, 0, older.out);
   assert.match(older.out, /AGNTI copies it first/);
@@ -324,6 +325,20 @@ test("an update that cannot be built goes back to the version that was there", {
   const good = c.run("update", "--no-open");
   assert.equal(good.status, 0, good.out);
   assert.equal(git(c.app, "rev-parse", "HEAD"), git(from, "rev-parse", "HEAD"));
+
+  // Once versions are given out, an update goes to the newest of them and leaves what is still being worked on.
+  const next = (name) => { writeFileSync(join(from, name), name); git(from, "add", "-A"); git(from, "commit", "-qm", name); return git(from, "rev-parse", "HEAD"); };
+  const first = next("three"); git(from, "tag", "v0.9.0"); const tenth = next("four"); git(from, "tag", "v0.10.0"); next("five");
+  const given = c.run("update", "--no-open");
+  assert.equal(given.status, 0, given.out);
+  assert.match(given.out, /This is version 0\.10\.0/);
+  assert.equal(git(c.app, "rev-parse", "HEAD"), tenth);
+  assert.notEqual(first, tenth);
+  assert.match(c.settings(), /AGNTI_RELEASE=\d+\.\d+\.\d+-[0-9a-f]{7,}/);
+  assert.match(c.run("update", "--no-open").out, /You have the newest version, 0\.10\.0/);
+  git(c.app, "-c", "advice.detachedHead=false", "reset", "-q", "--hard", old);
+  writeFileSync(join(c.app, "mine"), "mine"); git(c.app, "add", "-A"); git(c.app, "commit", "-qm", "mine");
+  assert.match(c.run("update", "--no-open").out, /does not fit on what is in this folder/);
 });
 
 test("settings: a value is read back as it was written, and other lines are left alone", () => {
