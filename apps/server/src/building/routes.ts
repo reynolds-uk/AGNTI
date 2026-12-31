@@ -115,6 +115,14 @@ export async function buildingRoute(d: BuildingDeps, method: string, path: strin
     return { status: 200, body: await list(d) };
   }
 
+  // What could be worked on and has no place here yet. Nothing of it is kept.
+  if (path === "/api/building/there" && method === "GET") {
+    try {
+      const has = new Set(d.builds.allCode().filter(([id]) => projectOf(d, id) !== null).map(([, c]) => c.repo.toLowerCase()));
+      return { status: 200, body: { there: (await d.host.mine()).filter((r) => !has.has(r.repo.toLowerCase())) } };
+    } catch (e) { return no(e instanceof HostError && ["no-key", "key", "limit", "away"].includes(e.why) ? hostWords(e, "") : `${HOST.name} did not say which projects this key may see. Type the address of one.`, 409); }
+  }
+
   const code = /^\/api\/building\/code\/(new|[1-9]\d{0,14})$/.exec(path);
   if (code && (method === "PUT" || (method === "DELETE" && code[1] !== "new"))) {
     const made = code[1] === "new", id = Number(code[1]);

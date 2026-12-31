@@ -97,6 +97,7 @@ const ROUTES: { method: string; path: string; body?: unknown }[] = [
   { method: "GET", path: "/api/building" },
   { method: "POST", path: "/api/building" },
   { method: "PUT", path: "/api/building/key" },
+  { method: "GET", path: "/api/building/there" },
   { method: "DELETE", path: "/api/building/key" },
   { method: "PUT", path: "/api/building/code/1" },
   { method: "PUT", path: "/api/building/code/new" },

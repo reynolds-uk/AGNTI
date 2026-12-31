@@ -10,6 +10,7 @@ import { Button, Field, ListGroup, ListRow, cx, fieldBase } from "./ui.tsx";
 import { AisWords, TextLink } from "./ais-parts.tsx";
 import * as M from "./building-model.ts";
 import type { BuildingView, ProjectCode, WholeChange } from "./building-model.ts";
+import { CodeThere } from "./code-there.tsx";
 import { heldWords, holdWords } from "./typed-words.ts";
 
 export const failWords = (e: unknown, other: string): string => (e instanceof Error && e.message !== "" ? e.message : other);
@@ -175,11 +176,13 @@ export function CodeSheet({ open, view, into = null, onClose, onView, onAdded }:
   useEffect(() => { if (open) { setOne(null); setKey(""); setFailed(null); setAdding(""); setDone(null); } }, [open]);
   const add = async (): Promise<void> => {
     if (busy !== null) return;
-    if (adding.trim() === "") { setFailed(`Say where its code is on ${view.host.name}.`); return; }
+    // With a key alone, the owner's projects are listed to choose from.
+    if (adding.trim() === "" && (into !== null || view.host.hasKey || key.trim() === "")) { setFailed(`Say where its code is on ${view.host.name}.`); return; }
     if (!view.host.hasKey && key.trim() === "") { setFailed(`Put in a key to ${view.host.name}. The steps are below.`); return; }
     setBusy("add"); setFailed(null); setDone(null);
     try {
       if (!view.host.hasKey) { onView(await api.buildingKey(key.trim())); setKey(""); }
+      if (adding.trim() === "") return;
       const next = await api.buildingCode(into?.id ?? M.NEW_PROJECT, { repo: adding.trim(), branch: null, checks: null });
       const its = next.code.find((c) => c.project.id === next.project);
       onView(next); setAdding(""); setDone(its === undefined ? null : `${its.project.name} has its code here now.`);
@@ -201,8 +204,9 @@ export function CodeSheet({ open, view, into = null, onClose, onView, onAdded }:
       footer={one === null ? undefined : <Button wide waiting={busy === "save"} onClick={() => { void act("save", () => api.buildingCode(one.project.id, { repo: repo.trim(), branch: branch.trim(), checks: M.textToChecks(checks) })); }}>Save</Button>}>
       {one === null ? (
         <div className="flex flex-col gap-8">
+          {into === null && view.host.hasKey && <CodeThere view={view} onView={onView} onAdded={onAdded} />}
           <form className="flex flex-col gap-3" onSubmit={(e) => { e.preventDefault(); void add(); }}>
-            <Field label={into === null ? M.ADD_CODE : `Where is the code of ${into.name} on ${view.host.name}?`} value={adding} placeholder="you/shop" autoCapitalize="none" autoCorrect="off" spellCheck={false} onChange={(e) => { setAdding(e.target.value); setFailed(null); setDone(null); }} hint={into === null ? M.NEW_PROJECT_HINT : "Paste the page's address, or type its name."} />
+            <Field label={into === null ? M.ADD_CODE : `Where is the code of ${into.name} on ${view.host.name}?`} value={adding} placeholder="you/shop" autoCapitalize="none" autoCorrect="off" spellCheck={false} onChange={(e) => { setAdding(e.target.value); setFailed(null); setDone(null); }} hint={into === null ? (view.host.hasKey ? M.NEW_PROJECT_HINT : M.ADD_CODE_FIRST) : "Paste the page's address, or type its name."} />
             {!view.host.hasKey && <KeyPart host={view.host} value={key} onChange={(v) => { setKey(v); setFailed(null); }} />}
             <div className="flex flex-wrap items-center gap-3"><Button type="submit" look="secondary" waiting={busy === "add"}>Add it</Button><p role="status" className="text-md text-text-secondary">{done}</p></div>
           </form>

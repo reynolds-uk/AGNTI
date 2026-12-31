@@ -62,6 +62,8 @@ export interface Placed { sha: string; url: string }
 /** A commit that was about to be put on a branch. Whether it got there may not be known: the answer can be lost on the way. */
 export interface Tried { sha: string; branch: string }
 const AT_ONCE = 6;
+/** As many as the place gives at once. */
+const MOST_LISTED = 100;
 export interface ChangeFor { repo: string; branch: string; commit: string; title: string; words: string; files: (ChangedFile & { mode: "100644" | "100755" })[] }
 
 export class CodeHost {
@@ -88,9 +90,10 @@ export class CodeHost {
     } catch { throw new HostError("away"); }
   }
 
-  private async json(method: string, path: string, body?: unknown): Promise<Obj> {
+  private async json(method: string, path: string, body?: unknown): Promise<Obj> { return obj(await this.read(method, path, body)); }
+  private async read(method: string, path: string, body?: unknown): Promise<unknown> {
     const res = await this.call(method, path, body);
-    if (res.status >= 200 && res.status < 300) return obj(await res.json().catch(() => null));
+    if (res.status >= 200 && res.status < 300) return res.json().catch(() => null);
     void res.body?.cancel().catch(() => {});
     if (res.status === 401) throw new HostError("key");
     if (res.status === 429 || (res.status === 403 && (res.headers.get("x-ratelimit-remaining") === "0" || res.headers.has("retry-after")))) throw new HostError("limit");
@@ -109,6 +112,16 @@ export class CodeHost {
     const name = readRepo(r.full_name) ?? repo;
     if (!isBranch(r.default_branch)) throw new HostError("failed");
     return { repo: name, branch: r.default_branch, private: r.private !== false, canWrite: obj(r.permissions).push === true };
+  }
+
+  /** The projects that the key's owner may change, the one worked on last first. Whether the key may change one is tried when it is added. */
+  async mine(): Promise<{ repo: string; private: boolean; at: string | null }[]> {
+    const all = await this.read("GET", `/user/repos?per_page=${MOST_LISTED}&sort=pushed`);
+    if (!Array.isArray(all)) throw new HostError("failed");
+    return all.map(obj).flatMap((r) => {
+      const repo = readRepo(r.full_name);
+      return repo === null || r.archived === true || r.disabled === true || obj(r.permissions).push !== true ? [] : [{ repo, private: r.private !== false, at: typeof r.pushed_at === "string" && !Number.isNaN(Date.parse(r.pushed_at)) ? r.pushed_at : null }];
+    });
   }
 
   /** Whether this is a key at all. One that could not be tried is taken as it is. */

@@ -12,6 +12,14 @@ You need three things, and AGNTI asks for the last two when they are missing:
 
 The key is kept in a file on your own computer that only you can read. It is sent to GitHub and nowhere else. AGNTI tries it before any work begins, so you find out at once when it has run out or may only read.
 
+## Add several projects at once
+
+On Work, press the three dots and **Your code and its key**. With a key in, the sheet lists your projects on GitHub that AGNTI doesn't know yet, the one you worked on last first. Tick the ones it may work on, say which project here each belongs to, and add them in one go. Without a key, put in the key alone and the list appears.
+
+One that the key may not change says so, and the others go on. AGNTI reads the list when you open the sheet, and keeps nothing of what you don't tick.
+
+## Begin small
+
 For the first one, choose a small change to words or a colour, in a project that uses npm and has a check or two, or on a site of plain pages, which you can look at first.
 
 ## Ask for a change

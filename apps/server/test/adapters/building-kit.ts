@@ -22,7 +22,7 @@ export async function codeHost(files: Record<string, string>) {
   const blobs = new Map<string, string>();
   const refs = new Map<string, string>();
   let waiting: (() => void) | null = null;
-  const box = { canWrite: true, /** The next change of the main branch is heard of late: it is taken in when the one after it comes. */ late: false, /** No new branch may be made. */ noBranches: false, /** What the key may do, which the place does not say when it is asked about the project. */ keyWrites: true, /** The key has run out. */ keyEnded: false, /** The main branch takes nothing directly. */ closed: false, /** It has another name now. */ renamed: false, /** There is no code in it. */ empty: false, /** Files that are there and are left out of the packed code. */ unpacked: [] as string[], seen: [] as string[], keys: new Set<string>(), /** The next time a branch is written, it is done and the answer is lost. */ lose: false };
+  const box = { canWrite: true, /** Other projects that the key's owner has. */ others: [] as string[], /** The next change of the main branch is heard of late: it is taken in when the one after it comes. */ late: false, /** No new branch may be made. */ noBranches: false, /** What the key may do, which the place does not say when it is asked about the project. */ keyWrites: true, /** The key has run out. */ keyEnded: false, /** The main branch takes nothing directly. */ closed: false, /** It has another name now. */ renamed: false, /** There is no code in it. */ empty: false, /** Files that are there and are left out of the packed code. */ unpacked: [] as string[], seen: [] as string[], keys: new Set<string>(), /** The next time a branch is written, it is done and the answer is lost. */ lose: false };
   const commit = (tree: Record<string, string>, parent: string | null, message: string): string => { const id = sha([tree, parent, message]); commits.set(id, { tree, parent, message }); trees.set(sha(tree), tree); return id; };
   refs.set("main", commit(files, null, "first"));
   const server = createServer((req, res) => {
@@ -44,6 +44,7 @@ export async function codeHost(files: Record<string, string>) {
       }
       if (req.headers.authorization !== `Bearer ${KEY}` || box.keyEnded) { say(401, { message: "Bad credentials" }); return; }
       box.seen.push(`${req.method} ${url}`);
+      if (url.startsWith("/user/repos?")) { say(200, [{ full_name: REPO, private: true, pushed_at: "2026-12-31T10:00:00Z", permissions: { push: true } }, ...box.others.map((full_name) => ({ full_name, private: false, pushed_at: "2026-12-30T10:00:00Z", permissions: { push: true } })), { full_name: "sam/old", archived: true, permissions: { push: true } }, { full_name: "lee/theirs", permissions: { push: false } }]); return; }
       if (!url.startsWith(`/repos/${REPO}`)) { say(404, {}); return; }
       const at = url.slice(`/repos/${REPO}`.length);
       const one = /^\/git\/(ref\/heads|refs\/heads|commits)\/(.+)$/.exec(at);

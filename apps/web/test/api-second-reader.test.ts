@@ -79,6 +79,7 @@ function project(overrides: Partial<Project> = {}): Project {
 function successFor(url: string, method: string): Response {
   if (url.endsWith("/pages")) return jsonResponse({ pages: [] });
   if (url.startsWith("/api/building/0")) return jsonResponse({ change: { id: "x", title: "A change", state: "ready" } });
+  if (url === "/api/building/there") return jsonResponse({ there: [] });
   if (url.startsWith("/api/building")) return jsonResponse({ changes: [], host: { name: "Host" } });
   if (url.startsWith("/api/calendar?")) return jsonResponse({ today: "2026-12-29", offset: 0, days: [], calendars: [] });
   if (url === "/api/calendar/event-a") return jsonResponse({ event: { id: "event-a", notes: "", who: [], cut: false, project: null } });
@@ -132,6 +133,7 @@ function exportedCalls(): Array<{ name: string; run: () => Promise<unknown> }> {
     { name: "buildingKeyAway", run: () => api.buildingKeyAway() },
     { name: "buildingCode", run: () => api.buildingCode(1, { repo: "sam/shop", branch: null, checks: null }) },
     { name: "buildingCodeAway", run: () => api.buildingCodeAway(1) },
+    { name: "buildingThere", run: () => api.buildingThere() },
     { name: "buildingPages", run: () => api.buildingPages("00000000-0000-4000-8000-000000000000") },
     { name: "buildingOne", run: () => api.buildingOne("00000000-0000-4000-8000-000000000000") },
     { name: "buildingDo", run: () => api.buildingDo("00000000-0000-4000-8000-000000000000", "stop") },
@@ -225,6 +227,7 @@ test("every exported api call goes only to a relative /api/ path on its own orig
     "DELETE /api/building/key",
     "PUT /api/building/code/1",
     "DELETE /api/building/code/1",
+    "GET /api/building/there",
     "GET /api/building/00000000-0000-4000-8000-000000000000/pages",
     "GET /api/building/00000000-0000-4000-8000-000000000000",
     "POST /api/building/00000000-0000-4000-8000-000000000000/stop",
@@ -630,7 +633,7 @@ test("a reply that never arrives or never finishes stops at the time limit for e
           assert.equal(error instanceof ApiError, false, entry.name);
           return true;
         });
-        t.mock.timers.tick(entry.name === "takeOut" ? TAKE_OUT_TIMEOUT_MS : ["checkNotes", "bringIn", "buildingDo", "buildingPages", "workDo"].includes(entry.name) ? BRING_IN_TIMEOUT_MS : ["workHold", "buildingKey", "buildingCode", "calendarAdd", "calendarRead", "mailboxAdd", "mailboxChange", "mailboxRead"].includes(entry.name) ? CALENDAR_TIMEOUT_MS : API_TIMEOUT_MS);
+        t.mock.timers.tick(entry.name === "takeOut" ? TAKE_OUT_TIMEOUT_MS : ["checkNotes", "bringIn", "buildingDo", "buildingPages", "workDo"].includes(entry.name) ? BRING_IN_TIMEOUT_MS : ["workHold", "buildingKey", "buildingCode", "buildingThere", "calendarAdd", "calendarRead", "mailboxAdd", "mailboxChange", "mailboxRead"].includes(entry.name) ? CALENDAR_TIMEOUT_MS : API_TIMEOUT_MS);
         await rejection;
         assert.equal(calls, before + 1, entry.name);
       }

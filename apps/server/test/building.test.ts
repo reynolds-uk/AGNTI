@@ -373,3 +373,20 @@ test("one on a branch does not go over code that has changed since", async () =>
     assert.deepEqual(k.host.files("main"), now);
   } finally { await k.close(); }
 });
+
+test("the projects that the key's owner may change are listed, without those that are here already", async () => {
+  const k = await kit();
+  try {
+    k.host.box.others = ["sam/site", "Sam/tools"];
+    const without = await k.call("GET", "/api/building/there");
+    assert.equal(without.status, 409);
+    assert.match(without.body.error, /^AGNTI has no key for .+ yet\. Put one in first\.$/);
+    await k.call("PUT", "/api/building/key", { key: KEY });
+    const there = async () => (await k.call("GET", "/api/building/there")).body.there.map((r: any) => r.repo);
+    assert.deepEqual(await there(), [REPO, "sam/site", "Sam/tools"], "not an old one that is closed, nor one that is only read");
+    await k.call("PUT", `/api/building/code/${k.project}`, { repo: REPO });
+    assert.deepEqual(await there(), ["sam/site", "Sam/tools"]);
+    k.host.box.keyEnded = true;
+    assert.match((await k.call("GET", "/api/building/there")).body.error, /refused the key/);
+  } finally { await k.close(); }
+});

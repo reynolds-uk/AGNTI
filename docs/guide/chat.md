@@ -38,7 +38,7 @@ What was looked up, and what was said after it in answers that were shown it, is
 
 Press **Code** under the box, and ask how something in one of your products works, where it is, or what a change would touch. "What happens after somebody pays?" "Why is the first page slow?"
 
-- **The first time,** say where the project's code is on GitHub, and put in a key. [Build software](building.md#before-the-first-one) says how the key is made. You can also add code on Work, behind the three dots, under **Your code and its key**.
+- **The first time,** say where the project's code is on GitHub, and put in a key. [Build software](building.md#before-the-first-one) says how the key is made. With the key in, you can [tick several projects at once](building.md#add-several-projects-at-once), here or on Work.
 - **It looks in the newest code there,** in a copy that goes away afterwards. It changes nothing.
 - **Over the box** stands who is shown the code, and whether your notes on that project go along. They do when that AI [may read your notes](privacy.md). Your mail doesn't.
 - **The answer names the files,** with the line, for whoever works on them.

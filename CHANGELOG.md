@@ -17,6 +17,7 @@ The first release.
 - **Standing jobs:** set one in plain words, once or on repeat, or have a good answer asked again regularly, and what it writes waits for you.
 - **Build software:** an AI from your plan, or a free program with a model of your own, makes the change on a copy, your own checks run on it, and you put it in or throw it away. Begin in Chat, and press what was agreed into the request. The first change to a project goes on a branch.
 - **Ask about your code** in Chat: how something works, or what a change would touch. An AI from your plan looks in a copy of the project and answers in plain words.
+- **All your projects' code in one go:** the key you gave shows them in a list, and you tick the ones that AGNTI may work on.
 - **Several things at once:** up to three answers in Chat, and changes to different projects side by side. A big change can go on by itself after a limit.
 - **Your calendar and your mail,** for reading only. From a mail to a draft of the answer, and from an event to what you need for it.
 - **Record a meeting:** AGNTI writes down what is said on your own computer, finds what was decided and who promised what, and keeps what you choose. A voice memo can be brought in as well.

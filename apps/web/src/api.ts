@@ -20,6 +20,8 @@ import type { RecordingView } from "../../../packages/shared/src/recording.ts";
 import { parseWork } from "../../../packages/shared/src/work-item.ts";
 import type { WorkDo, WorkView } from "../../../packages/shared/src/work-item.ts";
 import { parseBuilding, parseChange, parsePages } from "./building-model.ts";
+import { parseThere } from "./code-there-model.ts";
+import type { There } from "./code-there-model.ts";
 import type { BuildingView, PageView, WholeChange } from "./building-model.ts";
 import { parseBrief } from "./project-brief-model.ts";
 import type { BriefView } from "./project-brief-model.ts";
@@ -520,6 +522,7 @@ const isAway = (value: unknown): value is { away: boolean } => typeof value === 
 const isNotices = (value: unknown): value is Record<string, unknown> => parseNotices(value) !== null;
 const isStanding = (value: unknown): value is Record<string, unknown> => parseStanding(value) !== null;
 const isBuilding = (value: unknown): value is Record<string, unknown> => parseBuilding(value) !== null;
+const isThere = (value: unknown): value is Record<string, unknown> => parseThere(value) !== null;
 const isPages = (value: unknown): value is Record<string, unknown> => parsePages(value) !== null;
 const isChange = (value: unknown): value is Record<string, unknown> => parseChange(value) !== null;
 
@@ -537,6 +540,8 @@ export const api = {
   buildingKey: async (key: string): Promise<BuildingView> => parseBuilding(await call("PUT", "/api/building/key", { key }, isBuilding, CALENDAR_TIMEOUT_MS))!,
   buildingKeyAway: async (): Promise<BuildingView> => parseBuilding(await call("DELETE", "/api/building/key", {}, isBuilding))!,
   buildingCode: async (projectId: number | "new", body: { repo: string; branch: string | null; checks: string[] | null }): Promise<BuildingView> => parseBuilding(await call("PUT", `/api/building/code/${projectId}`, body, isBuilding, CALENDAR_TIMEOUT_MS))!,
+  /** What the owner could work on and has no place here yet. */
+  buildingThere: async (): Promise<There[]> => parseThere(await call("GET", "/api/building/there", undefined, isThere, CALENDAR_TIMEOUT_MS))!,
   buildingCodeAway: async (projectId: number): Promise<BuildingView> => parseBuilding(await call("DELETE", `/api/building/code/${projectId}`, {}, isBuilding))!,
   buildingOne: async (id: string): Promise<WholeChange> => parseChange(await call("GET", `/api/building/${encodeURIComponent(id)}`, undefined, isChange))!,
   buildingDo: async (id: string, what: "stop" | "pause" | "go" | "again" | "more" | "put-in" | "branch" | "throw-away", more: { words?: string; ai?: string } = {}): Promise<WholeChange> => parseChange(await call("POST", `/api/building/${encodeURIComponent(id)}/${what}`, more, isChange, BRING_IN_TIMEOUT_MS))!,
