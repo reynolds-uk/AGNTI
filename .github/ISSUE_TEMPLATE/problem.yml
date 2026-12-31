@@ -1,0 +1,30 @@
+name: Something does not work
+description: Say what happened, so that it can be found and mended.
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Everything here is public.** Leave out notes, keys, addresses and names.
+        For a security problem, use the Security tab and not this form.
+  - type: textarea
+    id: did
+    attributes:
+      label: What did you do?
+    validations:
+      required: true
+  - type: textarea
+    id: saw
+    attributes:
+      label: What did you see?
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What did you expect?
+  - type: textarea
+    id: doctor
+    attributes:
+      label: What does "npm run doctor" print?
+      description: Run it in AGNTI's folder. Read it before you paste it.
+      render: text

@@ -3,7 +3,7 @@ import { clock, theDay } from "./dates.ts";
 
 export type PlanLeft = { left: number; window: string | null; resets: string | null } | { until: string | null };
 export interface Plans {
-  routes: { on: boolean; reached: boolean; installed: boolean; installing: boolean; wrong: string | null; at: string | null };
+  routes: { on: boolean; reached: boolean; installed: boolean; installing: boolean; /** It comes with the first plan that is connected. */ waits: boolean; wrong: string | null; at: string | null };
   /** The AIs it can tell for today. */
   tells: string[]; keep: number; keeps: number[]; takeOver: boolean; left: Record<string, PlanLeft>;
 }
@@ -18,7 +18,7 @@ export function readPlans(v: unknown): Plans | null {
   const left: Plans["left"] = {};
   for (const [id, l] of Object.entries(v.left)) if (isObj(l)) left[id] = typeof l.left === "number" ? { left: l.left, window: text(l.window), resets: day(l.resets) } : { until: day(l.until) };
   return {
-    routes: { on: r.on === true, reached: r.reached === true, installed: r.installed === true, installing: r.installing === true, wrong: text(r.wrong), at: day(r.at) },
+    routes: { on: r.on === true, reached: r.reached === true, installed: r.installed === true, installing: r.installing === true, waits: r.waits === true, wrong: text(r.wrong), at: day(r.at) },
     tells: Array.isArray(v.tells) ? v.tells.filter((n): n is string => typeof n === "string") : [], keep: v.keep, keeps: v.keeps.filter((n): n is number => typeof n === "number"), takeOver: v.takeOver === true, left,
   };
 }
@@ -38,6 +38,10 @@ export const ROUTES_GIVES = [
 ];
 export const ROUTES_WITHOUT = "Without it AGNTI works as it does now, and learns of a limit when it meets one.";
 export const ROUTES_INSTALL = "It is not on AGNTI's computer yet. AGNTI fetches it from routes.sh, and it goes in a folder of its own. It is not put into your AIs.";
+/** Said on the first set-up, before anything is fetched. */
+export const routesComes = (names: readonly string[]): string => `With ${names.length === 0 ? "your first plan" : names.length === 1 ? names[0] : `${names.slice(0, -1).join(", ")} or ${names.at(-1)}`} comes Routes, a free program from routes.sh. It sees how much of your plan is left, so that jobs stop while there is still some for you.`;
+export const ROUTES_LEFT_OUT = "Routes is left out. AGNTI learns of a limit when it meets one.";
+export const ROUTES_LEAVE = "Leave it out", ROUTES_TAKE = "Use Routes";
 export const ROUTES_AWAY = "The program that would ask Routes could not be reached. It runs beside AGNTI on its computer.";
 export const KEEP_TITLE = "What you keep for yourself";
 export const KEEP_WHAT = "Standing jobs and new summaries wait when less than this is left of a plan. What you ask is never held back.";
@@ -61,7 +65,8 @@ export function leftWords(l: PlanLeft, now = new Date()): string {
 }
 export function routesLine(p: Plans, now = new Date()): string {
   if (p.routes.installing) return "Routes is being put in";
-  if (!p.routes.on) return "With Routes, a free program";
+  if (!p.routes.on) return "Routes is left out";
+  if (p.routes.waits) return "Comes with your first plan";
   if (!p.routes.reached || !p.routes.installed) return "Routes could not be asked";
   return p.routes.at === null ? "Routes gave no answer yet" : `Routes looked ${whenWords(p.routes.at, now)}. You keep ${p.keep === 0 ? "nothing back" : `${p.keep}%`}`;
 }

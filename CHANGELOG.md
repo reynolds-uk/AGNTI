@@ -13,7 +13,7 @@ The first release.
 - **Tell it something in Chat,** such as "The landlord said yes", and one press keeps it in the project it names.
 - **Notes, decisions and promises,** with search and every earlier version. Bring in files, or what another AI knows about you.
 - **What each plan gives and forbids,** from the companies' own pages by way of Routes, kept up to date.
-- **When a plan runs low:** add Routes, a free program, to see what is left of a plan and to keep some of it for yourself. Another AI you allowed can do a standing job whose AI is at its limit.
+- **When a plan runs low:** Routes, a free program, comes with your first plan. You see what is left, and keep some of it for yourself. You can leave it out. Another AI you allowed can do a standing job whose AI is at its limit.
 - **Standing jobs:** set one in plain words, once or on repeat, or have a good answer asked again regularly, and what it writes waits for you.
 - **Build software:** an AI from your plan, or a free program with a model of your own, makes the change on a copy, your own checks run on it, and you put it in or throw it away. Begin in Chat, and press what was agreed into the request. The first change to a project goes on a branch.
 - **Your calendar and your mail,** for reading only. From a mail to a draft of the answer, and from an event to what you need for it.

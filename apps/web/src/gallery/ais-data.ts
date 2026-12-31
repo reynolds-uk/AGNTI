@@ -41,7 +41,7 @@ export const USE: UseView = {
   jobs: [{ id: 1, title: "What changed at the three cafes", chatId: "c1", took: 31, unread: 0 }, { id: 2, title: "News about bakeries", chatId: "c2", took: 9, unread: 3 }],
 };
 
-export const PLANS: Plans = { routes: { on: false, reached: true, installed: false, installing: false, wrong: null, at: null }, tells: ["Northlight", "Harbour"], keep: 20, keeps: [0, 10, 20, 30, 50], takeOver: false, left: {} };
+export const PLANS: Plans = { routes: { on: false, reached: true, installed: false, installing: false, waits: false, wrong: null, at: null }, tells: ["Northlight", "Harbour"], keep: 20, keeps: [0, 10, 20, 30, 50], takeOver: false, left: {} };
 export const PLANS_ON: Plans = { ...PLANS, takeOver: true, routes: { ...PLANS.routes, on: true, installed: true, at: today(9, 0) }, left: { "tool:northlight": { left: 0.58, window: "week", resets: today(23, 0) } } };
 
 export const MANY: Ais = { chat: "tool:northlight", door: "open", damaged: false, companies: COMPANIES, ais: [LOCAL, NORTHLIGHT, HARBOUR, BEACON, QUARRY, HERON, SALTMARSH] };
@@ -84,6 +84,7 @@ export const states: AisState[] = [
   { surface: "Your AIs", state: "At its limit", replies: with_(one({ resting: { since: today(9, 0), until: today(23, 0) } }, NORTHLIGHT), { "GET /api/use": ok({ ...USE, ais: USE.ais.map((a, i) => (i === 0 ? { ...a, rest: { since: today(9, 0), until: today(23, 0) } } : a)) }) }) },
   { surface: "Your AIs", state: "What is left of a plan, with Routes", replies: with_(MANY, { "GET /api/plans": ok(PLANS_ON) }) },
   { surface: "Your AIs", state: "Routes, not used yet", plans: "routes", replies: with_(MANY) },
+  { surface: "Your AIs", state: "Routes, coming with the first plan", plans: "routes", replies: with_(MANY, { "GET /api/plans": ok({ ...PLANS, routes: { ...PLANS.routes, on: true, waits: true } }) }) },
   { surface: "Your AIs", state: "Routes, being put in", plans: "routes", replies: with_(MANY, { "GET /api/plans": ok({ ...PLANS, routes: { ...PLANS.routes, on: true, installing: true } }) }) },
   { surface: "Your AIs", state: "Routes, in use", plans: "routes", replies: with_(MANY, { "GET /api/plans": ok(PLANS_ON) }) },
   { surface: "Your AIs", state: "Another AI may take over", plans: "take-over", replies: with_(MANY, { "GET /api/plans": ok(PLANS_ON) }) },

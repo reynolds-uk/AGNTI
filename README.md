@@ -124,7 +124,7 @@ Plain software chooses what goes with a question, and it numbers each note, so a
 | Your mail: who waits, and a few mails you ask about | Yes | Only a mailbox you switched on for that | No |
 | Notes marked confidential | No | No | No |
 
-AGNTI sends no usage data. The record is one [SQLite](https://sqlite.org) file, the server has no packages of its own to install, and one command writes everything out as Markdown.
+AGNTI sends no usage data. When you connect ChatGPT or Claude it also fetches [Routes](https://routes.sh), a free program by the same maker that sees how much of your plan is left. You can leave it out. The record is one [SQLite](https://sqlite.org) file, the server has no packages of its own to install, and one command writes everything out as Markdown.
 
 ## What works today
 
@@ -163,9 +163,9 @@ The [guide](docs/guide/README.md) is short and in plain words. The same pages ar
 
 ## Taking part
 
-Questions, faults and ideas are welcome as [issues](https://github.com/reynolds-uk/AGNTI/issues). Please open one before a large change. For a security problem, follow the [security policy](docs/SECURITY.md) and do not open an issue.
+Questions, faults and ideas are welcome as [issues](https://github.com/reynolds-uk/AGNTI/issues). Please open one before a large change. [Helping with AGNTI](CONTRIBUTING.md) has the rest. For a security problem, follow the [security policy](docs/SECURITY.md) and do not open an issue.
 
-`npm test` runs the tests of the app in about five minutes, and `npm run test:tools` those of `setup` and the other tools in about three. Run them as an ordinary user, because some tests of file permissions fail for root. `npm run check` looks for secrets and personal details in every tracked file.
+`npm test` runs the tests of the app in about five minutes, and `node --test --test-timeout=300000 "tools/*.test.mjs"` those of `setup` and the other tools in about three. Run them as an ordinary user, because some tests of file permissions fail for root. `npm run check` looks for secrets and personal details in every tracked file.
 
 ## Licence and credits
 

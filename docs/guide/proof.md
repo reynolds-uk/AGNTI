@@ -41,9 +41,9 @@ When something takes most, comes to nothing too often or isn't read, the page sa
 
 ## See what is left, with Routes
 
-AGNTI does not need this. Without it, it learns that a plan is used up when the company says so.
+[Routes](https://routes.sh) is a free, open program of its own, by the maker of AGNTI. It asks the programs of the plans you are signed in to how much is left, and uses up none of a plan. Today it can tell for ChatGPT and Claude.
 
-[Routes](https://routes.sh) is a free, open program of its own. It asks the programs of the plans you are signed in to how much is left, and uses up none of a plan. Today it can tell for ChatGPT and Claude. To use it, open **Your AIs**, **See what is left**, and press **Use Routes**. If it is not on AGNTI's computer yet, AGNTI fetches it from routes.sh.
+**It comes with your first plan.** When you connect ChatGPT or Claude, AGNTI fetches Routes from routes.sh. The page where you connect them says so first, with **Leave it out** beside it. You can also stop using it later, under **Your AIs**, **See what is left**. AGNTI works without it: it then learns that a plan is used up when the company says so.
 
 - **What is left stands beside each plan**, with the time it starts again.
 - **You keep some for yourself.** Standing jobs and summaries wait when less than a fifth of a plan is left. Choose from nothing to half. What you ask yourself is never held back.

@@ -1,5 +1,5 @@
 // What is left of each plan, and what happens when one runs out. Without Routes, AGNTI learns of a limit when it meets it.
-// With Routes (routes.sh), which the owner may turn on, it knows beforehand: what is left stands beside each plan, and what
+// With Routes (routes.sh), which comes with the first plan unless the owner leaves it out, it knows beforehand: what is left stands beside each plan, and what
 // AGNTI does by itself stops while there is still something left for the owner. Such a fact holds AGNTI back.
 // Whether another AI, one that is allowed the same, may then do the work is the owner's own choice, and it takes no Routes.
 import { join } from "node:path";
@@ -19,11 +19,11 @@ const HOUR = 3_600_000;
 /** It is looked at again by then, whatever was said: a plan can be made larger, or its window started afresh. */
 const LONGEST = 12 * HOUR;
 
-interface Kept { version: 1; routes: boolean; keep: number; takeOver: boolean }
+interface Kept { version: 1; routes: boolean; /** The owner said yes or no to Routes. Until then it is on. */ chose: boolean; /** AGNTI got it by itself, or tried to. That is done once. */ fetched: boolean; keep: number; takeOver: boolean }
 export interface PlanLeft { left: number; window: string | null; resets: string | null }
 export interface PlansView {
-  /** Whether the owner turned it on, and how it stands here. `reached` is false when the program that would run it can't be asked. */
-  routes: { on: boolean; reached: boolean; installed: boolean; installing: boolean; wrong: string | null; at: string | null };
+  /** Whether it is on, and how it stands here. `waits` is true while it comes with the first plan that is connected. `reached` is false when the program that would run it can't be asked. */
+  routes: { on: boolean; reached: boolean; installed: boolean; installing: boolean; waits: boolean; wrong: string | null; at: string | null };
   /** The AIs it can tell for today. */
   tells: readonly string[];
   keep: number; keeps: readonly number[]; takeOver: boolean;
@@ -37,30 +37,49 @@ export class PlansNow {
   private readonly file: string;
   private readonly door: Pick<DoorClient, "routes" | "installRoutes">;
   private readonly now: () => Date;
-  private kept: Kept = { version: 1, routes: false, keep: FIRST_KEEP, takeOver: false };
+  private readonly uses: () => boolean;
+  private beginning: Promise<void> | null = null;
+  private kept: Kept = { version: 1, routes: true, chose: false, fetched: false, keep: FIRST_KEEP, takeOver: false };
   private here: RoutesHere | null = null;
   /** When it was last asked, whatever came of it. */
   private askedAt = 0;
   private asking: Promise<void> | null = null;
 
-  constructor(dataDir: string, door: Pick<DoorClient, "routes" | "installRoutes">, now: () => Date) {
+  constructor(dataDir: string, door: Pick<DoorClient, "routes" | "installRoutes">, now: () => Date, /** Whether a plan that Routes knows is connected. */ uses: () => boolean = () => false) {
     this.file = join(dataDir, "ais", "plans.json");
     this.door = door;
     this.now = now;
+    this.uses = uses;
     try {
       const v: unknown = JSON.parse(readPrivate(this.file, 4096));
-      if (isObj(v) && v.version === 1) this.kept = { version: 1, routes: v.routes === true, keep: KEEPS.includes(v.keep as 20) ? v.keep as number : FIRST_KEEP, takeOver: v.takeOver === true };
+      if (isObj(v) && v.version === 1) this.kept = { version: 1, routes: v.chose === true ? v.routes === true : true, chose: v.chose === true, fetched: v.fetched === true, keep: KEEPS.includes(v.keep as 20) ? v.keep as number : FIRST_KEEP, takeOver: v.takeOver === true };
     } catch { /* not there yet, or not readable: then nothing more is done than before */ }
   }
 
   get takeOver(): boolean { return this.kept.takeOver; }
 
   set(o: { routes?: boolean; keep?: number; takeOver?: boolean }): void {
-    const next = { ...this.kept, ...o };
+    const next = { ...this.kept, ...o, ...(o.routes === undefined ? {} : { chose: true }) };
     writePrivate(this.file, `${JSON.stringify(next)}\n`);
     if (!next.routes) this.here = null;
     if (next.routes !== this.kept.routes) this.askedAt = 0;
     this.kept = next;
+  }
+
+  /**
+   * Gets Routes when the first plan it knows is connected, unless the owner left it out. The first set-up says so beforehand.
+   * It is tried once: if that fails, Your AIs says why, and it takes a press. Never fails itself.
+   */
+  begin(): Promise<void> {
+    if (!this.kept.routes || this.kept.fetched || !this.uses()) return Promise.resolve();
+    return this.beginning ??= (async () => {
+      const here = await this.door.routes(false).catch(() => null);
+      // Not reached: nothing was tried, so it is looked at again. And the owner may have left it out just now.
+      if (here === null || here.installing || !this.kept.routes) return;
+      if (!here.installed && await this.install() !== null) return;
+      this.kept = { ...this.kept, fetched: true };
+      writePrivate(this.file, `${JSON.stringify(this.kept)}\n`);
+    })().catch(() => { /* It is looked at again. */ }).finally(() => { this.beginning = null; });
   }
 
   /** Asks Routes, when it is on and was not asked just now. Never fails: without an answer AGNTI goes on as if it were not there. */
@@ -100,6 +119,7 @@ export class PlansNow {
   first(): string | null { const first = this.said()?.first ?? null; return Object.keys(STANDS).find((id) => STANDS[id]![0] === first) ?? null; }
 
   async view(): Promise<PlansView> {
+    await this.begin();
     if (this.kept.routes) await this.fresh();
     // Only whether it is there: that starts nothing.
     const here = this.kept.routes && this.here !== null && !this.here.installing ? this.here : await this.door.routes(false).catch(() => null);
@@ -111,12 +131,12 @@ export class PlansNow {
       else if (p.left !== null && (p.resets === null || this.ahead(p.resets) !== null)) left[id] = { left: p.left, window: p.window, resets: p.resets };
     }
     return {
-      routes: { on: this.kept.routes, reached: here !== null, installed: here?.installed === true, installing: here?.installing === true, wrong: here?.installWrong ?? null, at: this.kept.routes ? this.here?.now?.at ?? null : null },
+      routes: { on: this.kept.routes, reached: here !== null, installed: here?.installed === true, installing: here?.installing === true, waits: this.kept.routes && !this.kept.fetched && here?.installed !== true, wrong: here?.installWrong ?? null, at: this.kept.routes ? this.here?.now?.at ?? null : null },
       tells: TELLS, keep: this.kept.keep, keeps: KEEPS, takeOver: this.kept.takeOver, left,
     };
   }
 
-  /** Puts Routes on this computer, with its own installer, because the owner pressed for it. Once it is there it is asked. */
+  /** Puts Routes on this computer, with its own installer. Once it is there it is asked. */
   async install(): Promise<string | null> {
     this.askedAt = 0;
     const did = await this.door.installRoutes().catch(() => ({ ok: false as const }));

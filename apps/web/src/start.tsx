@@ -1,5 +1,6 @@
 // The first set-up, a page of its own: one thing at a time, each of which can be left for later. Everything here can be changed
 // afterwards where it lives, and nothing is asked twice: what is done already is shown as done.
+import { RoutesComes } from "./plans.tsx";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { CalendarDays, ChevronRight, FileUp, Mail, MessageSquare, Repeat, Smartphone } from "lucide-react";
@@ -78,6 +79,7 @@ export function StartPage({ onLeave, first = "who" }: { /** Goes to Today, or to
     who: () => (
       <>
         <StepWords title="Connect your AIs">Connect as many as you like. One of them answers you, and you can switch whenever you want. A plan you already pay for costs nothing more here.</StepWords>
+        {ais !== null && ais.door === "open" && <div className="mt-3"><RoutesComes stamp={`${ais.chat} ${ais.ais.map((a) => a.state).join()}`} /></div>}
         <div className="mt-8">
           {ais === null ? (error !== null ? <ErrorState title="Couldn't load your AIs" reason={error} onRetry={changed} /> : (
             <>

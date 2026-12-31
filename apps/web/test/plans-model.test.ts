@@ -1,7 +1,7 @@
 // What is left of a plan, in words, and what is made of an answer that is not whole.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { leftWords, readPlans, routesLine, tellsWords } from "../src/plans-model.ts";
+import { leftWords, readPlans, routesComes, routesLine, tellsWords } from "../src/plans-model.ts";
 import { PLANS, PLANS_ON } from "../src/gallery/ais-data.ts";
 
 const now = new Date(2026, 11, 31, 10);
@@ -18,13 +18,15 @@ test("what is left is said with the time it starts again", () => {
 });
 
 test("the row says how Routes stands, in every state", () => {
-  assert.equal(routesLine(PLANS, now), "With Routes, a free program");
+  assert.equal(routesLine(PLANS, now), "Routes is left out");
+  assert.equal(routesLine({ ...PLANS, routes: { ...PLANS.routes, on: true, waits: true } }, now), "Comes with your first plan");
   assert.equal(routesLine({ ...PLANS_ON, routes: { ...PLANS_ON.routes, at: at(31, 9) } }, now), "Routes looked at 09:00. You keep 20%");
   assert.equal(routesLine({ ...PLANS_ON, routes: { ...PLANS_ON.routes, installing: true } }, now), "Routes is being put in");
   assert.equal(routesLine({ ...PLANS_ON, routes: { ...PLANS_ON.routes, reached: false } }, now), "Routes could not be asked");
   assert.equal(routesLine({ ...PLANS_ON, routes: { ...PLANS_ON.routes, at: null } }, now), "Routes gave no answer yet");
   assert.equal(tellsWords(["A", "B"]), " Today it can tell for A and B.");
   assert.equal(tellsWords([]), "");
+  assert.match(routesComes(["A", "B"]), /^With A or B comes Routes, a free program from routes\.sh\./);
 });
 
 test("an answer that is not whole is not guessed at", () => {

@@ -33,7 +33,7 @@ jobs:
       - name: Tests
         run: npm test
       - name: Tests of setup and the other tools
-        run: npm run test:tools
+        run: node --test --test-timeout=300000 "tools/*.test.mjs"
       - name: Build
         run: npm run build
       - name: Type-check the web app

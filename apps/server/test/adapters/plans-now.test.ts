@@ -14,17 +14,19 @@ const worker = (over: Record<string, unknown> = {}): Record<string, unknown> => 
 const answer = (at: Date, workers: unknown[], more: Record<string, unknown> = {}) => ({ routes_now: 1, at: at.toISOString(), answer: "", job: {}, anyone: true, workers, note: "", ...more });
 const GPT = { id: "tool:chatgpt", name: "ChatGPT", outside: true };
 
-function kit() {
+function kit(uses = false) {
+  const box0 = { uses };
   const dir = mkdtempSync(join(tmpdir(), "agnti-plans-"));
   const box = { now: new Date(2026, 11, 31, 10), asked: [] as boolean[], here: null as RoutesHere | null, installs: 0 };
   const door = { routes: async (ask: boolean) => { box.asked.push(ask); return box.here === null ? null : ask ? box.here : { ...box.here, now: null }; }, installRoutes: async () => { box.installs++; return { ok: true as const }; } };
-  const plans = new PlansNow(dir, door, () => box.now);
+  const plans = new PlansNow(dir, door, () => box.now, () => box0.uses);
   const says = (workers: unknown[], more = {}): void => { box.here = { installed: true, installing: false, installWrong: null, now: readRoutes(answer(box.now, workers, more)) }; };
-  return { dir, box, door, plans, says };
+  return { dir, box, door, plans, says, connect: () => { box0.uses = true; } };
 }
 
 test("without Routes nothing is asked, and no AI is held back by it", async () => {
-  const k = kit();
+  const k = kit(true);
+  k.plans.set({ routes: false });
   k.says([worker({ left: 0.01, company_says: "no", can: "no" })]);
   await k.plans.fresh();
   assert.deepEqual(k.box.asked, []);
@@ -155,4 +157,46 @@ test("an answer that is not Routes' own, or that holds something odd, is cut dow
     { program: "codex", plan: "openai-chatgpt", left: 0.5, window: null, resets: null, says: null, until: null },
   ]);
   assert.equal(r.first, null);
+});
+
+test("it comes with the first plan it knows, once, and without a press", async () => {
+  const k = kit();
+  k.box.here = { installed: false, installing: false, installWrong: null, now: null };
+  const before = (await k.plans.view()).routes;
+  assert.deepEqual([before.on, before.waits, k.box.installs], [true, true, 0], "nothing is fetched while no such plan is connected");
+  k.connect();
+  await Promise.all([k.plans.begin(), k.plans.begin()]);
+  assert.equal(k.box.installs, 1);
+  await k.plans.view();
+  await new PlansNow(k.dir, k.door, () => k.box.now, () => true).begin();
+  assert.equal(k.box.installs, 1, "one that failed, or was taken away by hand, is not fetched again by itself");
+  assert.equal((await k.plans.view()).routes.waits, false);
+});
+
+test("whoever left it out never gets it, also after a new start, and it can be turned on again", async () => {
+  const k = kit(true);
+  k.box.here = { installed: false, installing: false, installWrong: null, now: null };
+  k.plans.set({ routes: false });
+  await k.plans.view();
+  const again = new PlansNow(k.dir, k.door, () => k.box.now, () => true);
+  await again.begin();
+  await again.fresh();
+  assert.deepEqual([k.box.installs, (await again.view()).routes.on, k.box.asked.includes(true)], [0, false, false]);
+  again.set({ keep: 30 });
+  assert.equal((await new PlansNow(k.dir, k.door, () => k.box.now, () => true).view()).routes.on, false, "another setting does not turn it on");
+  again.set({ routes: true });
+  await again.begin();
+  assert.equal(k.box.installs, 1);
+});
+
+test("where Routes is here already nothing is fetched, and a part that cannot be reached is asked again", async () => {
+  const k = kit(true);
+  await k.plans.begin();
+  assert.equal(k.box.installs, 0);
+  k.says([worker()]);
+  await k.plans.begin();
+  assert.equal(k.box.installs, 0);
+  k.box.here = { installed: false, installing: false, installWrong: null, now: null };
+  await k.plans.begin();
+  assert.equal(k.box.installs, 0, "it was here, and was taken away: that is the owner's");
 });

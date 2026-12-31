@@ -140,6 +140,7 @@ import { ProofBook } from "../ais/proof.ts";
 import { CompareBook, compareRoute } from "../ais/compare.ts";
 import { useRoute } from "../ais/use-routes.ts";
 import { PlansNow, plansRoute } from "../ais/plans-now.ts";
+import { TELL_IDS } from "../ais/adapters/routes-names.ts";
 import { createMcpMeter, mcpSettings, originAllowed, tokenMatches } from "../mcp/gate.ts";
 import { handleMcp } from "../mcp/protocol.ts";
 import { AiStore, LOCAL_ID } from "../ais/store.ts";
@@ -380,7 +381,7 @@ export function startServer(opts: ServerOptions): Promise<Running> {
       choose: (model) => { clearModelListCache(); settingsStore.set("AGNTI_MODEL", model); console.log("setting changed: AGNTI_MODEL"); refreshChat(); },
     }),
   };
-  const plans = new PlansNow(dataDir, aiDeps.door, () => new Date(now()));
+  const plans = new PlansNow(dataDir, aiDeps.door, () => new Date(now()), () => connected(aiStore.get(), namedAi).some((a) => TELL_IDS.includes(a.id)));
   use.plan = (ai) => plans.may(ai);
   const calendars = new CalendarStore(dataDir);
   if (calendars.damaged) console.error("the list of calendars cannot be read: calendars/calendars.json in the data folder");
@@ -1166,6 +1167,8 @@ export function startServer(opts: ServerOptions): Promise<Running> {
         const body = await readJson(req);
         return onlyKeys(body, keys) ?? body;
       });
+      // A plan may have been connected just now.
+      if (method !== "GET" && answer !== null && answer.status < 300) void plans.begin();
       return answer === null ? send(res, 404, { error: "not found" }) : send(res, answer.status, answer.body);
     }
 
@@ -2068,7 +2071,7 @@ export function startServer(opts: ServerOptions): Promise<Running> {
       calendarReader.tick();
       calendarTimer = setInterval(safely("The calendars could not be looked at", () => calendarReader.tick()), opts.scheduleEveryMs ?? 60_000);
       calendarTimer.unref();
-      if (opts.lookAhead === true && aiDeps.door.setUp) void aiDeps.door.look();
+      if (opts.lookAhead === true && aiDeps.door.setUp) void aiDeps.door.look().then(() => plans.begin());
       if (opts.factsFrom !== undefined) {
         const look = (): void => { void facts.refresh(fetch, opts.factsFrom).then((newer) => { if (newer) console.log(`newer facts about the companies' plans: ${facts.built}`); }); };
         look();

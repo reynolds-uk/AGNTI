@@ -1,6 +1,6 @@
 // Routes (routes.sh) beside the companies' tools. It is an open program that knows what is left of each plan, because it asks
 // the companies' own programs, and it uses up none of a plan in doing so. The door asks it one question and passes on
-// the answer, which AGNTI cuts down to the numbers. It is there only when the owner put it there or pressed for it, and it is never put into the owner's AIs from here.
+// the answer, which AGNTI cuts down to the numbers. AGNTI gets it with the first plan, unless the owner leaves it out, and it is never put into the owner's AIs from here.
 import { realpathSync } from "node:fs";
 import { dirname } from "node:path";
 import { readRoutes } from "../../../shared/src/routes-now.ts";
