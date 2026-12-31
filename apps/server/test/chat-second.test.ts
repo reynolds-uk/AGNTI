@@ -50,7 +50,9 @@ function kit() {
     const lines = text.trim().split("\n").filter((l) => l !== "").map((l) => JSON.parse(l) as Line);
     return { status, error: String(lines[0]?.error ?? ""), changed: lines[0]?.changed === true, lines };
   };
-  const ask = async (question: string, more: Record<string, unknown> = {}): Promise<number> => (await post({ question, ...more })).lines.find((l) => l.type === "turn")!.id;
+  // A question is known by the moment it was asked. A person never asks two in one millisecond, and a fast computer does.
+  const later = async (): Promise<void> => { const t = Date.now(); while (Date.now() === t) await new Promise((ok) => setImmediate(ok)); };
+  const ask = async (question: string, more: Record<string, unknown> = {}): Promise<number> => { await later(); return (await post({ question, ...more })).lines.find((l) => l.type === "turn")!.id; };
   const note = (text: string, projectId: number | null = null) => store.save({ kind: "note", text, origin: "said", sourceId: src, projectId }).id;
   const turns = (id = "c1") => keptFor(chat, store).turns(id);
   const screen = async (id = "c1") => ((await chatRoute({ store, chat }, "GET", `/api/chats/${id}`, new URLSearchParams(), async () => ({})))!.body as { turns: any[] }).turns;
