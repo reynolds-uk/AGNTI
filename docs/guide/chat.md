@@ -60,6 +60,7 @@ Under an answer, press **More** and **Ask this again regularly**. Under the newe
 ## Keep
 
 - **What you say:** choose **Note**, **Decision**, **Fact** or **Promise** under the box, and press **Keep**.
+- **What you told it:** when you say something and ask nothing, such as "The landlord said yes", press **Keep what you said** under the answer. It goes to the project it names.
 - **What an AI said:** press **Keep as a note**, the notebook under the answer. Cut the words to what matters, and save.
 
 More in [Notes, decisions and promises](notes.md).

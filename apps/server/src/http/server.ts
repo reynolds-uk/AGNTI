@@ -690,8 +690,11 @@ export function startServer(opts: ServerOptions): Promise<Running> {
   const allowed = new Set(origins);
   const firstOrigin = origins[0];
   const rpId = opts.rpId ?? (firstOrigin ? new URL(firstOrigin).hostname : "localhost");
-  const passkeyDeps: PasskeyDeps = { challenges, passkeys, approvals, jobs, rpId, origins };
-  const passkeySignIn = new PasskeySignIn({ passkeys, rpId, origins });
+  // Where no address was set, AGNTI is opened on this computer itself, and Touch ID works there by the name localhost. A browser
+  // takes no address of numbers for it. The port is known once it listens, so this one is added there.
+  const passkeyOrigins = [...origins];
+  const passkeyDeps: PasskeyDeps = { challenges, passkeys, approvals, jobs, rpId, origins: passkeyOrigins };
+  const passkeySignIn = new PasskeySignIn({ passkeys, rpId, origins: passkeyOrigins });
 
   // A request that changes something must come from this app: same origin, and the app's own header.
   const sameOrigin = (req: IncomingMessage): boolean => {
@@ -2077,6 +2080,7 @@ export function startServer(opts: ServerOptions): Promise<Running> {
       if (opts.link) startLink(opts.link);
       const a = server.address();
       const port = typeof a === "object" && a ? a.port : opts.port;
+      if (origins.length === 0 && rpId === "localhost" && (opts.host === undefined || opts.host === "127.0.0.1" || opts.host === "localhost")) passkeyOrigins.push(`http://localhost:${port}`);
       ok({
         server, store, requestCounts, url: `http://${opts.host ?? "127.0.0.1"}:${port}`,
         expireNow,

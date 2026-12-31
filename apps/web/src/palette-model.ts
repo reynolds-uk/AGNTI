@@ -245,7 +245,7 @@ export const PALETTE_COMMANDS: readonly PaletteCommand[] = [
   {
     id: "gallery",
     label: "Gallery",
-    detail: "Every screen's states",
+    detail: "For developers: every state of every screen",
     keywords: ["gallery", "design", "screens", "states", "components", "showcase", "preview"],
     action: { type: "gallery" },
   },

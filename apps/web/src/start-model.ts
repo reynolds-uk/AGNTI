@@ -14,9 +14,12 @@ export function startSteps(chosen: Pick<Ai, "kind"> | null): StartStep[] {
 }
 export const chosenAi = (ais: Ais | null): Ai | null => { const ai = ais?.ais.find((a) => a.id === ais.chat) ?? null; return ai !== null && aiUsable(ai) ? ai : null; };
 
+/** What works already first, then the rest in the order they came: the plans, one on the owner's own computer, and those with a key. */
+export const inOrder = (ais: readonly Ai[]): Ai[] => [...ais].sort((a, b) => Number(aiUsable(b)) - Number(aiUsable(a)) || Number(a.kind !== "tool") - Number(b.kind !== "tool"));
+
 /** Under each AI in the first list: what it takes, in the owner's terms. */
 export function startAiLine(ai: Ai): string {
-  if (ai.kind === "local") return ai.state === "off" ? "Free. It needs a model on that computer first" : "Free, and nothing leaves that computer";
+  if (ai.kind === "local") return ai.state === "off" ? "Free, on the computer AGNTI runs on. It needs a model first" : "Free, and nothing leaves the computer AGNTI runs on";
   if (ai.installing === true) return "Installing";
   if (aiUsable(ai) || ai.state === "needs-model") return ai.billed === "use" ? "Billed for each use" : aiState(ai).words === "Choose a model" ? "Signed in. Choose a model" : "Connected";
   return ai.kind === "tool" ? "Uses the plan you already pay for" : aiState(ai).words;

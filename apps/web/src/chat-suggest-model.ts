@@ -14,7 +14,7 @@ export const CHAT_SUGGESTIONS_MAX = 4;
 export const CHAT_SUGGESTIONS_LOADING_LABEL = "Loading questions about your record";
 export const CHAT_SUGGESTIONS_ERROR_LINE = "Couldn't load questions from your record.";
 export const CHAT_SUGGESTIONS_RETRY_LABEL = "Try again";
-export const CHAT_EMPTY_RECORD_LINE = "There is nothing to answer from yet.";
+export const CHAT_EMPTY_RECORD_LINE = "AGNTI knows nothing about your work yet. These are ways to tell it.";
 
 /** Offered first about everything: it needs no name, and it is what most people come for. */
 export const CHAT_FIRST_QUESTION: ChatSuggestion = { text: "What needs me this week?", about: "Everything" };

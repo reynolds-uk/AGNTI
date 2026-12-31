@@ -212,14 +212,14 @@ export function savedLine(notes: number, confidential: boolean): string {
 }
 
 /** The project an answer is about, when it names one. */
-export const titleIn = (fileName: string): string => (fileName === `${NO_NAME}.md` ? "" : fileName.replace(/, from another AI\.md$/, ""));
+export const titleIn = (fileName: string): string => (fileName.replace(/\.md$/, "") === NO_NAME ? "" : fileName.replace(/, from another AI(?:\.md)?$/, ""));
 
 /** A name to start from: the file's own when there is one file, and a plain one when there are more. */
 export function suggestedName(reports: readonly BringInFile[], files: readonly { name: string; text: string }[] = []): string {
   const from = reports.filter((file) => knownIn([file]));
   if (from.length !== 1) return SEVERAL_NAME;
   // A file with one title over everything says better than its name what it is about.
-  const titles = files.find((file) => file.name === from[0]!.name)?.text.match(/^# +.+$/gm) ?? [];
+  const titles = files.find((file) => fileLabel(file.name) === fileLabel(from[0]!.name))?.text.match(/^# +.+$/gm) ?? [];
   const name = (titles.length === 1 && !ASKED_FOR.test(titles[0]!.replace(/^# +/, "")) ? titles[0]!.replace(/^# +/, "") : titleIn(from[0]!.name).replace(/\.[^.]+$/, "")).trim();
   return name === "" ? SEVERAL_NAME : Array.from(name).slice(0, NAME_CHARACTERS).join("");
 }

@@ -84,6 +84,8 @@ export function activitySince(
   for (const row of recordRows) {
     const atMs = ms(row.imported_at);
     if (!Number.isFinite(atMs) || atMs < cutoffMs) continue;
+    // What came in with a file or a page is told once, by the name of the file below.
+    if (row.source_kind === "file" && Number(row.confidential) !== 1) continue;
     const confidential = Number(row.confidential) === 1;
     const imported = row.source_kind === "pack";
     events.push({

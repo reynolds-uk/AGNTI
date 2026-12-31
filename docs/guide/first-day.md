@@ -4,7 +4,7 @@ The first time you open AGNTI, it takes you through this: who answers you, what 
 
 ## 1. Choose who answers
 
-AGNTI lists the plans it can use, and signs you in to the one you have. Later, you find them under **System**, **Your AIs**. On a phone, **System** is behind the round button at the top right. If you pay for ChatGPT, Claude, Google AI or OpenCode Go, use that plan: it costs nothing more. [Connect an AI](connect.md) has each way.
+AGNTI lists the plans it can use, and signs you in to the one you have. Later, you find them under **System**, **Your AIs**. On a phone, **System** is behind the round button at the top right. What works already stands at the top. If you pay for ChatGPT, Claude, Google AI or OpenCode Go, use that plan: it costs nothing more. [Connect an AI](connect.md) has each way.
 
 ## 2. Say what it may read
 
@@ -21,7 +21,7 @@ More in [Bring in what you have](bring-in.md).
 
 ## 4. See where everything stands
 
-On **Projects**, press **Read them all**. The AI you chose reads each project and says what is going on, what is stuck and what comes next. Then ask something in **Chat**, such as "What needs me this week?"
+On **Projects**, press **Read them all**. The AI you chose reads each project and says what is going on, what is stuck and what comes next. Then ask something in **Chat**, such as "What needs me this week?" When you tell it something there instead, such as "The landlord said yes", press **Keep what you said** under the answer, and it goes with every later question.
 
 ## Then
 

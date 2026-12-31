@@ -103,10 +103,10 @@ test("one command sets AGNTI up, runs it, opens it, and a second one brings it u
   const c = await computer();
   const first = c.run();
   assert.equal(first.status, 0, first.out);
-  assert.match(first.out, new RegExp(`AGNTI is ready: +http://127.0.0.1:${c.port}`));
+  assert.match(first.out, new RegExp(`AGNTI is ready: +http://localhost:${c.port}`));
   const health = await (await fetch(`http://127.0.0.1:${c.port}/api/health`)).json();
   assert.equal(health.ok, true);
-  assert.equal(c.read("opened"), `http://127.0.0.1:${c.port}`);
+  assert.equal(c.read("opened"), `http://localhost:${c.port}`);
   const code = readFileSync(join(c.data, "sign-in-code.txt"), "utf8").trim();
   assert.equal(c.read("clipboard"), code);
   assert.ok(!first.out.includes(code), "the code is never printed");
@@ -207,7 +207,7 @@ test("a record from an older AGNTI is copied before this one changes it, and a n
   assert.equal(newer.status, 1);
   assert.match(newer.out, /made by a newer AGNTI/);
   // What came after version 13 is taken out again, as it was before it was there.
-  set("DROP TABLE standing_jobs; DROP TABLE project_briefs; DROP TABLE chat_files; DROP TABLE chat_turns; DROP TABLE chats; PRAGMA user_version = 13");
+  set("DROP TABLE recordings; DROP TABLE standing_jobs; DROP TABLE project_briefs; DROP TABLE chat_files; DROP TABLE chat_turns; DROP TABLE chats; PRAGMA user_version = 13");
   const older = c.run("--no-open");
   assert.equal(older.status, 0, older.out);
   assert.match(older.out, /AGNTI copies it first/);
@@ -324,7 +324,7 @@ test("phone off gives this computer its own address back whatever happens, and n
   assert.equal(c.run("--no-open").status, 0);
   const served = join(c.at, "served.json");
   const on = () => { const r = c.run("phone"); assert.equal(r.status, 0, r.out); };
-  const back = (r) => { assert.doesNotMatch(c.settings(), /AGNTI_ORIGINS|AGNTI_SECURE/, r.out); assert.match(r.out, new RegExp(`On this computer it is at http://127.0.0.1:${c.port}`)); };
+  const back = (r) => { assert.doesNotMatch(c.settings(), /AGNTI_ORIGINS|AGNTI_SECURE/, r.out); assert.match(r.out, new RegExp(`On this computer it is at http://localhost:${c.port}`)); };
 
   on();
   writeFileSync(join(c.at, "signed-out"), "");

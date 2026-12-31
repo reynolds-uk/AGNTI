@@ -259,3 +259,14 @@ test("a backup is reported only when its time is known", async () => {
     s.done();
   }
 });
+
+test("a file that was brought in is told once, and not again for each of its lines", async () => {
+  const s = await start();
+  try {
+    const { store } = s.server;
+    const file = store.addSource({ kind: "file", title: "plan.md" }), projectId = store.addProject("Harbour Cafe");
+    for (const text of ["The glass comes late.", "The council visits first."]) store.save({ kind: "note", text, origin: "said", sourceId: file, projectId });
+    store.save({ kind: "note", text: "Kept by hand.", origin: "said", sourceId: store.addSource({ kind: "conversation", title: "Said in AGNTI" }), projectId });
+    assert.deepEqual(activitySince(store.db, SINCE, NOW).map((e) => [e.kind, e.title]).sort(), [["added", "Kept by hand."], ["imported", "plan.md"]]);
+  } finally { await s.server.close(); s.done(); }
+});

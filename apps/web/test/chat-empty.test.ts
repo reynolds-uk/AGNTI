@@ -32,7 +32,7 @@ test("an empty record says there is nothing to answer from yet and offers the st
   assert.equal(guide.record.kind, "empty");
   if (guide.record.kind !== "empty") throw new Error("expected empty record");
   assert.equal(guide.record.line, CHAT_EMPTY_RECORD_LINE);
-  assert.equal(guide.record.line, "There is nothing to answer from yet.");
+  assert.equal(guide.record.line, "AGNTI knows nothing about your work yet. These are ways to tell it.");
   assert.deepEqual(guide.record.rows, putInRows());
   assert.deepEqual(guide.record.rows.map((row) => row.title),
     ["Bring in notes you already have", "Keep a note", "Look around with the sample"]);

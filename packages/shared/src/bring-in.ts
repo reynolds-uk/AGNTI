@@ -59,7 +59,8 @@ const LABEL_CHARACTERS = 200;
  */
 export function fileLabel(name: string): string {
   const last = name.split(/[\\/]/).pop() ?? "";
-  const clean = last.replace(/[\s\p{Cc}\u2028\u2029]+/gu, " ").replace(/[\u202a-\u202e\u2066-\u2069]/g, "").trim();
+  // What another AI wrote was pasted. It was never a file, so its name does not end like one.
+  const clean = last.replace(/[\s\p{Cc}\u2028\u2029]+/gu, " ").replace(/[\u202a-\u202e\u2066-\u2069]/g, "").trim().replace(/(, from another AI|^What another AI knows)\.md$/, "$1");
   return Array.from(clean).slice(0, LABEL_CHARACTERS).join("") || "A file with no name";
 }
 

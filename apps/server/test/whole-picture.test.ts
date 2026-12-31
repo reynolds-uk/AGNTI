@@ -4,6 +4,7 @@ import { RecordStore } from "../src/record/record.ts";
 import { bringInNotes } from "../src/packs/bring-in.ts";
 import { dayOf, projectsNamed, wholePicture } from "../src/chat/whole-picture.ts";
 import type { PictureOptions } from "../src/chat/whole-picture.ts";
+import { buildMessages } from "../src/chat/prompt.ts";
 import { Conversations } from "../src/chat/conversations.ts";
 
 const PLAN = `# The harbour cafe
@@ -186,4 +187,16 @@ test("with nothing kept there is nothing to say, and days are said as people say
   store.close();
   assert.deepEqual(["2026-12-29T01:00:00", "2026-12-28T23:59:00", "2026-12-22T10:00:00", "2025-03-01T10:00:00", "nonsense"].map((d) => dayOf(d, NOW)),
     ["today", "yesterday", "the 22nd of December", "the 1st of March 2025", "a day not known"]);
+});
+
+test("somebody who has just begun is known by the names of the projects, though nothing is kept in them", () => {
+  const store = new RecordStore({ path: ":memory:" });
+  const id = store.addProject("Harbour Cafe", "work"); store.addProject("Field guide", "work");
+  const pack = ask(store, "What should I look at first?");
+  assert.match(pack.text, /THE OWNER'S PROJECTS\n- (?:Field guide|Harbour Cafe), nothing kept yet\.\n- /);
+  assert.doesNotMatch(pack.text, /^ABOUT/m, "no heading over nothing");
+  assert.match(buildMessages("What should I look at first?", pack, []).at(-1)!.content, /Harbour Cafe, nothing kept yet[\s\S]*Question: What should I look at first\?$/, "it is told, though no note goes with it");
+  assert.equal(ask(store, "What is the capital of France?").text, "", "a question about something else names nobody's projects");
+  for (const o of [{ projectId: id }, {}]) assert.match(ask(store, "Where did we get to on Harbour Cafe?", o).text, /ABOUT Harbour Cafe: one of the owner's projects\. Nothing is kept about it yet\./);
+  store.close();
 });

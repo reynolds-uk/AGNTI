@@ -19,6 +19,7 @@ On a Mac:
 
 - The first time you paste into Terminal, macOS may warn you. Read the two lines, and allow it if you want to go on.
 - Without git, a window offers to install the command line developer tools. Both lines then stop with an error. Press **Install**, wait until it has finished, and run both lines again.
+- If git says that `agnti` "already exists and is not an empty directory", you have a folder of that name. To a Mac, `AGNTI` and `agnti` are one name. Use another in both lines, such as `~/agnti-app`, and wherever this guide says `~/agnti`.
 - macOS may say that `run.sh` can run in the background. That is AGNTI. Leave it on under **System Settings**, **General**, **Login Items & Extensions**, or AGNTI does not start again after a restart.
 
 Keep the folder out of Documents, Desktop and Downloads. macOS stops background programs from running there.
@@ -41,7 +42,7 @@ If something is in the way, it stops and says what to do. You can run it again s
 
 Paste the code into the sign-in page. Anyone who has the code can open your notes, so paste it nowhere else. To get it again, run `~/agnti/setup code`.
 
-After that you can sign in with Face ID, Touch ID or a passkey: AGNTI offers it once you are in.
+After that you can sign in with Touch ID, Face ID or another passkey: AGNTI offers it once you are in. It works at the address `setup` gives you, with `localhost` in it, and not at one made of numbers.
 
 ## Look first, with made-up notes
 

@@ -11,7 +11,7 @@ import type { FormEvent } from "react";
 import { ChevronRight, FileUp, Plus } from "lucide-react";
 import { api } from "../api.ts";
 import { ProjectRow, StandHead, AcrossHead, useAcross } from "../across.tsx";
-import { inOrder } from "../across-model.ts";
+import { inOrder, nothingKept } from "../across-model.ts";
 import { putInRows } from "../first-day-model.ts";
 import { useSample } from "../sample.tsx";
 import { StartRows } from "../start-rows.tsx";
@@ -371,7 +371,7 @@ export function Projects({ adding, onAdding, onOpenProject, onStart, onAskAll, r
       )}
       {(projectsState.kind === "one" || projectsState.kind === "many") && (
         <div className="flex flex-col gap-8">
-          {!projectsStale && <AcrossHead across={across} onAskAll={onAskAll} why={canAct ? undefined : PROJECTS_OFFLINE_WHY} />}
+          {!projectsStale && <AcrossHead across={across} onAskAll={onAskAll} onBringIn={() => onStart?.("bring-in")} why={canAct ? undefined : PROJECTS_OFFLINE_WHY} />}
           {projectsState.groups.map((group) => (
             <section key={group.key} aria-label={group.title}>
               <div className="stands -mx-4"><StandHead title={group.title} count={group.count} />
@@ -383,10 +383,10 @@ export function Projects({ adding, onAdding, onOpenProject, onStart, onAskAll, r
               </ListGroup></div></div>
             </section>
           ))}
-          <div>
+          {(across.view === null || projectsStale || !nothingKept(across.view)) && <div>
             <Button look="secondary" icon={FileUp} onClick={() => onStart?.("bring-in")} disabled={!canAct}
               why={canAct ? undefined : PROJECTS_OFFLINE_WHY}>{BRING_IN_TITLE}</Button>
-          </div>
+          </div>}
         </div>
       )}
       {/* Packs come from a command, so an empty list of them has nothing to say here. */}

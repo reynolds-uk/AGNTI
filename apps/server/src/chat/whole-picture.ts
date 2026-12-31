@@ -289,7 +289,8 @@ function toDoIn(store: RecordStore, projects: number[] | null, not: ReadonlySet<
 }
 
 /** Where a project stands, what was asked about first. `newest` is when the last of its notes was kept. */
-function aboutProject(sheet: Sheet, name: string, brief: ProjectBrief | null, items: (ids: number[]) => PictureItem[], now: Date, room: number, first: BriefLine["part"] | null, newest: string | undefined): void {
+function aboutProject(sheet: Sheet, name: string, brief: ProjectBrief | null, items: (ids: number[]) => PictureItem[], now: Date, room: number, first: BriefLine["part"] | null, newest: string | undefined, quiet = false): void {
+  if (brief === null && newest === undefined) { if (!quiet) sheet.put(`ABOUT ${name}: one of the owner's projects. Nothing is kept about it yet.`, room); return; }
   const behind = brief !== null && brief.lines.length > 0 && newest !== undefined && newest > brief.madeAt ? ". Notes were kept after that. Where they say otherwise, go by the notes" : "";
   sheet.put(`ABOUT ${name}${brief === null ? "" : `, as AGNTI read it ${dayOf(brief.madeAt, now)}${behind}`}`, room);
   for (const line of [...(brief?.lines ?? [])].sort((a, b) => Number(b.part === first) - Number(a.part === first))) sheet.resting(`- ${TITLES[line.part]}`, line.text, items(line.items), room);
@@ -484,11 +485,13 @@ export function wholePicture(store: RecordStore, o: PictureOptions): Picture {
   const first = stuck ? "stuck" : decided ? "decided" : null;
   const nameOf = (id: number): string => (projects.find((p) => p.id === id) ?? store.getProject(id))?.name ?? "";
   const one = view.length === 1 ? view[0]! : null;
+  // "Nothing is kept" is not said of a project that keeps something this AI may not know of.
+  const holdsHidden = (id: number): boolean => store.db.prepare("SELECT 1 FROM records WHERE project_id = ? AND confidential = 1 LIMIT 1").get(id) !== undefined;
   // A question about something else, such as the capital of France, is no reason to show anybody the notes. And a small AI
   // does better with the few notes that match than with all of them.
   const ofWork = view.length > 0 || subject.length === 0, hits = new Set(found.map((i) => i.id));
   if (o.since) sinceThen(sheet, ofWork || across ? items : items.filter((i) => hits.has(i.id)), o.since, one === null ? nameOf : () => "", o.now, sheet.words + Math.round(budget * 0.15));
-  if (one !== null && !closed.has(one)) aboutProject(sheet, nameOf(one), briefOf(one), byId, o.now, share, first, items[0]?.at);
+  if (one !== null && !closed.has(one)) aboutProject(sheet, nameOf(one), briefOf(one), byId, o.now, share, first, items[0]?.at, holdsHidden(one));
   // What there is to do is known without a search. A question that asks for it has all of it, and before anything else.
   if (due || across || scope !== null) {
     const toDo = toDoIn(store, scope, not.items).filter((d) => due || d.day !== null).slice(0, due ? undefined : 10);
@@ -513,7 +516,7 @@ export function wholePicture(store: RecordStore, o: PictureOptions): Picture {
     each.sort((a, b) => a.own.length - b.own.length);
     for (const [n, { id, own }] of each.entries()) {
       const room = sheet.words + Math.floor((budget - sheet.words) / (each.length - n));
-      aboutProject(sheet, nameOf(id), briefOf(id), byId, o.now, room, first, own[0]?.at);
+      aboutProject(sheet, nameOf(id), briefOf(id), byId, o.now, room, first, own[0]?.at, across || holdsHidden(id));
       const asked = decided ? own.filter((i) => i.kind === "decision" || /decision/i.test(headingOf(i))) : [];
       const newest = newestFirst(own), under = new Map<string, number>();
       // The first few under each heading, before one long list takes it all.
@@ -537,7 +540,8 @@ export function wholePicture(store: RecordStore, o: PictureOptions): Picture {
 
   if (notesFirst) lately(sheet, store, o, scope, closed, items, budget);
 
-  const nothing = sheet.words === empty;
+  // Without one note that bears on it, only a question about the work is a reason to name the projects.
+  const nothing = sheet.words === empty || (sheet.sources.length === 0 && days.length === 0 && boxes.length === 0 && !ofWork && !across);
   const { sources } = sheet;
   return { text: nothing ? "" : sheet.lines.join("\n"), sources, words: nothing ? 0 : sheet.words, budget, rests: [...rests], calendars: [...days, ...boxes] };
 }

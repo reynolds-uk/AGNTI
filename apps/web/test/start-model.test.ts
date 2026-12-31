@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { MOST_NAMES, addNames, chosenAi, namesTyped, rememberStart, startAiLine, startSeen, startSteps } from "../src/start-model.ts";
+import { MOST_NAMES, addNames, chosenAi, inOrder, namesTyped, rememberStart, startAiLine, startSeen, startSteps } from "../src/start-model.ts";
 import { FIRST_DAY, LOCAL, MANY } from "../src/gallery/ais-data.ts";
 
 test("only an AI outside the owner's computer is asked about the notes", () => {
@@ -24,7 +24,7 @@ test("a list pasted from anywhere becomes names: no marks, nothing twice, nothin
 
 test("each AI says what it takes", () => {
   const tool = MANY.ais.find((a) => a.kind === "tool")!;
-  assert.equal(startAiLine({ ...LOCAL, state: "off" }), "Free. It needs a model on that computer first");
+  assert.equal(startAiLine({ ...LOCAL, state: "off" }), "Free, on the computer AGNTI runs on. It needs a model first");
   assert.equal(startAiLine({ ...tool, state: "sign-in" }), "Uses the plan you already pay for");
   assert.equal(startAiLine({ ...tool, state: "ready", billed: "use" }), "Billed for each use");
   assert.equal(startAiLine({ ...tool, state: "not-installed", installing: true }), "Installing");
@@ -36,4 +36,10 @@ test("it opens by itself once on a device", () => {
   assert.equal(startSeen(store), false);
   rememberStart(store);
   assert.equal(startSeen(store), true);
+});
+
+test("what works already stands first, and a plan before the computer's own AI", () => {
+  const tool = MANY.ais.find((a) => a.kind === "tool")!, off = { ...LOCAL, state: "off" as const }, not = { ...tool, id: "tool:not", state: "sign-in" as const }, yes = { ...tool, id: "tool:yes", state: "ready" as const };
+  assert.deepEqual(inOrder([off, not, yes]).map((a) => a.id), ["tool:yes", "tool:not", LOCAL.id]);
+  assert.deepEqual(inOrder([{ ...LOCAL, state: "ready" }, not]).map((a) => a.id), [LOCAL.id, "tool:not"], "and the computer's own, when it is the one that works");
 });

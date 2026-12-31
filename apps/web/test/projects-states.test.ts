@@ -180,7 +180,7 @@ test("project rows use zero, one and many item words and both parts of life", ()
   ]);
 
   assert.deepEqual(lines.map((line) => line.line), [
-    "0 items",
+    "Nothing in it yet",
     "1 item",
     "5 items",
   ]);
@@ -208,9 +208,9 @@ test("a project row says when it last changed through dates.ts and falls back pl
     project({ id: 2, name: "Earlier", lastChanged: EARLIER }),
     project({ id: 3, name: "Bad", lastChanged: "not a date" }),
   ], NOW);
-  assert.match(lines[0]?.line ?? "", /^0 items · last changed (today|yesterday|the \d+)/);
-  assert.match(lines[1]?.line ?? "", /^0 items · last changed (the 15th|15th November)/);
-  assert.equal(lines[2]?.line, "0 items");
+  assert.match(lines[0]?.line ?? "", /^Nothing in it yet · last changed (today|yesterday|the \d+)/);
+  assert.match(lines[1]?.line ?? "", /^Nothing in it yet · last changed (the 15th|15th November)/);
+  assert.equal(lines[2]?.line, "Nothing in it yet");
   const aliases = projectLines([
     project({ id: 4, name: "Changed", changedAt: TODAY }),
     project({ id: 5, name: "Updated", updatedAt: TODAY }),

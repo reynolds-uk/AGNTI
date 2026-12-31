@@ -42,6 +42,7 @@ import { noteWords } from "../note-words.ts";
 import { readChatBox, writeChatBox } from "../chat-box.ts";
 import { chatStore, keepRecord } from "../chat-store.ts";
 import type { Reply, Said } from "../chat-store.ts";
+import { isKeptSaid, projectSaid, rememberKeptSaid, toldKind } from "../told-model.ts";
 import { AnswerActions, answerActionsShown, ChatComposer, SendButton, toAnswerSource } from "./chat-parts.tsx";
 import { Button, Empty, ErrorState, IconButton, ListGroup, ListRow, Page, SkeletonRows, Tag, cx, useDesk, useOnline } from "../ui.tsx";
 import type { ToastMessage } from "../overlays.tsx";
@@ -159,6 +160,7 @@ export function Chat({ open = null, onOpened, showSources = false, onStart, onWe
     return () => { live = false; };
   }, []);
   const [, redraw] = useState(0);
+  const keepingSaid = useRef(false);
   const desk = useDesk();
   const online = useOnline();
   const box = useRef<HTMLTextAreaElement>(null);
@@ -481,6 +483,21 @@ export function Chat({ open = null, onOpened, showSources = false, onStart, onWe
     }
   };
 
+  /** What the owner told it, kept as a note of his own: in the project of this conversation, or the one the words name. */
+  const keepSaid = async (s: Said, k: Kind): Promise<void> => {
+    if (s.turnId === undefined || keepingSaid.current) return;
+    keepingSaid.current = true;
+    const { turnId } = s;
+    try {
+      const to = chatStore.get().project ?? projectSaid(await api.projects().then((r) => r.projects).catch(() => []), s.text);
+      const r = await keepRecord(s.text, k, to?.id ?? null);
+      rememberKeptSaid(turnId, true);
+      setToast({ id: s.key, text: chatKeptLine(KIND_LABEL[k], to?.name), onUndo: async () => { await api.undo(r.item.id); rememberKeptSaid(turnId, false); redraw((n) => n + 1); } });
+    } catch (err) {
+      setToast({ id: s.key, text: `Not kept. ${plainReason((err as Error).message)}`, error: true, onRetry: () => { setToast(null); void keepSaid(s, k); } });
+    } finally { keepingSaid.current = false; }
+  };
+
   const ask = async (key: number, question: string) => {
     const projectId = chatStore.get().project?.id;
     const turn = chatStore.get().said.find((s) => s.key === key);
@@ -769,6 +786,8 @@ export function Chat({ open = null, onOpened, showSources = false, onStart, onWe
     // It is asked for under the last answer that came.
     const last = all.findLast((a) => a.answer !== undefined && a.answer.error === null && a.answer.text.trim() !== "");
     const { turnId } = s;
+    // Only under the newest: what was told long ago is not asked about on every visit.
+    const told = online && newest && s === first && s === last && turnId !== undefined && s.web === undefined && s.files === undefined && s.picked === undefined && !conversationId.startsWith("standing-") && !isKeptSaid(turnId) ? toldKind(s.text) : null;
     return (
       <div className="mt-4 w-full min-w-0">
         {all.length > 1 ? (
@@ -827,6 +846,7 @@ export function Chat({ open = null, onOpened, showSources = false, onStart, onWe
               conversationId, turnId, words: noteWords(answer.text, plain ? 0 : answer.sources.reduce((max, x) => Math.max(max, x.n), 0)), by: isLocal(s.also?.to ?? answer.by?.id ?? "local") && !answer.by ? "The local AI" : name(s),
               project, closed: s.closed === true, told: answer.told ?? [],
             })}
+            onKeepSaid={told === null ? undefined : () => void keepSaid(s, told)}
             another={others.length === 0 || s !== last ? undefined : { label: anotherLabel(others, first.files !== undefined || first.picked !== undefined), newest, onPress: () => (others.length === 1 && first.files === undefined && first.picked === undefined ? askAlso(first, others[0]!) : setAnother(first)) }}
             // Asked again by itself it would have no mail and no event beside it.
             again={!online || turnId === undefined || s.picked !== undefined ? undefined : { inWords: s.web !== undefined && s === last && newest && !conversationId.startsWith("standing-"), onPress: () => setAgain({ chatId: conversationId, turnId }) }}

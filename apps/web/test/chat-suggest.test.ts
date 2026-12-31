@@ -138,7 +138,7 @@ test("the suggestions surface moves through loading, empty, one, many, error and
   assert.equal(none.kind, "empty");
   if (none.kind !== "empty") throw new Error("expected empty");
   assert.equal(none.line, CHAT_EMPTY_RECORD_LINE);
-  assert.equal(none.line, "There is nothing to answer from yet.");
+  assert.equal(none.line, "AGNTI knows nothing about your work yet. These are ways to tell it.");
   assert.deepEqual(none.rows.map((row) => row.go), ["bring-in", "capture", "sample"]);
   assert.equal(chatRecordGuide("items").kind, "items");
   assert.equal(chatRecordGuide("unknown").kind, "unknown");

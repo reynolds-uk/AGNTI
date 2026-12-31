@@ -13,10 +13,11 @@ import { AiMark, ChoiceRow, Choices, More, Wrong, useWork } from "./ais-parts.ts
 import { AddSheet, AiSheet } from "./ais-sheets.tsx";
 import { useAis } from "./ais.tsx";
 import { beginAt } from "./begin.ts";
+import { getFirstDay } from "./first-day-api.ts";
 import { guide } from "./guide.ts";
 import { BringInSheet } from "./lazy.tsx";
 import { DESK_PANELS_ID } from "./overlays.tsx";
-import { START_TITLE, addNames, chosenAi, namesTyped, rememberStart, startAiLine, startSteps } from "./start-model.ts";
+import { START_TITLE, addNames, chosenAi, inOrder, namesTyped, rememberStart, startAiLine, startSteps } from "./start-model.ts";
 import type { StartStep } from "./start-model.ts";
 import { Button, ErrorState, ListGroup, ListRow, Ring, SkeletonRows, cx } from "./ui.tsx";
 
@@ -41,8 +42,13 @@ export function StartPage({ onLeave, first = "who" }: { /** Goes to Today, or to
   const [step, setStep] = useState<StartStep>(first);
   const [open, setOpen] = useState<{ what: "ai"; id: string } | { what: "add" } | null>(null);
   const [bringing, setBringing] = useState(false);
+  /** Whether anything is known beside names. Unknown counts as known, so that nothing is asked for twice. */
+  const [brought, setBrought] = useState(true);
+  useEffect(() => { void getFirstDay().then((f) => { if (f !== null) setBrought((was) => (was && f.hasAddedNotes !== true && f.hasBroughtNotes !== true && f.hasSample !== true ? false : was)); }); }, []);
   const [projects, setProjects] = useState<Project[] | null>(null);
   const [typed, setTyped] = useState("");
+  /** Whether the owner has said here if the notes may be read. Until then nothing is marked, and nothing is taken for an answer. */
+  const [said, setSaid] = useState<string | null>(null);
   const { doing, wrong, setWrong, run } = useWork();
   const changed = useCallback(() => { void reload(); }, [reload]);
   const readProjects = useCallback(() => { void api.projects().then((r) => setProjects(r.projects)).catch(() => { /* the step works without them */ }); }, []);
@@ -93,7 +99,11 @@ export function StartPage({ onLeave, first = "who" }: { /** Goes to Today, or to
   }, [opened]);
 
   const sheetAi = opened;
-  const own = ais?.ais.filter((a) => a.kind !== "key" && a.only === undefined) ?? [], keyed = ais?.ais.filter((a) => a.kind === "key") ?? [];
+  // What works already stands first. The order is made once, so that no row moves under a finger.
+  const order = useRef<string[] | null>(null);
+  if (order.current === null && ais !== null) order.current = inOrder(ais.ais).map((a) => a.id);
+  const placeOf = (a: Ai): number => { const i = order.current?.indexOf(a.id) ?? -1; return i === -1 ? Infinity : i; };
+  const listed = [...(ais?.ais ?? [])].filter((a) => a.only === undefined || a.kind === "key").sort((a, b) => placeOf(a) - placeOf(b) || 0);
   const names0 = (projects ?? []).map((p) => p.name);
 
   const row = (ai: Ai): ReactNode => (
@@ -108,8 +118,8 @@ export function StartPage({ onLeave, first = "who" }: { /** Goes to Today, or to
         <div className="mt-8">
           {ais === null ? (error !== null ? <ErrorState title="Couldn't load your AIs" reason={error} onRetry={changed} /> : <SkeletonRows rows={5} label="Loading your AIs" />) : (
             <ListGroup label="Who answers">
-              {own.map(row)}{keyed.map(row)}
-              <ListRow title="Another AI, with a key" line={`${ais.companies.filter((c) => c.plan === undefined).slice(0, 3).map((c) => c.name).join(", ")}, and any other`} leading={<AiMark ai={{ kind: "key", name: "+" }} />} trailing={CHEVRON} selected={open?.what === "add"} onClick={() => setOpen({ what: "add" })} />
+              {listed.map(row)}
+              <ListRow title="Another AI, with a key" line="From any company that gives you one. Billed for each use" leading={<AiMark ai={{ kind: "key", name: "+" }} />} trailing={CHEVRON} selected={open?.what === "add"} onClick={() => setOpen({ what: "add" })} />
             </ListGroup>
           )}
         </div>
@@ -120,8 +130,8 @@ export function StartPage({ onLeave, first = "who" }: { /** Goes to Today, or to
         <StepWords title={`May ${chosen.name} read your notes?`}>With them it can say where each venture stands and what needs you. Without them it knows only what you type.</StepWords>
         <div className="mt-8">
           <Choices label="Your notes">
-            <ChoiceRow on={chosen.notes} waiting={doing === "yes"} title="Yes, when a question needs them" line="Notes you mark confidential are never sent" onPick={() => void run("yes", () => changeAi(chosen.id, { notes: true })).then(changed)} />
-            <ChoiceRow on={!chosen.notes} waiting={doing === "no"} title="No, keep them on my computer" onPick={() => void run("no", () => changeAi(chosen.id, { notes: false })).then(changed)} />
+            <ChoiceRow on={chosen.notes} waiting={doing === "yes"} title="Yes, when a question needs them" line="Notes you mark confidential are never sent" onPick={() => void run("yes", () => changeAi(chosen.id, { notes: true })).then((ok) => { if (ok) setSaid(chosen.id); changed(); })} />
+            <ChoiceRow on={!chosen.notes && said === chosen.id} waiting={doing === "no"} title="No, keep them on my computer" onPick={() => void run("no", () => changeAi(chosen.id, { notes: false })).then((ok) => { if (ok) setSaid(chosen.id); changed(); })} />
           </Choices>
           <div className="mt-3"><More title="What exactly is sent"><p>{notesQuestionBody(chosen)}</p></More></div>
         </div>
@@ -149,10 +159,11 @@ export function StartPage({ onLeave, first = "who" }: { /** Goes to Today, or to
         <div className="mt-8">
           <ListGroup label="What makes the most difference">
             {chosen === null && <ListRow title="Choose who answers" line="It takes a minute" leading={icon(MessageSquare)} trailing={CHEVRON} onClick={() => go("who")} />}
-            {chosen !== null && <ListRow title="Ask your first question" line={names0.length > 0 && (chosen.kind === "local" || chosen.notes) ? "For example: what should I look at first?" : "Anything at all"} leading={icon(MessageSquare)} trailing={CHEVRON} onClick={() => onLeave("/chat")} />}
+            {!brought && <ListRow title="Bring in what you have" line="From the AI you use now, or from files. Then it knows where things stand" leading={icon(FileUp)} trailing={CHEVRON} onClick={() => setBringing(true)} />}
+            {chosen !== null && <ListRow title="Ask your first question" line={brought && names0.length > 0 && (chosen.kind === "local" || chosen.notes) ? "For example: what should I look at first?" : "Anything at all"} leading={icon(MessageSquare)} trailing={CHEVRON} onClick={() => onLeave("/chat")} />}
             <ListRow title="Connect your calendar" line="So that Today knows your day. For reading only" leading={icon(CalendarDays)} trailing={CHEVRON} onClick={() => { onLeave(""); beginAt("calendars"); }} />
             <ListRow title="Connect your mail" line="So that it can say who waits for an answer. For reading only" leading={icon(Mail)} trailing={CHEVRON} onClick={() => { onLeave(""); beginAt("mail"); }} />
-            {chosen !== null && <ListRow title="Give it a job each morning" line="Such as telling you what changed since yesterday" leading={icon(Repeat)} trailing={CHEVRON} onClick={() => onLeave("/work")} />}
+            {chosen !== null && <ListRow title="Give it a job each morning" line="Such as what needs you today, before you start" leading={icon(Repeat)} trailing={CHEVRON} onClick={() => onLeave("/work")} />}
             <li className="list-row">
               <a href={guide("phone")} target="_blank" rel="noreferrer" className="flex min-h-tap w-full items-center gap-3 px-4 py-3 text-left transition-colors duration-fast ease-out hover:bg-surface-hover active:bg-surface-selected focus-visible:-outline-offset-2">
                 {icon(Smartphone)}<span className="flex min-w-0 flex-1 flex-col"><span className="text-md text-text">Put it on your phone</span><span className="text-sm text-text-secondary">The guide has the steps</span></span>{CHEVRON}
@@ -168,6 +179,7 @@ export function StartPage({ onLeave, first = "who" }: { /** Goes to Today, or to
   const main = last ? <Button look="primary" onClick={() => onLeave("/today")}>Go to Today</Button>
     : step === "what" ? <Button look="primary" waiting={doing === "add"} onClick={() => { if (names.length > 0) void addAll(); else next(); }}>{addNames(names.length)}</Button>
     : step === "who" && chosen === null ? <Button look="secondary" onClick={next}>Choose later</Button>
+    : step === "read" && chosen !== null && !chosen.notes && said !== chosen.id ? <Button look="primary" disabled why="Choose yes or no first">Go on</Button>
     : <Button look="primary" onClick={next}>Go on</Button>;
 
   return (
@@ -199,7 +211,7 @@ export function StartPage({ onLeave, first = "who" }: { /** Goes to Today, or to
           <AiSheet ai={sheetAi} ais={ais} onClose={() => setOpen(null)} onChanged={changed} />
         </>
       )}
-      <BringInSheet open={bringing} onClose={() => setBringing(false)} onSaved={readProjects} />
+      <BringInSheet open={bringing} onClose={() => setBringing(false)} onSaved={() => { setBrought(true); readProjects(); }} />
     </div>
   );
 }

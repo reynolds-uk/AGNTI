@@ -45,6 +45,9 @@ async function call(
   return { status: res.status, body: text === "" ? null : JSON.parse(text) };
 }
 
+/** Only a project with something in it is asked about. */
+const keepOne = (store: Running["store"], projectId: number): void => { store.save({ kind: "note", text: "The key is on the hook.", origin: "said", sourceId: store.addSource({ kind: "conversation", title: "Said in AGNTI" }), projectId }); };
+
 async function withServer(
   run: (ctx: { server: Running; cookie: string; at: (iso: string) => void }) => Promise<void>,
 ): Promise<void> {
@@ -149,6 +152,7 @@ test("no offered question has a full stop just before its closing mark", async (
   await withServer(async ({ server, cookie, at }) => {
     at(BASE);
     const project = server.store.addProject("Kitchen.", "work");
+    keepOne(server.store, project);
     const reply = await ask(server.url, `?project=${project}`, cookie);
     assert.equal(reply.status, 200);
     const line = (reply.body.suggestions as { text: string }[])
@@ -255,6 +259,7 @@ test("a 200-character project name is cut cleanly and still gives one question",
   await withServer(async ({ server, cookie, at }) => {
     at(BASE);
     const project = server.store.addProject("x".repeat(200), "work");
+    keepOne(server.store, project);
     const reply = await ask(server.url, `?project=${project}`, cookie);
     assert.equal(reply.status, 200);
     const suggestions = reply.body.suggestions as { text: string; about: string }[];
@@ -272,6 +277,7 @@ test("a project name holding a quotation mark still gives one question", async (
   await withServer(async ({ server, cookie, at }) => {
     at(BASE);
     const project = server.store.addProject('The "snug" room', "work");
+    keepOne(server.store, project);
     const reply = await ask(server.url, `?project=${project}`, cookie);
     assert.equal(reply.status, 200);
     const suggestions = reply.body.suggestions as { text: string; about: string }[];
@@ -288,6 +294,7 @@ test("a project name holding a question mark still gives one question", async ()
   await withServer(async ({ server, cookie, at }) => {
     at(BASE);
     const project = server.store.addProject("Is the snug done?", "work");
+    keepOne(server.store, project);
     const reply = await ask(server.url, `?project=${project}`, cookie);
     assert.equal(reply.status, 200);
     const line = (reply.body.suggestions as { text: string; about: string }[])

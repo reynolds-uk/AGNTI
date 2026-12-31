@@ -7,6 +7,8 @@ import {
   partStateTone,
   partStateWords,
   partsView,
+  idleTitle,
+  partsInUse,
 } from "../src/system-parts-model.ts";
 import {
   isSystemPart,
@@ -178,4 +180,12 @@ test("the System view carries the part rows for the screen section", () => {
       ["Workshop", "Not set up", "off", "Runs jobs."],
     ],
   );
+});
+
+test("the parts nobody uses here stand apart, and nothing is lost between the two", () => {
+  const row = (role: string, state: "on" | "off" | "not set up" | "not known") => partsView([{ role, state, does: "It works.", builtOn: "Node", adds: "Order." }])[0]!;
+  const all = [row("Record", "on"), row("Gateway", "off"), row("Link", "not set up"), row("Backups", "not known")];
+  const { here, idle } = partsInUse(all);
+  assert.deepEqual([here.map((p) => p.role), idle.map((p) => p.role)], [["Record", "Backups"], ["Gateway", "Link"]]);
+  assert.deepEqual([idleTitle(1), idleTitle(2)], ["One part you don't use", "2 parts you don't use"]);
 });

@@ -1,13 +1,14 @@
 // Where every project stands, on the Projects screen. A row says what is going on, what is stuck and what comes next.
 // What asks for the owner stands on yellow, and those projects come first.
 import { useEffect, useRef, useState } from "react";
-import { ChevronRight, MessageSquare } from "lucide-react";
+import { ChevronRight, FileUp, MessageSquare } from "lucide-react";
 import { api } from "./api.ts";
 import { AisWords } from "./ais-parts.tsx";
-import { ACROSS_AGAIN, ACROSS_ASK, ACROSS_OFFER, ACROSS_WRITE, acrossWords, leftWords, needWords, readerWords, toRead } from "./across-model.ts";
+import { ACROSS_AGAIN, ACROSS_ASK, ACROSS_EMPTY, ACROSS_OFFER, ACROSS_WRITE, acrossWords, leftWords, needWords, nothingKept, readerWords, toRead } from "./across-model.ts";
 import type { AcrossView, StandView } from "./across-model.ts";
 import { itemCountWords, lastChangedWords } from "./projects-model.ts";
 import type { ProjectLine } from "./projects-model.ts";
+import { BRING_IN_TITLE } from "./start-words.ts";
 import { Button, cx, useOnline } from "./ui.tsx";
 
 const LOOK_MS = 2_500;
@@ -49,7 +50,7 @@ export function useAcross(refreshKey: number): Across {
 }
 
 /** Over the list: how many need the owner, asking about all of them, and having them read again. */
-export function AcrossHead({ across, onAskAll, why }: { across: Across; onAskAll?: () => void; why?: string }) {
+export function AcrossHead({ across, onAskAll, onBringIn, why }: { across: Across; onAskAll?: () => void; onBringIn?: () => void; why?: string }) {
   const { view, asking, failed, readAll } = across;
   if (view === null) return null;
   const all = [...view.stands.values()];
@@ -59,6 +60,15 @@ export function AcrossHead({ across, onAskAll, why }: { across: Across; onAskAll
   const canRead = view.writer !== null && toRead(all) > 0;
   // Until they were read once, that is the thing to do here.
   const first = none && canRead && !busy;
+  // Names alone tell nobody anything: then the thing to do is to bring in what is known.
+  if (onBringIn && nothingKept(view)) {
+    return (
+      <section aria-label="All your projects" className="flex flex-col items-start gap-3">
+        <p className="max-w-reading text-md text-text-secondary">{ACROSS_EMPTY}</p>
+        <Button icon={FileUp} onClick={onBringIn} disabled={why !== undefined} why={why}>{BRING_IN_TITLE}</Button>
+      </section>
+    );
+  }
   if (all.length < 2 && !canRead && !busy) return null;
   return (
     <section aria-label="All your projects" className="flex flex-col items-start gap-3">

@@ -109,8 +109,11 @@ export function assertionJson(c: PublicKeyCredential): {
   };
 }
 
+/** Whether a host is an address of numbers, such as 127.0.0.1. No browser lets a passkey be made for one. */
+export const isNumbered = (host: string): boolean => /^[\d.]+$/.test(host) || host.includes(":");
+
 export async function passkeysAvailable(): Promise<boolean> {
-  if (typeof window === "undefined" || !window.PublicKeyCredential) return false;
+  if (typeof window === "undefined" || !window.PublicKeyCredential || isNumbered(window.location?.hostname ?? "")) return false;
   try {
     const check = window.PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable;
     if (typeof check !== "function") return false;

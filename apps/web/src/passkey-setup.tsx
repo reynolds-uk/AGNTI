@@ -34,6 +34,8 @@ export function PasskeySetupSheet({ open, onClose, onAdd }: {
     failure: error,
     done,
     userAgent,
+    // Another computer's address of numbers has no name that is known here.
+    byName: typeof window !== "undefined" && window.location.hostname === "127.0.0.1" ? `http://localhost:${window.location.port}` : null,
   });
 
   useEffect(() => {

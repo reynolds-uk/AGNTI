@@ -119,20 +119,14 @@ function recentProject(
   projectId: number | null = null,
 ): { id: number; name: string; changedMs: number } | null {
   const rows = db.prepare(`
-    SELECT p.id AS id, p.name AS name, p.created_at AS created_at,
+    SELECT p.id AS id, p.name AS name,
            (
              SELECT MAX(r.imported_at) FROM records r
              WHERE r.project_id = p.id
                AND r.superseded_by IS NULL
                AND r.retracted_at IS NULL
                AND r.confidential = 0
-           ) AS changed_at,
-           EXISTS (
-             SELECT 1 FROM records r WHERE r.project_id = p.id AND r.confidential = 1
-           ) AS has_hidden,
-           EXISTS (
-             SELECT 1 FROM records r WHERE r.project_id = p.id
-           ) AS has_any
+           ) AS changed_at
     FROM projects p
     WHERE (? IS NULL OR p.id = ?)
   `).all(projectId, projectId) as Row[];
@@ -141,14 +135,9 @@ function recentProject(
     const id = Number(row.id);
     const name = plainText(row.name);
     if (!Number.isSafeInteger(id) || name === "") continue;
-    let changed: unknown = row.changed_at;
-    if (typeof changed !== "string") {
-      // A project holding only confidential items is left out.
-      if (Number(row.has_hidden) === 1) continue;
-      // A project with older superseded or taken-back items is not counted as changed.
-      if (Number(row.has_any) === 1) continue;
-      changed = row.created_at;
-    }
+    const changed: unknown = row.changed_at;
+    // A project with nothing in it, or nothing that may be told, has nowhere it got to.
+    if (typeof changed !== "string") continue;
     const changedMs = timeMs(changed);
     projects.push({ id, name, changedMs: Number.isFinite(changedMs) ? changedMs : Number.NEGATIVE_INFINITY });
   }

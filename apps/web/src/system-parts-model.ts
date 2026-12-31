@@ -53,3 +53,11 @@ export function partsView(parts: readonly SystemPart[]): SystemPartRow[] {
 }
 
 export const systemPartsView = partsView;
+
+/** The parts that run here, and those that are off or were never set up. */
+export function partsInUse(parts: readonly SystemPartRow[]): { here: SystemPartRow[]; idle: SystemPartRow[] } {
+  const idle = parts.filter((p) => p.state === "off" || p.state === "not set up");
+  return { here: parts.filter((p) => !idle.includes(p)), idle };
+}
+export const idleTitle = (n: number): string => (n === 1 ? "One part you don't use" : `${n} parts you don't use`);
+export const PARTS_IDLE_LINE = "Nothing is missing. These are for more than one computer, or for something you have not turned on.";

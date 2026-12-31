@@ -113,7 +113,7 @@ test("empty lists and missing fields give plain empty states and safe blank valu
     projectCountsLine({} as unknown as Pick<ProjectSummary, "counts" | "total">),
     "No items yet.",
   );
-  assert.equal(itemCountWords(0), "0 items");
+  assert.equal(itemCountWords(0), "Nothing in it yet");
 });
 
 test("zero, one and three hundred projects give the empty, one and many states in order", () => {
@@ -268,7 +268,7 @@ test("wrong field types in a project and an item become plain safe values", () =
   assert.equal(lines[0]?.id, 0);
   assert.equal(lines[0]?.key, "project:0");
   assert.equal(lines[0]?.title, "");
-  assert.equal(lines[0]?.line, "0 items");
+  assert.equal(lines[0]?.line, "Nothing in it yet");
   assert.deepEqual(lines[0]?.project, {
     id: 0,
     name: "",
@@ -583,8 +583,8 @@ test("a project with no counts uses zero counts and the old plain list shape sti
   assert.deepEqual(state.projects[0]?.counts, { fact: 0, decision: 0, commitment: 0, note: 0 });
   assert.equal(state.projects[0]?.total, 0);
   assert.deepEqual(state.lines.map((line) => line.line), [
-    "0 items",
-    "0 items",
+    "Nothing in it yet",
+    "Nothing in it yet",
   ]);
   assert.equal(projectCountsLine(legacy[0] as ProjectSummary), "No items yet.");
 

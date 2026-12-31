@@ -1,6 +1,7 @@
 // T46-05: the calm "How this is put together" section on the System screen.
 import { ChevronDown } from "lucide-react";
 import { cx } from "./ui.tsx";
+import { PARTS_IDLE_LINE, idleTitle, partsInUse } from "./system-parts-model.ts";
 import type { SystemPartRow } from "./system-parts-model.ts";
 
 const TONE_DOT: Record<SystemPartRow["tone"], string> = {
@@ -17,10 +18,8 @@ const TONE_WORDS: Record<SystemPartRow["tone"], string> = {
   unknown: "Not known",
 };
 
-export function SystemParts({ parts }: { parts: readonly SystemPartRow[] }) {
-  if (parts.length === 0) return null;
+function PartRows({ parts }: { parts: readonly SystemPartRow[] }) {
   return (
-    <section className="flex flex-col">
       <ul className="min-w-0">
         {parts.map((row) => (
           <li key={row.key} className="border-t border-border first:border-t-0">
@@ -50,6 +49,25 @@ export function SystemParts({ parts }: { parts: readonly SystemPartRow[] }) {
           </li>
         ))}
       </ul>
+  );
+}
+
+/** What runs here. The parts that only a larger set-up needs stay behind one line, so that nobody takes them for something missing. */
+export function SystemParts({ parts }: { parts: readonly SystemPartRow[] }) {
+  if (parts.length === 0) return null;
+  const { here, idle } = partsInUse(parts);
+  return (
+    <section className="flex flex-col gap-6">
+      {here.length > 0 && <PartRows parts={here} />}
+      {idle.length > 0 && (
+        <details>
+          <summary className="flex min-h-tap cursor-pointer list-none items-center gap-2 rounded-control text-md font-medium text-text">
+            {idleTitle(idle.length)}<ChevronDown aria-hidden className="size-4 shrink-0 text-text-tertiary" strokeWidth={1.75} />
+          </summary>
+          <p className="mb-2 max-w-reading break-words text-sm text-text-secondary">{PARTS_IDLE_LINE}</p>
+          <PartRows parts={idle} />
+        </details>
+      )}
     </section>
   );
 }

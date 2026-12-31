@@ -8,6 +8,7 @@ import {
 } from "../src/passkey-api.ts";
 import {
   fromBase64url,
+  isNumbered,
   passkeysAvailable,
   toBase64url,
 } from "../src/passkey.ts";
@@ -853,3 +854,9 @@ test(
     assert.equal(watch.count(), 1, "the app ends signed out once");
   },
 );
+
+test("no passkey is offered at an address of numbers, where every browser refuses it", async () => {
+  assert.deepEqual(["127.0.0.1", "192.0.2.1", "[::1]", "localhost", "agnti.example"].map(isNumbered), [true, true, true, false, false]);
+  const words = passkeySurface({ online: true, checking: false, available: false, name: "", saving: false, failure: null, done: false, userAgent: "", byName: "http://localhost:4317" });
+  assert.match((words as { body: string }).body, /Open AGNTI at http:\/\/localhost:4317/);
+});

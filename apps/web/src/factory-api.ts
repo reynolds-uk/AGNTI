@@ -60,8 +60,16 @@ function requestFactory(factory: string | null | undefined): string | null {
   return factory === undefined ? activeFactory : factory;
 }
 
+/** Nearly nobody has one, and it takes a setting and a restart to get one. So once it is said that there is none, a page left open does not ask every few seconds. */
+const ASK_AGAIN_MS = 10 * 60_000;
+const none = { one: 0, all: 0 };
+/** Only a page that stays open remembers it. */
+const remembers = (fetchFn: FetchLike): boolean => typeof document !== "undefined" && fetchFn === fetch;
+const NO_FACTORIES: FactoriesReply = { factories: [], more: 0, problem: null };
+
 /** Reads every factory the server knows, with just what a picker shows. */
 export async function getFactories(fetchFn: FetchLike = fetch): Promise<FactoriesReply> {
+  if (remembers(fetchFn) && Date.now() < none.all) return NO_FACTORIES;
   const res = await fetchFn("/api/factories", { method: "GET", credentials: "same-origin" });
   if (res.status === 401) {
     signedOut();
@@ -73,6 +81,7 @@ export async function getFactories(fetchFn: FetchLike = fetch): Promise<Factorie
   const data = await readReply(res);
   const parsed = parseFactoriesReply(data);
   if (parsed === null) throw new Error(UNREADABLE);
+  if (remembers(fetchFn) && parsed.factories.length === 0 && parsed.problem === null) none.all = Date.now() + ASK_AGAIN_MS;
   return parsed;
 }
 
@@ -80,7 +89,9 @@ export async function getFactory(
   fetchFn: FetchLike = fetch,
   factory?: string | null,
 ): Promise<FactoryReply> {
-  const res = await fetchFn(`/api/factory${factoryQuery(requestFactory(factory))}`, { method: "GET", credentials: "same-origin" });
+  const query = factoryQuery(requestFactory(factory));
+  if (remembers(fetchFn) && query === "" && Date.now() < none.one) return { on: false };
+  const res = await fetchFn(`/api/factory${query}`, { method: "GET", credentials: "same-origin" });
   if (res.status === 404) return { on: false };
   if (res.status === 401) {
     signedOut();
@@ -94,7 +105,10 @@ export async function getFactory(
     if (!isRecord(data) || typeof data.on !== "boolean") {
       throw new Error(UNREADABLE);
     }
-    if (!data.on) return { on: false };
+    if (!data.on) {
+      if (remembers(fetchFn) && query === "") none.one = Date.now() + ASK_AGAIN_MS;
+      return { on: false };
+    }
     if (typeof data.problem === "string" && data.problem.length > 0) {
       return { on: true, problem: data.problem };
     }

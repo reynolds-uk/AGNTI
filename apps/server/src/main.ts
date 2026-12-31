@@ -130,6 +130,10 @@ function startFailure(error: unknown, port: number): string {
   if (why === 11 || why === 26) {
     return `Your record cannot be read: ${reason}. Put your newest backup in its place, as docs/guide/backups.md says.`;
   }
+  // 1 is a fault in what was asked of the record, and no fault of the folder: an update that did not go through, for instance.
+  if (code === "ERR_SQLITE_ERROR" && why === 1) {
+    return `Your record could not be opened by this version: ${reason}. Please report these words, as docs/guide/trouble.md says. To go back meanwhile, see docs/guide/backups.md.`;
+  }
   if (code === "ERR_SQLITE_ERROR" || /unable to open database file/i.test(message)) {
     return "The data folder cannot be written. Set AGNTI_DATA_DIR to a folder you can write to, outside every repository.";
   }

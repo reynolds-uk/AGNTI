@@ -12,7 +12,7 @@ export const SIGN_IN_USE_CODE = "Type a code instead";
 export const SIGN_IN_WAYS = [
   "Just installed: it is on the clipboard of the computer AGNTI runs on. Paste it above.",
   "On a device that is signed in: open Account, then Sign in another device.",
-  "Or on the computer AGNTI runs on: the file sign-in-code.txt in its data folder.",
+  "On the computer AGNTI runs on: in Terminal, ~/agnti/setup code puts it on the clipboard again.",
 ] as const;
 
 /** What to say when Face ID did not sign in, or null when the owner put it away himself. */

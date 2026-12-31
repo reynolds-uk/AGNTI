@@ -133,7 +133,7 @@ function safeProject(value: unknown): ProjectSummary | null {
 }
 
 export function itemCountWords(total: number): string {
-  return countWords(total, "item", "items");
+  return total === 0 ? "Nothing in it yet" : countWords(total, "item", "items");
 }
 
 export function lifeWords(life: ProjectSummary["life"]): string {

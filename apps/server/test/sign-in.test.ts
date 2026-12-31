@@ -16,7 +16,7 @@ const ORIGIN = `https://${RP}`;
 const DAY = 86_400_000;
 
 type Running = Awaited<ReturnType<typeof startServer>>;
-async function withServer(run: (s: Running, dir: string, again: (between?: () => void) => Promise<Running>) => Promise<void>, opts: { allowedOrigins?: string[] } = { allowedOrigins: [ORIGIN] }): Promise<void> {
+async function withServer(run: (s: Running, dir: string, again: (between?: () => void) => Promise<Running>) => Promise<void>, opts: { allowedOrigins?: string[]; host?: string } = { allowedOrigins: [ORIGIN] }): Promise<void> {
   const dir = mkdtempSync(join(tmpdir(), "agnti-signin-"));
   let s = await startServer({ dataDir: join(dir, "data"), port: 0, aiEnv: {}, ...opts });
   try {
@@ -305,6 +305,15 @@ test("Face ID is not offered where AGNTI has no address of its own", async () =>
   await withServer(async (s) => {
     device(s);
     assert.equal((await post(s, "/api/session/passkey-options")).status, 409);
+  }, { host: "0.0.0.0" });
+});
+
+test("on the computer itself Touch ID goes by the name localhost, and by no address of numbers", async () => {
+  await withServer(async (s) => {
+    device(s);
+    const asked = await post(s, "/api/session/passkey-options");
+    assert.equal(asked.status, 200);
+    assert.equal((await asked.json() as { rpId: string }).rpId, "localhost");
   }, {});
 });
 

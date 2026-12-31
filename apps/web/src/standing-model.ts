@@ -50,7 +50,7 @@ export const EMPTY_FORM: StandingForm = { ask: "", web: false, every: "week", we
 export const STARTERS: { ask: string; line: string; form: Partial<StandingForm> }[] = [
   { ask: "What needs me this week, in all my projects?", line: "Every Monday at 07:00, from your notes", form: { every: "week", weekday: "1", time: "07:00" } },
   { ask: "What are my latest decisions, and what is outstanding?", line: "Every Friday at 16:00, from your notes", form: { every: "week", weekday: "5", time: "16:00" } },
-  { ask: "What needs me today, and what should I look at first?", line: "Once, at 05:00, from your notes", form: { every: "once", time: "05:00" } },
+  { ask: "What needs me today, and what should I look at first?", line: "Every weekday at 07:00, from your notes", form: { every: "weekday", time: "07:00" } },
   { ask: "What changed at these companies? Look at their news, prices and job adverts: ", line: "Every Monday at 07:00, from the web", form: { every: "week", weekday: "1", time: "07:00", web: true } },
 ];
 

@@ -12,6 +12,7 @@ It says what is running. **System** in the app says the same in more detail, wit
 |---|---|
 | The page does not open | Is the computer awake, and are you signed in on it? Run `~/agnti/setup look`, then `~/agnti/setup` |
 | It is gone after a restart of the Mac | Sign in on the Mac. If it still does not open, see that `run.sh` is on under **System Settings**, **General**, **Login Items & Extensions** |
+| `git` says that the folder "already exists and is not an empty directory" | There is a folder `agnti` in your home folder already, in capitals or not. Use another name in both lines, such as `~/agnti-app` |
 | `git` says "invalid active developer path" | An update of macOS took git out. Run `xcode-select --install`, and wait until it has finished |
 | AGNTI does not start, and says "not a database" or "malformed" | Run `~/agnti/setup off`, then put your last backup in place: see [Restore](backups.md#restore) |
 | AGNTI does not start, and says "running already on this data folder" | It is on. Open it, or run `~/agnti/setup off` before you start it another way |

@@ -131,12 +131,12 @@ test("a taken-back item and a replaced one in the named project are not offered"
   });
 });
 
-test("a project with nothing in it offers only its own name", async () => {
+test("a project with nothing in it offers no question, for there is nothing to answer it from", async () => {
   await withServer(async ({ server, cookie, at }) => {
     twoProjects(server, at);
     const bare = server.store.addProject("Loft", "personal");
     const inBare = await ask(server.url, `?project=${bare}`, cookie);
-    assert.deepEqual(inBare.body, { suggestions: [{ text: "Where did we get to on Loft?", about: "Loft" }] });
+    assert.deepEqual(inBare.body, { suggestions: [] });
   });
 });
 

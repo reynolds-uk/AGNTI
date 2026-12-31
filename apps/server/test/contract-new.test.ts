@@ -446,10 +446,10 @@ test("filled record: system, activity, suggestions, one item, a project page and
     assert.ok(activity.events.length >= 5);
     const rows = activityRows(activity);
     assert.ok(rows.length >= 5);
-    const bench = rows.find((row) => row.title.startsWith("The oak bench costs"));
-    assert.ok(bench);
-    assert.equal(bench.opens, "/projects");
-    assert.ok(bench.detail.startsWith("Added · Garden room · "));
+    // What came with a file is told by the file's name; what was said, by its own words.
+    assert.equal(rows.some((row) => row.title.startsWith("The oak bench costs")), false);
+    assert.ok(rows.some((row) => row.title === "Joinery quote" && row.detail.startsWith("Imported") && row.opens === "/projects"));
+    assert.ok(rows.some((row) => row.opens === "/projects" && row.detail.startsWith("Added · Garden room · ")));
     const hidden = rows.find((row) => row.title === "A confidential item");
     assert.ok(hidden);
     assert.equal(hidden.opens, null);

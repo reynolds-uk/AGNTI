@@ -231,7 +231,8 @@ async function start(m, node, port, schema, due = false) {
   if (!up) stop(`AGNTI did not answer, so it may not be running. The end of its log:\n\n${lastWords()}\n\nThe whole log is ${LOG}`);
 }
 
-const address = (s) => (s.AGNTI_ORIGINS ?? "").split(",").map((o) => o.trim()).find(Boolean) ?? `http://${inAddress(hostOf(s))}:${s.AGNTI_PORT ?? FIRST_PORT}`;
+/** The address to open. On this computer it is localhost and not 127.0.0.1, because a browser gives Touch ID to a name only. */
+const address = (s) => (s.AGNTI_ORIGINS ?? "").split(",").map((o) => o.trim()).find(Boolean) ?? `http://${hostOf(s) === "127.0.0.1" ? "localhost" : inAddress(hostOf(s))}:${s.AGNTI_PORT ?? FIRST_PORT}`;
 
 function toClipboard(text) {
   const ways = PLATFORM === "darwin" ? [["pbcopy", []]] : [["wl-copy", []], ["xclip", ["-selection", "clipboard"]]];

@@ -61,6 +61,8 @@ export interface PasskeySurfaceInput {
   failure: string | null;
   done: boolean;
   userAgent: string;
+  /** The address that would do, where this one is made of numbers and no browser takes it. */
+  byName?: string | null;
 }
 
 export type PasskeySurfaceState =
@@ -206,7 +208,8 @@ export function passkeySurface(input: PasskeySurfaceInput): PasskeySurfaceState 
     return {
       kind: "empty",
       title: `Can't use ${words}`,
-      body: `This browser can't use ${words}. The sign-in code works here, and approvals go through without it.`,
+      body: typeof raw.byName === "string" && raw.byName !== "" ? `A browser does not give ${words} to an address of numbers. Open AGNTI at ${raw.byName} and set it up there.`
+        : `This browser can't use ${words}. The sign-in code works here, and approvals go through without it.`,
       action: PASSKEY_UNAVAILABLE_ACTION,
       why: `This browser cannot use ${words}.`,
       words,

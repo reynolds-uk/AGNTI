@@ -31,7 +31,9 @@ const canOpen = (port, host) => new Promise((done) => {
   probe.listen(port, host, () => probe.close(() => done(true)));
 });
 /** A Mac lets a port be opened here that another program holds on every address, and takes that program's calls. So it is called first. */
-export const free = async (port, host = "127.0.0.1") => !await answers(port, host) && await canOpen(port, host);
+export const free = async (port, host = "127.0.0.1") => !await answers(port, host) && await canOpen(port, host)
+  // A browser asks for localhost at ::1 first, and would show what another program has there.
+  && !(host === "127.0.0.1" && await answers(port, "::1"));
 
 function mac({ home, uid }) {
   const file = (label) => join(home, "Library", "LaunchAgents", `${label}.plist`);

@@ -3,6 +3,7 @@
 import { afterPress } from "../press.ts";
 import { useEffect, useId, useRef, useState } from "react";
 import type { FormEvent, KeyboardEvent, ReactNode, RefObject } from "react";
+import { KEEP_SAID_LABEL } from "../told-model.ts";
 import { ArrowUp, Check, ChevronDown, CloudOff, Copy, Flag, Globe, Hammer, MessagesSquare, NotebookPen, Repeat } from "lucide-react";
 import type { Kind } from "../api.ts";
 import { AGAIN_LABEL } from "../ask-again-model.ts";
@@ -249,7 +250,7 @@ export const BUILD_THIS_LABEL = "Build this";
 export const KEEP_ANSWER_LABEL = "Keep as a note";
 
 /** One quiet row: copy, keep, and the rest behind More. One thing stands in words, never two: what the owner most likely wants next. */
-export function AnswerActions({ text, sources, used, about, draft = null, onKeep, another, again, onWeb, onBuild }: {
+export function AnswerActions({ text, sources, used, about, draft = null, onKeep, onKeepSaid, another, again, onWeb, onBuild }: {
   text: string;
   sources: AnswerSource[];
   used: number[];
@@ -257,6 +258,8 @@ export function AnswerActions({ text, sources, used, about, draft = null, onKeep
   /** The mail in it, when it is a draft of one. */
   draft?: string | null;
   onKeep?: () => void;
+  /** Keeps what the owner told it, where that was no question. */
+  onKeepSaid?: () => void;
   /** Asks another AI the same. In words under the newest question, unless asking it again stands there, and under More for an older one. */
   another?: { label: string; onPress: () => void; newest: boolean };
   /** Makes a standing job of the question. In words under the newest answer from the web, which is out of date soonest, and under More for the rest. */
@@ -266,10 +269,10 @@ export function AnswerActions({ text, sources, used, about, draft = null, onKeep
 }) {
   const [wrong, setWrong] = useState(false);
   const online = useOnline();
-  const next = draft !== null ? null : again?.inWords ? { label: AGAIN_LABEL, onPress: again.onPress } : another?.newest ? another : null;
+  const next = draft !== null ? null : onKeepSaid ? { label: KEEP_SAID_LABEL, onPress: onKeepSaid } : again?.inWords ? { label: AGAIN_LABEL, onPress: again.onPress } : another?.newest ? another : null;
   const more: MoreItem[] = [
     ...(another && next !== another ? [{ label: another.label, icon: MessagesSquare, onPress: another.onPress }] : []),
-    ...(again && !again.inWords ? [{ label: AGAIN_LABEL, icon: Repeat, onPress: again.onPress }] : []),
+    ...(again && !(again.inWords && !onKeepSaid) ? [{ label: AGAIN_LABEL, icon: Repeat, onPress: again.onPress }] : []),
     ...(onWeb ? [{ label: LOOK_ON_WEB_LABEL, icon: Globe, onPress: onWeb }] : []),
     ...(onBuild ? [{ label: BUILD_THIS_LABEL, icon: Hammer, onPress: onBuild }] : []),
     ...(about && online ? [{ label: FEEDBACK_BUTTON_LABEL, icon: Flag, onPress: () => setWrong(true) }] : []),

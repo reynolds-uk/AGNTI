@@ -12,6 +12,9 @@ export interface AcrossView { stands: Map<number, StandView>; writing: number | 
 export const ACROSS_WRITE = "Read them all";
 export const ACROSS_AGAIN = "Bring up to date";
 export const ACROSS_ASK = "Ask about all";
+export const ACROSS_EMPTY = "There is nothing to read about them yet. Bring in what you have, from the AI you use now or from files. Then AGNTI can say here what is going on in each, what is stuck and what comes next.";
+/** Whether there are projects and nothing at all in any of them. */
+export const nothingKept = (a: AcrossView): boolean => a.stands.size > 0 && [...a.stands.values()].every((s) => s.lastChanged === null && s.madeAt === null);
 export const ACROSS_OFFER = "AGNTI can read every project and say here what is going on in each, what is stuck and what comes next.";
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
@@ -74,7 +77,7 @@ export function readerWords(a: AcrossView): string {
   if (n === 0) return "";
   const what = n === 1 ? "One project has something new" : `${first(count(n))} projects have something new`;
   const name = a.writer.name === "Local AI" ? "the local AI" : a.writer.name;
-  return a.writer.outside ? `${what}. ${name} reads them, so their notes go to ${name}. Confidential notes are left out.` : `${what}. ${first(name)} reads them, and nothing leaves your computer.`;
+  return a.writer.outside ? `${what}. ${name} reads ${n === 1 ? "it, so its" : "them, so their"} notes go to ${name}. Confidential notes are left out.` : `${what}. ${first(name)} reads ${n === 1 ? "it" : "them"}, and nothing leaves your computer.`;
 }
 
 export const leftWords = (left: number): string => `Reading your projects, ${left} to go. It goes on if you leave this page.`;

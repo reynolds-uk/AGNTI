@@ -242,7 +242,7 @@
     .brief-groups { display: block; columns: 2; column-gap: 64px; }
     .brief-groups > * { break-inside: avoid; margin-bottom: 24px; }
   }
-  .ways { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 18rem), 1fr)); gap: 12px; }
+  .ways { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 20rem), 1fr)); gap: 12px; max-width: 72rem; }
   /* Every project in one list. Where the list itself has the room, it reads across as a table. */
   .stands { container-type: inline-size; }
   .stand { display: flex; flex-direction: column; gap: 8px; padding-right: 40px; }

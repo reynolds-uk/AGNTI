@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { acrossWords, inOrder, needWords, parseAcross, readerWords, toRead } from "../src/across-model.ts";
+import { acrossWords, inOrder, needWords, nothingKept, parseAcross, readerWords, toRead } from "../src/across-model.ts";
 import type { StandView } from "../src/across-model.ts";
 import { projectLines } from "../src/projects-model.ts";
 
@@ -48,4 +48,9 @@ test("a reply is read with care", () => {
   const v = parseAcross({ projects: [{ id: 4, now: "It goes on.", stuck: "", due: -2, clash: 7 }, { id: 0 }, "x"], writing: 4, left: 2, writer: { name: "Harbour AI", outside: true }, off: null })!;
   assert.deepEqual([...v.stands.keys()], [4]);
   assert.deepEqual([v.stands.get(4)!.now, v.stands.get(4)!.stuck, v.stands.get(4)!.due, v.stands.get(4)!.clash, v.writing, v.left, v.writer?.name], ["It goes on.", null, 0, null, 4, 2, "Harbour AI"]);
+});
+
+test("projects of which only the names are known are offered something to read, and no others are", () => {
+  const of = (...all: StandView[]) => nothingKept({ stands: mapOf(...all) } as Parameters<typeof nothingKept>[0]);
+  assert.deepEqual([of(), of(s(1), s(2)), of(s(1), s(2, { lastChanged: "2026-12-30T10:00:00Z" })), of(s(1, { madeAt: "2026-12-30T10:00:00Z" }))], [false, true, false, false]);
 });
