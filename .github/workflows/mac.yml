@@ -1,0 +1,47 @@
+name: mac
+
+# What only a Mac can try: AGNTI's walls, and the real programs of the AI companies behind them. The companies are played by a
+# small server on the runner, so there is no account, no model and no cost. It runs when the part that builds has changed, or by
+# hand. These programs change often and are not ours, so what goes wrong is told in the summary, and is no red mark on a change.
+on:
+  push:
+    branches: [main]
+    paths: ["packages/engines/**", ".github/workflows/mac.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mac
+  cancel-in-progress: true
+
+jobs:
+  walls:
+    runs-on: macos-latest
+    timeout-minutes: 20
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "26.13.1"
+      - name: The walls, and the real programs behind them
+        shell: bash
+        run: node --test --test-reporter=spec packages/engines/test/real-mac.test.ts 2>&1 | tee "$RUNNER_TEMP/mac.txt"
+        env:
+          AGNTI_NOBODYS_MAC: "yes"
+      - name: Whether the programs still know the words they are started with
+        if: always()
+        shell: bash
+        run: node --test --test-reporter=spec packages/engines/test/real-programs.test.ts 2>&1 | tee -a "$RUNNER_TEMP/mac.txt"
+        env:
+          AGNTI_REAL_PROGRAMS: "/Users/runner/.local/bin:/Users/runner/.opencode/bin"
+      - name: In a few lines
+        if: always()
+        shell: bash
+        run: |
+          sw_vers -productVersion | sed 's/^/    macOS /' >> "$GITHUB_STEP_SUMMARY"
+          grep -E "^ *(✔|✖|ℹ) " "$RUNNER_TEMP/mac.txt" | sed 's/^/    /' >> "$GITHUB_STEP_SUMMARY" || true
