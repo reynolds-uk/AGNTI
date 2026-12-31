@@ -1,5 +1,6 @@
-// Has a change made, one at a time, by the AI the owner chose for it. The part that runs the AI is given the code and the owner's
+// Has changes made by the AIs the owner chose for them: a few side by side, and never two in the same project. The part that runs the AI is given the code and the owner's
 // words and none of the notes. What comes back is looked at here again, against the code as this side fetched it.
+import { totalmem } from "node:os";
 import { MAX_CHANGE_CHARS, brokenBy, changeProblems, readFiles, readResults } from "../../../../packages/shared/src/change-rules.ts";
 import type { ChangedFile } from "../../../../packages/shared/src/change-rules.ts";
 import { diffOf } from "../../../../packages/shared/src/line-diff.ts";
@@ -19,7 +20,7 @@ import { PAUSED } from "../../../../packages/engines/src/ai-door/build.ts";
 import type { WorkLine } from "../work/line.ts";
 import { TOOL_PREFIX } from "../ais/answerer.ts";
 
-export interface BuildDeps { use?: UseBook; builds: BuildStore; host: CodeHost; door: DoorClient; now: () => string; tell: (went: "ready" | "failed", change: Change) => void; line: WorkLine; /** Why this AI may not make it now, in words, or null. Looked at right before each start, as a plan may have ended since it was asked for. */ may: (change: Change) => Promise<May> }
+export interface BuildDeps { use?: UseBook; builds: BuildStore; host: CodeHost; door: DoorClient; now: () => string; tell: (went: "ready" | "failed", change: Change) => void; line: WorkLine; /** Why this AI may not make it now, in words, or null. Looked at right before each start, as a plan may have ended since it was asked for. */ may: (change: Change) => Promise<May>; /** How many are made side by side. */ most?: number }
 /** `away` when nobody can say just now: it is looked at again in a while. */
 export type May = { ok: true } | { ok: false; words: string; away: boolean };
 const SOON_MS = 5_000;
@@ -72,18 +73,24 @@ export function readBack(value: unknown, code: Buffer): Pick<Change, "files" | "
   };
 }
 
+interface Now { id: string; repo: string; control: AbortController; done: Promise<void>; /** The owner wants it to rest, and whether it goes on by itself after that. */ rest: null | "pause" | "held" | "go-on" | "resume"; /** The owner stopped it. That stands, also when AGNTI stops right after. */ halted?: boolean }
+
+/** Each one fetches packages and runs a project's own checks, so a small computer does fewer at once. */
+export const mostAtOnce = (memory: number): number => (memory >= 15 * 1024 ** 3 ? 3 : memory >= 7 * 1024 ** 3 ? 2 : 1);
+
 export class BuildRunner {
   private readonly d: BuildDeps;
-  private now: { id: string; control: AbortController; done: Promise<void>; /** The owner wants it to rest, and whether it goes on by itself after that. */ rest: null | "pause" | "held" | "go-on" | "resume"; /** The owner stopped it. That stands, also when AGNTI stops right after. */ halted?: boolean } | null = null;
+  private readonly most: number;
+  private readonly now = new Map<string, Now>();
   private ending = false;
   /** Nothing is begun before this is over: the part that builds was away or still clearing up. */
   private wait: ReturnType<typeof setTimeout> | null = null;
   private tries = 0;
-  constructor(d: BuildDeps) { this.d = d; }
+  constructor(d: BuildDeps) { this.d = d; this.most = d.most ?? mostAtOnce(totalmem()); }
 
-  get running(): string | null { return this.now?.id ?? null; }
+  get running(): readonly string[] { return [...this.now.keys()]; }
   /** Whether it is coming to rest. */
-  resting(id: string): boolean { return this.now?.id === id && this.now.rest !== null; }
+  resting(id: string): boolean { return (this.now.get(id)?.rest ?? null) !== null; }
 
   /** Puts a change in the line, and starts it when nothing is before it. False when the line is full. */
   ask(change: Change, first = false): boolean {
@@ -93,18 +100,22 @@ export class BuildRunner {
     return true;
   }
 
-  /** The first one that waits, when nothing is being made and not everything is paused. */
+  /** Those that wait, in their order, while there is room and not everything is paused. One whose project is being changed waits for that, and lets the next one by. */
   next(): void {
     const { line, builds } = this.d;
-    while (this.now === null && this.wait === null && !this.ending && line.held === null) {
-      const key = line.first("change");
-      if (key === null) return;
-      line.drop(key);
+    if (this.wait !== null || this.ending) return;
+    for (const key of [...line.waiting]) {
+      if (this.now.size >= this.most || line.held !== null) return;
+      if (!key.startsWith("change:")) continue;
       const change = builds.get(key.slice("change:".length));
-      if (change?.state !== "waiting") continue;
-      this.start(change);
+      if (change?.state === "waiting" && this.inProject(change.repo)) continue;
+      line.drop(key);
+      if (change?.state === "waiting") this.start(change);
     }
   }
+
+  /** Whether another change to the same project is being made. */
+  inProject(repo: string): boolean { return [...this.now.values()].some((n) => n.repo.toLowerCase() === repo.toLowerCase()); }
 
   /** AGNTI has started: what waited before goes on, also when its place in the line was lost. */
   wake(): void {
@@ -116,10 +127,10 @@ export class BuildRunner {
     const control = new AbortController();
     Object.assign(change, { state: "working", step: "unpack", round: 0, did: 0, startedAt: this.d.now(), endedAt: null, problem: null, problems: [], seen: false });
     this.d.builds.keep(change);
-    const now = { id: change.id, control, rest: null, done: Promise.resolve() } as NonNullable<BuildRunner["now"]>;
-    this.now = now;
+    const now: Now = { id: change.id, repo: change.repo, control, rest: null, done: Promise.resolve() };
+    this.now.set(change.id, now);
     now.done = this.run(change, change.ai.slice(TOOL_PREFIX.length), now).catch(() => { console.error("a change to a project's code"); }).finally(() => {
-      this.now = null;
+      this.now.delete(change.id);
       // A full disk may keep the line from being written. That is no reason for AGNTI to end; it is tried again each minute.
       try { this.next(); } catch (e) { console.error("the next change could not be begun:", e instanceof Error ? e.message : "not known why"); }
     });
@@ -129,41 +140,44 @@ export class BuildRunner {
   private later(c: Change, words: string, ms: number): void {
     this.d.builds.keep({ ...c, state: "waiting", step: "", endedAt: null, problem: words });
     this.d.line.add(`change:${c.id}`, true);
+    if (this.wait !== null) return;
     this.wait = setTimeout(() => { this.wait = null; try { this.next(); } catch { /* said there, and tried again each minute */ } }, Math.min(LATER_MS, ms * 2 ** Math.min(this.tries, 6)));
     this.wait.unref();
     this.tries += 1;
   }
 
   /** Everything goes on again: one that is still coming to rest does too. */
-  goOn(): void { if (this.now?.rest === "held") this.now.rest = "resume"; }
+  goOn(): void { for (const n of this.now.values()) if (n.rest === "held") n.rest = "resume"; }
 
   /** Has it rest, with what is done kept. False when that cannot be asked. */
   async pause(id: string, then: "pause" | "held" | "go-on" | "resume" = "pause"): Promise<boolean> {
-    const now = this.now;
-    if (now === null || now.id !== id) return false;
+    const now = this.now.get(id);
+    if (now === undefined) return false;
     // It is coming to rest already, for a reason that stands.
     if (now.rest !== null) return then !== "go-on";
     now.rest = then;
     // Asked again when the part that builds has begun, in case this came before it.
-    if (await this.d.door.pauseBuild()) return true;
+    if (await this.d.door.pauseBuild(id)) return true;
     now.rest = null;
     return false;
   }
 
-  halt(id: string): void { if (this.now?.id === id) { this.now.rest = null; this.now.halted = true; this.now.control.abort(); } }
+  halt(id: string): void { const now = this.now.get(id); if (now !== undefined) { now.rest = null; now.halted = true; now.control.abort(); } }
   /** AGNTI is stopping, as it does for an update: what is done is kept, where there is time for it, and it goes on from there by itself after. */
   stop(): void {
     this.ending = true;
     if (this.wait !== null) clearTimeout(this.wait);
-    const now = this.now;
-    // One that is coming to rest already does so for a reason that stands.
-    if (now === null || now.rest !== null || now.halted === true) return;
-    // "resume": one that is done just then is done, and is not asked for again.
-    void this.pause(now.id, "resume").then((ok) => { if (!ok) now.control.abort(); });
+    for (const now of this.now.values()) {
+      // One that is coming to rest already does so for a reason that stands.
+      if (now.rest !== null || now.halted === true) continue;
+      // "resume": one that is done just then is done, and is not asked for again.
+      void this.pause(now.id, "resume").then((ok) => { if (!ok) now.control.abort(); });
+    }
   }
-  async settled(): Promise<void> { await this.now?.done; }
+  /** When one of them, or all of them, have ended. */
+  async settled(id?: string): Promise<void> { await Promise.all((id === undefined ? [...this.now.values()] : [this.now.get(id)]).map((n) => n?.done)); }
 
-  private async run(c: Change, tool: string, mine: NonNullable<BuildRunner["now"]>): Promise<void> {
+  private async run(c: Change, tool: string, mine: Now): Promise<void> {
     const { signal } = mine.control;
     const { builds, host, door, now } = this.d;
     let took = 0, went = true;
@@ -193,10 +207,10 @@ export class BuildRunner {
       if (mine.rest !== null) { rest({}); return; }
       const start = c.files.map(({ path, change, text }) => ({ path, change, text }));
       let result: unknown;
-      for await (const e of door.build({ tool, model: c.model, ask: c.ask, earlier: c.earlier?.ask ?? null, code: code.toString("base64"), start, checks: builds.codeOf(c.projectId)?.checks ?? null, ...(c.begun === true ? { begun: true } : {}) }, signal)) {
+      for await (const e of door.build({ id: c.id, tool, model: c.model, ask: c.ask, earlier: c.earlier?.ask ?? null, code: code.toString("base64"), start, checks: builds.codeOf(c.projectId)?.checks ?? null, ...(c.begun === true ? { begun: true } : {}) }, signal)) {
         this.tries = 0;
         // Shown while it works, and not worth writing down each time.
-        if (e.kind === "step") { c.step = e.step; c.round = e.round; if (mine.rest !== null) void door.pauseBuild(); } else if (e.kind === "did") c.did += 1; else if (e.kind === "took") took += worth(e.took); else result = e.result;
+        if (e.kind === "step") { c.step = e.step; c.round = e.round; if (mine.rest !== null) void door.pauseBuild(c.id); } else if (e.kind === "did") c.did += 1; else if (e.kind === "took") took += worth(e.took); else result = e.result;
       }
       const { short, because, ...read } = readBack(result, code);
       // When none of it could be taken, what it began from is still there, and is what it would go on from.

@@ -50,6 +50,13 @@ export function workList(d: WorkDeps): WorkItem[] {
     const mine = d.line.waiting.filter((k) => k.slice(0, 6) === key.slice(0, 6)), before = mine.indexOf(key);
     return before <= 0 ? "Starts when the one before it is done." : before === 1 ? "One is before it." : `${before} are before it.`;
   };
+  /** A project has one change made at a time, so what counts is what stands before it there. */
+  const placeInProject = (key: WorkKey, repo: string): string => {
+    if (!d.builder.inProject(repo)) return place(key);
+    const same = d.line.waiting.filter((k) => k.startsWith("change:") && d.builds.get(k.slice("change:".length))?.repo.toLowerCase() === repo.toLowerCase());
+    const before = same.indexOf(key);
+    return before <= 0 ? "Waits for the other change to this project." : before === 1 ? "One is before it." : `${before} are before it.`;
+  };
   const out: WorkItem[] = [];
 
   const chat = d.chat.running;
@@ -73,7 +80,7 @@ export function workList(d: WorkDeps): WorkItem[] {
     const say = (state: WorkState, line: string, can: WorkDo[], bad = false, more: Partial<WorkItem> = {}): void => { out.push({ ...it, state, line, can, bad, ...more }); };
     switch (c.state) {
       case "working": say("working", d.builder.resting(c.id) ? "Coming to rest." : `${stepWords(c)}.`, d.builder.resting(c.id) ? ["stop"] : ["pause", "more", "stop"], false, { seconds: since(c.startedAt), at: null }); break;
-      case "waiting": say("next", held || c.problem === null ? place(key) : c.problem, ["more", "stop"], false, { at: null }); break;
+      case "waiting": say("next", held ? place(key) : c.problem ?? placeInProject(key, c.repo), ["more", "stop"], false, { at: null }); break;
       case "paused": say("paused", c.problem !== null ? first(c.problem) : c.files.length === 0 ? "Paused." : `Paused, with ${c.files.length === 1 ? "one file" : `${c.files.length} files`} changed so far.`, ["go", "more", "away"], c.problem !== null); break;
       case "ready": say("you", isSound(c) ? "Ready for you to look at." : "Look at this one with care: something is not right yet.", ["away"], !isSound(c)); break;
       case "failed": say(c.seen ? "failed" : "you", first(c.problem ?? "It did not work."), [...(goOn(c) ? ["go" as const] : []), "again", "away"], true); break;
@@ -147,11 +154,9 @@ export async function holdAll(d: WorkDeps, hold: boolean): Promise<void> {
     d.line.hold(d.now().toISOString());
     d.standing.hold();
     d.keeper.hold(true);
-    const id = d.builder.running;
-    if (id !== null && !await d.builder.pause(id, "held")) {
-      // It cannot be paused, so it is let finish; nothing comes after it.
-      console.error("a change that is being made could not be paused");
-    }
+    const rested = await Promise.all(d.builder.running.map((id) => d.builder.pause(id, "held")));
+    // One that cannot be paused is let finish; nothing comes after it.
+    if (rested.includes(false)) console.error("a change that is being made could not be paused");
     return;
   }
   d.line.hold(null);

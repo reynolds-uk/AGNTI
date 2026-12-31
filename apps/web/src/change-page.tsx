@@ -178,7 +178,7 @@ export function ChangePage({ id }: { id: string }) {
           )}
           {change.state === "waiting" && (
             <div className="flex flex-col items-start gap-4">
-              <p role="status" className="text-lg text-text">It waits its turn. One change is made at a time.</p>
+              <p role="status" className="text-lg text-text">It waits its turn. Each project has one change made at a time, and only a few are made side by side.</p>
               <div className="flex flex-wrap gap-2">
                 <Button look="secondary" onClick={() => openAddress("/work")}>See the line</Button>
                 <Button look="secondary" icon={MessageSquarePlus} disabled={!online} why={why} onClick={() => setAdding(true)}>Say more</Button>

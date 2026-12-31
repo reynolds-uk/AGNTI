@@ -21,7 +21,7 @@ For the first one, choose a small change to words or a colour, in a project that
 3. Choose the project it is for. **A new project** makes one, named after the code.
 4. Press **Build it**. You can close the app. Today tells you when it is ready.
 
-One change is made at a time. Ask for another, and it waits its turn. While one is being made you can pause it, say more or stop it, and put the ones that wait in another order. [Work](work.md) says how.
+Changes to different projects are made side by side: up to three on a computer with 16 GB of memory, and two with 8 GB. Each project has one at a time, so a second change to the same one waits its turn. While one is being made you can pause it, say more or stop it, and put the ones that wait in another order. [Work](work.md) says how.
 
 ## From a conversation
 

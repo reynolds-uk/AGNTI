@@ -16,7 +16,7 @@ export interface PageView { path: string; before: string | null; after: string |
 export interface Builder { id: string; name: string; company: string; model: string | null; why: string | null }
 export interface ProjectCode { project: { id: number; name: string }; repo: string; branch: string; private: boolean; checks: string[] | null }
 export interface BuildingView {
-  changes: ChangeRow[]; ais: Builder[]; chat: string; tools: "open" | "closed" | "not-set-up"; running: string | null; code: ProjectCode[];
+  changes: ChangeRow[]; ais: Builder[]; chat: string; tools: "open" | "closed" | "not-set-up"; code: ProjectCode[];
   host: { name: string; hasKey: boolean; keyPage: string; steps: string[] }; made: string | null; /** The project whose code was just given. */ project: number | null;
 }
 
@@ -50,7 +50,7 @@ export function parseBuilding(v: unknown): BuildingView | null {
   if (!isObj(v) || !Array.isArray(v.changes) || !isObj(v.host)) return null;
   const list = (x: unknown): unknown[] => (Array.isArray(x) ? x : []);
   return {
-    changes: v.changes.map(row).filter((c): c is ChangeRow => c !== null), chat: text(v.chat) ?? "", running: text(v.running), made: text(v.made), project: typeof v.project === "number" ? v.project : null,
+    changes: v.changes.map(row).filter((c): c is ChangeRow => c !== null), chat: text(v.chat) ?? "", made: text(v.made), project: typeof v.project === "number" ? v.project : null,
     tools: v.tools === "open" || v.tools === "closed" ? v.tools : "not-set-up",
     ais: list(v.ais).flatMap((a) => (isObj(a) && text(a.id) && text(a.name) ? [{ id: String(a.id), name: String(a.name), company: text(a.company) ?? String(a.name), model: text(a.model), why: text(a.why) }] : [])),
     code: list(v.code).flatMap((c) => { const project = isObj(c) ? named(c.project) : null; return isObj(c) && project !== null && text(c.repo) ? [{ project, repo: String(c.repo), branch: text(c.branch) ?? "main", private: c.private !== false, checks: Array.isArray(c.checks) ? strings(c.checks) : null }] : []; }),

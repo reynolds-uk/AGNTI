@@ -17,7 +17,7 @@ The number beside **Work** says how many wait for you. What is being done now al
 
 ## Begin something
 
-Press **New** and choose what it is. Changes to your software are made one at a time, and so are standing jobs. When one is being done already, the next waits its turn, so you can ask for several and leave.
+Press **New** and choose what it is. Changes to [different projects](building.md#ask-for-a-change) are made side by side, a few at once. Standing jobs are done one at a time. What does not fit yet waits its turn, so you can ask for several and leave.
 
 ## Steer it
 

@@ -59,7 +59,7 @@ function whole(d: BuildingDeps, c: Change): Record<string, unknown> {
 async function list(d: BuildingDeps, more: Record<string, unknown> = {}): Promise<Record<string, unknown>> {
   const door = await d.door.look();
   return {
-    changes: d.builds.list().filter((c) => c.state !== "thrown-away").map((c) => short(d, c)), ais: builders(d, door), chat: d.ais.get().chat, tools: door.state, running: d.runner.running,
+    changes: d.builds.list().filter((c) => c.state !== "thrown-away").map((c) => short(d, c)), ais: builders(d, door), chat: d.ais.get().chat, tools: door.state,
     code: d.builds.allCode().flatMap(([id, c]) => { const p = projectOf(d, id); return p === null ? [] : [{ project: p, ...c }]; }),
     host: { name: HOST.name, hasKey: d.host.hasKey, keyPage: HOST.keyPage, steps: HOST.keySteps }, ...more,
   };
@@ -199,7 +199,7 @@ export async function buildingRoute(d: BuildingDeps, method: string, path: strin
   if (one[2] === "stop") {
     if (c.state === "waiting") { d.line.drop(`change:${c.id}`); d.builds.keep(c.begun === true ? { ...c, state: "paused", held: false } : { ...c, state: "stopped", endedAt: d.now(), problem: null, seen: true }); return as(); }
     d.runner.halt(c.id);
-    if (d.runner.running === c.id) await d.runner.settled();
+    await d.runner.settled(c.id);
     return as();
   }
   if (one[2] === "pause") {

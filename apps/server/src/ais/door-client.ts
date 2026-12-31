@@ -152,7 +152,7 @@ export class DoorClient {
   }
 
   /** Has the code changed. The last thing it gives is the result, unread: whoever asked reads it with care. */
-  async *build(o: { tool: string; model: string | null; ask: string; earlier: string | null; code: string; start: ChangedFile[]; checks: string[] | null; begun?: boolean }, signal: AbortSignal): AsyncGenerator<BuildEvent> {
+  async *build(o: { id: string; tool: string; model: string | null; ask: string; earlier: string | null; code: string; start: ChangedFile[]; checks: string[] | null; begun?: boolean }, signal: AbortSignal): AsyncGenerator<BuildEvent> {
     for await (const e of this.lines("/v1/build", o, signal)) {
       if (isObj(e.done)) { yield { kind: "done", result: e.done }; return; }
       if (typeof e.step === "string") yield { kind: "step", step: e.step.slice(0, 20), round: typeof e.round === "number" ? e.round : 0 };
@@ -161,9 +161,9 @@ export class DoorClient {
     }
   }
 
-  /** Has what is being built rest where it is. It then ends by itself, with what there is. False when the door could not be asked. */
-  async pauseBuild(): Promise<boolean> {
-    try { const res = await this.call("/v1/build/pause", "POST", {}, AbortSignal.timeout(5_000)); void res.body?.cancel().catch(() => {}); return res.ok; } catch { return false; }
+  /** Has one that is being built rest where it is. It then ends by itself, with what there is. False when the door could not be asked. */
+  async pauseBuild(id: string): Promise<boolean> {
+    try { const res = await this.call("/v1/build/pause", "POST", { id }, AbortSignal.timeout(5_000)); void res.body?.cancel().catch(() => {}); return res.ok; } catch { return false; }
   }
 
   /** The company's page, and the code to put in there, or null where the page gives one to bring back. */

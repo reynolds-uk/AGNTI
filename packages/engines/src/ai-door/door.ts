@@ -33,6 +33,9 @@ const ALIVE_MS = 15_000;
 const MAX_PICTURES = 6;
 const PICTURES = new Set(["image/jpeg", "image/png", "image/webp"]);
 const MAX_ASKS = 2;
+/** Changes that are made side by side, each in a folder and behind walls of its own. How many are asked for is for AGNTI to say. */
+const MAX_BUILDS = 3;
+const BUILD_ID = /^[A-Za-z0-9_-]{1,80}$/;
 const SIGN_IN_MS = 15 * 60_000;
 /** How long a tool has to take the pasted code. */
 const TAKE_MS = 45_000;
@@ -114,9 +117,8 @@ export function startDoor(o: DoorOptions): Promise<{ server: Server; port: numbe
   const log = o.log ?? (() => {});
   const seen = new Map<string, { at: number; tool: DoorTool }>();
   const running = new Set<AbortController>();
-  let building: AbortController | null = null;
-  /** Asks what is being built to rest, and give back what there is. */
-  let resting: AbortController | null = null;
+  /** What is being built, by the name that whoever asked gave it. `pause` asks it to rest, and give back what there is. */
+  const builds = new Map<string, { control: AbortController; pause: AbortController }>();
   const wall = o.wall ?? [];
   const programs = o.programs ?? [];
   // A tool with a wall of its own cannot stand inside another one, so where every tool must, it does not build.
@@ -300,18 +302,19 @@ export function startDoor(o: DoorOptions): Promise<{ server: Server; port: numbe
     const start = readFiles(body.start);
     const words = (v: unknown): v is string => typeof v === "string" && v.trim() !== "" && v.length <= 20_000;
     if ((model !== null && (typeof model !== "string" || !MODEL_NAME.test(model))) || typeof checks === "string" || start === null || !words(body.ask) || (body.earlier !== null && !words(body.earlier))
-      || (body.begun !== undefined && typeof body.begun !== "boolean") || typeof body.code !== "string" || !/^[A-Za-z0-9+/]+={0,2}$/.test(body.code) || start.reduce((n, f) => n + (f.text?.length ?? 0), 0) > MAX_CHANGE_CHARS) {
+      || (body.begun !== undefined && typeof body.begun !== "boolean") || (body.id !== undefined && (typeof body.id !== "string" || !BUILD_ID.test(body.id))) || typeof body.code !== "string" || !/^[A-Za-z0-9+/]+={0,2}$/.test(body.code) || start.reduce((n, f) => n + (f.text?.length ?? 0), 0) > MAX_CHANGE_CHARS) {
       send(res, 400, { error: "that could not be read" });
       return;
     }
     if (cannotBuild(tool) !== null) { send(res, 409, { error: "it cannot build here" }); return; }
     res.writeHead(200, { "Content-Type": "application/x-ndjson", "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" });
     const line = (value: unknown): void => { if (!res.destroyed && !res.writableEnded) res.write(`${JSON.stringify(value)}\n`); };
-    if (building !== null) { line({ error: "busy" }); res.end(); return; }
+    // Without a name it is the only one, as it was before several could be built.
+    const id = typeof body.id === "string" ? body.id : "";
+    if (builds.size >= MAX_BUILDS || builds.has(id) || builds.has("")) { line({ error: "busy" }); res.end(); return; }
     const control = new AbortController();
     const pause = new AbortController();
-    building = control;
-    resting = pause;
+    builds.set(id, { control, pause });
     const gone = (): void => { if (!res.writableEnded) control.abort(); };
     res.on("close", gone);
     const alive = setInterval(() => line({ alive: true }), ALIVE_MS);
@@ -337,8 +340,7 @@ export function startDoor(o: DoorOptions): Promise<{ server: Server; port: numbe
       log(`built with ${tool.id}: ${end.ok ? `${end.done.rounds} rounds` : end.why}`);
     } finally {
       clearInterval(alive);
-      building = null;
-      resting = null;
+      builds.delete(id);
       res.off("close", gone);
       res.end();
     }
@@ -510,7 +512,12 @@ export function startDoor(o: DoorOptions): Promise<{ server: Server; port: numbe
       }
       if (req.method === "POST" && path === "/v1/ask") { await askRoute(readBody(text), res); return; }
       if (req.method === "POST" && path === "/v1/build") { await buildRoute(readBody(text), res); return; }
-      if (req.method === "POST" && path === "/v1/build/pause") { const was = resting !== null; resting?.abort(); send(res, 200, { pausing: was }); return; }
+      if (req.method === "POST" && path === "/v1/build/pause") {
+        const id = readBody(text)?.id, one = builds.get(typeof id === "string" ? id : "");
+        one?.pause.abort();
+        send(res, 200, { pausing: one !== undefined });
+        return;
+      }
       const press = /^\/v1\/tools\/([a-z0-9-]{1,32})\/(sign-out|install)$/.exec(path), pressed = press ? byId(press[1]) : undefined;
       if (pressed && req.method === "POST") { if (press![2] === "install") installRoute(pressed, res); else await signOutRoute(pressed, res); return; }
       const sign = /^\/v1\/tools\/([a-z0-9-]{1,32})\/sign-in$/.exec(path);
@@ -532,7 +539,7 @@ export function startDoor(o: DoorOptions): Promise<{ server: Server; port: numbe
         close: () => new Promise((done) => {
           endSigning();
           ending.abort();
-          building?.abort();
+          for (const b of builds.values()) b.control.abort();
           for (const c of running) c.abort();
           server.close(() => done());
           server.closeAllConnections();
