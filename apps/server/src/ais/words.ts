@@ -4,6 +4,8 @@ import { CHANGE_MOST } from "../../../../packages/shared/src/ai-use.ts";
 import { ModelError } from "../model/client.ts";
 import { DoorError } from "./door-client.ts";
 import { OverLimit } from "./meter.ts";
+import { opensAt } from "./opens.ts";
+import { atWhen } from "./use.ts";
 
 const DOOR: Record<string, (name: string) => string> = {
   "signed-out": (n) => `${n} is not signed in. Sign in under Your AIs.`,
@@ -32,8 +34,11 @@ export function usedUp(e: unknown): e is ModelError {
   return e instanceof ModelError && (e.status === 429 || e.status === 402 || (e.status === 403 && /no_providers_available|used up|credit|quota|usage limit/i.test(e.detail)));
 }
 
-export function failureWords(e: unknown, name: string): string {
+export function failureWords(e: unknown, name: string, now = new Date()): string {
   if (e instanceof DoorError) {
+    // Its company named the time: then that is what there is to know, and its own offer to buy more is left out.
+    const opens = e.why === "limit" && e.said !== null ? opensAt(e.said, now) : null;
+    if (opens !== null) return `${name}'s limit is reached. It opens ${atWhen(opens, now)}.`;
     const words = (DOOR[e.why] ?? ((n: string) => `${n} could not answer.`))(name);
     // Without its name nobody could say what has to change.
     if (e.why === "used-a-tool" && e.said !== null) return `${words} It reached for "${e.said.replace(/"/g, "'")}".`;

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { createChatStore } from "../src/chat-store.ts";
+import { LEFT_MS, createChatStore } from "../src/chat-store.ts";
 import type { ChatSnapshot, Said } from "../src/chat-store.ts";
 
 function fakeStorage() {
@@ -120,4 +120,32 @@ test("snapshots include the conversation id and off words", () => {
   assert.equal(initial.offWords, null);
   assert.ok(initial.conversationId.length > 0);
   assert.ok(store.controls instanceof Map);
+});
+
+test("a conversation left overnight is not on the screen in the morning, and one from this hour is", () => {
+  const storage = fakeStorage(), turn = said({ key: 1, asked: true, turnId: 7 });
+  let now = 1_000_000;
+  const first = createChatStore(storage, () => now), id = first.get().conversationId;
+  first.set((s) => ({ ...s, said: [turn] }));
+  now += LEFT_MS - 1;
+  assert.equal(createChatStore(storage, () => now).get().conversationId, id);
+  now += 1;
+  const morning = createChatStore(storage, () => now);
+  assert.notEqual(morning.get().conversationId, id);
+  assert.deepEqual(morning.get().said, []);
+  first.leaveOld();
+  assert.deepEqual(first.get().said, [], "the same for a page that was left open");
+});
+
+test("an old conversation stays while something of it is on this device alone, is still being written, or nobody knows how old it is", () => {
+  for (const turn of [said({ key: 1, state: "failed" }), said({ key: 1, asked: true }), said({ key: 1, turnId: 7, asked: true, answer: { text: "", sources: [], used: [], writing: true, error: null } })]) {
+    let now = 1_000_000;
+    const storage = fakeStorage(), store = createChatStore(storage, () => now);
+    store.set((s) => ({ ...s, said: [turn] }));
+    now += 5 * LEFT_MS;
+    assert.equal(createChatStore(storage, () => now).get().said.length, 1);
+  }
+  const storage = fakeStorage();
+  storage.setItem("agnti.chat.v1", JSON.stringify({ said: [said({ key: 1 })], conversationId: "c1", offWords: null, project: null }));
+  assert.equal(createChatStore(storage, () => 9e12).get().conversationId, "c1", "kept by an earlier version, without a time");
 });

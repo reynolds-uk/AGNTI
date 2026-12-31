@@ -111,7 +111,7 @@ import type { SavedNote } from "./share-note.tsx";
 import { useAbout, useFrameCounts, usePageTitle, useScrolled, useTyping } from "./frame-hooks.ts";
 import { askInFront, askIsCovered, frontPanel, usePanelRoom } from "./panel-room.ts";
 import { watchMenus } from "./menu-beside.ts";
-import { chatStore } from "./chat-store.ts";
+import { chatStore, notSent } from "./chat-store.ts";
 import { readChatBox, writeChatBox } from "./chat-box.ts";
 import { onSignedOut } from "./signed-out.ts";
 import { wordsHeld } from "./typed-words.ts";
@@ -499,7 +499,7 @@ function MainApp({ path, installHint, searchFirst }: { path: string; installHint
   const askAnew = (project: { id: number; name: string } | null = null) => {
     const { said, partial } = chatStore.get();
     // What did not get through yet is only here, so that conversation is not left.
-    if ((said.length > 0 || partial === true) && !said.some((s) => s.state === "failed" || s.state === "sending" || (s.asked === true && s.turnId === undefined))) chatStore.newConversation();
+    if ((said.length > 0 || partial === true) && !notSent(said)) chatStore.newConversation();
     chatStore.set((snap) => ({ ...snap, project }));
     if (canBeside.current) { showBeside(); return; }
     moveToTab("chat", true);
@@ -508,6 +508,7 @@ function MainApp({ path, installHint, searchFirst }: { path: string; installHint
   const keepBeside = (open: boolean) => { askInFront(open); const kept = open ? "open" : "closed"; setBesideKept(kept); writeDeviceItem(BESIDE_KEY, kept); };
   /** Opens it with its box ready, or takes the focus there when it is open. */
   const showBeside = () => {
+    if (besideKept !== "open") chatStore.leaveOld();
     keepBeside(true);
     setBesideTurn((n) => n + 1);
     requestAnimationFrame(() => requestAnimationFrame(() => document.querySelector<HTMLTextAreaElement>(".beside textarea")?.focus({ preventScroll: true })));

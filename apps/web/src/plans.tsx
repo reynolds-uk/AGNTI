@@ -1,7 +1,7 @@
 // Your AIs: what happens when a plan runs low. Routes, a program of its own, can say beforehand; another AI may take over.
 import { useEffect, useState } from "react";
 import { ChevronRight, Gauge, Repeat2 } from "lucide-react";
-import { getPlans, installRoutes, setPlans } from "./ais-api.ts";
+import { askRoutesAgain, getPlans, installRoutes, setPlans } from "./ais-api.ts";
 import { ChoiceRow, Choices, Part, TextLink, useWork, Wrong } from "./ais-parts.tsx";
 import { Sheet } from "./overlays.tsx";
 import { Button, ListGroup, ListRow, SectionHeader } from "./ui.tsx";
@@ -11,11 +11,11 @@ import type { Plans } from "./plans-model.ts";
 const CHEVRON = <ChevronRight aria-hidden className="size-4 shrink-0 text-text-tertiary" strokeWidth={1.75} />;
 export type PlansOpen = "routes" | "take-over" | null;
 
-/** Read once when the page opens, and every few seconds while Routes is being put in. */
+/** Read once when the page opens, and every few seconds while Routes is being put in or is looking. */
 export function usePlans(/** Read again when this changes. */ stamp = "") {
   const [plans, setNow] = useState<Plans | null>(null);
   const [lost, setLost] = useState<string | null>(null);
-  const installing = plans?.routes.installing === true;
+  const installing = plans?.routes.installing === true || plans?.routes.asking === true;
   useEffect(() => {
     let live = true;
     const read = (): void => { void getPlans().then((p) => { if (live) { setNow(p); setLost(null); } }).catch((e: unknown) => { if (live) setLost(e instanceof Error ? e.message : "This could not be read."); }); };
@@ -53,6 +53,12 @@ export function PlansSection({ plans, lost, onChanged, first = null }: { plans: 
           {missing && !routes.waits && !routes.installing && <p className="text-md text-text-secondary">{M.ROUTES_INSTALL}</p>}
           {routes.wrong !== null && !routes.installing && <Wrong words={`Routes could not be put in: ${routes.wrong}.`} />}
           {(!routes.on || (missing && !routes.waits) || routes.installing) && <Button look="primary" waiting={doing === "use" || routes.installing} disabled={!routes.reached} onClick={use}>{routes.installing ? "Putting Routes in" : missing ? "Get Routes and use it" : "Use Routes"}</Button>}
+          {routes.on && routes.installed && !routes.installing && (
+            <div className="flex flex-col items-start gap-2">
+              {routes.silent !== null && !routes.asking && <Wrong words={M.silentWords(routes.silent)} />}
+              <Button look="secondary" waiting={doing === "again" || routes.asking} onClick={() => void run("again", async () => onChanged(await askRoutesAgain()))}>{routes.asking ? "Looking" : "Look again now"}</Button>
+            </div>
+          )}
           {routes.on && (
             <Part title={M.KEEP_TITLE}>
               <p className="text-md text-text-secondary">{M.KEEP_WHAT}</p>

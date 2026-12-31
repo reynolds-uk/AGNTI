@@ -3,7 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { anotherLabel, anotherLine, answersTo, lessLine, othersFor, readOthers, readTold, toldWords } from "../src/chat-second-model.ts";
+import { anotherLabel, anotherLine, answersTo, insteadLabel, lessLine, limitSaid, onlyOne, othersFor, readOthers, readTold, shutWords, toldWords } from "../src/chat-second-model.ts";
 import type { OtherAi } from "../src/chat-second-model.ts";
 import { mergeSaid, readChat, saidOf } from "../src/chats-api.ts";
 import type { KeptTurn } from "../src/chats-api.ts";
@@ -102,4 +102,17 @@ test("a note that was kept from an answer says an AI wrote it, and leads back to
   const source = { id: 1, kind: "conversation", title: "One, in “Which oven?”", locator: "/chat/c1", sourceDate: null, importedAt: "2026-12-29T10:00:00.000Z" };
   const view = itemReaderView({ item: { id: 2, kind: "note", text: "Take it", origin: "inferred", passage: null, importedAt: "2026-12-29T10:00:00.000Z", source } } as never);
   assert.deepEqual([view.source.originWords, view.source.chat, view.source.locator, view.source.title], ["An AI wrote it", "/chat/c1", null, "One, in “Which oven?”"]);
+});
+
+test("at a limit the AI that can answer now is offered by name, and one that is at its own limit stands last and says so", () => {
+  const soon = new Date(Date.now() + 3_600_000), shutOne = ai("tool:two", "Two", { opens: soon.toISOString() });
+  const first = { key: 1, text: "Which oven?", kind: "note", state: "kept", asked: true, turnId: 1, answer: { text: "", sources: [], used: [], writing: false, error: "One's limit is reached. It opens at 19:11.", by: { name: "One", notes: true, id: "tool:one" } } } as Said;
+  const others = othersFor([shutOne, LOCAL], [first]);
+  assert.deepEqual(others.map((a) => a.id), ["local", "tool:two"]);
+  assert.equal(onlyOne(others)?.id, "local");
+  assert.equal(insteadLabel(others), "Ask the local AI instead");
+  assert.equal(insteadLabel([LOCAL, TWO]), "Ask another AI instead");
+  assert.match(shutWords(shutOne), /^At its limit\. AGNTI tries it again (?:at|tomorrow at) \d\d:\d\d$/);
+  assert.deepEqual([limitSaid(first.answer!.error), limitSaid("One says a limit has been reached. Try again later."), limitSaid("One could not be reached."), limitSaid(null)], [true, true, false, false]);
+  assert.equal(readOthers([{ id: "a", name: "A", opens: "soon" }])[0]!.opens, undefined);
 });

@@ -1,9 +1,9 @@
 // What is left of the plans, and what happens when one runs out: the shape of the answer and the words on Your AIs. No React here.
-import { clock, theDay } from "./dates.ts";
+import { whenWords } from "./dates.ts";
 
 export type PlanLeft = { left: number; window: string | null; resets: string | null } | { until: string | null };
 export interface Plans {
-  routes: { on: boolean; reached: boolean; installed: boolean; installing: boolean; /** It comes with the first plan that is connected. */ waits: boolean; wrong: string | null; at: string | null };
+  routes: { on: boolean; reached: boolean; installed: boolean; installing: boolean; /** It comes with the first plan that is connected. */ waits: boolean; wrong: string | null; at: string | null; /** Why it gave no answer when it was last asked. */ silent: string | null; /** It is being asked now. */ asking: boolean };
   /** The AIs it can tell for today. */
   tells: string[]; keep: number; keeps: number[]; takeOver: boolean; left: Record<string, PlanLeft>;
 }
@@ -18,7 +18,7 @@ export function readPlans(v: unknown): Plans | null {
   const left: Plans["left"] = {};
   for (const [id, l] of Object.entries(v.left)) if (isObj(l)) left[id] = typeof l.left === "number" ? { left: l.left, window: text(l.window), resets: day(l.resets) } : { until: day(l.until) };
   return {
-    routes: { on: r.on === true, reached: r.reached === true, installed: r.installed === true, installing: r.installing === true, waits: r.waits === true, wrong: text(r.wrong), at: day(r.at) },
+    routes: { on: r.on === true, reached: r.reached === true, installed: r.installed === true, installing: r.installing === true, waits: r.waits === true, wrong: text(r.wrong), at: day(r.at), silent: text(r.silent), asking: r.asking === true },
     tells: Array.isArray(v.tells) ? v.tells.filter((n): n is string => typeof n === "string") : [], keep: v.keep, keeps: v.keeps.filter((n): n is number => typeof n === "number"), takeOver: v.takeOver === true, left,
   };
 }
@@ -43,6 +43,8 @@ export const routesComes = (names: readonly string[]): string => `With ${names.l
 export const ROUTES_LEFT_OUT = "Routes is left out. AGNTI learns of a limit when it meets one.";
 export const ROUTES_LEAVE = "Leave it out", ROUTES_TAKE = "Use Routes";
 export const ROUTES_AWAY = "The program that would ask Routes could not be reached. It runs beside AGNTI on its computer.";
+/** Why there is no answer, and what holds until there is one. */
+export const silentWords = (why: string): string => `Routes gave no answer: ${why.replace(/[.\s]+$/, "")}. Until it does, AGNTI learns of a limit when it meets one.`;
 export const KEEP_TITLE = "What you keep for yourself";
 export const KEEP_WHAT = "Standing jobs and new summaries wait when less than this is left of a plan. What you ask is never held back.";
 export const TAKE_OVER_WHAT = "A standing job whose AI is at its limit is done by another one, so it is there when you need it. Only by one that may see the same as the first, that has passed the test for working by itself, and that adds to no bill. The answer says who wrote it.";
@@ -50,12 +52,6 @@ export const TAKE_OVER_YES = "Another one takes over", TAKE_OVER_NO = "The job w
 
 export const keepWords = (n: number): string => (n === 0 ? "Nothing. AGNTI may use it all" : `${n}% of each plan`);
 
-/** "at 15:00", "tomorrow at 09:00", "on the 4th of January at 09:00" */
-function whenWords(iso: string, now: Date): string {
-  const d = new Date(iso), next = new Date(now);
-  next.setDate(next.getDate() + 1);
-  return d.toDateString() === now.toDateString() ? `at ${clock(d)}` : d.toDateString() === next.toDateString() ? `tomorrow at ${clock(d)}` : `on ${theDay(d)} at ${clock(d)}`;
-}
 /** "until 15:00", "until tomorrow at 09:00", "until the 4th of January at 09:00" */
 const untilWords = (iso: string, now: Date): string => `until ${whenWords(iso, now).replace(/^(at|on) /, "")}`;
 /** Under the name of a plan: "58% left until tomorrow at 09:00". */
@@ -68,5 +64,7 @@ export function routesLine(p: Plans, now = new Date()): string {
   if (!p.routes.on) return "Routes is left out";
   if (p.routes.waits) return "Comes with your first plan";
   if (!p.routes.reached || !p.routes.installed) return "Routes could not be asked";
-  return p.routes.at === null ? "Routes gave no answer yet" : `Routes looked ${whenWords(p.routes.at, now)}. You keep ${p.keep === 0 ? "nothing back" : `${p.keep}%`}`;
+  if (p.routes.at === null && p.routes.asking) return "Routes is looking";
+  if (p.routes.at === null) return p.routes.silent === null ? "Routes has not been asked yet" : "Routes gave no answer";
+  return `Routes looked ${whenWords(p.routes.at, now)}. You keep ${p.keep === 0 ? "nothing back" : `${p.keep}%`}`;
 }

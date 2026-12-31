@@ -79,6 +79,8 @@ export interface ChatSnapshot {
 const KEY = "agnti.chat.v1";
 // A conversation holds at most 200 questions; notes kept while talking stand among them.
 const MAX_SAID = 260;
+/** A conversation left for this long is not what somebody means to go on with: Chat then begins with a clean page. The old one stays in the list. */
+export const LEFT_MS = 12 * 3_600_000;
 const CUT_OFF = "This answer was cut off when the app closed. Try again.";
 const CONVERSATION_ID = /^[A-Za-z0-9-]{1,64}$/;
 const KINDS = new Set<Kind>(["fact", "decision", "commitment", "note"]);
@@ -283,14 +285,19 @@ function storable(s: ChatSnapshot): ChatSnapshot {
     : s;
 }
 
+/** True when something on the screen is on this device alone: a note or a question that did not get through. */
+export const notSent = (said: readonly Said[]): boolean => said.some((s) => s.state === "failed" || s.state === "sending" || (s.asked === true && s.turnId === undefined));
+
 function maxKey(said: Said[]): number {
   return said.reduce((max, s) => (s.key > max ? s.key : max), 0);
 }
 
 type ChatStorage = Pick<Storage, "getItem" | "setItem"> & Partial<Pick<Storage, "removeItem">>;
 
-export function createChatStore(storage: ChatStorage | null) {
+export function createChatStore(storage: ChatStorage | null, now: () => number = Date.now) {
   let snapshot: ChatSnapshot;
+  /** When something last changed in the conversation on the screen. Null when nobody knows. */
+  let changedAt: number | null = null;
   let topKey = 0;
 
   if (storage) {
@@ -301,6 +308,8 @@ export function createChatStore(storage: ChatStorage | null) {
       if (restored) {
         snapshot = storable(restored);
         topKey = maxKey(restored.said);
+        const at = (parsed as { changedAt?: unknown }).changedAt;
+        changedAt = isNumber(at) ? at : null;
         // An older version of the app wrote these turns: take them off the device at once.
         if (snapshot !== restored) save(snapshot);
       } else {
@@ -328,7 +337,7 @@ export function createChatStore(storage: ChatStorage | null) {
   function save(s: ChatSnapshot) {
     if (!storage) return;
     try {
-      storage.setItem(KEY, JSON.stringify(storable(capped(s))));
+      storage.setItem(KEY, JSON.stringify({ ...storable(capped(s)), changedAt }));
     } catch {
       // Saving is best effort; a full or blocked storage must not break chat. The older copy goes: it may hold what must
       // no longer be on this device, and AGNTI keeps the conversation.
@@ -346,6 +355,7 @@ export function createChatStore(storage: ChatStorage | null) {
   }
 
   function publish(next: ChatSnapshot, keep = true) {
+    if (next.said !== snapshot.said || next.conversationId !== snapshot.conversationId) changedAt = now();
     snapshot = next;
     topKey = Math.max(topKey, maxKey(snapshot.said));
     for (const fn of [...subscribers]) {
@@ -367,6 +377,13 @@ export function createChatStore(storage: ChatStorage | null) {
     publish({ ...fresh(), offWords: snapshot.offWords });
   }
 
+  /** Begins a clean page where the conversation was left long ago. Never when something of it is on this device alone. */
+  function leaveOld(): void {
+    if (changedAt === null || now() - changedAt < LEFT_MS || (snapshot.said.length === 0 && snapshot.partial !== true)) return;
+    if (notSent(snapshot.said) || snapshot.said.some((s) => s.answer?.writing === true)) return;
+    newConversation();
+  }
+
   /** Puts another conversation on the screen. An answer still being written in this one goes on without it. */
   function show(conversationId: string, said: Said[], project: ChatProject | null): void {
     for (const control of controls.values()) control.abort();
@@ -380,8 +397,11 @@ export function createChatStore(storage: ChatStorage | null) {
     publish({ said, conversationId, offWords: snapshot.offWords, project, ...(web ? { web: true } : {}) });
   }
 
+  leaveOld();
+
   return {
     show,
+    leaveOld,
     get(): ChatSnapshot {
       return snapshot;
     },

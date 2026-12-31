@@ -12,6 +12,7 @@ import { install } from "./install.ts";
 import { ModelProgram } from "./model-program.ts";
 import type { ModelProgramParts } from "./model-program.ts";
 import { ROUTES, askRoutes, routesFolders, routesHere } from "./routes.ts";
+import type { RoutesSaid } from "./routes.ts";
 import { plain, saidBy } from "./readers.ts";
 import type { DoorPicture } from "./run.ts";
 import { MIN_PASSWORD, callProof, doorProof, isNonce, newNonce, same } from "./proof.ts";
@@ -464,12 +465,12 @@ export function startDoor(o: DoorOptions): Promise<{ server: Server; port: numbe
   };
 
   // Asked twice at once, it is run once.
-  let routesAsked: Promise<object | null> | null = null;
+  let routesAsked: Promise<RoutesSaid> | null = null;
   const routesRoute = async (ask: boolean, res: ServerResponse): Promise<void> => {
     const installed = routesHere(o.folders);
-    if (installed && ask) routesAsked ??= (o.routes ?? askRoutes)(o.folders, { wall, signal: ending.signal }).catch(() => null).finally(() => { routesAsked = null; });
-    const now = installed && ask ? await routesAsked : null;
-    send(res, 200, { installed, installing: installing.has(ROUTES.id), installWrong: installed ? null : installWrong.get(ROUTES.id) ?? null, now });
+    if (installed && ask) routesAsked ??= (o.routes ?? askRoutes)(o.folders, { wall, signal: ending.signal }).catch((): RoutesSaid => ({ now: null, why: "it could not be started" })).then((r) => { if (r.why !== null) log(`${ROUTES.id}: no answer, ${r.why}`); return r; }).finally(() => { routesAsked = null; });
+    const said = installed && ask ? await routesAsked : null;
+    send(res, 200, { installed, installing: installing.has(ROUTES.id), installWrong: installed ? null : installWrong.get(ROUTES.id) ?? null, now: said?.now ?? null, nowWrong: said?.why ?? null });
   };
 
   const server = createServer((req, res) => {

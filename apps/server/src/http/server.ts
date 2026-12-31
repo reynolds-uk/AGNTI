@@ -1156,7 +1156,7 @@ export function startServer(opts: ServerOptions): Promise<Running> {
       if (!chosen.ok) return send(res, 200, { on: false, reason: chosen.reason });
       const { id, name, outside, notes, model, pictures } = chosen.answerer;
       const ais = askable(id).map((a) => ({
-        id: a.id, name: a.name, notes: a.notes, limit: questionLimit(a.id), words: wordsLimit(a.id), pictures: a.pictures, web: a.web === true,
+        id: a.id, name: a.name, notes: a.notes, limit: questionLimit(a.id), words: wordsLimit(a.id), pictures: a.pictures, web: a.web === true, ...(use.rest(a.id) === null ? {} : { opens: use.rest(a.id)!.until }),
       }));
       const web = webAis(aiStore.get()).map((a) => ({ ...a, limit: questionLimit(a.id) }));
       return send(res, 200, { on: true, id, model: model ?? name, limit: questionLimit(id), words: wordsLimit(id), pictures, ...(id === LOCAL_ID ? {} : { ai: { name, outside, notes } }), ...(web.length === 0 ? {} : { web }), ais });
@@ -1232,7 +1232,7 @@ export function startServer(opts: ServerOptions): Promise<Running> {
       return answer === null ? send(res, 404, { error: "not found" }) : send(res, answer.status, answer.body);
     }
 
-    if (path === "/api/plans" || path === "/api/plans/routes") {
+    if (path === "/api/plans" || path === "/api/plans/routes" || path === "/api/plans/again") {
       const answer = await plansRoute(plans, method, path, async (keys) => { const body = await readJson(req); return onlyKeys(body, keys) ?? body; });
       return answer === null ? send(res, 404, { error: "not found" }) : send(res, answer.status, answer.body);
     }

@@ -5,6 +5,7 @@ import { mkdtempSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { UNREAD_MOST, UseBook, waitIn } from "../src/ais/use.ts";
+import { opensAt } from "../src/ais/opens.ts";
 import { DoorError } from "../src/ais/door-client.ts";
 import { ModelError } from "../src/model/client.ts";
 import { useRoute, useView } from "../src/ais/use-routes.ts";
@@ -64,6 +65,27 @@ test("a time that a company names is kept to", () => {
   assert.equal(waitIn("Your weekly limit resets in 3 days"), 72 * HOUR);
   assert.equal(waitIn("Try again in 90 days"), 7 * 24 * HOUR);
   assert.equal(waitIn("Usage limit reached"), null);
+});
+
+test("a time of day that a company names is kept to, and said to the owner in place of its offer to buy more", () => {
+  const now = new Date(2026, 11, 31, 16, 30), at = (words: string): string | null => { const d = opensAt(words, now); return d === null ? null : `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()} ${d.getHours()}:${d.getMinutes()}`; };
+  assert.equal(at("purchase more credits or try again at 7:11 PM."), "2026-12-31 19:11");
+  assert.equal(at("try again at 9:05 AM."), "2027-1-1 9:5");
+  assert.equal(at("try again at Jan 3rd, 2027 12:00 AM."), "2027-1-3 0:0");
+  assert.equal(at("resets Jan 2 at 3pm"), "2027-1-2 15:0");
+  assert.equal(at("Your limit resets 3pm"), "2027-1-1 15:0");
+  assert.equal(at("resets at 18:00"), "2026-12-31 18:0");
+  assert.equal(at("try again at 4:29 PM"), "2026-12-31 16:31", "just gone by, so it opens now");
+  for (const none of ["Try again later", "try again in 5 minutes", "try again after 30 minutes", "resets 5", "try again at 25:00", "resets at 13pm", "resets 3pm (Mars/Olympus)", "try again at Feb 31 3pm", "resets Mar 30 at 3pm", "Upgrade 3:15 PM"]) assert.equal(at(none), null, none);
+  const e = new DoorError("limit", "You've hit your usage limit. Upgrade to Pro (https://plans.example), visit https://plans.example to purchase more credits or try again at 7:11 PM.");
+  assert.equal(failureWords(e, "Strong", now), "Strong's limit is reached. It opens at 19:11.");
+  assert.match(failureWords(new DoorError("limit", "Limit reached. Buy more."), "Strong", now), /^Strong says a limit has been reached\. .* It said: "Limit reached\. Buy more\."$/);
+});
+
+test("AGNTI leaves it alone until the time that was named, and not an hour", () => {
+  const book = new UseBook(mkdtempSync(join(tmpdir(), "agnti-use-")), () => new Date(2026, 11, 31, 16, 30));
+  book.limit("tool:one", "try again at 7:11 PM.");
+  assert.equal(new Date(book.rest("tool:one")!.until).getTime(), new Date(2026, 11, 31, 19, 11).getTime());
 });
 
 test("a plan that is used up is told from a key that is wrong", () => {

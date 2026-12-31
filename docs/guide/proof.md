@@ -49,7 +49,7 @@ When something takes most, comes to nothing too often or isn't read, the page sa
 - **You keep some for yourself.** Standing jobs and summaries wait when less than a fifth of a plan is left. Choose from nothing to half. What you ask yourself is never held back.
 - **Your own order counts.** If you wrote down in Routes which AI goes first, AGNTI goes by that when another one takes over.
 
-Routes can hold AGNTI back and never lets it do more: the test, the day's share and your permissions stand as they are. AGNTI asks it one question, at most every five minutes and only when it needs to know. It does not put Routes into your AIs, and Routes does not ask you anything about work that AGNTI started. If it can't be asked, AGNTI goes on as if it were not there.
+Routes can hold AGNTI back and never lets it do more: the test, the day's share and your permissions stand as they are. AGNTI asks it one question, at most every five minutes and only when it needs to know. It does not put Routes into your AIs, and Routes does not ask you anything about work that AGNTI started. If it can't be asked, or gives no answer, AGNTI goes on as if it were not there. **See what is left** then says why, and **Look again now** asks it once more.
 
 ## Compare
 

@@ -7,6 +7,7 @@ import { join } from "node:path";
 import type { Answerer } from "./answerer.ts";
 import { DoorError } from "./door-client.ts";
 import { readPrivate, writePrivate } from "./store.ts";
+import { opensAt } from "./opens.ts";
 import { usedUp } from "./words.ts";
 import { ModelError } from "../model/client.ts";
 import { QUESTION, worth } from "../../../../packages/shared/src/ai-use.ts";
@@ -64,6 +65,8 @@ export const questions = (n: number): number => (n <= 0 ? 0 : Math.max(1, Math.r
 const clock = (d: Date): string => `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
 const sameDay = (a: Date, b: Date): boolean => a.toDateString() === b.toDateString();
 export const when = (d: Date, now: Date): string => `${sameDay(d, now) ? "" : new Date(now.getTime() + 24 * HOUR).toDateString() === d.toDateString() ? "tomorrow at " : `${new Intl.DateTimeFormat("en-GB", { weekday: "long" }).format(d)} at `}${clock(d)}`;
+/** "at 19:11", "tomorrow at 09:00", "on Monday at 09:00" */
+export const atWhen = (d: Date, now: Date): string => { const w = when(d, now); return /^\d/.test(w) ? `at ${w}` : /^tomorrow/.test(w) ? w : `on ${w}`; };
 
 export type May = { ok: true } | { ok: false; words: string; waitMs: number };
 
@@ -107,7 +110,7 @@ export class UseBook {
     const now = this.now(), old = this.kept.rests[ai];
     if (old !== undefined && Date.parse(old.until) > now.getTime()) return;
     // A limit of a week or a month is not over in an hour.
-    const told = waitIn(words), hours = /\b(week|month)ly?\b/i.test(words) ? LONGEST_REST / HOUR : old === undefined ? 1 : Math.min(old.hours * 2 || 1, LONGEST_REST / HOUR);
+    const opens = opensAt(words, now), told = waitIn(words) ?? (opens === null ? null : Math.min(opens.getTime() - now.getTime(), 7 * 24 * HOUR)), hours = /\b(week|month)ly?\b/i.test(words) ? LONGEST_REST / HOUR : old === undefined ? 1 : Math.min(old.hours * 2 || 1, LONGEST_REST / HOUR);
     this.kept.rests[ai] = { since: now.toISOString(), until: new Date(now.getTime() + (told ?? hours * HOUR)).toISOString(), hours };
     this.write();
   }

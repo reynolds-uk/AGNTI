@@ -67,6 +67,9 @@ test("what went wrong is told from the words, which stay behind", () => {
   assert.equal(failureOf("FreeUsageLimitError: Rate limit exceeded. Please try again later."), "free-used");
   assert.equal(saidBy("\u001b[31mYou've hit your limit\u001b[0m, me@example.com.\n See https://example.com/a/b?c=d id sk-abcdefghijklmnopqrstuvwxyz"),
     "You've hit your limit, (an email address) See https://example.com id (left out)");
+  // As ChatGPT's own program says it.
+  assert.equal(saidBy("You've hit your usage limit. Upgrade to Pro (https://chatgpt.com/explore/pro), visit https://chatgpt.com/codex/settings/usage to purchase more credits or try again at 7:11 PM."),
+    "You've hit your usage limit. Upgrade to Pro (https://chatgpt.com), visit https://chatgpt.com to purchase more credits or try again at 7:11 PM.");
   assert.equal(saidBy(" \n "), null);
 });
 

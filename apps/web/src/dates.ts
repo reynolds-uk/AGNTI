@@ -129,3 +129,10 @@ export function money(pence: number): string {
   if (typeof pence !== "number" || !Number.isFinite(pence)) return "";
   return `£${(pence / 100).toFixed(2)}`;
 }
+
+/** "at 15:00", "tomorrow at 09:00", "on the 4th of January at 09:00" */
+export function whenWords(iso: string, now: Date): string {
+  const d = new Date(iso), next = new Date(now);
+  next.setDate(next.getDate() + 1);
+  return d.toDateString() === now.toDateString() ? `at ${clock(d)}` : d.toDateString() === next.toDateString() ? `tomorrow at ${clock(d)}` : `on ${theDay(d)} at ${clock(d)}`;
+}

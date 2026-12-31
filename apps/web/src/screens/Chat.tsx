@@ -12,7 +12,7 @@ import type { Kind } from "../api.ts";
 import type { CaptureAnswer } from "../capture-model.ts";
 import { AskAgainSheet } from "../ask-again.tsx";
 import { AnotherSheet, WhoWrote } from "../chat-second.tsx";
-import { answersTo, anotherLabel, insteadLabel, isLocal, lessLine, othersFor } from "../chat-second-model.ts";
+import { answersTo, anotherLabel, insteadLabel, isLocal, lessLine, limitSaid, onlyOne, othersFor } from "../chat-second-model.ts";
 import type { OtherAi } from "../chat-second-model.ts";
 import { askAnother, askChat } from "../chat-stream.ts";
 import type { ChatEvent } from "../chat-stream.ts";
@@ -826,7 +826,7 @@ export function Chat({ open = null, onOpened, showSources = false, onStart, onWe
           <div className="mt-2"><Button look="quiet" onClick={() => backInBox(s)}>{PUT_BACK_LABEL}</Button></div>
         )}
         {answer.error !== null && !answer.writing && s === all.at(-1) && s.key === said.at(-1)?.key && others.length > 0 && (
-          <div className="mt-2"><Button look="secondary" onClick={() => (others.length === 1 && first.files === undefined && first.picked === undefined ? askAlso(first, others[0]!) : setAnother(first))}>{insteadLabel(others)}</Button></div>
+          <div className="mt-2"><Button look={limitSaid(answer.error) ? "primary" : "secondary"} onClick={() => { const one = onlyOne(others); if (one !== null && first.files === undefined && first.picked === undefined) askAlso(first, one); else setAnother(first); }}>{insteadLabel(others)}</Button></div>
         )}
         {s.also !== undefined && turnId === undefined && answer.error !== null && !answer.writing && (
           <div className="mt-2"><Button look="quiet" onClick={() => chatStore.set((snap) => ({ ...snap, said: snap.said.filter((x) => x.key !== s.key) }))}>Leave it</Button></div>

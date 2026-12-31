@@ -365,30 +365,34 @@ export function ask(o: AskOptions): Promise<AskResult> {
 /** `wall` stands before the program. `signal` ends it early. */
 export interface Short { wall?: string[]; signal?: AbortSignal }
 
+/** `output` is all that it printed, `said` only what it gave as its answer, and `aside` what it said beside that. `late` when it was ended because it took too long; `code` is what it ended with by itself. */
+export interface Shortly { ok: boolean; output: string; said: string; aside: string; late: boolean; code: number | null }
+const NOTHING: Shortly = { ok: false, output: "", said: "", aside: "", late: false, code: null };
+
 /** Runs one of the tool's own short commands and gives what it printed. */
-export function shortRun(tool: ToolSpec, program: string, argv: string[], folders: string[], o: Short & { ms?: number; folder?: string } = {}): Promise<{ ok: boolean; output: string }> {
+export function shortRun(tool: ToolSpec, program: string, argv: string[], folders: string[], o: Short & { ms?: number; folder?: string } = {}): Promise<Shortly> {
   return new Promise((resolve) => {
     const { wall = [], signal } = o;
-    if (signal?.aborted) { resolve({ ok: false, output: "" }); return; }
+    if (signal?.aborted) { resolve(NOTHING); return; }
     // A folder of its own is what a helper is known by that goes on after the command has ended.
     const tmp = o.folder ?? mkdtempSync(join(tmpdir(), `agnti-ask-${process.pid}-`));
     const tidy = (): void => { if (o.folder === undefined) try { rmSync(tmp, { recursive: true, force: true }); } catch { /* the system clears its own temporary folder */ } };
     let child: ChildProcess;
     const [first, ...rest] = [...wall, program, ...argv];
-    try { child = spawn(first!, rest, { cwd: tmp, env: toolEnv(tool, folders, tmp), stdio: ["ignore", "pipe", "pipe"], detached: true }); } catch { tidy(); resolve({ ok: false, output: "" }); return; }
+    try { child = spawn(first!, rest, { cwd: tmp, env: toolEnv(tool, folders, tmp), stdio: ["ignore", "pipe", "pipe"], detached: true }); } catch { tidy(); resolve(NOTHING); return; }
     const family = new Family(child, tmp);
-    let output = "";
-    const add = (chunk: Buffer): void => { if (output.length < 100_000) output += chunk.toString("utf8"); };
-    const timer = setTimeout(() => end(false), o.ms ?? 15_000);
+    let output = "", said = "", aside = "", late = false;
+    const add = (chunk: Buffer): string => { const text = chunk.toString("utf8"); if (output.length < 100_000) output += text; return text; };
+    const timer = setTimeout(() => { late = true; end(false); }, o.ms ?? 15_000);
     const stopped = (): void => end(false);
     signal?.addEventListener("abort", stopped, { once: true });
-    child.stdout!.on("data", add);
-    child.stderr!.on("data", add);
+    child.stdout!.on("data", (chunk: Buffer) => { const text = add(chunk); if (said.length < 100_000) said += text; });
+    child.stderr!.on("data", (chunk: Buffer) => { const text = add(chunk); if (aside.length < 10_000) aside += text; });
     let told = false;
-    function end(ok: boolean): void { if (told) return; told = true; clearTimeout(timer); signal?.removeEventListener("abort", stopped); family.stop(); letGo(child); tidy(); resolve({ ok, output }); }
+    function end(ok: boolean, code: number | null = null): void { if (told) return; told = true; clearTimeout(timer); signal?.removeEventListener("abort", stopped); family.stop(); letGo(child); tidy(); resolve({ ok, output, said, aside, late, code }); }
     child.on("error", () => end(false));
-    child.on("close", (code) => end(code === 0));
-    child.on("exit", (code) => { setTimeout(() => end(code === 0), 500).unref(); });
+    child.on("close", (code) => end(code === 0, code));
+    child.on("exit", (code) => { setTimeout(() => end(code === 0, code), 500).unref(); });
   });
 }
 

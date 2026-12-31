@@ -19,8 +19,8 @@ export interface DoorTool {
 }
 /** The program that runs models on this computer: whether it is there, whether it can be got here, and how that goes. */
 export interface ModelProgramHere { installed: boolean; gets: boolean; doing: "get" | "open" | null; done: number; wrong: string | null }
-/** Routes on this computer. `now` is what it says when it was asked, or null. */
-export interface RoutesHere { installed: boolean; installing: boolean; installWrong: string | null; now: RoutesNow | null }
+/** Routes on this computer. `now` is what it says when it was asked, or null, and `nowWrong` then says why. */
+export interface RoutesHere { installed: boolean; installing: boolean; installWrong: string | null; now: RoutesNow | null; nowWrong: string | null }
 export type BuildEvent = { kind: "took"; took: Took } | { kind: "step"; step: string; round: number } | { kind: "did" } | { kind: "done"; result: unknown };
 export type DoorState = { state: "not-set-up" } | { state: "closed" } | { state: "open"; tools: DoorTool[] };
 
@@ -196,9 +196,9 @@ export class DoorClient {
   async routes(ask: boolean): Promise<RoutesHere | null> {
     if (!this.setUp) return null;
     try {
-      const res = await this.call(ask ? "/v1/routes/now" : "/v1/routes", "GET", undefined, AbortSignal.timeout(ask ? 40_000 : 5_000));
+      const res = await this.call(ask ? "/v1/routes/now" : "/v1/routes", "GET", undefined, AbortSignal.timeout(ask ? 70_000 : 5_000));
       const v: unknown = await res.json();
-      return res.ok && isObj(v) ? { installed: v.installed === true, installing: v.installing === true, installWrong: word(v.installWrong, 400), now: readRoutes(v.now) } : null;
+      return res.ok && isObj(v) ? { installed: v.installed === true, installing: v.installing === true, installWrong: word(v.installWrong, 400), now: readRoutes(v.now), nowWrong: word(v.nowWrong, 300) } : null;
     } catch { return null; }
   }
   installRoutes() { return this.press("/v1/routes/install", "POST", {}, 10_000); }

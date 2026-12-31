@@ -19,7 +19,7 @@ After a change to how a tool is started, try it with the companies' real program
 
 ## Routes, beside them
 
-[Routes](https://routes.sh) is no AI, and the door never asks it for work. Where the owner turned it on, `GET /v1/routes/now` has the door run `routes now --json --alone` and passes the answer on; AGNTI keeps only the numbers (`packages/shared/src/routes-now.ts`). `POST /v1/routes/install` fetches its installer from `https://routes.sh/install` when the owner presses for it. Every program that the door starts is given `ROUTES_LISTEN=off`, so that Routes does not ask about work that AGNTI started.
+[Routes](https://routes.sh) is no AI, and the door never asks it for work. Where the owner turned it on, `GET /v1/routes/now` has the door run `routes now --json --alone` and passes the answer on, or a few words on why there is none; AGNTI keeps only the numbers (`packages/shared/src/routes-now.ts`). `POST /v1/routes/install` fetches its installer from `https://routes.sh/install` when the first plan it knows is connected, unless the owner left it out, or when the owner presses for it. Every program that the door starts is given `ROUTES_LISTEN=off`, so that Routes does not ask about work that AGNTI started.
 
 ## What each run is given
 

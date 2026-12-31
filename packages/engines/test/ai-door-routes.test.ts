@@ -31,23 +31,30 @@ async function door(folder: string, more: Partial<Parameters<typeof startDoor>[0
 test("it is asked about work that nobody watches, and its answer counts though it ends with 3", async () => {
   const folder = mkdtempSync(join(tmpdir(), "agnti-routes-"));
   put(folder, `import { writeFileSync } from "node:fs"; writeFileSync(${JSON.stringify(join(folder, "seen"))}, JSON.stringify({ argv: process.argv.slice(2), listen: process.env.ROUTES_LISTEN, tell: process.env.ROUTES_TELL, key: process.env.ANTHROPIC_API_KEY ?? null }));
-process.stderr.write("a word of its own\\n"); console.log(${JSON.stringify(JSON.stringify(NOW))}); process.exitCode = 3;`);
+process.stderr.write("a word of its own {\\n"); console.log(${JSON.stringify(JSON.stringify(NOW))}); process.exitCode = 3;`);
   process.env.ANTHROPIC_API_KEY = "not-passed-on";
   try {
     const said = await askRoutes([folder], around);
-    assert.deepEqual(readRoutes(said)?.plans, [{ program: "codex", plan: "openai-chatgpt", left: 0.02, window: "5 hours", resets: null, says: "no", until: null }]);
+    assert.deepEqual(readRoutes(said.now)?.plans, [{ program: "codex", plan: "openai-chatgpt", left: 0.02, window: "5 hours", resets: null, says: "no", until: null }]);
   } finally { delete process.env.ANTHROPIC_API_KEY; }
   assert.deepEqual(JSON.parse(readFileSync(join(folder, "seen"), "utf8")), { argv: ["now", "--json", "--alone"], listen: "off", tell: "off", key: null });
 });
 
 test("without Routes, or with words that are no answer, there is nothing", async () => {
   const empty = mkdtempSync(join(tmpdir(), "agnti-routes-"));
-  assert.equal(await askRoutes([empty], around), null);
-  for (const body of ["console.log('hello')", "console.log('{\"routes_now\":9}')", "process.exit(1)"]) {
+  assert.deepEqual(await askRoutes([empty], around), { now: null, why: "it is not on this computer" });
+  for (const [body, why] of [
+    ["console.log('hello')", "it ended with 0 and said nothing"], ["console.log('{\"routes_now\":9}')", "its answer could not be read"], ["process.exit(1)", "it ended with 1 and said nothing"],
+    ["process.stderr.write('\\n'); throw new Error('no such place')", "it said: Error: no such place"], ["console.error('Routes needs Node.js 22.18 or later'); process.exit(1)", "it said: Routes needs Node.js 22.18 or later"],
+    ["console.error('Error: me@example.com sk-abcdefghijklmnopqrstuvwxyz was refused'); process.exit(1)", "it said: Error: (an email address) (left out) was refused"],
+  ] as const) {
     const folder = mkdtempSync(join(tmpdir(), "agnti-routes-"));
     put(folder, body);
-    assert.equal(await askRoutes([folder], around), null, body);
+    assert.deepEqual(await askRoutes([folder], around), { now: null, why }, body);
   }
+  const slow = mkdtempSync(join(tmpdir(), "agnti-routes-"));
+  put(slow, "setTimeout(() => {}, 60_000)");
+  assert.deepEqual(await askRoutes([slow], { ...around, ms: 1_000 }), { now: null, why: "it did not finish within 1 seconds" });
 });
 
 test("through the door: whether it is there, what it says, and its installer when pressed", async () => {
@@ -55,7 +62,7 @@ test("through the door: whether it is there, what it says, and its installer whe
   let installs = 0;
   const { d, client } = await door(folder, { installs: async (tool) => { installs++; assert.equal(tool, ROUTES); put(folder, `console.log(${JSON.stringify(JSON.stringify(NOW))})`); return null; } });
   try {
-    assert.deepEqual(await client.routes(true), { installed: false, installing: false, installWrong: null, now: null });
+    assert.deepEqual(await client.routes(true), { installed: false, installing: false, installWrong: null, now: null, nowWrong: null });
     assert.equal(installs, 0);
     assert.equal((await client.installRoutes()).ok, true);
     for (let i = 0; i < 100 && (await client.routes(false))?.installed !== true; i++) await new Promise((ok) => { setTimeout(ok, 20); });

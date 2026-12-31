@@ -247,7 +247,7 @@ export type AskFailure = "signed-out" | "free-used" | "limit" | "too-much" | "mo
 export function saidBy(words: string): string | null {
   const said = plain(words).replace(/\s+/g, " ").trim()
     .replace(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+/g, "(an email address)")
-    .replace(/(https?:\/\/[^/\s"']+)[^\s"']*/g, "$1")
+    .replace(/(https?:\/\/[^/\s"'),\]]+)[^\s"'),\]]*/g, "$1")
     .replace(/[A-Za-z0-9_\-+/=]{24,}/g, "(left out)");
   return said === "" ? null : [...said].slice(0, 200).join("");
 }

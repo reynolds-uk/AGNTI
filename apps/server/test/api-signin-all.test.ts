@@ -143,6 +143,7 @@ const ROUTES: { method: string; path: string; body?: unknown }[] = [
   { method: "GET", path: "/api/plans" },
   { method: "PUT", path: "/api/plans" },
   { method: "POST", path: "/api/plans/routes" },
+  { method: "POST", path: "/api/plans/again" },
   { method: "POST", path: "/api/ais/local/proof" },
   { method: "PUT", path: "/api/ais/local/proof" },
   { method: "GET", path: "/api/work" },

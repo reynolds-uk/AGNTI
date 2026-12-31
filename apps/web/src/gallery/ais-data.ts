@@ -41,7 +41,7 @@ export const USE: UseView = {
   jobs: [{ id: 1, title: "What changed at the three cafes", chatId: "c1", took: 31, unread: 0 }, { id: 2, title: "News about bakeries", chatId: "c2", took: 9, unread: 3 }],
 };
 
-export const PLANS: Plans = { routes: { on: false, reached: true, installed: false, installing: false, waits: false, wrong: null, at: null }, tells: ["Northlight", "Harbour"], keep: 20, keeps: [0, 10, 20, 30, 50], takeOver: false, left: {} };
+export const PLANS: Plans = { routes: { on: false, reached: true, installed: false, installing: false, waits: false, wrong: null, at: null, silent: null, asking: false }, tells: ["Northlight", "Harbour"], keep: 20, keeps: [0, 10, 20, 30, 50], takeOver: false, left: {} };
 export const PLANS_ON: Plans = { ...PLANS, takeOver: true, routes: { ...PLANS.routes, on: true, installed: true, at: today(9, 0) }, left: { "tool:northlight": { left: 0.58, window: "week", resets: today(23, 0) } } };
 
 export const MANY: Ais = { chat: "tool:northlight", door: "open", damaged: false, companies: COMPANIES, ais: [LOCAL, NORTHLIGHT, HARBOUR, BEACON, QUARRY, HERON, SALTMARSH] };

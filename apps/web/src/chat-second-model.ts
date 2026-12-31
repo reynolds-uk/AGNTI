@@ -1,8 +1,9 @@
 // A second opinion in Chat: which AIs can be asked the same question, and what is said beside the answers. No React here.
 import type { Said } from "./chat-store.ts";
+import { whenWords } from "./dates.ts";
 
 /** An AI that could be asked now. */
-export interface OtherAi { id: string; name: string; notes: boolean; limit: number; words: number; pictures: boolean; web: boolean }
+export interface OtherAi { id: string; name: string; notes: boolean; limit: number; words: number; pictures: boolean; web: boolean; /** It is at its limit until then. */ opens?: string }
 /** What an AI can be told of the owner beside the question. */
 export type Told = "notes" | "calendar" | "mail";
 
@@ -16,7 +17,7 @@ export const readTold = (v: unknown): Told[] => (Array.isArray(v) ? v.filter((k)
 export function readOthers(v: unknown): OtherAi[] {
   return (Array.isArray(v) ? v : []).filter((a): a is Record<string, unknown> => isObj(a) && typeof a.id === "string" && a.id !== "" && typeof a.name === "string" && a.name !== "")
     // Only a plain no means the notes are kept from it.
-    .map((a) => ({ id: String(a.id), name: String(a.name), notes: a.notes !== false, limit: most(a.limit), words: most(a.words), pictures: a.pictures === true, web: a.web === true }));
+    .map((a) => ({ id: String(a.id), name: String(a.name), notes: a.notes !== false, limit: most(a.limit), words: most(a.words), pictures: a.pictures === true, web: a.web === true, ...(typeof a.opens === "string" && Number.isFinite(Date.parse(a.opens)) ? { opens: a.opens } : {}) }));
 }
 
 export const isLocal = (id: string): boolean => id === LOCAL_ID;
@@ -29,14 +30,25 @@ export const answersTo = (said: readonly Said[], first: Said): Said[] => [first,
 /** Who wrote an answer: its id, or the name alone in a conversation an older version of the app left on this device. */
 const writer = (s: Said): string => s.also?.to ?? s.web?.id ?? s.answer?.by?.id ?? (s.answer?.by === undefined ? LOCAL_ID : s.answer.by.name);
 
+/** Whether it is at its limit just now. */
+export const shut = (ai: Pick<OtherAi, "opens">, now = new Date()): boolean => ai.opens !== undefined && Date.parse(ai.opens) > now.getTime();
+/** Under its name while it is: "At its limit. AGNTI tries it again at 19:11". */
+export const shutWords = (ai: Pick<OtherAi, "opens">, now = new Date()): string => `At its limit. AGNTI tries it again ${whenWords(ai.opens!, now)}`;
+/** The one AI that can answer now, or null where there is none or a choice. */
+export const onlyOne = (others: readonly OtherAi[], now = new Date()): OtherAi | null => { const free = others.filter((a) => !shut(a, now)); return free.length === 1 ? free[0]! : null; };
+/** Whether an answer did not come because its AI is at its limit. Then another one is what helps, and trying again is not. */
+export const limitSaid = (error: string | null): boolean => error !== null && /limit (?:is|has been) reached/.test(error);
+
 /** The AIs that have not been asked this question and can take it with all that went with it. */
-export function othersFor(ais: readonly OtherAi[], answers: readonly Said[]): OtherAi[] {
+export function othersFor(ais: readonly OtherAi[], answers: readonly Said[], now = new Date()): OtherAi[] {
   const first = answers[0];
   if (first?.turnId === undefined) return [];
   const asked = new Set(answers.map(writer));
   const files = first.files ?? [];
   return ais.filter((a) => !asked.has(a.id) && !asked.has(a.name) && first.text.length <= a.limit
-    && (first.web === undefined || a.web) && (a.pictures || !files.some((f) => f.picture)));
+    && (first.web === undefined || a.web) && (a.pictures || !files.some((f) => f.picture)))
+    // Those that can answer now stand first.
+    .sort((a, b) => Number(shut(a, now)) - Number(shut(b, now)));
 }
 
 export const ANOTHER_TITLE = "Ask another AI too";
@@ -46,7 +58,7 @@ export function anotherLabel(others: readonly OtherAi[], withFiles: boolean): st
 }
 
 /** After an answer that did not come. */
-export const insteadLabel = (others: readonly OtherAi[]): string => (others.length === 1 ? `Ask ${calledIn(others[0]!)} instead` : "Ask another AI instead");
+export const insteadLabel = (others: readonly OtherAi[]): string => (onlyOne(others) !== null ? `Ask ${calledIn(onlyOne(others)!)} instead` : "Ask another AI instead");
 
 /** In the sheet, under the AIs. */
 export function anotherLine(first: Pick<Said, "files" | "web" | "picked">): string {

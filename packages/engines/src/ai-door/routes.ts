@@ -4,11 +4,12 @@
 import { realpathSync } from "node:fs";
 import { dirname } from "node:path";
 import { readRoutes } from "../../../shared/src/routes-now.ts";
+import { plain, saidBy } from "./readers.ts";
 import { findProgram, shortRun } from "./run.ts";
 import type { ToolSpec } from "./tools.ts";
 
-/** Asking Claude Code and Codex takes it a few seconds. */
-const ASK_MS = 30_000;
+/** Asking the companies' programs takes it a few seconds, and far longer on a slow computer that has only just started. */
+const ASK_MS = 60_000;
 
 export const ROUTES: ToolSpec = {
   id: "routes", name: "Routes", company: "Routes", bins: ["routes"], ask: () => [], systemInArgs: false,
@@ -22,13 +23,31 @@ export const routesFolders = (folders: string[]): string[] => [...new Set([...fo
 export const routesHere = (folders: string[]): boolean => findProgram(ROUTES, folders) !== null;
 
 export interface Around { wall: string[]; signal: AbortSignal }
-/** What it says now, for work that nobody watches, as it said it. Null when it is not there, or gave no answer that can be read. */
-export async function askRoutes(folders: string[], o: Around): Promise<object | null> {
-  const found = findProgram(ROUTES, folders);
-  if (found === null) return null;
-  const { output } = await shortRun(ROUTES, NODE, [realpathSync(found), "now", "--json", "--alone"], routesFolders(folders), { ...o, ms: ASK_MS });
-  // It ends with 3 when none of them can take work, and that is an answer too.
-  const from = output.indexOf("{"), to = output.lastIndexOf("}");
-  if (from < 0 || to < from) return null;
-  try { const said: unknown = JSON.parse(output.slice(from, to + 1)); return readRoutes(said) === null ? null : said as object; } catch { return null; }
+/** `now` is what it says, as it said it. Without an answer that can be read, `why` says what happened, in a few plain words. */
+export interface RoutesSaid { now: object | null; why: string | null }
+
+/** What it says now, for work that nobody watches. */
+export async function askRoutes(folders: string[], o: Around & { ms?: number }): Promise<RoutesSaid> {
+  const found = findProgram(ROUTES, folders), ms = o.ms ?? ASK_MS;
+  if (found === null) return { now: null, why: "it is not on this computer" };
+  const { said, aside, late, code } = await shortRun(ROUTES, NODE, [realpathSync(found), "now", "--json", "--alone"], routesFolders(folders), { ...o, ms });
+  // Only its answer is read, not what it says beside it. It ends with 3 when none of them can take work, and that is an answer too.
+  const from = said.indexOf("{"), to = said.lastIndexOf("}");
+  if (from >= 0 && to > from) {
+    try { const v: unknown = JSON.parse(said.slice(from, to + 1)); if (readRoutes(v) !== null) return { now: v as object, why: null }; } catch { /* no answer: why is said below */ }
+  }
+  if (late) return { now: null, why: `it did not finish within ${Math.round(ms / 1000)} seconds` };
+  const word = wordOfIts(aside);
+  if (word !== null) return { now: null, why: `it said: ${word}` };
+  return { now: null, why: from >= 0 ? "its answer could not be read" : `it ended${code === null ? "" : ` with ${code}`} and said nothing` };
+}
+
+/**
+ * The first line of its own that says what went wrong, short and plain. The lines that name places in its code are left out,
+ * and so are email addresses and anything that could be a key: it is shown to the owner and written in the door's log.
+ */
+function wordOfIts(aside: string): string | null {
+  const lines = plain(aside).split(/\r?\n/).map((l) => l.trim()).filter((l) => l !== "" && !/^(?:at |\^|\(Use |file:|node:|\(node:|\{|\}|throw )/.test(l));
+  const line = lines.find((l) => /^\w*Error\b/.test(l)) ?? lines.find((l) => /error|cannot|could not|couldn't|denied|not permitted|needs/i.test(l)) ?? lines[0];
+  return line === undefined ? null : saidBy(line);
 }

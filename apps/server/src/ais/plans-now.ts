@@ -5,7 +5,7 @@
 import { join } from "node:path";
 import { readPrivate, writePrivate } from "./store.ts";
 import { STANDS, TELLS } from "./adapters/routes-names.ts";
-import { when } from "./use.ts";
+import { atWhen as at } from "./use.ts";
 import type { May } from "./use.ts";
 import type { DoorClient, RoutesHere } from "./door-client.ts";
 import type { PlanNow, RoutesNow } from "../../../../packages/shared/src/routes-now.ts";
@@ -14,8 +14,10 @@ import type { PlanNow, RoutesNow } from "../../../../packages/shared/src/routes-
 export const KEEPS = [0, 10, 20, 30, 50] as const;
 export const FIRST_KEEP = 20;
 /** Asked again after this, and not believed after that. */
-const FRESH_MS = 5 * 60_000, OLD_MS = 2 * 3_600_000;
+const FRESH_MS = 5 * 60_000, /** After no answer: sooner. */ SOON_MS = 60_000, OLD_MS = 2 * 3_600_000;
 const HOUR = 3_600_000;
+/** A page does not wait longer than this for Routes. It shows what is known, and looks again. */
+const PAGE_MS = 2_500;
 /** It is looked at again by then, whatever was said: a plan can be made larger, or its window started afresh. */
 const LONGEST = 12 * HOUR;
 
@@ -23,7 +25,7 @@ interface Kept { version: 1; routes: boolean; /** The owner said yes or no to Ro
 export interface PlanLeft { left: number; window: string | null; resets: string | null }
 export interface PlansView {
   /** Whether it is on, and how it stands here. `waits` is true while it comes with the first plan that is connected. `reached` is false when the program that would run it can't be asked. */
-  routes: { on: boolean; reached: boolean; installed: boolean; installing: boolean; waits: boolean; wrong: string | null; at: string | null };
+  routes: { on: boolean; reached: boolean; installed: boolean; installing: boolean; waits: boolean; wrong: string | null; at: string | null; /** Why it gave no answer when it was last asked. */ silent: string | null; /** It is being asked now. */ asking: boolean };
   /** The AIs it can tell for today. */
   tells: readonly string[];
   keep: number; keeps: readonly number[]; takeOver: boolean;
@@ -38,6 +40,7 @@ export class PlansNow {
   private readonly door: Pick<DoorClient, "routes" | "installRoutes">;
   private readonly now: () => Date;
   private readonly uses: () => boolean;
+  private readonly pageMs: number;
   private beginning: Promise<void> | null = null;
   private kept: Kept = { version: 1, routes: true, chose: false, fetched: false, keep: FIRST_KEEP, takeOver: false };
   private here: RoutesHere | null = null;
@@ -45,11 +48,12 @@ export class PlansNow {
   private askedAt = 0;
   private asking: Promise<void> | null = null;
 
-  constructor(dataDir: string, door: Pick<DoorClient, "routes" | "installRoutes">, now: () => Date, /** Whether a plan that Routes knows is connected. */ uses: () => boolean = () => false) {
+  constructor(dataDir: string, door: Pick<DoorClient, "routes" | "installRoutes">, now: () => Date, /** Whether a plan that Routes knows is connected. */ uses: () => boolean = () => false, pageMs = PAGE_MS) {
     this.file = join(dataDir, "ais", "plans.json");
     this.door = door;
     this.now = now;
     this.uses = uses;
+    this.pageMs = pageMs;
     try {
       const v: unknown = JSON.parse(readPrivate(this.file, 4096));
       if (isObj(v) && v.version === 1) this.kept = { version: 1, routes: v.chose === true ? v.routes === true : true, chose: v.chose === true, fetched: v.fetched === true, keep: KEEPS.includes(v.keep as 20) ? v.keep as number : FIRST_KEEP, takeOver: v.takeOver === true };
@@ -86,8 +90,12 @@ export class PlansNow {
   async fresh(): Promise<void> {
     if (!this.kept.routes) return;
     const at = this.now().getTime();
-    if (this.asking === null && at - this.askedAt >= 0 && at - this.askedAt < FRESH_MS) return;
-    this.asking ??= this.door.routes(true).then((h) => { this.here = h === null ? null : { ...h, now: h.now ?? this.here?.now ?? null }; }).catch(() => { this.here = null; }).finally(() => { this.askedAt = this.now().getTime(); this.asking = null; });
+    if (this.asking === null && at - this.askedAt >= 0 && at - this.askedAt < (this.here?.nowWrong == null ? FRESH_MS : SOON_MS)) return;
+    this.asking ??= this.door.routes(true).then((h) => { this.here = h === null ? null : { ...h, now: h.now ?? this.here?.now ?? null }; }).catch(() => { this.here = null; }).finally(() => {
+      // While it is not there, or still being put in, nothing was asked: then the next look asks it.
+      this.askedAt = this.here !== null && !this.here.installed ? 0 : this.now().getTime();
+      this.asking = null;
+    });
     await this.asking;
   }
 
@@ -120,7 +128,11 @@ export class PlansNow {
 
   async view(): Promise<PlansView> {
     await this.begin();
-    if (this.kept.routes) await this.fresh();
+    if (this.kept.routes) {
+      let late: ReturnType<typeof setTimeout> | undefined;
+      await Promise.race([this.fresh(), new Promise<void>((ok) => { late = setTimeout(ok, this.pageMs); })]);
+      clearTimeout(late);
+    }
     // Only whether it is there: that starts nothing.
     const here = this.kept.routes && this.here !== null && !this.here.installing ? this.here : await this.door.routes(false).catch(() => null);
     const left: PlansView["left"] = {};
@@ -131,10 +143,13 @@ export class PlansNow {
       else if (p.left !== null && (p.resets === null || this.ahead(p.resets) !== null)) left[id] = { left: p.left, window: p.window, resets: p.resets };
     }
     return {
-      routes: { on: this.kept.routes, reached: here !== null, installed: here?.installed === true, installing: here?.installing === true, waits: this.kept.routes && !this.kept.fetched && here?.installed !== true, wrong: here?.installWrong ?? null, at: this.kept.routes ? this.here?.now?.at ?? null : null },
+      routes: { on: this.kept.routes, reached: here !== null, installed: here?.installed === true, installing: here?.installing === true, waits: this.kept.routes && !this.kept.fetched && here?.installed !== true, wrong: here?.installWrong ?? null, at: this.kept.routes ? this.here?.now?.at ?? null : null, silent: this.kept.routes ? this.here?.nowWrong ?? null : null, asking: this.kept.routes && this.asking !== null },
       tells: TELLS, keep: this.kept.keep, keeps: KEEPS, takeOver: this.kept.takeOver, left,
     };
   }
+
+  /** The owner pressed to look again: it is asked now, however short ago that was. */
+  async again(): Promise<PlansView> { this.askedAt = 0; return this.view(); }
 
   /** Puts Routes on this computer, with its own installer. Once it is there it is asked. */
   async install(): Promise<string | null> {
@@ -143,8 +158,6 @@ export class PlansNow {
     return did.ok ? null : "The program that would fetch Routes could not be reached.";
   }
 }
-
-const at = (d: Date, now: Date): string => { const w = when(d, now); return /^\d/.test(w) ? `at ${w}` : /^tomorrow/.test(w) ? w : `on ${w}`; };
 
 export async function plansRoute(plans: PlansNow, method: string, path: string, body: (keys: readonly string[]) => Promise<Record<string, unknown> | string>): Promise<{ status: number; body: unknown } | null> {
   if (path === "/api/plans" && method === "GET") return { status: 200, body: await plans.view() };
@@ -156,6 +169,7 @@ export async function plansRoute(plans: PlansNow, method: string, path: string, 
     plans.set({ ...(b.routes === undefined ? {} : { routes: b.routes as boolean }), ...(b.keep === undefined ? {} : { keep: b.keep as number }), ...(b.takeOver === undefined ? {} : { takeOver: b.takeOver as boolean }) });
     return { status: 200, body: await plans.view() };
   }
+  if (path === "/api/plans/again" && method === "POST") return { status: 200, body: await plans.again() };
   if (path === "/api/plans/routes" && method === "POST") {
     const wrong = await plans.install();
     return wrong === null ? { status: 202, body: await plans.view() } : { status: 503, body: { error: wrong } };

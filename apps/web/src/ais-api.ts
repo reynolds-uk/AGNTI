@@ -212,6 +212,8 @@ export async function setUseShare(share: number): Promise<UseView> { return useI
 function plansIn(data: unknown): Plans { const p = readPlans(data); if (p === null) throw new Error(AIS_UNREADABLE); return p; }
 export async function getPlans(): Promise<Plans> { return plansIn(await call("GET", "/api/plans")); }
 export async function setPlans(o: { routes?: boolean; keep?: number; takeOver?: boolean }): Promise<Plans> { return plansIn(await call("PUT", "/api/plans", o)); }
+/** Has Routes asked again now. */
+export async function askRoutesAgain(): Promise<Plans> { return plansIn(await call("POST", "/api/plans/again")); }
 export async function installRoutes(): Promise<Plans> { return plansIn(await call("POST", "/api/plans/routes")); }
 
 function comparedIn(data: unknown): Compared { const c = readCompared(data); if (c === null) throw new Error(AIS_UNREADABLE); return c; }

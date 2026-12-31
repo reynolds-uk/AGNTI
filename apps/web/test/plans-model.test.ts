@@ -1,7 +1,7 @@
 // What is left of a plan, in words, and what is made of an answer that is not whole.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { leftWords, readPlans, routesComes, routesLine, tellsWords } from "../src/plans-model.ts";
+import { leftWords, readPlans, routesComes, routesLine, silentWords, tellsWords } from "../src/plans-model.ts";
 import { PLANS, PLANS_ON } from "../src/gallery/ais-data.ts";
 
 const now = new Date(2026, 11, 31, 10);
@@ -23,7 +23,10 @@ test("the row says how Routes stands, in every state", () => {
   assert.equal(routesLine({ ...PLANS_ON, routes: { ...PLANS_ON.routes, at: at(31, 9) } }, now), "Routes looked at 09:00. You keep 20%");
   assert.equal(routesLine({ ...PLANS_ON, routes: { ...PLANS_ON.routes, installing: true } }, now), "Routes is being put in");
   assert.equal(routesLine({ ...PLANS_ON, routes: { ...PLANS_ON.routes, reached: false } }, now), "Routes could not be asked");
-  assert.equal(routesLine({ ...PLANS_ON, routes: { ...PLANS_ON.routes, at: null } }, now), "Routes gave no answer yet");
+  assert.equal(routesLine({ ...PLANS_ON, routes: { ...PLANS_ON.routes, at: null } }, now), "Routes has not been asked yet");
+  assert.equal(routesLine({ ...PLANS_ON, routes: { ...PLANS_ON.routes, at: null, silent: "it did not finish within 30 seconds" } }, now), "Routes gave no answer");
+  assert.equal(routesLine({ ...PLANS_ON, routes: { ...PLANS_ON.routes, at: null, asking: true } }, now), "Routes is looking");
+  assert.equal(silentWords("it said: no such file."), "Routes gave no answer: it said: no such file. Until it does, AGNTI learns of a limit when it meets one.");
   assert.equal(tellsWords(["A", "B"]), " Today it can tell for A and B.");
   assert.equal(tellsWords([]), "");
   assert.match(routesComes(["A", "B"]), /^With A or B comes Routes, a free program from routes\.sh\./);

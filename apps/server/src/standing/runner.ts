@@ -164,7 +164,7 @@ export class StandingRunner {
     const { ok, came } = jobs.take(given);
     if (!ok) return;
     if (byItself && jobs.unread(given.id) >= UNREAD_MOST) { jobs.ran(given.id, null, UNREAD_WORDS, null, came, !byItself); return; }
-    // Asking what is left can take half a minute. The job, its AI and what that may read are looked at after it, as they are then.
+    // Asking what is left can take a minute. The job, its AI and what that may read are looked at after it, as they are then.
     await this.d.plans?.fresh();
     const again = jobs.get(given.id);
     if (this.ending || again === null) return;
