@@ -8,15 +8,16 @@ import { CUT, MAIL_ADD, MAIL_OFFER, NOBODY, WAITING_TITLE, oldestFirst, sinceWor
 import type { Waiter } from "./mail-model.ts";
 import { MailNotes, MailSheet, WaiterRow, usePutAway, useWaiting } from "./mail-waiting.tsx";
 import { frontPanel } from "./panel-room.ts";
-import { Button, Empty, ErrorState, Page, SkeletonRows, useShowSkeleton } from "./ui.tsx";
+import { Button, Empty, ErrorState, Page, SkeletonRows, useDesk, useShowSkeleton } from "./ui.tsx";
 
 export function MailPage() {
   const now = useNow(), { online, view, lost, look } = useWaiting(null), { gone, put, say, toast } = usePutAway(look);
   const [open, setOpen] = useState<Waiter | null>(null);
+  const desk = useDesk();
   const skeleton = useShowSkeleton(view === null && lost === null && online);
   const waiting = oldestFirst((view?.waiting ?? []).filter((w) => !gone.has(w.key))), reading = view?.mailboxes.every((b) => b.readAt === null && b.problem === null) ?? false;
   return (
-    <Page title={WAITING_TITLE} over={<div className="-ml-4 -mt-2 flex"><Button look="quiet" icon={ChevronLeft} onClick={() => openAddress("/today")}>Today</Button></div>}>
+    <Page title={WAITING_TITLE} over={desk ? undefined : <div className="-ml-4 -mt-2 flex"><Button look="quiet" icon={ChevronLeft} onClick={() => openAddress("/today")}>Today</Button></div>}>
       {view === null ? (
         lost !== null ? <ErrorState title="Your mail could not be read" reason={lost} onRetry={() => void look()} />
           : !online ? <Empty icon={CloudOff} title="You're offline">Your mail is shown when this device reaches AGNTI again.</Empty>

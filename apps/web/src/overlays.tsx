@@ -166,8 +166,8 @@ export function Sheet({ open, title, onClose, children, footer, byAddress = fals
     if (placeRef.current === undefined) placeRef.current = inPanel ? null : deskPanels();
     const panel = (
       <aside ref={asideRef} aria-label={title} className={cx(
-        "flex max-h-[calc(100dvh-var(--spacing-top-bar))] w-detail-pane shrink-0 flex-col border-l border-border bg-surface",
-        inPanel ? "absolute -left-px top-0 z-10 min-h-full" : "sticky top-top-bar self-start",
+        "flex w-detail-pane shrink-0 flex-col border-l border-border bg-surface",
+        inPanel ? "absolute -left-px top-0 z-10 h-full" : "sticky top-0 h-dvh self-start",
       )}>
         {head}
         <InPanel.Provider value={true}>

@@ -17,7 +17,7 @@ export function NowPanel({ onOpen, onAll, tell }: { onOpen: (i: WorkItem) => voi
   if (working.length === 0 && !held) return null;
   const act = (i: WorkItem, what: WorkDo): void => { void doWork(i.key, what).catch((e: unknown) => tell(e instanceof Error && e.message !== "" ? e.message : "That did not work. Try again.")); };
   return (
-    <section aria-label="Working now" className="mt-8 hidden min-h-0 flex-col px-5 xl:flex">
+    <section aria-label="Working now" className="mt-8 hidden min-h-0 flex-col px-5 side:flex">
       <h2 className="px-3 text-sm font-medium text-text-tertiary">{held && working.length === 0 ? "Everything is paused" : "Working now"}</h2>
       <ul className="mt-1 flex flex-col overflow-y-auto">
         {working.slice(0, MOST).map((i) => (

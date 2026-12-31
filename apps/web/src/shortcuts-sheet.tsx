@@ -30,6 +30,8 @@ const GROUP_OF: Record<ShortcutId, string> = {
   shortcuts: "Help",
   capture: "Add",
   sources: "Chat",
+  beside: "Chat",
+  side: "Go to",
 };
 
 function grouped(rows: readonly ShortcutRow[]): { title: string; rows: ShortcutRow[] }[] {

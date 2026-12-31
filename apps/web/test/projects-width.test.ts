@@ -83,7 +83,7 @@ function hasProp(tag: string, name: string): boolean {
   return false;
 }
 
-test("Projects stand beside each other where the screen has room, and are one column where it has not", () => {
+test("Projects read across as a table where their list has room, and are one column where it has not", () => {
   const projects = stripComments(source("screens/Projects.tsx"));
   const pages: Array<{ line: number; tag: string }> = [];
   for (const match of projects.matchAll(/<Page\b/g)) {
@@ -94,6 +94,6 @@ test("Projects stand beside each other where the screen has room, and are one co
   }
   assert.ok(pages.length > 0, "Projects must draw a Page");
   assert.ok(pages.every((page) => hasProp(page.tag, "wide")));
-  assert.match(projects, /<div className="in-columns"><ListGroup label=\{group\.title\}>/);
-  assert.match(source("styles.css"), /\.in-columns > \.list-group \{ display: grid; grid-template-columns: repeat\(auto-fill, minmax\(min\(100%, 34rem\), 1fr\)\)/);
+  assert.match(projects, /<div className="stands -mx-4"><StandHead title=\{group\.title\}/);
+  assert.match(source("styles.css"), /\.stands \{ container-type: inline-size; \}[\s\S]*?@container \(min-width: 58rem\) \{\s*\.stand, \.stand-head \{ display: grid;/);
 });

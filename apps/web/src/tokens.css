@@ -12,6 +12,7 @@
   --font-mono: var(--face-mono);
 
   --color-canvas: var(--canvas);
+  --color-side: var(--side);
   --color-surface: var(--surface);
   --color-surface-raised: var(--surface-raised);
   --color-surface-hover: var(--surface-hover);
@@ -48,8 +49,8 @@
 
   --text-xs: 12px;  --text-xs--line-height: 16px;  --text-xs--font-weight: 500;
   --text-sm: 14px;  --text-sm--line-height: 20px;
-  --text-md: 16px;  --text-md--line-height: 24px;
-  --text-lg: 20px;  --text-lg--line-height: 26px;  --text-lg--font-weight: 600; --text-lg--letter-spacing: -0.02em;
+  --text-md: var(--fs-md);  --text-md--line-height: var(--lh-md);
+  --text-lg: var(--fs-lg);  --text-lg--line-height: var(--lh-lg);  --text-lg--font-weight: 600; --text-lg--letter-spacing: -0.02em;
   --text-xl: 26px;  --text-xl--line-height: 32px;  --text-xl--font-weight: 700; --text-xl--letter-spacing: -0.03em;
   --text-2xl: 32px; --text-2xl--line-height: 40px; --text-2xl--font-weight: 700; --text-2xl--letter-spacing: -0.035em;
   --text-3xl: var(--fs-statement); --text-3xl--line-height: 1; --text-3xl--font-weight: 700; --text-3xl--letter-spacing: -0.045em;
@@ -58,7 +59,8 @@
   --spacing-tap: 44px;
   --spacing-top-bar: 52px;
   --spacing-tab-bar: 52px;
-  --spacing-side-bar: 240px;
+  --spacing-side-bar: 264px;
+  --spacing-beside: 420px;
   --spacing-side-bar-rail: 64px;
   --spacing-detail-pane: 400px;
   --container-reading: 720px;
@@ -68,6 +70,7 @@
   /* Two lists beside each other, on a screen that has the room. */
   --container-full-page: 1760px;
   --container-form: 400px;
+  --container-palette: 688px;
 
   --radius-inner: 4px;
   --radius-control: 10px;
@@ -97,7 +100,7 @@
 @utility tabular { font-variant-numeric: tabular-nums; }
 
 :root, [data-theme='light'] {
-  --canvas: #FFFFFF; --surface: #FFFFFF; --surface-raised: #FFFFFF;
+  --canvas: #FFFFFF; --side: #F7F7F7; --surface: #FFFFFF; --surface-raised: #FFFFFF;
   --surface-hover: #F4F4F4; --surface-selected: #E8E8E8; --field: #F0F0F0;
   --border: #DCDCDC; --border-strong: #B4B4B4; --border-control: #111111;
   --text: #111111; --text-secondary: #454545; --text-tertiary: #5C5C5C; --text-disabled: #767676;
@@ -114,7 +117,7 @@
 }
 
 [data-theme='dark'] {
-  --canvas: #121212; --surface: #121212; --surface-raised: #1D1D1D;
+  --canvas: #121212; --side: #181818; --surface: #121212; --surface-raised: #1D1D1D;
   --surface-hover: #1F1F1F; --surface-selected: #2E2E2E; --field: #242424;
   --border: #333333; --border-strong: #555555; --border-control: #F2F2F2;
   --text: #F2F2F2; --text-secondary: #BDBDBD; --text-tertiary: #A0A0A0; --text-disabled: #7A7A7A;
@@ -135,7 +138,7 @@
   --face-mono: 'Geist Mono', ui-monospace, Menlo, monospace;
   --gutter: 20px;
   --fs-button: 16px;
-  --fs-statement: 46px;
+  --fs-statement: 46px; --fs-md: 16px; --lh-md: 24px; --fs-lg: 20px; --lh-lg: 26px;
   --motion-fast: 120ms; --motion-base: 160ms; --motion-slow: 200ms;
   --z-bar: 10; --z-composer: 20; --z-overlay: 40; --z-sheet: 50; --z-toast: 60;
   /* Old names, kept until A6 is finished. */
@@ -145,7 +148,7 @@
 }
 
 @media (min-width: 64rem) {
-  :root { --gutter: 32px; --fs-button: 14px; --fs-statement: 72px; }
+  :root { --gutter: 32px; --fs-button: 14px; --fs-statement: 32px; --fs-md: 15px; --lh-md: 22px; --fs-lg: 18px; --lh-lg: 24px; }
 }
 
 @media (prefers-reduced-motion: reduce) {

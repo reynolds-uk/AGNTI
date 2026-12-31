@@ -12,7 +12,7 @@ import { frontPanel } from "./panel-room.ts";
 import { CalendarNotes, DayEvents, useNow } from "./calendar-day.tsx";
 import { readLastGood } from "./last-good.ts";
 import { staleWords } from "./last-good-model.ts";
-import { Button, Empty, ErrorState, Page, SkeletonRows, useOnline, useShowSkeleton } from "./ui.tsx";
+import { Button, Empty, ErrorState, Page, SkeletonRows, useDesk, useOnline, useShowSkeleton } from "./ui.tsx";
 
 const DAYS = 14;
 const LOOK_MS = 60_000;
@@ -25,7 +25,7 @@ function keptDays(): { view: DaysView; words: string } | null {
 }
 
 export function CalendarPage() {
-  const online = useOnline();
+  const online = useOnline(), desk = useDesk();
   const now = useNow();
   // Days further on have no "Join": nobody needs it yet, and the list is half as long without.
   const [view, setView] = useState<DaysView | null>(null);
@@ -47,7 +47,7 @@ export function CalendarPage() {
   const { today, days } = shown === null ? { today: "", days: [] } : daysFrom(shown, now);
   const names = new Map((shown?.calendars ?? []).map((c) => [c.id, c.name]));
   return (
-    <Page title={TWO_WEEKS} over={<div className="-ml-4 -mt-2 flex"><Button look="quiet" icon={ChevronLeft} onClick={() => openAddress("/today")}>Today</Button></div>}>
+    <Page title={TWO_WEEKS} wide="full" over={desk ? undefined : <div className="-ml-4 -mt-2 flex"><Button look="quiet" icon={ChevronLeft} onClick={() => openAddress("/today")}>Today</Button></div>}>
       {shown === null ? (
         lost !== null ? <ErrorState title="The days could not be read" reason={lost} onRetry={look} />
           : !online ? <Empty icon={CloudOff} title="You're offline">Your calendar is shown when this device reaches AGNTI again.</Empty>
@@ -55,10 +55,10 @@ export function CalendarPage() {
       ) : shown.calendars.length === 0 ? (
         <Empty icon={CalendarDays} title="No calendar yet" action={<Button onClick={() => beginAt("calendars")}>{CALENDARS_ADD}</Button>}>{CALENDARS_OFFER}</Empty>
       ) : (
-        <div className="flex max-w-reading flex-col gap-8">
+        <div className="flex flex-col gap-8">
           {stale !== null && <p role="status" className="text-md text-text-secondary">{stale}</p>}
           <CalendarNotes view={shown} now={now} />
-          {days.map((day, i) => {
+          <div className="days">{days.map((day, i) => {
             const { name, more } = dayHeading(day.date, today);
             const empty = day.events.length === 0;
             return (
@@ -70,7 +70,7 @@ export function CalendarPage() {
                 {!empty && <div className="mt-1"><DayEvents day={day} now={now.getTime()} today={day.date === today} links={i < 2} names={names} none="" opened={opened} onOpen={(event) => { setOpened({ event, date: day.date, today }); frontPanel(event.title); }} /></div>}
               </section>
             );
-          })}
+          })}</div>
         </div>
       )}
       <EventSheet open={opened} now={now.getTime()} onClose={() => setOpened(null)} />

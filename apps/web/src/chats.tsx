@@ -13,10 +13,8 @@ import { useShownLoading } from "./use-shown-loading.ts";
 
 const WAIT_MS = 200;
 
-export function ChatsSheet({ open, beside = false, stamp = "", current, onClose, onOpen, onDeleted }: {
+export function ChatsSheet({ open, stamp = "", current, onClose, onOpen, onDeleted }: {
   open: boolean;
-  /** It stands beside the conversation all the time, on a screen with the room. */
-  beside?: boolean;
   /** Changes when a conversation has something new in it, so that the list is read again. */
   stamp?: string;
   /** The conversation on the screen. */
@@ -64,7 +62,7 @@ export function ChatsSheet({ open, beside = false, stamp = "", current, onClose,
     setProblem(null);
     try {
       await onOpen(id);
-      if (!beside) onClose();
+      onClose();
     } catch (e) {
       setProblem((e as Error).message);
       if (e instanceof NoSuchChat) void read(words.trim());
@@ -145,12 +143,7 @@ export function ChatsSheet({ open, beside = false, stamp = "", current, onClose,
       )}
   </>);
   return (<>
-    {beside ? (
-      <aside aria-label={CHATS_TITLE} className="sticky top-top-bar w-72 shrink-0 self-start overflow-y-auto pb-6 chats-beside">
-        <h2 className="mb-3 flex min-h-tap items-center text-md font-semibold text-text">{editing ? "Conversation" : CHATS_TITLE}</h2>
-        {inside}
-      </aside>
-    ) : <Sheet open={open} title={editing ? "Conversation" : CHATS_TITLE} onClose={onClose}>{inside}</Sheet>}
+    <Sheet open={open} title={editing ? "Conversation" : CHATS_TITLE} onClose={onClose}>{inside}</Sheet>
     <Dialog open={sure && editing !== null} danger title={CHATS_DELETE_TITLE} body={editing ? deleteWords(editing) : ""} action="Delete" cancel="Keep it"
       onCancel={() => setSure(false)} onAction={() => { if (editing) void remove(editing); }} />
   </>);

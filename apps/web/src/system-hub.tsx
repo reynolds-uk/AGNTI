@@ -1,12 +1,13 @@
 // The System hub: what needs a look, then the doors to the detail, and the frame a detail page sits in.
 import type { ReactNode } from "react";
-import { Activity, Bot, Boxes, BrainCircuit, CalendarDays, ChevronLeft, ChevronRight, Cpu, ListChecks, Mail, SlidersHorizontal } from "lucide-react";
-import { Button, ListGroup, ListRow, SectionHeader } from "./ui.tsx";
+import { Activity, Bot, Boxes, BrainCircuit, CalendarDays, ChevronLeft, ChevronRight, Cpu, House, ListChecks, Mail, SlidersHorizontal } from "lucide-react";
+import { Button, ListGroup, ListRow, SectionHeader, cx } from "./ui.tsx";
 import {
   SYSTEM_ATTENTION_WORDS,
   SYSTEM_BACK_LABEL,
   SYSTEM_DOORS_TITLE,
   SYSTEM_NEEDS_TITLE,
+  SYSTEM_SECTION_TITLES,
   systemMoreNeedsWords,
 } from "./system-hub-model.ts";
 import type { SystemHub, SystemHubDoorKey, SystemSection } from "./system-hub-model.ts";
@@ -73,6 +74,32 @@ export function SystemHubView({ hub, header, onOpen }: {
         </ListGroup>
       </section>
     </div>
+  );
+}
+
+const NAV_ORDER: readonly SystemHubDoorKey[] = ["ais", "calendars", "mail", "settings", "health", "workers", "parts", "apps", "setup"];
+
+/** On a desk every part of System stays one press away, beside the part that is open. */
+export function SystemNav({ section, attention, hidden, onOpen }: {
+  section: SystemSection; attention: ReadonlySet<SystemSection>; hidden: ReadonlySet<SystemSection>; onOpen: (section: SystemSection) => void;
+}) {
+  const rows = [{ key: "overview" as const, title: "Overview", Icon: House }, ...NAV_ORDER.filter((key) => !hidden.has(key)).map((key) => ({ key, title: SYSTEM_SECTION_TITLES[key], Icon: DOOR_ICON[key] }))];
+  return (
+    <nav aria-label="Parts of System" className="sticky top-top-bar w-56 shrink-0 self-start pl-6 pt-3">
+      <ul className="flex flex-col gap-0.5">
+        {rows.map(({ key, title, Icon }) => (
+          <li key={key}>
+            <button type="button" onClick={() => onOpen(key)} aria-current={section === key ? "page" : undefined}
+              className={cx("btn flex min-h-tap w-full pointer-fine:min-h-9 items-center gap-2.5 rounded-control px-3 py-1.5 text-left text-sm transition-colors duration-fast ease-out",
+                section === key ? "bg-surface-selected font-medium text-text" : "text-text-secondary hover:bg-surface-hover hover:text-text active:bg-surface-selected")}>
+              <Icon aria-hidden className="size-4 shrink-0" strokeWidth={1.75} />
+              <span className="min-w-0 flex-1 break-words">{title}</span>
+              {attention.has(key) && <>{DOT}<span className="sr-only">{SYSTEM_ATTENTION_WORDS}</span></>}
+            </button>
+          </li>
+        ))}
+      </ul>
+    </nav>
   );
 }
 

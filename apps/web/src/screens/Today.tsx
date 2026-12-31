@@ -48,7 +48,8 @@ import type { TodayLine } from "../today-model.ts";
 import { calendarDayKey } from "../promise-actions-model.ts";
 import { itemAddress } from "../item-reader-model.ts";
 import type { FirstDayAbilities, FirstDayFacts } from "../first-day-model.ts";
-import { Page, Button, Empty, ErrorState, ListGroup, SectionHeader, SkeletonRows, cx, useDesk, useOnline } from "../ui.tsx";
+import { Page, Button, Empty, ErrorState, ListGroup, SectionHeader, SkeletonRows, useDesk, useMedia, useOnline } from "../ui.tsx";
+import { BESIDE_QUERY } from "../desk-model.ts";
 import { ActivityRowView, AskBar, CachedBriefCard, FactoryRowView, NeedBlock, PromiseGroupHeader, ReadSection, TodayRow, WeekStrip } from "./today-rows.tsx";
 import { ActivitySheet, LaterSheet, PromiseActionsSheet } from "./today-sheets.tsx";
 import { PromiseNoticeBar, usePromiseActions } from "./Today-parts.tsx";
@@ -177,7 +178,7 @@ export function Today({
   const [lastGood, setLastGood] = useState<LastGoodEntry | null>(() => readLastGood("today"));
   const [offlineFailure, setOfflineFailure] = useState(false);
   const online = useOnline();
-  const desk = useDesk();
+  const desk = useDesk(), asksBeside = useMedia(BESIDE_QUERY);
   const waiting = useWaiting(FEW);
   const factory = useLive<TodayFactoryLoaded>({
     online,
@@ -427,13 +428,13 @@ export function Today({
           {surface.body}
         </Empty>
       ) : (
-        <div className="flex flex-col gap-10 pb-8 lg:gap-12">
+        <div className="flex flex-col gap-10 pb-8">
           {surface.kind === "loading" && shownLoading && <SkeletonRows label={surface.label} />}
           {surface.kind === "error" && (
             <ErrorState title={surface.title} reason={surface.reason} onRetry={() => void load()} />
           )}
           {known && count > 0 && (
-            <div className="columns-that-fit max-w-content gap-3 lg:gap-4">
+            <div className="needs-that-fit gap-3">
               {needs.map((group) => (
                 <ul key={group.id} aria-label={group.title} className="contents">
                   {group.lines.map((line) => (
@@ -447,7 +448,7 @@ export function Today({
             </div>
           )}
           {known && (hasDay || fresher.read.length > 0 || hasMail || atWork) && (
-            <div className={cx("columns-that-fit items-start gap-10 lg:gap-x-12", !(hasDay && atWork) && "max-w-content")}>
+            <div className={"columns-that-fit items-start gap-10 lg:gap-x-12"}>
               {hasDay && <DaySection view={calendar} now={givenNow} />}
               <div className={hasDay ? "flex min-w-0 flex-col gap-10 empty:hidden" : "contents"}>
                 {fresher.read.length > 0 && <ReadSection items={fresher.read} onOpen={openPath} />}
@@ -521,7 +522,7 @@ export function Today({
           </div>
         </div>
       )}
-      {onAsk !== undefined && <AskBar onAsk={onAsk} />}
+      {onAsk !== undefined && !asksBeside && <AskBar onAsk={onAsk} />}
       <ActivitySheet open={activityOpen} onClose={() => setActivityOpen(false)}
         activity={effectiveActivity} fresh={fresh} onOpen={openPath} />
       <PromiseActionsSheet line={promiseMenu} canAct={canAct} laterBusy={laterBusy}

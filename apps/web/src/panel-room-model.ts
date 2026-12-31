@@ -1,7 +1,7 @@
 // Which side panels a desk has room for. No page and no React here, so the rules can be tested on their own.
 
 /** From this width there is room for the page and two panels; narrower, for the page and one. */
-export const TWO_PANELS_QUERY = "(min-width: 100rem)";
+export const TWO_PANELS_QUERY = "(min-width: 101.5rem)";
 
 /** The open panels, oldest first: those still open keep their place and a new one joins at the end. */
 export function panelOrder<T>(before: readonly T[], open: readonly T[]): T[] {

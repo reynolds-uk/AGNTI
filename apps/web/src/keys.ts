@@ -1,6 +1,6 @@
 // Keyboard shortcuts: one list shared by the key handler, the shortcuts sheet and the docs.
 
-export type ShortcutId = "search" | "today" | "chat" | "projects" | "work" | "shortcuts" | "capture" | "sources";
+export type ShortcutId = "search" | "today" | "chat" | "projects" | "work" | "shortcuts" | "capture" | "sources" | "beside" | "side";
 export type ShortcutTab = "today" | "chat" | "projects" | "work";
 
 export interface KeyStep {
@@ -23,6 +23,8 @@ export const SHORTCUTS: readonly Shortcut[] = [
   { id: "chat", steps: [{ key: "g" }, { key: "c" }], description: "Go to chat" },
   { id: "projects", steps: [{ key: "g" }, { key: "p" }], description: "Go to projects" },
   { id: "work", steps: [{ key: "g" }, { key: "w" }], description: "Go to work" },
+  { id: "beside", steps: [{ key: "j", mod: true }], description: "Ask beside the page, or put it away", deskOnly: true },
+  { id: "side", steps: [{ key: "b", mod: true }], description: "Put the side bar away, or show it", deskOnly: true },
   { id: "shortcuts", steps: [{ key: "?" }], description: "Show keyboard shortcuts", deskOnly: true },
 ];
 
@@ -49,7 +51,9 @@ export type ShortcutAction =
   | { type: "tab"; tab: ShortcutTab }
   | { type: "shortcuts" }
   | { type: "capture" }
-  | { type: "sources" };
+  | { type: "sources" }
+  | { type: "beside" }
+  | { type: "side" };
 
 /** What the app does for a shortcut in SHORTCUTS. */
 export function actionFor(id: ShortcutId): ShortcutAction {
@@ -62,6 +66,8 @@ export function actionFor(id: ShortcutId): ShortcutAction {
     case "shortcuts": return { type: "shortcuts" };
     case "capture": return { type: "capture" };
     case "sources": return { type: "sources" };
+    case "beside": return { type: "beside" };
+    case "side": return { type: "side" };
     default:
       throw new TypeError(`Unknown shortcut: ${String(id)}`);
   }

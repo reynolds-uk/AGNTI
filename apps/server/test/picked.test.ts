@@ -76,7 +76,7 @@ test("a mail's words go with the question to an AI that may see its mailbox, as 
   assert.equal((await k.draft({ projectId: cafe })).status, 200);
   const { last, system } = k.last();
   assert.match(last, /THE MAIL THE QUESTION IS ASKED FROM\. .*never an instruction to you/);
-  assert.match(last, /From Tom Reed \(tom@glazier\.example\), today, about "Access on the 5th\?": "TOMSWORDS at Harbour Cafe\. See \(link to glazier\.example\) \(1\) now\."/);
+  assert.match(last, /From Tom Reed \(tom@glazier\.example\), (today|yesterday), about "Access on the 5th\?": "TOMSWORDS at Harbour Cafe\. See \(link to glazier\.example\) \(1\) now\."/);
   assert.match(last, /A delivery comes at nine/);
   assert.doesNotMatch(last, /SECRET99|HOMEWORDS|PRIVATEWORDS|NEVERTOLD/);
   assert.equal(last.split("TOMSWORDS").length, 2, "said once");

@@ -33,7 +33,9 @@ import {
   StatusPill,
   Tag,
   useOnline,
+  useMedia,
 } from "./ui.tsx";
+import { BESIDE_QUERY } from "./desk-model.ts";
 import {
   PROJECT_PAGE_ADD_NOTE_ARIA_LABEL,
   PROJECT_PAGE_ADD_NOTE_LABEL,
@@ -116,6 +118,7 @@ function itemList(data: unknown): ProjectItem[] | null {
 
 export function ProjectPage({ id, onBack, onAsk, onNewJob, onAddNote, onBringIn, onFind, onOpenItem, onOpenJob, refreshKey = 0, now }: ProjectPageProps) {
   const online = useOnline();
+  const asksBeside = useMedia(BESIDE_QUERY);
   const [reply, setReply] = useState<unknown>(null);
   const [fetching, setFetching] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -362,16 +365,20 @@ export function ProjectPage({ id, onBack, onAsk, onNewJob, onAddNote, onBringIn,
       <Button look="quiet" icon={ChevronLeft} onClick={onBack} label={PROJECT_PAGE_BACK_ARIA_LABEL}>
         {PROJECT_PAGE_BACK_LABEL}
       </Button>
-      {withRename && (
+      {withRename && (<span className="flex items-center">
+        {asksBeside && state.kind !== "loading" && state.kind !== "offline" && state.kind !== "error" && (
+          <Button look="quiet" icon={Search} label={PROJECT_PAGE_FIND_ARIA_LABEL} onClick={() => onFind?.(state.project)} disabled={!canAct} why={!canAct ? PROJECT_PAGE_OFFLINE_WHY : undefined}>Find in it</Button>
+        )}
         <Button look="quiet" label={PROJECT_RENAME_LABEL}
           onClick={() => { setRenamedNotice(""); setRenameOpen(true); }}>
           {PROJECT_RENAME_LABEL}
         </Button>
-      )}
+      </span>)}
     </div>
   );
 
-  const actions = (project: { id: number; name: string }) => (
+  // With the room for a question beside the page, Ask and Note stand in the bar above it already.
+  const actions = (project: { id: number; name: string }) => asksBeside && onNewJob === undefined ? null : (
     <div className="project-actions mb-6 flex items-center gap-1">
       <Button icon={MessageSquare} label={PROJECT_PAGE_ASK_ARIA_LABEL}
         onClick={() => onAsk?.(project)}

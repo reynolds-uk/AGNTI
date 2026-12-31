@@ -2,7 +2,7 @@
 // Answers from a model arrive in order A3.
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { FormEvent } from "react";
-import { ChevronDown, ChevronRight, CloudOff, History, RotateCw, SquarePen, X } from "lucide-react";
+import { ChevronDown, ChevronRight, CloudOff, History, RotateCw, SquarePen, X, Maximize2 } from "lucide-react";
 import { BuildFromChat, ChatsSheet, ChooseAiSheet } from "../lazy.tsx";
 import { chatsApi, mergeSaid, NoSuchChat, STOPPED } from "../chats-api.ts";
 import { CHATS_TITLE } from "../chats-model.ts";
@@ -43,7 +43,7 @@ import { readChatBox, writeChatBox } from "../chat-box.ts";
 import { chatStore, keepRecord } from "../chat-store.ts";
 import type { Reply, Said } from "../chat-store.ts";
 import { AnswerActions, answerActionsShown, ChatComposer, SendButton, toAnswerSource } from "./chat-parts.tsx";
-import { Button, Empty, ErrorState, IconButton, ListGroup, ListRow, Page, SkeletonRows, Tag, cx, useDesk, useOnline, useWide } from "../ui.tsx";
+import { Button, Empty, ErrorState, IconButton, ListGroup, ListRow, Page, SkeletonRows, Tag, cx, useDesk, useOnline } from "../ui.tsx";
 import type { ToastMessage } from "../overlays.tsx";
 import {
   chatSuggestionsSurface,
@@ -73,7 +73,9 @@ import {
 export { KIND_LABEL };
 const KINDS = ADDABLE_KINDS.map((item) => ({ value: item.record, label: item.label }));
 /** The very foot of the page: the last words then stand over the composer, not under it. */
-const toEnd = () => window.scrollTo({ top: document.documentElement.scrollHeight });
+/** What scrolls: the page itself, or the panel a conversation stands in beside another page. */
+const scroller = (): HTMLElement => document.querySelector<HTMLElement>(".beside") ?? document.documentElement;
+const toEnd = () => scroller().scrollTo({ top: scroller().scrollHeight });
 const isAsked = (s: Said) => s.asked === true;
 /** A question up to this long is set as a headline. */
 const SHORT_QUESTION = 160;
@@ -90,7 +92,7 @@ const isUnsent = (s: Said) => s.also === undefined && (s.state === "failed" || (
 const answerPlace = (key: number) => `answer-${key}`;
 const OUT_OF_REACH = "Can't reach AGNTI just now. The answer goes on there, and shows here when you are back.";
 
-export function Chat({ open = null, onOpened, showSources = false, onStart, onWeb, onAis, onKeep, notice = null, onNoticeGone, refreshKey = 0 }: {
+export function Chat({ open = null, onOpened, showSources = false, onStart, onWeb, onAis, onKeep, notice = null, onNoticeGone, refreshKey = 0, beside }: {
   /** A conversation to open, asked for by an address. */
   open?: string | null;
   onOpened?: () => void;
@@ -108,6 +110,8 @@ export function Chat({ open = null, onOpened, showSources = false, onStart, onWe
   onNoticeGone?: () => void;
   /** Changes when something was kept or brought in, so an empty Chat asks the record again. */
   refreshKey?: number;
+  /** It stands beside another page: the ways to its own page, and to put it away. */
+  beside?: { onWhole: () => void; onClose: () => void };
 } = {}) {
   const { said, conversationId, offWords, project, web: webOn = false } = useSyncExternalStore(chatStore.subscribe, chatStore.get);
   const [text, setText] = useState(() => readChatBox().text);
@@ -137,7 +141,6 @@ export function Chat({ open = null, onOpened, showSources = false, onStart, onWe
   const [canBuild, setCanBuild] = useState(false);
   const [building, setBuilding] = useState<string | null>(null);
   const [history, setHistory] = useState(false);
-  const wide = useWide(), widest = useWide(true);
   /** The question another AI is being chosen for. */
   const [another, setAnother] = useState<Said | null>(null);
   /** The answer whose question is made a standing job. */
@@ -215,30 +218,36 @@ export function Chat({ open = null, onOpened, showSources = false, onStart, onWe
     return () => clearTimeout(timer);
   }, [waitsFor, online, followed, outOfReach, follow]);
 
-  // The newest words stay in view, unless the reader has gone up to read something.
+  // The page goes along with the words that come until the question is at the top. There it stays: an answer is read from its start.
   const atEnd = useRef(true);
   useEffect(() => {
-    let last = document.documentElement.scrollTop;
+    let last = scroller().scrollTop;
     const look = () => {
-      const page = document.documentElement;
+      const page = scroller();
       // Words arriving only ever push the end away; it is going up that means somebody is reading.
       if (page.scrollHeight - page.scrollTop - page.clientHeight < 160) atEnd.current = true;
       else if (page.scrollTop < last) atEnd.current = false;
       last = page.scrollTop;
     };
-    window.addEventListener("scroll", look, { passive: true });
-    return () => window.removeEventListener("scroll", look);
+    // A panel tells of its own scrolling, and the window of the page's.
+    const from: HTMLElement | Window = scroller() === document.documentElement ? window : scroller();
+    from.addEventListener("scroll", look, { passive: true });
+    return () => from.removeEventListener("scroll", look);
   }, []);
 
+  const shownIn = useRef<string | null>(null);
   const newest = said.find((s) => s.key === second) ?? said[said.length - 1];
   const toNewest = () => {
-    const place = newest?.key === second && second !== null ? document.getElementById(answerPlace(second)) : null;
+    const asked = newest === undefined ? null : document.getElementById(newest.key === second ? answerPlace(newest.key) : `said-${newest.key}`);
+    // Under a long question, pasted pages for instance, what is read is the answer.
+    const place = newest !== undefined && newest.key !== second && newest.text.length > SHORT_QUESTION ? asked?.querySelector(".chat-answer") ?? asked : asked;
     if (place === null) { toEnd(); return; }
-    const page = document.documentElement;
+    const page = scroller();
     const under = document.querySelector(".chat-bar")?.getBoundingClientRect().bottom ?? 0;
     const top = Math.min(page.scrollHeight - page.clientHeight, page.scrollTop + place.getBoundingClientRect().top - under - 16);
-    // Only ever down: a reader who went on by himself is not taken back.
-    if (top > page.scrollTop) window.scrollTo({ top });
+    // Only ever down: a reader who went on by himself is not taken back. Another conversation begins anew.
+    if (top > page.scrollTop || shownIn.current !== conversationId) page.scrollTo({ top: Math.max(0, top) });
+    shownIn.current = conversationId;
   };
   const newestAnswer = newest?.answer;
   useEffect(() => {
@@ -379,7 +388,7 @@ export function Chat({ open = null, onOpened, showSources = false, onStart, onWe
     || surface.kind === "offline" || surface.kind === "error" ? surface.said : [];
   const sources = chatSources(turnsInView);
   // Beside the conversations the sources have room only on the widest screens. Elsewhere they are listed under their answer.
-  const canShowSources = desk && (!wide || widest) && sources.rows.length > 0;
+  const canShowSources = desk && beside === undefined && sources.rows.length > 0;
   const sourcesOpen = canShowSources && !sourcesClosed;
 
   // `s` moves focus to the sources on a desk, once the panel is drawn.
@@ -845,7 +854,7 @@ export function Chat({ open = null, onOpened, showSources = false, onStart, onWe
         const asked = isAsked(s);
         const open = s.state === "kept" && (s.undoUntil ?? 0) > Date.now();
         return (
-          <li key={s.key} className="flex min-w-0 flex-col">
+          <li key={s.key} id={`said-${s.key}`} className="flex min-w-0 flex-col">
             <div className="flex w-full flex-col items-start">
               {s.files !== undefined && (
                 <QuestionFiles files={s.files} held={chatStore.held.get(s.key)} chatId={conversationId} turnId={s.turnId} onOpen={setOpened} />
@@ -904,8 +913,10 @@ export function Chat({ open = null, onOpened, showSources = false, onStart, onWe
           <Button look="quiet" onClick={reopenSources}>{CHAT_SOURCES_OPEN_LABEL}</Button>
         )}
         <span className="-mr-2 flex shrink-0 items-center">
-          {!wide && <IconButton icon={History} label={CHATS_TITLE} onClick={() => setHistory(true)} disabled={!online} />}
+          <IconButton icon={History} label={CHATS_TITLE} onClick={() => setHistory(true)} disabled={!online} />
           {said.length > 0 && <IconButton icon={SquarePen} label="New conversation" onClick={newConversation} />}
+          {beside !== undefined && <IconButton icon={Maximize2} label="Open in Chat" onClick={beside.onWhole} />}
+          {beside !== undefined && <IconButton icon={X} label="Close" side="end" onClick={beside.onClose} />}
         </span>
       </div>
       <p role="status" className="sr-only">{chatAnnouncement(surface)}</p>
@@ -981,10 +992,9 @@ export function Chat({ open = null, onOpened, showSources = false, onStart, onWe
       {guide.model && (
         <p className="mt-3 text-md break-words text-text-secondary">
           {guide.model.before}
-          <a href={guide.model.linkHref} className="-my-3 inline-flex min-h-tap shrink-0 items-center rounded-control text-md font-medium text-link underline underline-offset-2 transition-colors duration-fast ease-out hover:text-text active:text-text-secondary focus-visible:-outline-offset-2 lg:min-h-9 lg:text-sm">
+          <span className="whitespace-nowrap"><a href={guide.model.linkHref} className="-my-3 inline-flex min-h-tap shrink-0 items-center rounded-control text-md font-medium text-link underline underline-offset-2 transition-colors duration-fast ease-out hover:text-text active:text-text-secondary focus-visible:-outline-offset-2 lg:min-h-9 lg:text-sm">
             {guide.model.linkLabel}
-          </a>
-          {guide.model.after}
+          </a>{guide.model.after}</span>
         </p>
       )}
       <div className="h-6 shrink-0" />
@@ -1039,12 +1049,12 @@ export function Chat({ open = null, onOpened, showSources = false, onStart, onWe
   }, []);
 
   const chats = (
-    <ChatsSheet key={wide ? "beside" : "sheet"} open={wide || history} beside={wide} stamp={`${conversationId} ${surface.kind} ${said.length}`} current={conversationId} onClose={() => setHistory(false)} onOpen={openChat}
+    <ChatsSheet open={history} stamp={`${conversationId} ${surface.kind} ${said.length}`} current={conversationId} onClose={() => setHistory(false)} onOpen={openChat}
       onDeleted={(id) => { if (id === chatStore.get().conversationId) newConversation(); }} />
   );
   const chosen = (<>
     <FileSheet file={opened} onClose={() => setOpened(null)} />
-    {!wide && chats}
+    {chats}
     <AnotherSheet first={another} others={another === null || status === null || status.on !== true ? [] : othersFor(status.ais ?? [], answersTo(said, another))} onClose={() => setAnother(null)} onPick={(ai) => askAlso(another!, ai)} />
     {again !== null && <AskAgainSheet key={`${again.chatId}-${again.turnId}`} chatId={again.chatId} turnId={again.turnId} onClose={() => setAgain(null)} />}
     <BuildFromChat open={building !== null} start={building ?? ""} projectId={project?.id ?? null} onClose={() => setBuilding(null)} />
@@ -1058,18 +1068,23 @@ export function Chat({ open = null, onOpened, showSources = false, onStart, onWe
     </div>
   );
 
+  if (beside !== undefined) return (
+    <div className="flex min-h-full flex-col px-5 pb-4">
+      <h2 className="sr-only">Chat</h2>
+      {column}
+      {chosen}
+    </div>
+  );
+
   if (desk) {
     return (
-      <Page title="Chat" bottom="composer" wide={wide ? "full" : true} quiet>
-        <div className={cx("flex min-h-0 min-w-0 flex-1 flex-col lg:flex-row lg:items-stretch", wide ? "gap-16" : "lg:gap-6")}>
-          {wide && chats}
+      <Page title="Chat" bottom="composer" wide="full" quiet>
+        <div className={cx("flex min-h-0 min-w-0 flex-1 flex-col lg:flex-row lg:items-stretch lg:gap-16")}>
           {column}
           {sourcesOpen && (
             <ChatSources rows={sources.rows} selectedId={selectedSource} onSelect={setSelectedSource}
               onClose={closeSources} panelRef={sourcesPanel} />
           )}
-          {/* Its place is kept, so that the conversation does not jump sideways when sources come and go. */}
-          {wide && widest && !sourcesOpen && <div aria-hidden className="w-detail-pane shrink-0" />}
         </div>
         {chosen}
       </Page>

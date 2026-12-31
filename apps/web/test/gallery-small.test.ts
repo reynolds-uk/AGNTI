@@ -38,7 +38,7 @@ type GalleryState = (typeof states)[number];
 type Replies = GalleryState["replies"];
 type Reply = Replies[string];
 
-const SHORTCUT_IDS = ["search", "today", "chat", "projects", "work", "shortcuts"];
+const SHORTCUT_IDS = ["search", "today", "chat", "projects", "work", "beside", "side", "shortcuts"];
 const SHORTCUT_KEYS = ["id", "steps", "description", "deskOnly"];
 const SHORTCUT_REQUIRED = ["id", "steps", "description"];
 const STEP_KEYS = ["key", "mod"];

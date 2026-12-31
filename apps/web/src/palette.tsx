@@ -183,30 +183,30 @@ export function Palette({ open, onClose, onRun, initialQuery }: {
   return (
     <dialog ref={dialogRef} aria-labelledby={labelId}
       onCancel={(event) => { event.preventDefault(); onClose(); }}
-      className="dialog m-auto w-full max-w-none bg-transparent p-0 text-text shadow-sheet open:block not-open:hidden">
-      <div className="mx-auto w-full max-w-form px-gutter py-gutter">
+      className="dialog palette w-full max-w-none bg-transparent p-0 text-text open:block not-open:hidden">
+      <div className="mx-auto w-full max-w-palette px-gutter py-gutter">
         <div className="overflow-hidden rounded-card border border-border bg-surface-raised shadow-sheet">
-          <div className="flex items-center justify-between gap-2 pl-4 pr-1 pt-1">
+          <div className="flex items-center justify-between gap-2 pl-4 pr-1 pt-1 lg:hidden">
             <label id={labelId} htmlFor={inputId} className="min-w-0 text-md font-medium text-text">
               Search commands or your record
             </label>
             <IconButton icon={X} label="Close" onClick={onClose} />
           </div>
-          <div className="px-4 pb-3">
+          <div className="px-4 pb-3 lg:p-0">
             <div className="relative">
-              <Search aria-hidden className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-text-tertiary" strokeWidth={1.75} />
+              <Search aria-hidden className="pointer-events-none absolute left-3 top-1/2 size-4 lg:left-4 -translate-y-1/2 text-text-tertiary" strokeWidth={1.75} />
               <input ref={inputRef} id={inputId} type="search" role="combobox"
                 aria-expanded="true" aria-controls={listId} aria-autocomplete="list"
                 aria-activedescendant={activeRow ? optionId(active) : undefined}
-                autoComplete="off" placeholder="Type a screen, setting or search" value={state.query}
+                autoComplete="off" placeholder="Type what to find, do or ask" value={state.query}
                 onChange={(event) => setState((prev) => changePaletteQuery(prev, event.target.value))}
                 onKeyDown={press}
-                className={cx(fieldBase, "h-tap border-border-control pl-9")} />
+                className={cx(fieldBase, "h-tap border-border-control pl-9 lg:h-14 lg:rounded-none lg:border-0 lg:bg-transparent lg:pl-11 lg:text-lg lg:hover:border-transparent lg:focus:border-transparent lg:focus:outline-none focus-visible:caret-accent")} />
             </div>
           </div>
           <p role="status" className="sr-only">{paletteAnnouncement(rows, active)}</p>
           <ul id={listId} role="listbox" aria-label="Commands"
-            className="max-h-80 overflow-y-auto border-t border-border p-1">
+            className="max-h-80 overflow-y-auto lg:max-h-[56dvh] border-t border-border p-1">
             {rows.map((row, index) => {
               const selected = index === active;
               return (
@@ -215,19 +215,19 @@ export function Palette({ open, onClose, onRun, initialQuery }: {
                     id={optionId(index)} type="button" role="option" aria-selected={selected}
                     tabIndex={-1} onClick={() => choose(row)} onMouseEnter={() => setState((prev) => ({ ...prev, active: index }))}
                     className={cx(
-                      "flex min-h-tap w-full items-center gap-3 rounded-control px-3 py-2 text-left",
+                      "flex min-h-tap w-full items-center gap-3 pointer-fine:lg:min-h-10 rounded-control px-3 py-2 text-left",
                       "transition-colors duration-fast ease-out hover:bg-surface-hover active:bg-surface-selected focus-visible:-outline-offset-2",
                       selected && "bg-surface-selected",
                     )}>
-                    <span className="min-w-0 flex-1">
+                    <span className="min-w-0 flex-1 lg:flex lg:items-baseline lg:justify-between lg:gap-6">
                       <span className={cx(
-                        "block text-md text-text",
+                        "block min-w-0 text-md text-text",
                         row.singleLine === true
                           ? "truncate"
                           : "line-clamp-2 whitespace-normal break-words",
                       )}>{row.label}</span>
                       <span className={cx(
-                        "block text-sm text-text-secondary",
+                        "block min-w-0 text-sm text-text-secondary lg:max-w-1/2 lg:shrink-0",
                         row.singleLine === true
                           ? "truncate"
                           : "line-clamp-2 whitespace-normal break-words",

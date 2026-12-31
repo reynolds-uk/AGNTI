@@ -13,6 +13,8 @@ New here? Read [Install](install.md), then [Your first day](first-day.md).
 | **Projects** | Where each one stands: what is going on, what is stuck and what comes next |
 | **Work** | Everything AGNTI does for you, in [one list](work.md): what is ready, what is being done, what comes next, and what comes back |
 
+On a computer, all of it stands [beside each other](desk.md), and you ask about any page without leaving it.
+
 ## Three things to know
 
 - **Your notes are in one file on your computer.** Change to another AI and they stay where they are.
@@ -39,6 +41,7 @@ New here? Read [Install](install.md), then [Your first day](first-day.md).
 - [Notes, decisions and promises](notes.md)
 - [Bring in what you have](bring-in.md)
 - [Record a meeting](recordings.md)
+- [On a computer](desk.md)
 - [Work](work.md)
 - [Standing jobs](standing-jobs.md)
 - [Build software](building.md)

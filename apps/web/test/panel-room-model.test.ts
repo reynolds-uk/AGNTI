@@ -42,7 +42,7 @@ test("a second panel needs a window that leaves the page as wide as the narrowes
   const px = (name: string) => Number(new RegExp(`--spacing-${name}: (\\d+)px`).exec(source("tokens.css"))?.[1]);
   const panel = px("detail-pane");
   const narrowest = 1024 - px("side-bar-rail") - panel;
-  const wide = Number(/min-width: (\d+)rem/.exec(TWO_PANELS_QUERY)?.[1]) * 16;
+  const wide = Number(/min-width: ([\d.]+)rem/.exec(TWO_PANELS_QUERY)?.[1]) * 16;
   assert.equal(wide - px("side-bar") - 2 * panel, narrowest);
 });
 
@@ -84,7 +84,7 @@ test("every side panel on a desk opens beside the page, and one opened inside an
   const overlays = source("overlays.tsx");
   assert.match(overlays, /placeRef\.current = inPanel \? null : deskPanels\(\);/);
   assert.match(overlays, /placeRef\.current \? createPortal\(panel, placeRef\.current\) : panel;/);
-  assert.match(overlays, /inPanel \? "absolute -left-px top-0 z-10 min-h-full" : "sticky top-top-bar self-start"/);
+  assert.match(overlays, /inPanel \? "absolute -left-px top-0 z-10 h-full" : "sticky top-0 h-dvh self-start"/);
   assert.match(source("App.tsx"), /<div id=\{DESK_PANELS_ID\} className="contents" \/>/);
 });
 

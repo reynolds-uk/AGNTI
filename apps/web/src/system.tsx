@@ -9,6 +9,7 @@ import {
   SYSTEM_WORKERS_DOCS_LABEL,
   systemAnnouncement,
   systemSurface,
+  systemView,
 } from "./system-model.ts";
 import type {
   FirstDayFacts,
@@ -32,6 +33,7 @@ import {
   Page,
   SkeletonRows,
   cx,
+  useDesk,
   useOnline,
 } from "./ui.tsx";
 import { SettingsList } from "./system-settings.tsx";
@@ -42,7 +44,7 @@ export type { SettingPreview };
 import { PhoneNotices } from "./phone-notices.tsx";
 import { Diagnostics } from "./diagnostics.tsx";
 import { SystemParts } from "./system-parts.tsx";
-import { SystemBack, SystemHubView, SystemSectionView } from "./system-hub.tsx";
+import { SystemBack, SystemNav, SystemHubView, SystemSectionView } from "./system-hub.tsx";
 import { SystemRequests } from "./system-requests.tsx";
 import { AisScreen } from "./ais.tsx";
 import { CalendarsScreen } from "./calendars.tsx";
@@ -401,11 +403,22 @@ export function System() {
     setSettingName(null);
     window.scrollTo(0, 0);
   };
-  return (
-    <Page title={pageTitle} wide={section === "ais" ? "full" : false} over={section === "overview" ? undefined : <SystemBack onBack={() => open("overview")} />}>
+  const desk = useDesk();
+  const hub = desk && reply !== null ? systemHub(systemView(reply, new Date(), firstDayFacts, answers)) : null;
+  const doors = hub?.doors ?? [];
+  const page = (
+    <Page title={pageTitle} wide={section === "ais" ? "full" : false} over={section === "overview" || desk ? undefined : <SystemBack onBack={() => open("overview")} />}>
       <SystemPage reply={reply} loading={loading} error={error} section={section} onOpen={open}
         settingName={settingName} firstDayFacts={firstDayFacts} answers={answers}
         onRetry={() => { void reload(); }} lastCheckedAt={lastCheckedAt} changedKeys={changedKeys} />
     </Page>
+  );
+  if (!desk) return page;
+  return (
+    <div className="flex items-start">
+      <SystemNav section={section} onOpen={open} attention={new Set(doors.filter((d) => d.attention && d.key !== "apps").map((d) => d.key))}
+        hidden={new Set(hub !== null && !doors.some((d) => d.key === "workers") ? ["workers"] as const : [])} />
+      <div className="min-w-0 flex-1">{page}</div>
+    </div>
   );
 }

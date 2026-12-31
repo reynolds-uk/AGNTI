@@ -99,7 +99,7 @@ test("the setting filter puts settings changeable in the app first and stops at 
 test("a setting with no plain name is matched and offered by its variable name", () => {
   assert.deepEqual(filterPaletteSettings([NO_PLAIN], "BACKUP").map((one) => one.name), ["AGNTI_BACKUP_INTERVAL"]);
   const rows = paletteRows("backup", { settings: [NO_PLAIN] });
-  assert.equal(rows.length, 1);
+  assert.equal(rows.filter((row) => row.action.type === "setting").length, 1);
   assert.equal(rows[0]?.label, "AGNTI_BACKUP_INTERVAL");
   assert.equal(rows[0]?.detail, PALETTE_SETTING_DETAIL);
   assert.deepEqual(rows[0]?.action, { type: "setting", name: "AGNTI_BACKUP_INTERVAL" });
@@ -109,13 +109,13 @@ test("setting rows come after ordinary commands, say Setting, and carry no value
   const extra = setting({ name: "AGNTI_SETTINGS_EXTRA", label: "Settings extra", value: "8787" });
   const rows = paletteRows("settings", { settings: [extra] });
   assert.deepEqual(rows.slice(0, 3).map((row) => row.label), ["Settings", "Account", "System"]);
-  const last = rows[rows.length - 1];
+  const last = rows.filter((row) => row.action.type === "setting").at(-1);
   assert.equal(last?.label, "Settings extra");
   assert.equal(last?.detail, "Setting");
   assert.deepEqual(last?.action, { type: "setting", name: "AGNTI_SETTINGS_EXTRA" });
   assert.equal(JSON.stringify(rows).includes("8787"), false);
 
-  const quietRows = paletteRows("quiet", { settings: [QUIET, QUIET_FILE] });
+  const quietRows = paletteRows("quiet", { settings: [QUIET, QUIET_FILE] }).filter((row) => row.action.type === "setting");
   assert.deepEqual(quietRows.map((row) => row.label), ["Quiet hours", "Quiet start"]);
   for (const row of quietRows) assert.equal(row.detail, "Setting");
   assert.equal(JSON.stringify(quietRows).includes("22"), false);

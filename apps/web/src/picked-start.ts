@@ -18,11 +18,15 @@ let fresh = false;
 /** Whether Chat was opened with a question just now. Asked once. */
 export function takeFresh(): boolean { const was = fresh; fresh = false; return was; }
 
+/** Shows the question where the owner is, on a screen with the room. True when it did. */
+let beside: (() => boolean) | null = null;
+export function onAskFrom(show: () => boolean): () => void { beside = show; return () => { if (beside === show) beside = null; }; }
+
 /** Opens Chat in a conversation of its own, inside the project when there is one. */
 export function askFrom(picked: Picked, words: string, project: ChatProject | null): void {
   writeChatBox(boxWith(readChatBox(), picked, words));
   if (chatStore.get().said.length > 0 && !heldHere(chatStore.get())) chatStore.newConversation();
   chatStore.set(({ web: _, ...snap }) => ({ ...snap, project }));
   fresh = true;
-  openAddress("/chat");
+  if (beside?.() !== true) openAddress("/chat");
 }

@@ -74,29 +74,35 @@ export function AcrossHead({ across, onAskAll, why }: { across: Across; onAskAll
   );
 }
 
-/** One project: its name, what needs the owner, and where it stands. */
+/** One project: its name, what needs the owner, and where it stands. With the room, the rows of a list read across as a table. */
 export function ProjectRow({ line, stand, onOpen, selected }: { line: ProjectLine; stand: StandView | undefined; onOpen: () => void; selected: boolean }) {
   const need = needWords(stand);
-  const parts = stand === undefined ? [] : [
-    { name: "Now", text: stand.now ?? stand.goal }, { name: "Stuck", text: stand.stuck }, { name: "Next", text: stand.next },
-  ].filter((p): p is { name: string; text: string } => p.text !== null);
+  const parts = [{ name: "Now", text: stand?.now ?? stand?.goal ?? null }, { name: "Stuck", text: stand?.stuck ?? null }, { name: "Next", text: stand?.next ?? null }];
   return (
     <li className="list-row">
       <button type="button" onClick={onOpen} aria-current={selected || undefined}
-        className={cx("relative flex min-h-tap w-full items-start gap-3 px-4 py-4 text-left transition-colors duration-fast ease-out hover:bg-surface-hover active:bg-surface-selected focus-visible:-outline-offset-2", selected && "row-selected bg-surface-selected")}>
-        <span className="flex min-w-0 flex-1 flex-col gap-2">
-          <span className="break-words text-lg text-text">{line.title}</span>
-          {need !== "" && <span className="self-start rounded-inner bg-mark px-2 py-1 text-sm font-medium text-mark-text">{need}</span>}
-          {parts.map((p) => (
-            <span key={p.name} className="flex gap-3 text-md">
-              <span className="w-12 shrink-0 text-text-tertiary">{p.name}</span>
-              <span className="line-clamp-3 min-w-0 break-words text-text">{p.text}</span>
-            </span>
-          ))}
+        className={cx("stand relative min-h-tap w-full px-4 py-4 text-left transition-colors duration-fast ease-out hover:bg-surface-hover active:bg-surface-selected focus-visible:-outline-offset-2", selected && "row-selected bg-surface-selected")}>
+        <span className="stand-name flex min-w-0 flex-col items-start gap-1.5">
+          <span className="max-w-full break-words text-lg text-text">{line.title}</span>
+          {need !== "" && <span className="rounded-inner bg-mark px-2 py-0.5 text-sm font-medium text-mark-text">{need}</span>}
           <span className="text-sm text-text-secondary">{stand?.lastChanged ? `${itemCountWords(line.project.total)}, ${lastChangedWords({ lastChanged: stand.lastChanged })}` : line.line}</span>
         </span>
-        <ChevronRight aria-hidden className="mt-1 size-4 shrink-0 text-text-tertiary" strokeWidth={1.75} />
+        {parts.map((p) => (
+          <span key={p.name} className={cx("stand-part min-w-0 text-md", p.text === null && "stand-none")}>
+            <span className="stand-label text-text-tertiary">{p.name}</span>
+            {p.text !== null && <span className="line-clamp-3 min-w-0 break-words text-text">{p.text}</span>}
+          </span>
+        ))}
+        <ChevronRight aria-hidden className="stand-go size-4 shrink-0 text-text-tertiary" strokeWidth={1.75} />
       </button>
     </li>
   );
 }
+/** What stands over the columns. It is said in each row as well, so nobody is read it twice. */
+export const StandHead = ({ title, count }: { title: string; count: number }) => (
+  <div className="stand-head px-4 pb-2">
+    <h2 className="flex items-baseline gap-2 text-md font-semibold text-text">{title}<span className="tabular font-normal text-text-tertiary">{count}</span></h2>
+    {["Now", "Stuck", "Next"].map((w) => <span key={w} aria-hidden className="text-sm text-text-tertiary">{w}</span>)}
+    <span />
+  </div>
+);

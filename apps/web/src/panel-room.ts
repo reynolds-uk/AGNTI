@@ -48,11 +48,25 @@ function bringBack(panel: HTMLElement): void {
 
 function arrange(next: HTMLElement[]): void {
   order = next;
-  const shown = columnsShown(order, columnOf, window.matchMedia(TWO_PANELS_QUERY).matches ? 2 : 1);
+  const shown = columnsShown(order, columnOf, window.matchMedia(TWO_PANELS_QUERY).matches && (!askFirst() || window.matchMedia(BOTH_FIT).matches) ? 2 : 1);
   const columns = [...new Set(order.map(columnOf))];
   for (const column of columns) if (!shown.includes(column)) putAway(column);
   for (const column of shown) bringBack(column);
 }
+
+/** From this width a panel and the AI beside the page always both fit. The style sheet has these numbers too. */
+const BOTH_FIT = "(min-width: 131.25rem)";
+/** From this width both fit when the AI is asked for with a panel open: a mail, and the answer to it. */
+const BOTH_WHEN_ASKED = "(min-width: 90rem)";
+const askFirst = (): boolean => document.documentElement.dataset.front === "ask";
+/** On a narrower window the AI beside the page and a panel take the same place. The one asked for last has it, and the other waits as it was. */
+export function askInFront(front: boolean): void {
+  if (front) document.documentElement.dataset.front = "ask";
+  else delete document.documentElement.dataset.front;
+  arrange(order);
+}
+/** Whether the AI stands open and a panel has its place. */
+export const askIsCovered = (): boolean => order.length > 0 && !askFirst() && !window.matchMedia(BOTH_FIT).matches;
 
 /**
  * Shows a panel that is open but put away, when it is asked for again. It is found by its title, or, where the
@@ -61,7 +75,7 @@ function arrange(next: HTMLElement[]): void {
 export function frontPanel(name: string): void {
   const panel = order.find((open) => open.getAttribute("aria-label") === name
     || [...open.querySelectorAll("[data-panel]")].some((part) => part.getAttribute("data-panel") === name));
-  if (panel) arrange(panelInFront(order, panel));
+  if (panel) { askInFront(false); arrange(panelInFront(order, panel)); }
 }
 
 /** Watches the page for panels opening and closing, wherever they are drawn. */
@@ -69,6 +83,7 @@ export function usePanelRoom(): void {
   useEffect(() => {
     const look = () => {
       const open = [...document.querySelectorAll<HTMLElement>(PANEL)];
+      if (open.length === 0 || open.some((panel) => !order.includes(panel))) askInFront(false);
       if (open.length !== order.length || open.some((panel) => !order.includes(panel))) arrange(panelOrder(order, open));
     };
     const watcher = new MutationObserver(look);
@@ -84,8 +99,10 @@ export function usePanelRoom(): void {
     document.addEventListener("focusin", focused);
     // Every open panel hears Esc by itself, so with two open both would close. Only the newest one does.
     const escape = (event: KeyboardEvent) => {
-      if (event.key !== "Escape" || event.defaultPrevented || order.length < 2) return;
-      if (document.querySelector("dialog[open]")) return;
+      if (event.key !== "Escape" || event.defaultPrevented || order.length === 0 || document.querySelector("dialog[open]")) return;
+      // The panel that waits behind the AI comes back, rather than being closed unseen.
+      if (askFirst() && document.querySelector(".beside") !== null && !window.matchMedia(BOTH_WHEN_ASKED).matches) { event.preventDefault(); askInFront(false); return; }
+      if (order.length < 2) return;
       const close = order[order.length - 1]!.querySelector<HTMLButtonElement>(":scope > div:first-child button");
       if (!close) return;
       event.preventDefault();

@@ -1,6 +1,6 @@
 // The shell (DS1 B7 to B10): a tab bar on a phone, a side bar at 1024 px and wider, a top bar on both.
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { FolderPlus, Search, Plus, User } from "lucide-react";
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
+import { FolderPlus, PanelLeft, MessageSquare, Mic, Search, Plus, Settings, User } from "lucide-react";
 import { api } from "./api.ts";
 import { openAddress, pushAddress, replaceAddress } from "./address.ts";
 import { takeSearchLink } from "./search-link.ts";
@@ -17,7 +17,7 @@ import { SearchPanel } from "./screens/Search.tsx";
 import { itemAddress, readItemId } from "./item-reader-model.ts";
 import { applyChoice, followSystem, readChoice } from "./theme.ts";
 import type { ThemeChoice } from "./theme.ts";
-import { Button, IconButton, useShowSkeleton, cx, useDesk } from "./ui.tsx";
+import { Button, IconButton, useShowSkeleton, cx, useDesk, useMedia } from "./ui.tsx";
 import { DESK_PANELS_ID, Toast } from "./overlays.tsx";
 import type { ToastMessage } from "./overlays.tsx";
 import { shareDontKeep, shareState, shareWordsFromSearch } from "./share-model.ts";
@@ -37,6 +37,12 @@ import {
 } from "./online-model.ts";
 import { frameMap, frameModel, accountSheetRows } from "./frame-model.ts";
 import { FrameSideNav, FrameTabs } from "./frame-nav.tsx";
+import { FindButton, SideLists, useSideLists } from "./desk-side.tsx";
+import { BESIDE_AUTO, BESIDE_KEY, BESIDE_LABEL, BESIDE_OPEN_QUERY, BESIDE_QUERY, besideOpen, besideTitle, dayPages, iconCount, SIDE_AWAY, SIDE_KEY, sideTitle } from "./desk-model.ts";
+import { readDeviceItem, writeDeviceItem } from "./device-store.ts";
+import { CALENDAR_PATH } from "./calendar-model.ts";
+import { MAIL_PATH } from "./mail-model.ts";
+import { onAskFrom } from "./picked-start.ts";
 import { saidBack } from "./live.ts";
 import { goesToNewer, useNewer } from "./newer.ts";
 import { NowPanel } from "./now-panel.tsx";
@@ -103,9 +109,10 @@ import type { StartGo } from "./start-rows.tsx";
 import { ShareNote } from "./share-note.tsx";
 import type { SavedNote } from "./share-note.tsx";
 import { useAbout, useFrameCounts, usePageTitle, useScrolled, useTyping } from "./frame-hooks.ts";
-import { frontPanel, usePanelRoom } from "./panel-room.ts";
+import { askInFront, askIsCovered, frontPanel, usePanelRoom } from "./panel-room.ts";
 import { watchMenus } from "./menu-beside.ts";
 import { chatStore } from "./chat-store.ts";
+import { readChatBox, writeChatBox } from "./chat-box.ts";
 import { onSignedOut } from "./signed-out.ts";
 import { wordsHeld } from "./typed-words.ts";
 import { lostLine, withLimit } from "./went-wrong.ts";
@@ -214,8 +221,21 @@ function MainApp({ path, installHint, searchFirst }: { path: string; installHint
   const scrollByTab = useRef<Record<Tab, number>>({ today: 0, chat: 0, projects: 0, work: 0 });
   const restoreScroll = useRef<number | null>(null);
   const view = useRef({ tab, share, itemId });
+  /** Whether a question can be asked beside the page that is open. */
+  const canBeside = useRef(false);
+  const pressBeside = useRef(() => {});
   const desk = useDesk();
   usePanelRoom();
+  const roomBeside = useMedia(BESIDE_QUERY), roomy = useMedia(BESIDE_OPEN_QUERY);
+  const [sideAway, setSideAway] = useState(() => readDeviceItem(SIDE_KEY) === SIDE_AWAY);
+  useLayoutEffect(() => { if (sideAway) document.documentElement.dataset.side = SIDE_AWAY; else delete document.documentElement.dataset.side; }, [sideAway]);
+  const pressSide = useRef(() => {});
+  pressSide.current = () => { if (!window.matchMedia("(min-width: 80rem)").matches) return; writeDeviceItem(SIDE_KEY, sideAway ? "open" : SIDE_AWAY); setSideAway(!sideAway); };
+  const [besideKept, setBesideKept] = useState(() => readDeviceItem(BESIDE_KEY));
+  /** A question that was put in its box from elsewhere: it is drawn anew with it. */
+  const [besideTurn, setBesideTurn] = useState(0);
+  const lists = useSideLists(signedIn === true && desk);
+  const conversation = useSyncExternalStore(chatStore.subscribe, () => chatStore.get().conversationId);
   const typing = useTyping() && !desk;
   const scrolled = useScrolled();
   const scrolledTitle = useScrolled(40);
@@ -239,6 +259,12 @@ function MainApp({ path, installHint, searchFirst }: { path: string; installHint
   const working = (work?.items ?? []).filter((i) => i.state === "working").length;
   // What is ready to look at counts beside Work as well, and not only what waits for a yes.
   const counts = work === null ? asked : { ...asked, work: work.items.filter((i) => i.state === "you").length };
+  const onIcon = iconCount(signedIn === true ? counts : null, desk);
+  useEffect(() => {
+    // Only an app that was installed has an icon to put it on, and not every browser can.
+    if (!("setAppBadge" in navigator)) return;
+    void (onIcon > 0 ? navigator.setAppBadge(onIcon) : navigator.clearAppBadge()).catch(() => { /* it is only a number */ });
+  }, [onIcon]);
   // Only where a second computer runs jobs is one offered. Everybody else would write a job that nothing ever starts.
   const runsJobs = useWorkshopSetUp(signedIn === true) === true;
   const userAgent = typeof navigator === "undefined" ? "" : navigator.userAgent;
@@ -475,8 +501,16 @@ function MainApp({ path, installHint, searchFirst }: { path: string; installHint
     // What did not get through yet is only here, so that conversation is not left.
     if ((said.length > 0 || partial === true) && !said.some((s) => s.state === "failed" || s.state === "sending" || (s.asked === true && s.turnId === undefined))) chatStore.newConversation();
     chatStore.set((snap) => ({ ...snap, project }));
+    if (canBeside.current) { showBeside(); return; }
     moveToTab("chat", true);
     setChatFocus(true);
+  };
+  const keepBeside = (open: boolean) => { askInFront(open); const kept = open ? "open" : "closed"; setBesideKept(kept); writeDeviceItem(BESIDE_KEY, kept); };
+  /** Opens it with its box ready, or takes the focus there when it is open. */
+  const showBeside = () => {
+    keepBeside(true);
+    setBesideTurn((n) => n + 1);
+    requestAnimationFrame(() => requestAnimationFrame(() => document.querySelector<HTMLTextAreaElement>(".beside textarea")?.focus({ preventScroll: true })));
   };
   const moveToTab = (next: Tab, push: boolean) => {
     const current = view.current;
@@ -601,6 +635,8 @@ function MainApp({ path, installHint, searchFirst }: { path: string; installHint
     if (action.type === "new-job") { setNewJob(true); frontPanel("New job"); return; }
     if (action.type === "account") { openAccountControl(); return; }
     if (action.type === "compare") { openAddress(COMPARE_PATH); return; }
+    if (action.type === "page") { openAddress(action.page === "mail" ? MAIL_PATH : CALENDAR_PATH); return; }
+    if (action.type === "ask") { writeChatBox({ ...readChatBox(), text: action.query, kind: null, picked: null }); askAnew(pageProject); return; }
     if (action.type === "record") { setRecordFor({}); frontPanel("Record a meeting"); return; }
     if (action.type === "recordings") { openAddress("/recordings"); return; }
     if (action.type === "marked-wrong") { setAccountRow("marked-wrong"); return; }
@@ -649,6 +685,8 @@ function MainApp({ path, installHint, searchFirst }: { path: string; installHint
       if (!next.id) return;
       const action = actionFor(next.id);
       if (action.type === "search") { e.preventDefault(); setPalette(true); return; }
+      if (action.type === "side") { e.preventDefault(); pressSide.current(); return; }
+      if (action.type === "beside") { e.preventDefault(); pressBeside.current(); return; }
       if (action.type === "tab") { go(action.tab); return; }
       if (action.type === "shortcuts") { setShortcuts(true); frontPanel("Keyboard shortcuts"); }
       if (action.type === "capture") { e.preventDefault(); openCapture(); }
@@ -691,6 +729,19 @@ function MainApp({ path, installHint, searchFirst }: { path: string; installHint
     systemOpen,
   });
   // Chat says it over its box, which stands where the frame would say it.
+  const isBeside = roomBeside && !starting && (unknown || systemOpen || frame.kind !== "app" || frame.content.kind === "share" || frame.content.tab !== "chat");
+  const besideShown = isBeside && frame.kind === "app" && besideOpen(besideKept, roomy, lists.projects.length > 0);
+  useEffect(() => { if (besideShown && besideKept === null) { setBesideKept(BESIDE_AUTO); writeDeviceItem(BESIDE_KEY, BESIDE_AUTO); } }, [besideShown, besideKept]);
+  pressBeside.current = () => { if (!isBeside) document.querySelector<HTMLTextAreaElement>(".composer textarea")?.focus(); else if (besideShown && !askIsCovered()) keepBeside(false); else showBeside(); };
+  canBeside.current = isBeside && frame.kind === "app";
+  // An empty conversation is about what the page is about, until something else is chosen for it.
+  const pageProject = projectId === null ? null : lists.projects.find((p) => p.id === projectId) ?? null;
+  const pageProjectId = pageProject?.id ?? null;
+  useEffect(() => {
+    if (!besideShown || chatStore.get().said.length > 0 || readChatBox().text.trim() !== "") return;
+    chatStore.set((snap) => ({ ...snap, project: pageProject === null ? null : { id: pageProject.id, name: pageProject.name } }));
+  }, [pageProjectId, besideShown]);
+  useEffect(() => onAskFrom(() => { if (!canBeside.current) return false; showBeside(); return true; }), []);
   const chatShown = !unknown && !systemOpen && frame.kind === "app" && frame.content.kind !== "share" && frame.content.tab === "chat";
   const screen: PageTitleScreen = frame.kind === "gallery"
     ? "gallery"
@@ -747,7 +798,11 @@ function MainApp({ path, installHint, searchFirst }: { path: string; installHint
     jobs: runsJobs,
     attention: frame.header.accountAttentionWords,
   });
+  /** Which page of the day is open in Today's place. */
+  const dayPage = unknown || systemOpen || tab !== "today" ? null : calendarOpen ? "calendar" as const : mailOpen ? "mail" as const : null;
   const openQuiet = (id: FrameDestination["id"]) => {
+    if (id === "calendar") { openAddress(CALENDAR_PATH); return; }
+    if (id === "mail") { openAddress(MAIL_PATH); return; }
     if (id === "search") { openSearch(); return; }
     if (id === "system") openSystem();
     if (id === "factory") openFactory();
@@ -769,23 +824,36 @@ function MainApp({ path, installHint, searchFirst }: { path: string; installHint
       <FrameTabs items={frame.nav} onGo={go} working={working} typing={typing} />
 
       {/* B8: the side bar, desk only. A 64 px rail from 1024 to 1279 px. */}
-      <aside aria-label="Main" className="sticky top-0 z-10 hidden h-dvh shrink-0 flex-col bg-canvas lg:flex lg:w-side-bar-rail xl:w-side-bar">
-        <div className="flex h-top-bar items-center px-5 xl:mt-4 xl:px-8">
-          <span className="flex items-center gap-3 text-lg font-bold"><img src="/icon.svg" alt="" width={32} height={32} /><span className="hidden xl:inline">AGNTI</span></span>
+      <aside aria-label="Main" className="sticky top-0 z-10 hidden h-dvh shrink-0 flex-col border-r border-border bg-side lg:flex lg:w-side-bar-rail side:w-side-bar">
+        <div className={cx("flex shrink-0 items-center justify-center side:h-top-bar side:flex-row side:justify-between side:pl-6 side:pr-3", sideAway ? "h-top-bar xl:h-auto xl:flex-col xl:gap-1 xl:pb-1 xl:pt-3.5" : "h-top-bar")}>
+          <span className="flex items-center gap-2.5 text-lg font-bold"><img src="/icon.svg" alt="" width={26} height={26} /><span className="hidden side:inline">AGNTI</span></span>
+          <button type="button" onClick={() => pressSide.current()} aria-label={sideTitle(sideAway)} title={`${sideTitle(sideAway)} (${/Mac/.test(userAgent) ? "⌘B" : "Ctrl+B"})`} aria-expanded={!sideAway}
+            className="btn hidden size-11 items-center justify-center rounded-control text-text-tertiary transition-colors duration-fast ease-out hover:bg-surface-selected hover:text-text pointer-fine:size-9 xl:inline-flex">
+            <PanelLeft aria-hidden className="size-4" strokeWidth={1.75} />
+          </button>
         </div>
-        <FrameSideNav items={frame.nav} onGo={go} working={working} quiet={quietNav} onQuiet={openQuiet} />
+        <div className="shrink-0 px-2 pb-1 side:px-3"><FindButton mac={/Mac|iPhone|iPad/.test(userAgent)} onPress={() => setPalette(true)} /></div>
+        <FrameSideNav items={dayPage === null ? frame.nav : frame.nav.map((item) => ({ ...item, current: false }))} onGo={go} working={working}
+          quiet={[...dayPages(dayPage), ...quietNav.filter((q) => q.id !== "search" && q.id !== "system")]} onQuiet={openQuiet} />
+        <SideLists lists={lists} project={!unknown && !systemOpen && tab === "projects" ? projectId : null} chat={tab === "chat" && !systemOpen ? conversation : null}
+          onProject={openProject} onProjects={() => go("projects")} onAddProject={() => { go("projects"); setAdding(true); }} onChat={(id) => openAddress(`/chat/${id}`)} onNewChat={() => askAnew()} />
         <NowPanel onOpen={openWork} onAll={() => go("work")} tell={(words) => setToast({ id: Date.now(), text: words, error: true })} />
-        <div className="mt-auto flex flex-col gap-2 p-2 pb-4 xl:px-5">
-          <div className="hidden xl:block">
+        <div className="mt-auto flex shrink-0 flex-col gap-1 border-t border-border p-2 side:flex-row side:px-3">
+          <button type="button" onClick={() => openSystem()} title="System" aria-current={systemOpen ? "page" : undefined}
+            className={cx("btn flex h-11 flex-1 items-center justify-center gap-2 rounded-control px-3 text-sm transition-colors duration-fast ease-out pointer-fine:side:h-9 side:justify-start",
+              systemOpen ? "bg-surface-selected font-medium text-text" : "text-text-secondary hover:bg-surface-hover hover:text-text active:bg-surface-selected")}>
+            <Settings aria-hidden className="size-5 shrink-0 side:size-4" strokeWidth={1.75} /><span className="sr-only side:not-sr-only">System</span>
+          </button>
+          <div className="hidden flex-1 side:block">
             <span className="relative inline-flex w-full">
               <button type="button" onClick={openAccountControl} aria-label={frame.header.accountLabel}
-                className="flex h-11 w-full items-center rounded-control px-3 text-left text-md font-medium text-text-tertiary transition-colors duration-fast ease-out hover:text-text active:bg-surface-selected">Account</button>
+                className="btn flex h-11 w-full items-center gap-2 rounded-control px-3 text-left text-sm text-text-secondary pointer-fine:h-9 transition-colors duration-fast ease-out hover:bg-surface-hover hover:text-text active:bg-surface-selected"><User aria-hidden className="size-4 shrink-0" strokeWidth={1.75} />Account</button>
               {frame.header.accountAttention && (
                 <span aria-hidden className="pointer-events-none absolute right-2 top-2 size-2 rounded-pill bg-attention" />
               )}
             </span>
           </div>
-          <div className="xl:hidden flex justify-center">
+          <div className="side:hidden flex justify-center">
             <span className="relative inline-flex items-center justify-center">
               <IconButton side="right" icon={User} label={frame.header.accountLabel} onClick={openAccountControl} />
               {frame.header.accountAttention && (
@@ -810,7 +878,12 @@ function MainApp({ path, installHint, searchFirst }: { path: string; installHint
           </div>
           {desk ? (
             <>
-              <Button look="quiet" icon={Plus} label={frame.header.addNote.label} onClick={() => openCapture()}>Note</Button>
+              <Button look="quiet" icon={Mic} onClick={() => { closeCapture(); setRecordFor(pageProject === null ? {} : { project: pageProject }); frontPanel("Record a meeting"); }}>Record</Button>
+              <Button look="quiet" icon={Plus} label={frame.header.addNote.label} onClick={() => openCapture(pageProject)}>Note</Button>
+              {isBeside && <button type="button" onClick={() => pressBeside.current()} aria-pressed={besideShown} title={`${besideTitle(besideShown)} (${/Mac/.test(userAgent) ? "⌘J" : "Ctrl+J"})`}
+                className={cx("btn inline-flex h-11 items-center gap-2 rounded-pill px-4 pointer-fine:h-9 text-sm font-medium transition-colors duration-fast ease-out", besideShown ? "bg-surface-selected text-text hover:bg-surface-hover" : "bg-action text-action-text hover:bg-action-hover active:bg-action-pressed")}>
+                <MessageSquare aria-hidden className="size-4 shrink-0" strokeWidth={1.75} />{BESIDE_LABEL}
+              </button>}
             </>
           ) : (
             <>
@@ -956,6 +1029,13 @@ function MainApp({ path, installHint, searchFirst }: { path: string; installHint
             <Palette open={palette} onClose={() => setPalette(false)} onRun={runPalette} />
           </ScreenGuard>
           <div id={DESK_PANELS_ID} className="contents" />
+          {besideShown && (
+            <aside aria-label="Ask" className="beside sticky top-0 h-dvh w-beside shrink-0 overflow-y-auto border-l border-border bg-canvas">
+              <ScreenGuard onToday={goToday}>
+                <Chat key={besideTurn} beside={{ onWhole: () => moveToTab("chat", true), onClose: () => keepBeside(false) }} onStart={openStart} onWeb={openWebJob} onAis={() => openSystem("ais")} onKeep={keepAnswer} refreshKey={projectRefresh} />
+              </ScreenGuard>
+            </aside>
+          )}
         </>
       )}
       <Toast toast={frame.toast.visible && !chatShown ? toast : null} onGone={() => setToast(null)} />

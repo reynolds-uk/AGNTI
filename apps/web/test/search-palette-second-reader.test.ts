@@ -439,8 +439,8 @@ test("a 2,000-character palette query with markup and an override stays plain an
   const long = "  <script>alert('x')</script>\u202E " + "word ".repeat(600);
   assert.ok(long.length > 2000);
   const rows = paletteRows(long);
-  assert.equal(rows.length, 1);
-  const row = rows[0]!;
+  assert.equal(rows.length, 2);
+  const row = rows.find((r) => r.id === PALETTE_SEARCH_ROW_ID)!;
   assert.equal(row.id, PALETTE_SEARCH_ROW_ID);
   assert.equal(row.action.type, "search");
   if (row.action.type !== "search") return;
@@ -465,7 +465,7 @@ test("a 2,000-character palette query with markup and an override stays plain an
 test("quotation marks alone and spaces alone become plain search rows or the command list", () => {
   for (const query of ["'", '"', "'''", "\"'\"", "''''", "“quoted”"]) {
     const rows = paletteRows(query);
-    assert.equal(rows.length, 1, query);
+    assert.equal(rows.length, 2, query);
     assert.equal(rows[0]?.id, PALETTE_SEARCH_ROW_ID, query);
     assert.equal(rows[0]?.action.type, "search", query);
     if (rows[0]?.action.type === "search") {

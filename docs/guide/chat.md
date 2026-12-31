@@ -66,4 +66,4 @@ More in [Notes, decisions and promises](notes.md).
 
 ## Conversations
 
-Earlier ones stand beside the chat on a wide screen, and behind the clock on a smaller one. A question you begin from Today, Work or a project starts a new one. You can search, name and delete them. A deleted conversation is gone, with its pictures and files. An answer goes on being written if you close the app.
+Earlier ones are behind the clock. On a computer the last ones also stand in the [side bar](desk.md). A question you begin from Today, Work or a project starts a new one. You can search, name and delete them. A deleted conversation is gone, with its pictures and files. An answer goes on being written if you close the app.

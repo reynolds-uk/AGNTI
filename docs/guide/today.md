@@ -16,4 +16,4 @@ Press the circle beside a promise to mark it done. Open it to move it to another
 
 The day goes by the clock of the computer that AGNTI runs on, also when you are in another country with your phone.
 
-The box at the foot opens Chat with a new conversation, ready to type.
+The box at the foot opens Chat with a new conversation, ready to type. On a wide window, **Ask** at the top opens it [beside the page](desk.md).

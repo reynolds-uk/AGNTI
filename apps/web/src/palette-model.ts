@@ -54,6 +54,8 @@ export type PaletteCommandId =
   | "compare"
   | "record"
   | "recordings"
+  | "calendar"
+  | "mail"
   | "marked-wrong"
   | "system"
   | `system-${SystemDoorKey}`
@@ -70,6 +72,8 @@ export type PaletteAction =
   | { type: "tab"; tab: Tab }
   | { type: "new-job" }
   | { type: "search"; query: string }
+  | { type: "ask"; query: string }
+  | { type: "page"; page: "calendar" | "mail" }
   | { type: "account" }
   | { type: "compare" }
   | { type: "record" }
@@ -194,6 +198,20 @@ export const PALETTE_COMMANDS: readonly PaletteCommand[] = [
     detail: "What was said in your meetings",
     keywords: ["recordings", "transcripts", "meetings", "what was said", "voice memos"],
     action: { type: "recordings" },
+  },
+  {
+    id: "calendar",
+    label: "Calendar",
+    detail: "The next two weeks",
+    keywords: ["calendar", "events", "diary", "agenda", "next two weeks"],
+    action: { type: "page", page: "calendar" },
+  },
+  {
+    id: "mail",
+    label: "Mail",
+    detail: "Who waits for an answer",
+    keywords: ["mail", "email", "inbox", "waiting for you", "who waits"],
+    action: { type: "page", page: "mail" },
   },
   {
     id: "compare",
@@ -394,6 +412,9 @@ export const PALETTE_CAPTURE_COMMAND: PaletteCommand = {
 export const PALETTE_QUERY_MAX = 200;
 export const PALETTE_SEARCH_ROW_ID = "search-record";
 export const PALETTE_SEARCH_DETAIL = "Search the record";
+export const PALETTE_ASK_ROW_ID = "ask";
+export const PALETTE_ASK_DETAIL = "Puts it in the box for you to send";
+export const paletteAskLabel = (query: string): string => `Ask '${normalizeQuery(query)}'`;
 
 export function paletteSearchLabel(query: string): string {
   return `Search your record for '${normalizeQuery(query)}'`;
@@ -473,6 +494,8 @@ function copyAction(action: PaletteAction): PaletteAction {
     case "tab": return { type: "tab", tab: action.tab };
     case "new-job": return { type: "new-job" };
     case "search": return { type: "search", query: action.query };
+    case "ask": return { type: "ask", query: action.query };
+    case "page": return { type: "page", page: action.page };
     case "account": return { type: "account" };
     case "compare": return { type: "compare" };
     case "record": return { type: "record" };
@@ -500,20 +523,19 @@ function commandRow(command: PaletteCommand): PaletteRow {
   return row;
 }
 
-/** The rows to draw: matching commands, or one row that searches the record for the text. */
+const ASKING = /^(who|what|when|where|why|how|which|is|are|was|did|do|does|can|could|should|will|has|have|tell|write|draft|show|list|summari[sz]e|compare|remind)\s/i;
+/** Whether the words read as a question or a request, and not as something to look for. */
+const isAsked = (words: string): boolean => words.endsWith("?") || ASKING.test(words) || words.split(" ").length > 4;
+
+/** The rows to draw: what matches, and under it the same words to search for and to ask. */
 export function paletteRows(query: string, options?: PaletteOptions | boolean): PaletteRow[] {
   const normalized = normalizeQuery(query);
   if (normalized === "") return paletteCommands(options).map(commandRow);
   const matches = filterPalette(normalized, options);
   const settingMatches = paletteSettingRows(normalized, settingsIn(options));
-  if (matches.length > 0) return [...matches.map(commandRow), ...settingMatches];
-  if (settingMatches.length > 0) return settingMatches;
-  return [{
-    id: PALETTE_SEARCH_ROW_ID,
-    label: paletteSearchLabel(normalized),
-    detail: PALETTE_SEARCH_DETAIL,
-    action: { type: "search", query: normalized },
-  }];
+  const search: PaletteRow = { id: PALETTE_SEARCH_ROW_ID, label: paletteSearchLabel(normalized), detail: PALETTE_SEARCH_DETAIL, action: { type: "search", query: normalized } };
+  const ask: PaletteRow = { id: PALETTE_ASK_ROW_ID, label: paletteAskLabel(normalized), detail: PALETTE_ASK_DETAIL, action: { type: "ask", query: normalized } };
+  return [...matches.map(commandRow), ...settingMatches, ...(isAsked(normalized) ? [ask, search] : [search, ask])];
 }
 
 export interface PaletteState {

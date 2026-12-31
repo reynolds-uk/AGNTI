@@ -38,6 +38,8 @@ test("every shortcut in the list is handled, and the handler only returns listed
     const action = actionFor(shortcut.id);
     if (shortcut.id === "search") {
       assert.deepEqual(action, { type: "search" });
+    } else if (shortcut.id === "beside" || shortcut.id === "side") {
+      assert.deepEqual(action, { type: shortcut.id });
     } else if (shortcut.id === "shortcuts") {
       assert.deepEqual(action, { type: "shortcuts" });
     } else {

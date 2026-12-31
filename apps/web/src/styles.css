@@ -2,6 +2,10 @@
 @import './tokens.css';
 
 @custom-variant dark (&:where([data-theme='dark'], [data-theme='dark'] *));
+/* The side bar with its words: from 80rem, unless the owner put it away. Then, and on a narrower desk, it is a row of icons. */
+@custom-variant side {
+  @media (min-width: 80rem) { &:where(:root:not([data-side='away']) *) { @slot; } }
+}
 
 @layer base {
   html, body, #root { height: 100%; }
@@ -20,10 +24,10 @@
   .font-mono { font-variant-numeric: tabular-nums; }
   /* Figures stand in the same face as the words. The mono face is for code. */
   .tabular { font-family: var(--face-sans); font-variant-numeric: tabular-nums; }
+  .statement { font-size: var(--fs-statement); line-height: 1; font-weight: 700; letter-spacing: -0.045em; }
   .asked { font-size: 28px; line-height: 32px; font-weight: 700; letter-spacing: -0.03em; }
   .answer-words { font-size: 17px; line-height: 27px; }
-  @media (min-width: 64rem) { .asked { font-size: 36px; line-height: 40px; letter-spacing: -0.035em; } .answer-words { font-size: 18px; line-height: 29px; } }
-  .statement { font-size: var(--fs-statement); line-height: 1; font-weight: 700; letter-spacing: -0.045em; }
+  @media (min-width: 64rem) { .asked { font-size: 24px; line-height: 30px; letter-spacing: -0.03em; } .answer-words { font-size: 16px; line-height: 26px; } .statement { line-height: 1.1; letter-spacing: -0.035em; } }
   mark { background: none; color: inherit; }
   /* Each text runs the way it was written, and stands on that side: Arabic and Hebrew from the right. */
   :is(h1, h2, h3, p, li, th, td, blockquote, textarea, input, .truncate, .break-words, [class*='line-clamp-']) { unicode-bidi: plaintext; }
@@ -72,9 +76,22 @@
   /* Side by side where there is room for two, and a lone one has all of it. The room counts, not the screen: a panel may stand beside the page. */
   .columns-that-fit { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr)); }
 
+  /* The days of the calendar: under each other on a phone, and beside each other where there is room. */
+  .days { display: grid; grid-template-columns: minmax(0, 1fr); gap: 32px 24px; }
+  @media (min-width: 64rem) { .days { grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr)); } .days li > button { gap: 8px; }
+    /* Today is the longest, so the days after it fill up the room beside it. */
+    .days > :first-child { grid-row: 1 / span 3; } }
+
+  /* The number of a page: on its icon when the side bar is narrow, at the end of its row when it is wide. */
+  .side-badge { position: absolute; top: 0; right: 0; }
+  @media (min-width: 80rem) { :root:not([data-side='away']) .side-badge { position: static; margin-left: auto; } }
+
+  /* What needs the owner: as many beside each other as can still be read at a glance. */
+  .needs-that-fit { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 21rem), 1fr)); }
+
   /* Where you are: the marker's own line under the word. */
   .nav-here { background: linear-gradient(var(--mark), var(--mark)) 0 100% / 100% 4px no-repeat; padding-bottom: 5px; }
-  @media (min-width: 80rem) { .xl\:nav-here { background: linear-gradient(var(--mark), var(--mark)) 0 100% / 100% 4px no-repeat; padding-bottom: 4px; } }
+  @media (min-width: 80rem) { :root:not([data-side='away']) .side\:nav-here { background: linear-gradient(var(--mark), var(--mark)) 0 100% / 100% 4px no-repeat; padding-bottom: 4px; } }
 
   /* B13: the running dot breathes; still when motion is reduced. */
   .pulse { animation: pulse 1.6s ease-in-out infinite; }
@@ -142,10 +159,16 @@
   .toast-place { bottom: calc(var(--tab-bar) + env(safe-area-inset-bottom) + 8px); }
   html[data-typing] .toast-place { bottom: 8px; }
   @media (min-width: 64rem) { .toast-place { bottom: 24px; left: var(--spacing-side-bar-rail); } }
-  @media (min-width: 80rem) { .toast-place { left: calc(var(--spacing-side-bar) + var(--frame-side)); } }
-  /* On a very wide screen the app stands in the middle, with its side bar, and not against one edge. */
-  :root { --frame-side: 0px; }
-  @media (min-width: 125rem) { :root { --frame-side: calc((100vw - 125rem) / 2); } .app-frame { max-width: 125rem; margin-inline: auto; } }
+  @media (min-width: 80rem) { :root:not([data-side='away']) .toast-place { left: var(--spacing-side-bar); } }
+  /* The AI beside a page. A panel that opens needs its place on all but the widest screens, and gives it back when it closes. */
+  .beside { scrollbar-width: thin; }
+  @media (max-width: 131.24rem) { html:not([data-front='ask']):has(aside.w-detail-pane:not([hidden])) .beside { display: none; } }
+  @media (max-width: 89.99rem) { html[data-front='ask']:has(.beside) aside.w-detail-pane { display: none !important; } }
+  .beside .chat-bar { top: 0; }
+  .beside .asked { font-size: 18px; line-height: 24px; letter-spacing: -0.02em; }
+  .beside .answer-words { font-size: 15px; line-height: 24px; }
+  .beside .statement { font-size: 24px; }
+  .beside .composer { bottom: 16px; }
   .toast { animation: rise var(--motion-base) var(--ease-out); }
   .toast-countdown { background: color-mix(in srgb, var(--action-text) 30%, transparent); animation-name: countdown; animation-timing-function: linear; animation-fill-mode: forwards; }
   @keyframes countdown { from { transform: scaleX(1); } to { transform: scaleX(0); } }
@@ -163,6 +186,8 @@
   @keyframes sheet-in { from { transform: translateY(100%); } }
   .dialog[open] { animation: dialog-in var(--motion-base) var(--ease-out); }
   @keyframes dialog-in { from { opacity: 0; transform: scale(0.98); } }
+  /* What finds and does things opens where the eye is, and grows downwards as you type. */
+  @media (min-width: 64rem) { .palette { margin: 12dvh auto auto; } }
   @media (max-width: 63.99rem) { .dialog { margin: auto 16px calc(env(safe-area-inset-bottom) + 16px); width: calc(100% - 32px); } }
 
   /* B17: the inline citation number, and the source card (by the chip on desk, a sheet on a phone). */
@@ -218,13 +243,26 @@
     .brief-groups > * { break-inside: avoid; margin-bottom: 24px; }
   }
   .ways { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 18rem), 1fr)); gap: 12px; }
-  /* Many projects beside each other on a wide screen. Each row has its line over it, so that the columns read across. */
-  .in-columns > .list-group { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 34rem), 1fr)); column-gap: 32px; }
-  .in-columns > .list-group > .list-row::after { content: ''; position: absolute; z-index: 1; top: 0; left: 16px; right: 16px; height: 1px; background: var(--border); pointer-events: none; }
-  /* The conversations beside the one that is open, as tall as the window. Only a hover shows what can be done to one. */
+  /* Every project in one list. Where the list itself has the room, it reads across as a table. */
+  .stands { container-type: inline-size; }
+  .stand { display: flex; flex-direction: column; gap: 8px; padding-right: 40px; }
+  .stand-part { display: flex; gap: 12px; }
+  .stand-label { flex: 0 0 48px; }
+  .stand-none { display: none; }
+  .stand-go { position: absolute; top: 20px; right: 16px; }
+  .stand-head > span { display: none; }
+  @container (min-width: 58rem) {
+    .stand, .stand-head { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1.5fr) minmax(0, 1.2fr) minmax(0, 1.4fr) 16px; column-gap: 32px; align-items: start; }
+    .stand { padding-right: 16px; padding-block: 14px; }
+    .stand-head { align-items: baseline; border-bottom: 1px solid var(--border-strong); }
+    .stand-head > span { display: block; }
+    .stand-part { display: block; }
+    .stand-label { display: none; }
+    .stand-none { display: block; }
+    .stand-go { position: static; margin-top: 4px; }
+  }
   /* As tall as the page leaves room for. Taller, and its own title would go under the bar at the top. */
   .sources-beside { max-height: calc(100dvh - var(--spacing-top-bar) - 24px); }
-  .chats-beside { max-height: calc(100dvh - var(--spacing-top-bar)); scrollbar-width: thin; padding-inline: 16px; margin-inline: -16px; }
   .drop-before::before, .drop-after::before { content: ''; position: absolute; z-index: 2; inset-inline: 16px; height: 2px; background: var(--text); }
   .drop-before::before { top: -1px; }
   .drop-after::before { bottom: -1px; }

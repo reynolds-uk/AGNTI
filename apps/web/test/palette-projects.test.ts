@@ -116,7 +116,7 @@ test("a project name is matched without regard to capitals and empty or non-text
     filterPaletteProjects(projects, "kItChEn").map((project) => project.id),
     [1, 2],
   );
-  const rows = paletteRows("KITCHEN TABLE", optionsWith(projects));
+  const rows = paletteRows("KITCHEN TABLE", optionsWith(projects)).filter((row) => row.action.type === "project");
   assert.deepEqual(rows.map((row) => row.label), ["Project: The Kitchen Table"]);
   assert.deepEqual(rows[0]?.action, { type: "project", id: 2 });
   const none = paletteRows("kitchen", optionsWith([

@@ -177,14 +177,14 @@ export function CachedBriefCard({ brief, now, groupTitles }: { brief: Brief; now
   );
 }
 
-const BLOCK = "flex min-h-tap min-w-0 flex-1 flex-col gap-1 p-4 text-left lg:p-5";
+const BLOCK = "flex min-h-tap min-w-0 flex-1 flex-col gap-1 p-4 text-left";
 const OVERDUE = "Overdue.";
 /** Under what needs the owner: when a promise is due, or how much a job asks for and by when. */
 function needDetail(line: TodayLine): string {
   if (line.figure) return [`Asks for ${line.figure}`, line.detail].filter(Boolean).join(". ") + ".";
   return [line.overdue ? OVERDUE : null, line.detail ?? null].filter(Boolean).join(" ");
 }
-const BLOCK_TITLE = "line-clamp-3 break-words text-lg lg:text-xl";
+const BLOCK_TITLE = "line-clamp-3 break-words text-lg";
 
 /** One thing that needs the owner, on the marker's yellow. Nothing else on Today is, or stands in a box. */
 export function NeedBlock({ line, onOpen, onDone, busy, offline }: {

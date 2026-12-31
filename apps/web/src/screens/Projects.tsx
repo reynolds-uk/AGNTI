@@ -10,7 +10,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import { ChevronRight, FileUp, Plus } from "lucide-react";
 import { api } from "../api.ts";
-import { ProjectRow, AcrossHead, useAcross } from "../across.tsx";
+import { ProjectRow, StandHead, AcrossHead, useAcross } from "../across.tsx";
 import { inOrder } from "../across-model.ts";
 import { putInRows } from "../first-day-model.ts";
 import { useSample } from "../sample.tsx";
@@ -374,13 +374,13 @@ export function Projects({ adding, onAdding, onOpenProject, onStart, onAskAll, r
           {!projectsStale && <AcrossHead across={across} onAskAll={onAskAll} why={canAct ? undefined : PROJECTS_OFFLINE_WHY} />}
           {projectsState.groups.map((group) => (
             <section key={group.key} aria-label={group.title}>
-              <SectionHeader title={group.title} count={group.count} />
-              <div className="in-columns"><ListGroup label={group.title}>
+              <div className="stands -mx-4"><StandHead title={group.title} count={group.count} />
+              <div className="px-4"><ListGroup label={group.title}>
                 {inOrder(group.lines, projectsStale ? new Map() : across.view?.stands ?? new Map()).map((line) => (
                   <ProjectRow key={line.key} line={line} stand={projectsStale ? undefined : across.view?.stands.get(line.id)}
                     onOpen={() => openProject(line.id)} selected={selectedId === line.id} />
                 ))}
-              </ListGroup></div>
+              </ListGroup></div></div>
             </section>
           ))}
           <div>

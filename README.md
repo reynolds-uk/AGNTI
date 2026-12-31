@@ -11,7 +11,7 @@ It runs on your own computers, and your notes and conversations are kept there i
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/projects-dark.webp">
-  <img src="docs/images/projects-light.webp" alt="The Projects page. It says that one of three projects needs the owner and one is stuck. Each project has a line for now, for what is stuck and for what comes next.">
+  <img src="docs/images/projects-light.webp" alt="The Projects page. It says that one of five projects needs the owner and two are stuck. Each project has a line: what is going on now, what is stuck and what comes next.">
 </picture>
 
 ## What you can do with it
@@ -19,15 +19,16 @@ It runs on your own computers, and your notes and conversations are kept there i
 - **See every project on one page.** An AI you choose reads each project and says what is going on, what is stuck and what comes next. It also says when two of your notes do not agree.
 - **See your day and who is waiting.** Today has your meetings and the mails that wait for an answer from you. AGNTI only reads them.
 - **Ask any AI about your work.** Use a ChatGPT, Claude, Google AI or OpenCode Go plan you already pay for, an AI you pay by use, with a key, or one on your own computer. When you change to another AI, you don't start again. Before a decision, ask a second one the same question.
+- **Record a meeting.** AGNTI writes down what is said on your own computer, and finds what was decided and who promised what. You choose what to keep.
 - **Have work done while you are away.** Set a standing job, such as "every Monday at seven, tell me what changed at these three competitors". What it writes waits for you on Today.
 - **Build software.** Say what should change in one of your own products. An AI makes the change on a copy, your own checks run on it, and you put it in or throw it away.
 - **Say a thing once.** Keep a note, a decision or a promise, and it goes with every later question. A promise comes back on the day it is due.
 - **Decide who reads what.** Every outside AI starts with no access to your notes. You allow them one at a time.
-- **Use it on your phone.** You open it with Face ID, over your own private network.
+- **Work from a desk or from your phone.** On a computer your projects, your conversations and your AI stand beside every page. On a phone you open it with Face ID, over your own private network.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/chat-dark.webp">
-  <img src="docs/images/chat-light.webp" alt="A question in Chat, answered by ChatGPT. The sentences that come from the owner's notes are marked in yellow and numbered, and the notes are listed below.">
+  <img src="docs/images/chat-light.webp" alt="The page of a project, with a question about it answered by ChatGPT beside it. The sentences that come from the owner's notes are marked in yellow and numbered, and the notes are listed below.">
 </picture>
 
 *In an answer, the marked words come from your own notes, and each number opens the note. The rest is the AI's.*

@@ -75,6 +75,8 @@ export type FrameDestinationId =
   | "search"
   | "system"
   | "factory"
+  | "calendar"
+  | "mail"
   | "add-note"
   | "account";
 
