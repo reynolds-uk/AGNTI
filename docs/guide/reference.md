@@ -11,7 +11,7 @@ For changing AGNTI, or for running it in a way that `setup` does not. The code i
 | How a question is answered, and the address the app uses for it | [How a question is answered](../CHAT.md) |
 | How agents are run, and jobs on a second computer | [How AGNTI runs an agent](../ENGINES.md) |
 | A large folder of notes | [Project Packs](../PACKS.md#a-folder-of-notes-you-already-have) |
-| A backup every night | [Backups](backups.md#every-night) |
+| A backup every night | [Backups](backups.md) |
 | The database | [The tables](../../apps/server/src/record/schema.ts) |
 | What is a protection and what is not | [Security policy](../SECURITY.md) |
 | What it is built with | [Third-party software](../THIRD-PARTY.md) |

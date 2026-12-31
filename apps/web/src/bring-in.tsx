@@ -24,7 +24,7 @@ const LIFE = [
   { value: "personal" as const, label: "Personal" },
 ];
 
-type Problem = { kind: "too-much" | "read" | "save"; reason: string };
+type Problem = { kind: "too-much" | "read" | "check" | "save"; reason: string };
 
 export function BringInSheet({ open, onClose, projectId = null, onSaved, files }: {
   open: boolean;
@@ -38,12 +38,16 @@ export function BringInSheet({ open, onClose, projectId = null, onSaved, files }
   const online = useOnline();
   const desk = useDesk();
   const [chosen, setChosen] = useState<Chosen | null>(null);
-  const [busy, setBusy] = useState<"reading" | "saving" | null>(null);
+  const [busy, setBusy] = useState<"reading" | "checking" | "saving" | null>(null);
   const [problem, setProblem] = useState<Problem | null>(null);
   const [saved, setSaved] = useState<(BringInReply & { confidential: boolean }) | null>(null);
   const [projects, setProjects] = useState<Project[]>([]);
   const [place, setPlace] = useState<Place>(() => M.firstPlace(projectId, "", []));
   const [confidential, setConfidential] = useState(false);
+  const [keepBoth, setKeepBoth] = useState(false);
+  const [overdue, setOverdue] = useState(false);
+  /** Goes up when there is something new to read, and not when another project is chosen for the same files. */
+  const [arrived, setArrived] = useState(0);
   const [over, setOver] = useState(false);
   const [all, setAll] = useState(false);
   const [from, setFrom] = useState<"files" | "ai">("ai");
@@ -56,6 +60,8 @@ export function BringInSheet({ open, onClose, projectId = null, onSaved, files }
   const heading = useRef<HTMLHeadingElement>(null);
   const refusal = useRef<HTMLParagraphElement>(null);
   const picked = useRef<readonly PickedFile[]>([]);
+  /** What was read on this device, before the server said what is there already. */
+  const onDevice = useRef<Chosen>({ files: [], reports: [] });
   const ticket = useRef(0);
   /** What is in the record already of an answer about several projects, when a press got only part of the way. */
   const inNow = useRef({ notes: 0, projects: 0 });
@@ -73,6 +79,8 @@ export function BringInSheet({ open, onClose, projectId = null, onSaved, files }
     setProblem(null);
     setSaved(null);
     setConfidential(false);
+    setKeepBoth(false);
+    setOverdue(false);
     setAll(false);
     setOver(false);
     setParts(null);
@@ -94,15 +102,27 @@ export function BringInSheet({ open, onClose, projectId = null, onSaved, files }
     setBusy("reading");
     try {
       const here = await M.readChosen(list);
-      const checked = here.files.length === 0 ? here : M.withReports(here, (await api.checkNotes(here.files)).files);
+      onDevice.current = here;
       const known = await api.projects().then((reply) => reply.projects).catch(() => projects);
+      let first: Place = M.firstPlace(projectId, "", known);
+      let checked = here;
+      if (several !== null) {
+        // Each goes to its own project, so each is looked at there.
+        const files: typeof here.reports = [];
+        for (const [i, file] of here.files.entries()) files.push(...(await api.checkNotes([file], M.projectCalled(known, several[i] ?? "")?.id ?? null)).files);
+        checked = M.withReports(here, files);
+      } else if (here.files.length > 0) {
+        const reply = await api.checkNotes(here.files, projectId ?? undefined);
+        checked = M.withReports(here, reply.files);
+        const seen = reply.projectId ?? null;
+        first = M.firstPlace(projectId, M.suggestedName(checked.reports, checked.files), known, seen);
+        if (first.projectId !== seen) checked = M.withReports(here, (await api.checkNotes(here.files, first.projectId)).files);
+      }
       if (mine !== ticket.current) return;
       setProjects(known);
-      setPlace((before) => ({
-        ...M.firstPlace(projectId, M.suggestedName(checked.reports, checked.files), known),
-        life: before.life,
-      }));
+      setPlace((before) => ({ ...first, life: before.life }));
       setChosen(checked);
+      setArrived((n) => n + 1);
     } catch (error) {
       if (mine !== ticket.current) return;
       const tooLarge = (error as { status?: number }).status === 413;
@@ -113,6 +133,25 @@ export function BringInSheet({ open, onClose, projectId = null, onSaved, files }
     } finally {
       if (mine === ticket.current) setBusy(null);
     }
+  };
+  const goesTo = (to: Place): number | null => to.projectId ?? M.projectNamed(projects, to.name)?.id ?? null;
+  /** The same files for another project: what is there already is not the same. */
+  const look = async (into: number | null) => {
+    const mine = ++ticket.current;
+    setBusy("checking");
+    setProblem(null);
+    try {
+      const reply = await api.checkNotes(onDevice.current.files, into);
+      if (mine === ticket.current) setChosen(M.withReports(onDevice.current, reply.files));
+    } catch (error) {
+      if (mine === ticket.current) setProblem({ kind: "check", reason: error instanceof Error && error.message !== "" ? error.message : M.BRING_IN_FAILED_REASON });
+    } finally {
+      if (mine === ticket.current) setBusy(null);
+    }
+  };
+  const moveTo = (to: Place) => {
+    setPlace(to);
+    if (goesTo(to) !== goesTo(place)) void look(goesTo(to));
   };
   const readRef = useRef(read);
   useEffect(() => { readRef.current = read; });
@@ -154,18 +193,20 @@ export function BringInSheet({ open, onClose, projectId = null, onSaved, files }
   }, [open]);
 
   // The button that was pressed is gone once there is something to read, so the summary takes the focus.
-  useEffect(() => { if (chosen !== null || saved !== null) heading.current?.focus(); }, [chosen, saved]);
+  useEffect(() => { if (arrived > 0 || saved !== null) heading.current?.focus(); }, [arrived, saved]);
 
-  useEffect(() => { if (problem?.kind === "save") refusal.current?.scrollIntoView({ block: "nearest" }); }, [problem]);
+  useEffect(() => { if (problem?.kind === "save" || problem?.kind === "check") refusal.current?.scrollIntoView({ block: "nearest" }); }, [problem]);
 
   const notes = chosen === null ? 0 : M.notesIn(chosen.reports);
+  const moved = M.movedIn(chosen?.reports ?? []), late = M.overdueWords(chosen?.reports ?? []);
   const taken = place.projectId === null ? M.projectNamed(projects, place.name) : null;
-  const why = !online ? M.BRING_IN_OFFLINE_WHY : busy === "saving" ? M.BRING_IN_SAVING_WHY : parts !== null ? undefined : M.placeWhy(place) ?? undefined;
+  const why = !online ? M.BRING_IN_OFFLINE_WHY : busy === "saving" ? M.BRING_IN_SAVING_WHY : busy === "checking" ? M.BRING_IN_CHECKING_WHY : problem?.kind === "check" ? problem.reason : parts !== null ? undefined : M.placeWhy(place) ?? undefined;
 
   const bringIn = async () => {
     if (chosen === null || notes === 0 || why !== undefined) return;
     setBusy("saving");
     setProblem(null);
+    const asked = { ...(M.movedCount(chosen.reports) > 0 ? { keepBoth } : {}), ...(late !== null ? { overdue } : {}) };
     try {
       if (parts !== null) {
         // One after another. When one is refused, those before it are in, and trying again leaves them as they are.
@@ -173,8 +214,8 @@ export function BringInSheet({ open, onClose, projectId = null, onSaved, files }
           const file = chosen.files[i];
           if (file === undefined) continue;
           // Another AI may write a name with other capitals.
-          const there = projects.find((p) => p.name.toLowerCase() === title.toLowerCase()) ?? null;
-          const reply = await api.bringIn({ files: [file], confidential, ...(there === null ? { projectName: title, life: "work" as const } : { projectId: there.id }) });
+          const there = M.projectCalled(projects, title);
+          const reply = await api.bringIn({ files: [file], confidential, ...asked, ...(there === null ? { projectName: title, life: "work" as const } : { projectId: there.id }) });
           if (reply.notes > 0) { inNow.current.notes += reply.notes; inNow.current.projects += 1; }
         }
         picked.current = [];
@@ -185,10 +226,11 @@ export function BringInSheet({ open, onClose, projectId = null, onSaved, files }
         onSaved?.();
         return;
       }
-      const into = place.projectId ?? taken?.id ?? null;
+      const into = goesTo(place);
       const reply = await api.bringIn({
         files: chosen.files,
         confidential,
+        ...asked,
         ...(into === null ? { projectName: place.name.trim(), life: place.life } : { projectId: into }),
       });
       picked.current = [];
@@ -227,15 +269,18 @@ export function BringInSheet({ open, onClose, projectId = null, onSaved, files }
   };
 
   const ready = chosen !== null && notes > 0;
+  // Nothing new for this project can be new for another one, so where it goes can still be chosen.
+  const placeable = chosen !== null && M.knownIn(chosen.reports);
+  const waitWhy = busy === "checking" ? M.BRING_IN_CHECKING_WHY : M.BRING_IN_SAVING_WHY;
   const start = chosen === null && saved === null && busy !== "reading" && problem === null;
   const chooseButton = (look: "primary" | "secondary", label: string) => (
     <Button look={look} wide={!desk} onClick={choose} disabled={!online || busy !== null}
-      why={!online ? M.BRING_IN_OFFLINE_WHY : busy === "saving" ? M.BRING_IN_SAVING_WHY : busy === "reading" ? M.BRING_IN_READING_LABEL : undefined}>
+      why={!online ? M.BRING_IN_OFFLINE_WHY : busy === "saving" ? M.BRING_IN_SAVING_WHY : busy === "reading" ? M.BRING_IN_READING_LABEL : busy === "checking" ? waitWhy : undefined}>
       {label}
     </Button>
   );
   const again = (label: string) => from === "ai"
-    ? <Button look="secondary" wide={!desk} disabled={busy !== null} why={busy !== null ? M.BRING_IN_SAVING_WHY : undefined} onClick={reset}>{M.OTHER_AI_AGAIN}</Button>
+    ? <Button look="secondary" wide={!desk} disabled={busy !== null} why={busy !== null ? waitWhy : undefined} onClick={reset}>{M.OTHER_AI_AGAIN}</Button>
     : chooseButton("secondary", label);
   const footer = saved !== null ? (
     <>
@@ -254,7 +299,7 @@ export function BringInSheet({ open, onClose, projectId = null, onSaved, files }
     </>
   ) : start && from === "ai" ? (
     <Button wide={!desk} onClick={seeAnswer} disabled={!online || answer.trim() === ""} why={!online ? M.BRING_IN_OFFLINE_WHY : answer.trim() === "" ? M.OTHER_AI_EMPTY : undefined}>{M.OTHER_AI_SEE}</Button>
-  ) : from === "ai" && !start && busy === null ? again("") : chooseButton("primary", chosen === null && problem === null ? M.BRING_IN_CHOOSE_LABEL : M.BRING_IN_CHOOSE_AGAIN_LABEL);
+  ) : from === "ai" && !start && (busy === null || busy === "checking") ? again("") : chooseButton("primary", chosen === null && problem === null ? M.BRING_IN_CHOOSE_LABEL : M.BRING_IN_CHOOSE_AGAIN_LABEL);
 
   const reports = chosen?.reports ?? [];
   const shown = all ? reports : reports.slice(0, M.BRING_IN_SHOWN);
@@ -270,7 +315,7 @@ export function BringInSheet({ open, onClose, projectId = null, onSaved, files }
           void read(list);
         }} />
       <p role="status" className="sr-only">
-        {busy === "reading" ? M.BRING_IN_READING_LABEL
+        {busy === "reading" ? M.BRING_IN_READING_LABEL : busy === "checking" ? M.BRING_IN_CHECKING_WHY
           : saved !== null ? `${M.savedWords(saved.notes, saved.projectName)} ${M.savedLine(saved.notes, saved.confidential)}`
             : chosen !== null ? M.summaryWords(reports, parts !== null ? "projects" : from === "ai" ? "answer" : "files") : ""}
       </p>
@@ -352,7 +397,7 @@ export function BringInSheet({ open, onClose, projectId = null, onSaved, files }
             {leftOut !== null && <p className="break-words text-sm text-text-secondary">{leftOut}</p>}
           </section>
         )}
-        {ready && (
+        {placeable && (
           <form className="flex flex-col gap-4 border-t border-border pt-4"
             onSubmit={(event) => { event.preventDefault(); void bringIn(); }}>
             {parts === null && projects.length > 0 && (
@@ -362,7 +407,7 @@ export function BringInSheet({ open, onClose, projectId = null, onSaved, files }
                   disabled={busy === "saving"}
                   onChange={(event) => {
                     const id = event.target.value === "" ? null : Number(event.target.value);
-                    setPlace((before) => ({ ...before, projectId: id }));
+                    moveTo({ ...place, projectId: id });
                   }}
                   className={cx(fieldBase, "h-tap border-border-control active:bg-surface-selected")}>
                   <option value="">{M.BRING_IN_NEW_PROJECT_LABEL}</option>
@@ -373,11 +418,12 @@ export function BringInSheet({ open, onClose, projectId = null, onSaved, files }
                 ))}
               </div>
             )}
+            {parts === null && !ready && busy === null && <p className="text-md text-text-secondary">{M.BRING_IN_ELSEWHERE_LINE}</p>}
             {parts === null && place.projectId === null && (
               <Field label={M.BRING_IN_NAME_LABEL} value={place.name} disabled={busy === "saving"} autoComplete="off"
                 hint={taken !== null ? M.BRING_IN_NAME_TAKEN_LINE : undefined}
                 error={place.name.trim() !== "" ? M.placeWhy(place) : null}
-                onChange={(event) => { const name = event.target.value; setPlace((before) => ({ ...before, name })); }} />
+                onChange={(event) => { moveTo({ ...place, name: event.target.value }); }} />
             )}
             {parts === null && place.projectId === null && taken === null && (
               <div>
@@ -386,8 +432,38 @@ export function BringInSheet({ open, onClose, projectId = null, onSaved, files }
                   onChange={(life) => { if (busy === null) setPlace((before) => ({ ...before, life })); }} />
               </div>
             )}
-            <ConfidentialSwitch checked={confidential} onChange={setConfidential} disabled={busy === "saving"} />
+            {moved !== null && (
+              <div className="flex flex-col gap-3">
+                <h4 className="text-md font-medium text-text">{moved.title}</h4>
+                <ul className="flex flex-col gap-3">
+                  {moved.rows.map((row, i) => (
+                    <li key={i} className="flex flex-col">
+                      <span className="line-clamp-2 break-words text-md text-text">{row.text}</span>
+                      <span className="text-sm text-text-secondary">{row.line}</span>
+                    </li>
+                  ))}
+                </ul>
+                {moved.rest !== null && <p className="text-sm text-text-secondary">{moved.rest}</p>}
+                <Segmented label={M.BRING_IN_MOVED_LABEL} value={keepBoth ? "both" : "move"} onChange={(v: "move" | "both") => { if (busy !== "saving") setKeepBoth(v === "both"); }}
+                  options={[{ value: "move", label: "Move the day" }, { value: "both", label: "Keep both" }]} />
+                <p className="text-sm text-text-secondary">{M.movedLine(M.movedCount(reports), keepBoth)}</p>
+              </div>
+            )}
+            {late !== null && (
+              <div className="flex flex-col gap-3">
+                <h4 className="text-md font-medium text-text">{late}</h4>
+                <Segmented label={M.BRING_IN_OVERDUE_LABEL} value={overdue ? "today" : "notes"} onChange={(v: "notes" | "today") => { if (busy !== "saving") setOverdue(v === "today"); }}
+                  options={[{ value: "notes", label: "Keep as notes" }, { value: "today", label: "Put on Today" }]} />
+              </div>
+            )}
+            {ready && <ConfidentialSwitch checked={confidential} onChange={setConfidential} disabled={busy === "saving"} />}
           </form>
+        )}
+        {problem?.kind === "check" && (
+          <div className="flex flex-col items-start gap-3">
+            <p ref={refusal} role="alert" className="break-words text-md text-danger"><span className="block font-medium">{M.BRING_IN_CHECK_FAILED_TITLE}</span>{problem.reason}</p>
+            <Button look="secondary" disabled={!online} why={online ? undefined : M.BRING_IN_OFFLINE_WHY} onClick={() => { void look(goesTo(place)); }}>{M.BRING_IN_CHECK_AGAIN}</Button>
+          </div>
         )}
         {/* Beside the button that was pressed, not above a list that may be scrolled away. */}
         {problem?.kind === "save" && (

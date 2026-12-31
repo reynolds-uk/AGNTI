@@ -282,7 +282,8 @@ const TITLES: Record<BriefLine["part"], string> = { goal: "What it is for: ", no
 /** The open promises, and what is to do in the files, each with its day: the soonest first, then the newest without one. */
 function toDoIn(store: RecordStore, projects: number[] | null, not: ReadonlySet<number>): { item: PictureItem; day: string | null }[] {
   const actions = activePromiseActions(store.db);
-  const all = [...openItems(store, projects, 1_000, "commitment").filter((i) => actions.get(i.id)?.done !== true), ...openItems(store, projects, 5_000, "note", "To do: ")]
+  // All the promises, with no limit: the day is in the words, and the soonest may be the oldest.
+  const all = [...openItems(store, projects, -1, "commitment").filter((i) => actions.get(i.id)?.done !== true), ...openItems(store, projects, 5_000, "note", "To do: ")]
     .filter((i) => !not.has(i.id) && Number.isFinite(Date.parse(i.at))).map((item) => ({ item, day: actions.get(item.id)?.due ?? dueDate(item.text, new Date(item.at)) }));
   return [...all.filter((d) => d.day !== null).sort((a, b) => a.day!.localeCompare(b.day!)), ...all.filter((d) => d.day === null)];
 }

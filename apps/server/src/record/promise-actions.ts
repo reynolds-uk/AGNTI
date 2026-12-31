@@ -2,7 +2,7 @@
 // Undo takes the fact back, so the promise is exactly as it was.
 import type { DatabaseSync } from "node:sqlite";
 import type { Item, RecordStore } from "./record.ts";
-import { attention, promisesShown, PROMISES_READ } from "../attention/today.ts";
+import { attention, promisesShown } from "../attention/today.ts";
 import { lastDaysJobs } from "../brief/from-record.ts";
 import { morningBrief } from "../brief/morning.ts";
 import { answerTitle, answerWriter } from "../../../../packages/shared/src/answer-place.ts";
@@ -125,20 +125,16 @@ function currentCommitments(
   const doneIds = [...actions.entries()]
     .filter(([, state]) => state.done)
     .map(([id]) => id);
-  const skip = doneIds.length > 0
-    ? `AND id NOT IN (${doneIds.map(() => "?").join(", ")})`
-    : "";
   const rows = db.prepare(`
     SELECT id, text, imported_at FROM records
     WHERE kind = 'commitment'
       AND superseded_by IS NULL
       AND retracted_at IS NULL
       AND confidential = 0
-      ${skip}
+      AND id NOT IN (SELECT value FROM json_each(?))
     ORDER BY CASE WHEN julianday(imported_at) IS NULL THEN 1 ELSE 0 END,
              julianday(imported_at) DESC, id DESC
-    LIMIT ?
-  `).all(...doneIds, PROMISES_READ) as Row[];
+  `).all(JSON.stringify(doneIds)) as Row[];
   // A promise whose saved time cannot be read is dated from now, as attention() does.
   const nowMs = Date.parse(nowIso);
   const fallbackMs = Number.isFinite(nowMs) ? nowMs : 0;

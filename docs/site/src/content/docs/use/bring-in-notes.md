@@ -32,7 +32,11 @@ A heading is kept with each note under it, and a note can be found by the words 
 
 Each note keeps the file's name as its source, the headings it stands under and the line it came from. A file's name is only a label: anything before its last slash is dropped, and it is never opened as a file on the server.
 
-Bringing the same file in twice adds nothing twice, even under another name. If a file has changed, or was first brought in when only lists were read, only the notes that are new come in; notes no longer in the file stay in the record.
+Bringing the same file into a project twice adds nothing twice, even under another name. Another project keeps its own copy: the same checklist for two clients comes in for both. The sheet starts at the project that has most of the files already, and counts again when you choose another.
+
+When a line is the same but for its day, and the file no longer holds the old line, the sheet shows both days. **Move the day** puts the new promise in the old one's place and keeps the old one in its history. **Keep both** leaves two. Where it is not plain which line became which, both stand.
+
+An open task whose day has gone by comes in as a note. The sheet counts them, and **Put on Today** brings them in as promises. If a file has changed, or was first brought in when only lists were read, only the notes that are new come in; notes no longer in the file stay in the record.
 
 ## Limits
 
@@ -59,8 +63,8 @@ Both addresses need sign-in and take JSON.
 
 | Address | What it does |
 |---|---|
-| `POST /api/bring-in/check` | Takes `files`, a list of `{ name, text }`. Answers with each file's `notes`, `leftOut`, `tooLong` and `already` counts and `why` it is left out, and the total. Saves nothing. |
-| `POST /api/bring-in` | Takes `files`, `confidential`, and either `projectId` or `projectName` with `life`. Saves every note or none, and adds the project and the first note's number to the same answer. A `projectName` that is taken means that project. |
+| `POST /api/bring-in/check` | Takes `files`, a list of `{ name, text }`, and where they go: `projectId`, null for a new project, or `projectName`. With neither, it reads them for the project that has at least half of them already, and the answer's `projectId` says which. Answers with each file's `notes`, `leftOut`, `tooLong` and `already` counts and `why` it is left out, the total, and where they apply `promises`, `elsewhere`, `overdue` and `moved`. Saves nothing. |
+| `POST /api/bring-in` | Takes `files`, `confidential`, and either `projectId` or `projectName` with `life`. `overdue: true` brings late tasks in as promises, and `keepBoth: true` leaves both days standing. Saves every note or none, and adds the project and the first note's number to the same answer. A `projectName` that is taken means that project. |
 
 A request with any other field is refused. Too much in one request is refused with 413.
 
@@ -70,4 +74,4 @@ A request with any other field is refused. Too much in one request is refused wi
 - `apps/server/src/packs/bring-in.ts` checks and saves; it reads the words with `apps/server/src/packs/from-folder.ts`, the reader [a folder of notes](/run/notes-folder-import/) uses.
 - `packages/shared/src/bring-in.ts` holds the limits and the rule for file names, for both.
 
-*Checked against the code on the 29th of December 2026.*
+*Checked against the code on the 31st of December 2026.*

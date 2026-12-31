@@ -39,6 +39,7 @@ import {
   TODAY_BAD_DATA_REASON,
   TODAY_RETRY_LABEL,
   morePromisesWords,
+  promisesLeftOutWords,
   todayAnnouncement,
   todayGroups,
   todayLines,
@@ -409,6 +410,8 @@ export function Today({
   const below = later.map((group) => (group.id !== "coming-up" || !weekShown ? group : { ...group, lines: group.lines.filter((l) => l.promiseId === undefined || !inWeek.has(l.promiseId)) }))
     .filter((group) => group.id !== "coming-up" || group.lines.length > 0);
   const more = (stale?.data ?? live.data)?.today.more ?? 0;
+  // The list of those without a day says it itself. When there is none, the promises that are left out would go unsaid.
+  const leftOut = known && more > 0 && !below.some((group) => group.id === "no-date") ? more : 0;
   const openPromise = (id: number) => {
     const line = lines?.find((l) => l.promiseId === id);
     if (line !== undefined) setPromiseMenu(line);
@@ -520,6 +523,7 @@ export function Today({
               </div>
             )}
           </div>
+          {leftOut > 0 && <p className="max-w-reading text-sm text-text-secondary">{promisesLeftOutWords(leftOut)}</p>}
         </div>
       )}
       {onAsk !== undefined && !asksBeside && <AskBar onAsk={onAsk} />}

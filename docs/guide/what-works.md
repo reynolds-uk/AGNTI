@@ -6,8 +6,6 @@
 
 ## Version 0.1, the first release
 
-Out on the 3rd of January.
-
 | | State |
 |---|---|
 | Notes, decisions, facts and promises, with search and every earlier version | Works |

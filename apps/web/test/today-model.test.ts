@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { clock, money } from "../src/dates.ts";
-import { todayLines } from "../src/today-model.ts";
+import { promisesLeftOutWords, todayLines } from "../src/today-model.ts";
 import type { TodayInput } from "../src/today-model.ts";
 
 // The days and hours below are those of London, wherever this runs.
@@ -245,4 +245,9 @@ test("a stuck job says how long it has run in words", () => {
     todayLines(input, now).map((line) => line.detail),
     ["Running for 45 minutes", "Running for 3 hours"],
   );
+});
+
+test("promises that are left out are said when no list of those without a day is there to say it", () => {
+  assert.match(promisesLeftOutWords(1), /^One more promise is not shown here, .* It is in its project/);
+  assert.match(promisesLeftOutWords(1951), /^1,951 more promises are not shown here, .* They are in their projects/);
 });

@@ -9,8 +9,6 @@ function timeMs(value: unknown): number {
   return typeof value === "string" ? Date.parse(value) : Number.NaN;
 }
 
-/** How many open promises are read, the newest first, to find the ones that have a day. */
-export const PROMISES_READ = 2_000;
 const DATED_SHOWN = 50;
 const SHOWN = 10;
 
@@ -121,10 +119,10 @@ export function attention(
         AND confidential = 0
       ORDER BY CASE WHEN julianday(imported_at) IS NULL THEN 1 ELSE 0 END,
                julianday(imported_at) DESC, id DESC
-      LIMIT ${PROMISES_READ}
     `)
     .all() as Row[];
 
+  // Every one of them is read: the day is in the words, so a cut made before this could leave out the one that is due today.
   const commitments = promisesShown(commitmentRows.map((r) => {
     const text = String(r.text);
     const savedMs = timeMs(r.imported_at);

@@ -24,9 +24,16 @@ Choose text or Markdown files, up to 200 and 5 MB at a time. Notes exported from
 - Lines under the heading "Decisions", and lines that begin with "Decided:" or "Decision:", become decisions.
 - Headings are kept with the notes under them.
 - Code and pictures are left out, and the sheet says how many lines that was.
-- Bringing the same file in twice adds nothing twice.
+- A task whose day has gone by comes in as a note. The sheet says how many there are, and you can put them on Today instead.
 
 Your files are not changed.
+
+## The same file again
+
+Bring a file in again whenever it has changed. Only what is new comes in.
+
+- **A day that has moved.** When a line is the same but for its day, the sheet shows the old day and the new one. **Move the day** leaves one promise, with the old one in its history. **Keep both** leaves two.
+- **Another project.** Each project has its own copy. The same checklist for two clients comes in for both, and what you finish for one stays open for the other. Choose where the notes go under **Project**: what comes in is counted again for the project you choose.
 
 ## A whole folder
 

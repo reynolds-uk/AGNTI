@@ -48,7 +48,7 @@ test("the summary, each row and the reason are plain whole words", () => {
   assert.equal(M.fileWords(files[2]!), "Left out, because it is not a text or Markdown file.");
   assert.equal(M.fileWords(report("a.md", 0)), "There is nothing written in it.");
   assert.equal(M.fileWords(report("a.md", 1, { leftOut: 1, tooLong: 1, already: 1 })),
-    "1 line left out, 1 note too long to keep, 1 note already in your record");
+    "1 line left out, 1 note too long to keep, 1 note already here");
   assert.match(M.leftOutWords(files)!, /^The lines left out are code or pictures\. Your files stay as they are\.$/);
   assert.match(M.leftOutWords([report("a.md", 0, { leftOut: 3 })])!, /^There are only headings, code or pictures here/);
   assert.doesNotMatch(M.leftOutWords([report("a.md", 0, { leftOut: 1, tooLong: 1 })])!, /There are only/);
@@ -96,4 +96,31 @@ test("the gallery has each state the sheet can be in, once, with one lead", () =
     assert.ok(names.includes(name), name);
   }
   for (const state of states) assert.match(state.note ?? "", /^[A-Z][^!]*\.$/, state.state);
+});
+
+test("what a file has to do with the projects is said in whole words", () => {
+  assert.equal(M.fileWords(report("a.md", 2, { elsewhere: 2 })), "Also in another project");
+  assert.equal(M.fileWords(report("a.md", 3, { already: 1, elsewhere: 2 })), "1 note already here, 2 also in another project");
+  assert.equal(M.fileWords(report("a.md", 0, { why: "same" })), "Already here.");
+  assert.equal(M.knownIn([report("a.md", 0, { why: "same" })]), true);
+  assert.equal(M.knownIn([report("a.jpg", 0, { why: "kind" })]), false);
+  // A heading that only says what kind of list it is does not name a project.
+  assert.equal(M.suggestedName([report("Mill Lane.md", 1)], [{ name: "Mill Lane.md", text: "# To do\n- One" }]), "Mill Lane");
+  const projects = [{ id: 1, name: "Allotment", life: "personal" as const }, { id: 2, name: "Mill Lane", life: "work" as const }];
+  assert.equal(M.firstPlace(null, "Mill Lane", projects, 1).projectId, 2, "the project of that name comes before the one that has the files");
+  assert.equal(M.firstPlace(null, "Other", projects, 1).projectId, 1);
+  assert.equal(M.firstPlace(null, "Other", projects, 9).projectId, null);
+  assert.equal(M.projectCalled(projects, "mill lane")?.id, 2);
+});
+
+test("a day that moved is shown with both days, and a confidential one without its old day", () => {
+  const moved = (count: number, from: string | null = "2027-01-05") => report("a.md", count, { moved: { count, first: [{ text: "Review pricing", from, to: "2027-01-07" }] } });
+  assert.equal(M.movedIn([report("a.md", 1)]), null);
+  assert.deepEqual(M.movedIn([moved(1)]), { title: "One promise has another day now", rows: [{ text: "Review pricing", line: "Was 5th January, now 7th January" }], rest: null });
+  assert.equal(M.movedIn([moved(1, null)])!.rows[0]!.line, "Now 7th January");
+  assert.deepEqual([M.movedIn([moved(3)])!.title, M.movedIn([moved(3)])!.rest], ["3 promises have another day now", "And 2 more."]);
+  assert.match(M.movedLine(1, false), /stays in its history/);
+  assert.match(M.movedLine(2, true), /Both days stand/);
+  assert.equal(M.overdueWords([report("a.md", 1)]), null);
+  assert.equal(M.overdueWords([report("a.md", 4, { overdue: 4 })]), "4 open to-dos have a day that has gone by");
 });

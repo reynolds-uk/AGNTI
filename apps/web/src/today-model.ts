@@ -280,6 +280,11 @@ export function morePromisesWords(shown: number, more: number): string {
   return `The newest ${shown === 1 ? "one is" : `${shown} are`} here. The other ${more === 1 ? "one is" : `${more.toLocaleString("en-GB")} are`} in ${more === 1 ? "its project" : "their projects"}, and Search finds ${more === 1 ? "it" : "them"}.`;
 }
 
+/** Said at the foot of Today when promises are left out and no list of those without a day is there to say it. */
+export function promisesLeftOutWords(more: number): string {
+  return `${more === 1 ? "One more promise is" : `${more.toLocaleString("en-GB")} more promises are`} not shown here, with a later day or none. ${more === 1 ? "It is in its project, and Search finds it." : "They are in their projects, and Search finds them."}`;
+}
+
 /** The named groups in their fixed order, leaving out any group with nothing in it. */
 export function todayGroups(lines: TodayLine[]): TodayGroup[] {
   const raw = Array.isArray(lines) ? lines : [];

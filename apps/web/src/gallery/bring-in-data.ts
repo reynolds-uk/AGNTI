@@ -127,6 +127,20 @@ export const states: GalleryState[] = [
   },
   {
     surface: SURFACE,
+    state: "Days that have moved",
+    note: "A file that came in before, with other days in it and two tasks that are late. The owner says what is meant.",
+    files: named("Spring programme.md"),
+    projectId: 3,
+    replies: {
+      "GET /api/projects": PROJECTS,
+      "POST /api/bring-in/check": checked([file("Spring programme.md", 6, { already: 14, elsewhere: 2, promises: 2, overdue: 2, moved: { count: 2, first: [
+        { text: "Review the prices with Ines by the 7th of January", from: "2027-01-05", to: "2027-01-07" },
+        { text: "Send the programme to the printer by the 12th of February", from: null, to: "2027-02-12" },
+      ] } })]),
+    },
+  },
+  {
+    surface: SURFACE,
     state: "Too much",
     note: "More files than come in at a time, said before any of them is read.",
     files: Array.from({ length: 340 }, (_, index) => ({ name: `Note ${index + 1}.md`, size: 900 })),

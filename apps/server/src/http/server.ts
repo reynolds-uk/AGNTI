@@ -1125,7 +1125,7 @@ export function startServer(opts: ServerOptions): Promise<Running> {
         if (e instanceof Error && e.message === "too large") return send(res, 413, { error: BRING_IN_TOO_LARGE });
         throw e;
       }
-      const keys = onlyKeys(body, check ? ["files"] : ["files", "projectId", "projectName", "life", "confidential"]);
+      const keys = onlyKeys(body, check ? ["files", "projectId", "projectName"] : ["files", "projectId", "projectName", "life", "confidential", "overdue", "keepBoth"]);
       if (keys) return send(res, 400, { error: keys });
       const result = check ? checkNotes(store, body) : bringInNotes(store, body);
       return send(res, result.status, result.body);

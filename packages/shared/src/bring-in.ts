@@ -13,7 +13,7 @@ export const BRING_IN_LIMITS = {
 /** Why a whole file stays out: not text or Markdown, too big, unreadable, lines too long to read, or here already. */
 export type BringInWhy = "kind" | "big" | "unreadable" | "tangled" | "same";
 
-/** What comes in from one file, in counts and never in the file's words. */
+/** What comes in from one file, in counts. Only the promises whose day has moved are named, for the owner to say what is meant. */
 export interface BringInFile {
   name: string;
   notes: number;
@@ -21,11 +21,17 @@ export interface BringInFile {
   leftOut: number;
   /** Notes over the longest an item may be. */
   tooLong: number;
-  /** Notes the record already has from this file. */
+  /** Notes the project already has from this file. */
   already: number;
   why: BringInWhy | null;
   /** How many of the notes are promises with a day that is still to come. Left out when there are none. */
   promises?: number;
+  /** How many that come in are in another project too, from the same file. */
+  elsewhere?: number;
+  /** Open tasks whose day has gone by. They come in as notes unless the owner wants them on Today. */
+  overdue?: number;
+  /** Promises that the project has from this file with another day: how many, and the first of them. `from` is null for a confidential one. */
+  moved?: { count: number; first: { text: string; from: string | null; to: string }[] };
 }
 
 /**

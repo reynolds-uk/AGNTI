@@ -124,7 +124,7 @@ AGNTI sends no usage data. The record is one [SQLite](https://sqlite.org) file, 
 
 ## What works today
 
-AGNTI is in development. The first release, 0.1, is out on the 3rd of January.
+This is version 0.1, the first release.
 
 | Version | What it brings |
 |---|---|

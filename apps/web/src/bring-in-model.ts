@@ -4,6 +4,7 @@ import { BRING_IN_LIMITS, fileLabel, isNotesFile } from "../../../packages/share
 import type { BringInFile, BringInWhy } from "../../../packages/shared/src/bring-in.ts";
 import type { NotesFile, Project } from "./api.ts";
 import { countWords } from "./count-words.ts";
+import { dayMonth } from "./dates.ts";
 
 export { BRING_IN_TITLE } from "./start-words.ts";
 export const BRING_IN_LINE =
@@ -18,6 +19,12 @@ export const BRING_IN_OPEN_FIRST_LABEL = "Open the first one";
 export const BRING_IN_CLOSE_LABEL = "Close";
 export const BRING_IN_READING_LABEL = "Reading your files";
 export const BRING_IN_SAVING_WHY = "Bringing the notes in. Wait for it to finish.";
+export const BRING_IN_CHECKING_WHY = "Looking at what is there already";
+export const BRING_IN_CHECK_FAILED_TITLE = "Couldn't look at what is there already";
+export const BRING_IN_CHECK_AGAIN = "Look again";
+export const BRING_IN_ELSEWHERE_LINE = "Choose another project if they belong there too.";
+export const BRING_IN_MOVED_LABEL = "What to do with the earlier days";
+export const BRING_IN_OVERDUE_LABEL = "Where the late to-dos go";
 export const BRING_IN_OFFLINE_WHY = "You're offline";
 export const BRING_IN_OFFLINE_LINE = "You're offline. Notes can't be brought in until you're back online.";
 export const BRING_IN_TOO_MUCH_TITLE = "That is too much at once";
@@ -130,7 +137,7 @@ const WHOLE: Record<BringInWhy, string> = {
   big: "Left out, because it is larger than 1 MB.",
   unreadable: "Left out, because it could not be read as text.",
   tangled: "Left out, because some of its lines are too long to read.",
-  same: "Already in your record.",
+  same: "Already here.",
 };
 
 /** What a file's row says under its name, or null when all of it comes in. */
@@ -139,7 +146,8 @@ export function fileWords(file: BringInFile): string | null {
   const parts: string[] = [];
   if (file.leftOut > 0) parts.push(`${howMany(file.leftOut, "line", "lines")} left out`);
   if (file.tooLong > 0) parts.push(`${howMany(file.tooLong, "note", "notes")} too long to keep`);
-  if (file.already > 0) parts.push(`${howMany(file.already, "note", "notes")} already in your record`);
+  if (file.already > 0) parts.push(`${howMany(file.already, "note", "notes")} already here`);
+  if (file.elsewhere) parts.push(parts.length === 0 && file.elsewhere === file.notes ? "Also in another project" : `${grouped(file.elsewhere)} also in another project`);
   if (parts.length === 0) return file.notes === 0 ? "There is nothing written in it." : null;
   return parts.join(", ");
 }
@@ -148,6 +156,34 @@ export function fileWords(file: BringInFile): string | null {
 export function promisesWords(reports: readonly BringInFile[]): string | null {
   const n = reports.reduce((sum, file) => sum + (file.promises ?? 0), 0);
   return n === 0 ? null : n === 1 ? "One is a promise with a day, and comes back on Today." : `${n} are promises with a day, and come back on Today.`;
+}
+
+/** Whether there is anything to say about a project: something comes in, or it is there already. */
+export const knownIn = (reports: readonly BringInFile[]): boolean => reports.some((file) => file.notes > 0 || file.already > 0 || file.why === "same");
+
+const dayWords = (key: string): string => { const [y, m, d] = key.split("-").map(Number); return dayMonth(new Date(y!, m! - 1, d)); };
+
+/** The promises that stand here with another day: how many, and the first of them with both days. */
+export function movedIn(reports: readonly BringInFile[]): { title: string; rows: { text: string; line: string }[]; rest: string | null } | null {
+  const count = reports.reduce((sum, file) => sum + (file.moved?.count ?? 0), 0);
+  if (count === 0) return null;
+  const rows = reports.flatMap((file) => file.moved?.first ?? []).slice(0, BRING_IN_SHOWN)
+    .map(({ text, from, to }) => ({ text, line: from === null ? `Now ${dayWords(to)}` : `Was ${dayWords(from)}, now ${dayWords(to)}` }));
+  return {
+    title: count === 1 ? "One promise has another day now" : `${grouped(count)} promises have another day now`,
+    rows, rest: count > rows.length ? `And ${grouped(count - rows.length)} more.` : null,
+  };
+}
+
+export function movedLine(count: number, keepBoth: boolean): string {
+  return keepBoth ? "Both days stand, as two promises." : `The new day takes the place of the old one. The old ${count === 1 ? "promise stays in its" : "promises stay in their"} history.`;
+}
+export const movedCount = (reports: readonly BringInFile[]): number => reports.reduce((sum, file) => sum + (file.moved?.count ?? 0), 0);
+
+/** Open tasks whose day has gone by, or null when there are none. */
+export function overdueWords(reports: readonly BringInFile[]): string | null {
+  const n = reports.reduce((sum, file) => sum + (file.overdue ?? 0), 0);
+  return n === 0 ? null : n === 1 ? "One open to-do has a day that has gone by" : `${grouped(n)} open to-dos have a day that has gone by`;
 }
 
 /** Said once under the list: why lines stay behind, and that the files are not changed. */
@@ -169,7 +205,7 @@ export function savedWords(notes: number, projectName: string): string {
 }
 
 export function savedLine(notes: number, confidential: boolean): string {
-  if (notes === 0) return "These notes are already in your record.";
+  if (notes === 0) return "These notes are there already.";
   return confidential
     ? "They are confidential, so search, lists and answers leave them out."
     : "Each one names the file it came from.";
@@ -180,11 +216,11 @@ export const titleIn = (fileName: string): string => (fileName === `${NO_NAME}.m
 
 /** A name to start from: the file's own when there is one file, and a plain one when there are more. */
 export function suggestedName(reports: readonly BringInFile[], files: readonly { name: string; text: string }[] = []): string {
-  const from = reports.filter((file) => file.notes > 0);
+  const from = reports.filter((file) => knownIn([file]));
   if (from.length !== 1) return SEVERAL_NAME;
   // A file with one title over everything says better than its name what it is about.
   const titles = files.find((file) => file.name === from[0]!.name)?.text.match(/^# +.+$/gm) ?? [];
-  const name = (titles.length === 1 ? titles[0]!.replace(/^# +/, "") : titleIn(from[0]!.name).replace(/\.[^.]+$/, "")).trim();
+  const name = (titles.length === 1 && !ASKED_FOR.test(titles[0]!.replace(/^# +/, "")) ? titles[0]!.replace(/^# +/, "") : titleIn(from[0]!.name).replace(/\.[^.]+$/, "")).trim();
   return name === "" ? SEVERAL_NAME : Array.from(name).slice(0, NAME_CHARACTERS).join("");
 }
 
@@ -201,9 +237,12 @@ export function projectNamed(projects: readonly Project[], name: string): Projec
   return projects.find((project) => project.name === wanted) ?? null;
 }
 
-/** Where the sheet starts: the project it was opened from, one with the suggested name, or a new one. */
-export function firstPlace(from: number | null, name: string, projects: readonly Project[]): Place {
-  const projectId = from ?? projectNamed(projects, name)?.id ?? null;
+/** The same for a name that another AI wrote, which may have other capitals. */
+export const projectCalled = (projects: readonly Project[], name: string): Project | null => projects.find((p) => p.name.toLowerCase() === name.toLowerCase()) ?? null;
+
+/** Where the sheet starts: the project it was opened from, one with the suggested name, the one that has these files already, or a new one. */
+export function firstPlace(from: number | null, name: string, projects: readonly Project[], seen: number | null = null): Place {
+  const projectId = from ?? projectNamed(projects, name)?.id ?? projects.find((project) => project.id === seen)?.id ?? null;
   return { projectId, name, life: "work" };
 }
 

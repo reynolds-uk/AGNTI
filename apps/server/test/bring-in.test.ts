@@ -60,6 +60,7 @@ test("the check says what would come in and saves nothing", async (t) => {
       { name: "diary.txt", notes: 2, leftOut: 0, tooLong: 0, already: 0, why: null },
     ],
     notes: 6,
+    projectId: null,
   });
   assert.deepEqual([rows("records"), rows("sources"), rows("projects")], [0, 0, 0]);
 });

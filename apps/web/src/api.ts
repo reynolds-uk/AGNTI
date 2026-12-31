@@ -63,7 +63,7 @@ export interface Hit { item: Item; match: "exact" | "words" }
 export interface Project { id: number; name: string; life: "work" | "personal" }
 
 export interface NotesFile { name: string; text: string }
-export type BringInBody = { files: NotesFile[]; confidential: boolean }
+export type BringInBody = { files: NotesFile[]; confidential: boolean; overdue?: boolean; keepBoth?: boolean }
   & ({ projectId: number } | { projectName: string; life: Project["life"] });
 export interface BringInReply {
   files: BringInFile[];
@@ -242,15 +242,22 @@ function isAddProjectReply(value: unknown): value is { id: number } {
   return isRecord(value) && isFiniteNumber(value, "id");
 }
 
+function isMoved(value: unknown): value is NonNullable<BringInFile["moved"]> {
+  return isRecord(value) && isFiniteNumber(value, "count") && own(value, "first") && Array.isArray(value.first)
+    && value.first.every((one) => isRecord(one) && isText(one, "text") && isNullableText(one, "from") && isText(one, "to"));
+}
+
 function isBringInFile(value: unknown): value is BringInFile {
   return isRecord(value) && isText(value, "name") && isFiniteNumber(value, "notes")
     && isFiniteNumber(value, "leftOut") && isFiniteNumber(value, "tooLong")
     && isFiniteNumber(value, "already") && isNullableText(value, "why")
-    && (value.promises === undefined || isFiniteNumber(value, "promises"));
+    && ["promises", "elsewhere", "overdue"].every((key) => value[key] === undefined || isFiniteNumber(value, key))
+    && (value.moved === undefined || isMoved(value.moved));
 }
 
-function isCheckNotesReply(value: unknown): value is { files: BringInFile[]; notes: number } & AnyRecord {
+function isCheckNotesReply(value: unknown): value is { files: BringInFile[]; notes: number; projectId?: number | null } & AnyRecord {
   return isRecord(value) && isFiniteNumber(value, "notes")
+    && (value.projectId === undefined || value.projectId === null || isFiniteNumber(value, "projectId"))
     && own(value, "files") && Array.isArray(value.files) && value.files.every(isBringInFile);
 }
 
@@ -636,8 +643,9 @@ export const api = {
   renameProject: async (id: number, name: string) =>
     call<{ id: number; name: string }>("PUT", `/api/projects/${pathPart(id)}`, { name }, isRenameProjectReply),
   // The words of the chosen files, sent to your own server twice: once to see what comes in, once to keep it.
-  checkNotes: async (files: NotesFile[]) =>
-    call<{ files: BringInFile[]; notes: number }>("POST", "/api/bring-in/check", { files }, isCheckNotesReply, BRING_IN_TIMEOUT_MS),
+  // Read for the project they go to, null for a new one. With none named, the reply says which project has them already.
+  checkNotes: async (files: NotesFile[], projectId?: number | null) =>
+    call<{ files: BringInFile[]; notes: number; projectId?: number | null }>("POST", "/api/bring-in/check", { files, ...(projectId === undefined ? {} : { projectId }) }, isCheckNotesReply, BRING_IN_TIMEOUT_MS),
   bringIn: async (body: BringInBody) => call<BringInReply>("POST", "/api/bring-in", body, isBringInReply, BRING_IN_TIMEOUT_MS),
   // The sample is always the one that ships with AGNTI, so neither call names anything.
   loadSample: async () => call<{ items: number; projectId: number | null }>("POST", "/api/sample", {}, isLoadSampleReply),
