@@ -29,6 +29,7 @@ Out on the 3rd of January.
 | Standing jobs from the web, through ChatGPT | Being proved. One has run at its time with a real account |
 | [Your calendar](calendar.md), for reading only, and **Prepare me** for an event | Being proved. Tested with files made for it, not with a real calendar yet. Two real AIs prepared a meeting well, in a test outside the app |
 | [Your mail](mail.md), for reading only: who waits for an answer, and **Draft an answer** | Being proved. Tested with a mail server made for it, not with a real mailbox yet. Two real AIs drafted four answers well in the same test, and did not follow an order hidden in a mail |
+| [Recording a meeting](recordings.md): the words, what was decided and promised, on your own computer | Being proved. Tested in a browser with recorded English speech and stand-ins for the AI. Not yet in a real meeting, or on a real iPhone |
 | A monthly limit for AIs you pay by use | Being proved |
 | [Plans with a key](connect.md#a-plan-that-comes-with-a-key): what each gives and allows | Being proved. Their rules were read on their own pages. None has been used with a real account yet |
 | [Setting AGNTI up](first-day.md) in the app: choosing an AI, installing its program, signing in, naming your ventures | Being proved. Tested with stand-ins for the companies' programs, not yet with a real sign-in, except ChatGPT's |

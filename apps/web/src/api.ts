@@ -14,6 +14,9 @@ import { parsePickedAis } from "./picked-model.ts";
 import type { Picked, PickedAis } from "./picked-model.ts";
 import { parseFound, parseMail, parseMailboxes, parseWaiting } from "./mail-model.ts";
 import type { FoundMail, MailboxesView, OneMail, WaitingView } from "./mail-model.ts";
+import { parseRecording, parseRecordings, parseSpeech } from "./recordings-model.ts";
+import type { NewRecording, RecordingsView, SpeechView } from "./recordings-model.ts";
+import type { RecordingView } from "../../../packages/shared/src/recording.ts";
 import { parseWork } from "../../../packages/shared/src/work-item.ts";
 import type { WorkDo, WorkView } from "../../../packages/shared/src/work-item.ts";
 import { parseBuilding, parseChange, parsePages } from "./building-model.ts";
@@ -499,6 +502,10 @@ const isDays = (value: unknown): value is Record<string, unknown> => parseDays(v
 const isMailboxes = (value: unknown): value is Record<string, unknown> => parseMailboxes(value) !== null;
 const isFound = (value: unknown): value is Record<string, unknown> => parseFound(value) !== null;
 const isWaiting = (value: unknown): value is Record<string, unknown> => parseWaiting(value) !== null;
+const isRecording = (value: unknown): value is Record<string, unknown> => parseRecording(value) !== null;
+const isRecordings = (value: unknown): value is Record<string, unknown> => parseRecordings(value) !== null;
+const isSpeech = (value: unknown): value is Record<string, unknown> => parseSpeech(value) !== null;
+const isDone = (value: unknown): value is { ok: true } => typeof value === "object" && value !== null && (value as { ok?: unknown }).ok === true;
 const isMail = (value: unknown): value is Record<string, unknown> => parseMail(value) !== null;
 const isEvent = (value: unknown): value is Record<string, unknown> => parseEvent(value) !== null;
 const isPickedAis = (value: unknown): value is Record<string, unknown> => parsePickedAis(value) !== null;
@@ -542,11 +549,23 @@ export const api = {
   mailboxRead: async (id: string): Promise<MailboxesView> => parseMailboxes(await call("POST", `/api/mailboxes/${pathPart(id)}/read`, {}, isMailboxes, CALENDAR_TIMEOUT_MS))!,
   mailboxAway: async (id: string): Promise<MailboxesView> => parseMailboxes(await call("DELETE", `/api/mailboxes/${pathPart(id)}`, {}, isMailboxes))!,
   calendarEvent: async (id: string): Promise<OneEvent> => parseEvent(await call("GET", `/api/calendar/${pathPart(id)}`, undefined, isEvent))!,
-  /** Which AIs may be told of one mail or event. */
+  /** Which AIs may be told of one mail, event or recording. */
   pickedAis: async (p: Picked): Promise<PickedAis> => parsePickedAis(await call("GET", `/api/chat/picked?${p.kind}=${encodeURIComponent(p.id)}`, undefined, isPickedAis))!,
   mailWaiting: async (most: number | null = null): Promise<WaitingView> => parseWaiting(await call("GET", `/api/mail${most === null ? "" : `?most=${most}`}`, undefined, isWaiting))!,
   mailOne: async (key: string): Promise<OneMail> => parseMail(await call("GET", `/api/mail/${pathPart(key)}`, undefined, isMail))!,
   mailPut: async (key: string, where: "away" | "back"): Promise<{ away: boolean }> => call("POST", `/api/mail/${pathPart(key)}/${where}`, {}, isAway),
+  // Recordings: their sound is sent by recordings-api.ts, which sends bytes.
+  recordings: async (find = ""): Promise<RecordingsView> => parseRecordings(await call("GET", `/api/recordings${find.trim() === "" ? "" : `?find=${encodeURIComponent(find.trim())}`}`, undefined, isRecordings))!,
+  recording: async (id: string): Promise<RecordingView> => parseRecording(await call("GET", `/api/recordings/${pathPart(id)}`, undefined, isRecording))!,
+  recordingNew: async (body: NewRecording): Promise<RecordingView> => parseRecording(await call("POST", "/api/recordings", body, isRecording))!,
+  recordingChange: async (id: string, body: { title?: string; projectId?: number | null; confidential?: boolean }): Promise<RecordingView> => parseRecording(await call("PUT", `/api/recordings/${pathPart(id)}`, body, isRecording))!,
+  recordingDo: async (id: string, what: "end" | "again" | "write", body: { language?: string }): Promise<RecordingView> => parseRecording(await call("POST", `/api/recordings/${pathPart(id)}/${what}`, body, isRecording))!,
+  recordingKeep: async (id: string, keep: { n: number; text: string }[]): Promise<RecordingView> => parseRecording(await call("POST", `/api/recordings/${pathPart(id)}/keep`, { keep }, isRecording))!,
+  recordingSeen: async (id: string): Promise<unknown> => call("POST", `/api/recordings/${pathPart(id)}/seen`, {}, isDone),
+  recordingDelete: async (id: string): Promise<unknown> => call("DELETE", `/api/recordings/${pathPart(id)}`, {}, isDone),
+  recordingSoundDelete: async (id: string): Promise<RecordingView> => parseRecording(await call("DELETE", `/api/recordings/${pathPart(id)}/sound`, {}, isRecording))!,
+  speechFetch: async (language: string): Promise<SpeechView> => parseSpeech(await call("POST", "/api/recordings/speech", { language }, isSpeech))!,
+  speechStop: async (): Promise<SpeechView> => parseSpeech(await call("DELETE", "/api/recordings/speech", {}, isSpeech))!,
   // Standing jobs: something asked for once and done again and again.
   standing: async (): Promise<StandingView> => parseStanding(await call("GET", "/api/standing", undefined, isStanding))!,
   // Notices on this device. Where its browser is reached goes in and never comes out.

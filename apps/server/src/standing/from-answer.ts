@@ -16,7 +16,7 @@ export interface AnswerPlace { chatId: string; turnId: number }
 /** What a job with this AI is told of the owner's days and mail, by name. The same is asked when the job runs. */
 function toldNow(chat: ChatState, by: Answerer): string[] {
   const now = new Date();
-  return [...chat.calendar?.(by.outside, now)?.ids ?? [], ...(by.loose === true ? [] : chat.mail?.(by.outside, now)?.ids ?? [])];
+  return [...chat.calendar?.(by.outside, now)?.ids ?? [], ...(by.loose === true ? [] : chat.mail?.(by.outside, now)?.ids ?? []), ...chat.recorded?.(by.loose === true) ?? []];
 }
 
 /** What it was told of the owner's days and mail that a job would not be told. */

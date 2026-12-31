@@ -47,6 +47,7 @@ export function doWords(i: Pick<WorkItem, "kind" | "state">, what: WorkDo): stri
 export function openWords(i: Pick<WorkItem, "kind" | "state" | "opens">): string {
   if (i.kind === "standing") return i.state === "you" && i.opens !== null ? "Read it" : i.state === "working" && i.opens !== null ? "Watch" : "Look";
   if (i.kind === "compare" && i.state === "you") return "Choose";
+  if (i.kind === "recording") return i.state === "you" ? "Look at it" : "Look";
   return i.kind === "change" && i.state === "you" ? "Look at it" : "Look";
 }
 

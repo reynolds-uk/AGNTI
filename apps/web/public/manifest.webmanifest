@@ -15,6 +15,10 @@
       "url": "url"
     }
   },
+  "shortcuts": [
+    { "name": "Record a meeting", "short_name": "Record", "url": "/recordings" },
+    { "name": "Ask in Chat", "short_name": "Chat", "url": "/chat" }
+  ],
   "background_color": "#FFFFFF",
   "theme_color": "#FFFFFF",
   "icons": [

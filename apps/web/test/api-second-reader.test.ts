@@ -86,6 +86,10 @@ function successFor(url: string, method: string): Response {
   if (url === "/api/notify") return jsonResponse({ key: "k".repeat(87), on: true, others: [], address: false });
   if (url.startsWith("/api/calendars")) return jsonResponse({ calendars: [], where: [], allowed: [] });
   if (url === "/api/mailboxes/find") return jsonResponse({ found: null, refused: null });
+  if (url.startsWith("/api/recordings/speech")) return jsonResponse({ languages: [] });
+  if (url.endsWith("/seen") || (url === "/api/recordings/rec-a" && method === "DELETE")) return jsonResponse({ ok: true });
+  if (url.startsWith("/api/recordings/rec-a") || (url === "/api/recordings" && method === "POST")) return jsonResponse({ id: "a".repeat(22), title: "x", state: "ready", at: "2026-12-29T09:00:00.000Z", paragraphs: [], outcomes: [] });
+  if (url.startsWith("/api/recordings")) return jsonResponse({ recordings: [], speech: { languages: [] } });
   if (url.startsWith("/api/mailboxes")) return jsonResponse({ mailboxes: [], where: [], allowed: [] });
   if (url.endsWith("/away")) return jsonResponse({ away: true });
   if (url === "/api/mail/key-a") return jsonResponse({ mail: { key: "key-a", address: "ann@glass.example" } });
@@ -145,6 +149,17 @@ function exportedCalls(): Array<{ name: string; run: () => Promise<unknown> }> {
     { name: "mailboxChange", run: () => api.mailboxChange("mbx-a", { shared: true }) },
     { name: "mailboxRead", run: () => api.mailboxRead("mbx-a") },
     { name: "mailboxAway", run: () => api.mailboxAway("mbx-a") },
+    { name: "recordings", run: () => api.recordings("drains") },
+    { name: "recording", run: () => api.recording("rec-a") },
+    { name: "recordingNew", run: () => api.recordingNew({ title: "", projectId: null, confidential: false, language: "en", writeUp: true }) },
+    { name: "recordingChange", run: () => api.recordingChange("rec-a", { title: "A meeting" }) },
+    { name: "recordingDo", run: () => api.recordingDo("rec-a", "write", {}) },
+    { name: "recordingKeep", run: () => api.recordingKeep("rec-a", [{ n: 0, text: "x" }]) },
+    { name: "recordingSeen", run: () => api.recordingSeen("rec-a") },
+    { name: "recordingDelete", run: () => api.recordingDelete("rec-a") },
+    { name: "recordingSoundDelete", run: () => api.recordingSoundDelete("rec-a") },
+    { name: "speechFetch", run: () => api.speechFetch("en") },
+    { name: "speechStop", run: () => api.speechStop() },
     { name: "mailWaiting", run: () => api.mailWaiting(5) },
     { name: "mailOne", run: () => api.mailOne("key-a") },
     { name: "mailPut", run: () => api.mailPut("key-a", "away") },
@@ -227,6 +242,17 @@ test("every exported api call goes only to a relative /api/ path on its own orig
     "PUT /api/mailboxes/mbx-a",
     "POST /api/mailboxes/mbx-a/read",
     "DELETE /api/mailboxes/mbx-a",
+    "GET /api/recordings?find=drains",
+    "GET /api/recordings/rec-a",
+    "POST /api/recordings",
+    "PUT /api/recordings/rec-a",
+    "POST /api/recordings/rec-a/write",
+    "POST /api/recordings/rec-a/keep",
+    "POST /api/recordings/rec-a/seen",
+    "DELETE /api/recordings/rec-a",
+    "DELETE /api/recordings/rec-a/sound",
+    "POST /api/recordings/speech",
+    "DELETE /api/recordings/speech",
     "GET /api/mail?most=5",
     "GET /api/mail/key-a",
     "POST /api/mail/key-a/away",

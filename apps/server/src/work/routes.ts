@@ -14,6 +14,7 @@ import { keptFor } from "../chat/route.ts";
 import type { Job, JobStore } from "../jobs/jobs.ts";
 import type { ScheduleStore } from "../jobs/schedules.ts";
 import { SILENT_STEP } from "../jobs/runner.ts";
+import type { RecordingDesk } from "../recordings/routes.ts";
 import type { RecordStore } from "../record/record.ts";
 import type { StandingRunner } from "../standing/runner.ts";
 import type { StandingJob, StandingStore } from "../standing/store.ts";
@@ -25,6 +26,8 @@ export interface WorkDeps {
   line: WorkLine; store: RecordStore; chat: ChatState; now: () => Date;
   builds: BuildStore; builder: BuildRunner; standingJobs: StandingStore; standing: StandingRunner; compares: CompareBook; keeper: BriefKeeper;
   jobs: JobStore; schedules: ScheduleStore;
+  /** Left out, there are no recordings. */
+  recordings?: RecordingDesk;
   /** Whether the computer that runs the jobs elsewhere is connected at all. */
   linked: () => boolean;
   /** The requests that change one of them, each with rules of its own. */
@@ -80,6 +83,8 @@ export function workList(d: WorkDeps): WorkItem[] {
       case "branch": say("done", "On a branch of its own.", ["away"]); break;
     }
   }
+
+  out.push(...d.recordings?.work() ?? []);
 
   for (const j of d.standingJobs.list()) {
     const key = `standing:${j.id}` as WorkKey;
@@ -157,6 +162,7 @@ export async function holdAll(d: WorkDeps, hold: boolean): Promise<void> {
   // Also the ones whose time came meanwhile.
   d.standing.tick();
   d.keeper.hold(false);
+  d.recordings?.next();
 }
 
 const say = (d: WorkDeps, status = 200): WorkReply => ({ status, body: { held: d.line.held, items: workList(d) } });
@@ -201,6 +207,7 @@ export async function workRoute(d: WorkDeps, method: string, path: string, body:
     case "compare": if (what === "stop") d.compares.stop(id); else d.line.away(key); return say(d);
     case "chat": if (d.chat.running?.chatId === id) d.chat.running.stop(); return say(d);
     case "notes": d.keeper.halt(); return say(d);
+    case "recording": if (what === "stop") d.recordings?.stopWriting(id); else d.recordings?.seen(id); return say(d);
     case "schedule": if (what === "end") d.schedules.end(Number(id)); else d.schedules.pause(Number(id), what === "pause"); return say(d);
     case "job": {
       const job = d.jobs.get(id)!;

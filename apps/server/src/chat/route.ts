@@ -57,7 +57,9 @@ export interface ChatState {
   calendar?: (outside: boolean, now: Date) => Told | null;
   /** What an AI may be told of the owner's mail. */
   mail?: (outside: boolean, now: Date) => MailTold | null;
-  /** What stands in the one mail or event a question is asked from, for an AI that may be told of it. */
+  /** The recordings an AI may be told of, by the names that are kept with a turn. One made confidential since is not among them. */
+  recorded?: (loose: boolean) => string[];
+  /** What stands in the one mail, event or recording a question is asked from, for an AI that may be told of it. */
   picked?: TellPicked;
 }
 
@@ -241,7 +243,7 @@ export async function handleChat(deps: ChatDeps, body: unknown, res: ServerRespo
   if (typeof web !== "boolean") return jsonError(res, 400, "web must be yes or no");
   const to = own(body, "to");
   const rawPicked = own(body, "picked"), named = rawPicked === undefined ? null : readPicked(rawPicked);
-  if (rawPicked !== undefined && named === null) return jsonError(res, 400, "picked must name one mail or one event");
+  if (rawPicked !== undefined && named === null) return jsonError(res, 400, "picked must name one mail, one event or one recording");
   // A question tried again is asked from the same mail or event.
   const picked = first !== null ? first.picked : named ?? (rawInstead === undefined ? null : againTurn(keptFor(deps.chat, deps.store), conversationId, rawInstead, question)?.picked ?? null);
   if (picked !== null && web) return jsonError(res, 400, PICKED_OR_WEB);
@@ -343,7 +345,7 @@ export async function answerTurn(chat: ChatState, store: RecordStore, by: Answer
   const calendar = by.notes && !web ? chat.calendar?.(by.outside, now) ?? null : null;
   // And one that could use tools of its own is not told of mail, where any stranger can write what it reads.
   const mail = by.notes && !web && by.loose !== true ? chat.mail?.(by.outside, now) ?? null : null;
-  const who: TurnBy = { id: by.id, name: by.name, model: by.model, notes: by.notes && !web, calendars: [...calendar?.ids ?? [], ...mail?.ids ?? []], ...(web ? { web } : {}) };
+  const who: TurnBy = { id: by.id, name: by.name, model: by.model, notes: by.notes && !web, calendars: [...calendar?.ids ?? [], ...mail?.ids ?? [], ...(by.notes && !web ? chat.recorded?.(by.loose === true) ?? [] : [])], ...(web ? { web } : {}) };
   const files = web ? [] : o.files;
   const picked = web ? null : o.picked ?? null;
   const most = wordsLimit(by.id);

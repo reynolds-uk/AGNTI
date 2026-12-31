@@ -16,6 +16,8 @@ import type { DatabaseSync } from "node:sqlite";
 import type { Item, RecordStore } from "./record.ts";
 import { SETTINGS, settingByName } from "../settings/registry.ts";
 import { Conversations, restingOn, titleOf } from "../chat/conversations.ts";
+import { RECORDED } from "../chat/second.ts";
+import { clockOf, lengthWords } from "../../../../packages/shared/src/recording.ts";
 
 export const EXPORT_FORMAT = 1;
 /** The folder the pictures of Chat are written in. */
@@ -512,6 +514,27 @@ function writeNewOutput(folder: string, relative: string, content: string | Buff
 }
 
 /** What went with a question. A picture is written as a file of its own, and named here. */
+/** A record made before recordings were kept has no place for them. */
+const holdsRecordings = (db: DatabaseSync): boolean => db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'recordings'").get() !== undefined;
+/** The recordings, with their words: the sound is in no export. */
+function readRecordings(db: DatabaseSync, includeConfidential: boolean): { all: ExportedRecording[]; leftOut: number } {
+  if (!holdsRecordings(db)) return { all: [], leftOut: 0 };
+  const rows = db.prepare(`SELECT r.*, p.name AS project FROM recordings r LEFT JOIN projects p ON p.id = r.project_id ORDER BY r.begun_at ASC, r.id ASC`).all() as Row[];
+  const open = rows.filter((r) => includeConfidential || safeNumber(r.confidential) === 0);
+  const list = (v: unknown): Record<string, unknown>[] => { try { const all: unknown = JSON.parse(safeText(v)); return Array.isArray(all) ? all as Record<string, unknown>[] : []; } catch { return []; } };
+  return { leftOut: rows.length - open.length, all: open.map((r) => ({
+    id: safeText(r.id), title: safeText(r.title), project: r.project === null ? null : safeText(r.project), recordedAt: safeText(r.begun_at), seconds: Math.round(Number(r.seconds)), language: safeText(r.language), confidential: safeNumber(r.confidential) === 1,
+    cameOfIt: list(r.outcomes).map((o) => ({ kind: safeText(o.part), text: safeText(o.text), kept: o.item !== null })), said: list(r.paragraphs).map((x) => ({ at: Number(x.at), text: safeText(x.text) })),
+  })) };
+}
+interface ExportedRecording { id: string; title: string; project: string | null; recordedAt: string; seconds: number; language: string; confidential: boolean; cameOfIt: { kind: string; text: string; kept: boolean }[]; said: { at: number; text: string }[] }
+const PART_NAMES: Record<string, string> = { about: "About", decided: "Decided", promised: "Promised", open: "Still open" };
+function renderRecordings(all: ExportedRecording[]): string {
+  return all.map((r) => [`# ${oneLine(r.title)}`, `Recorded ${plainDate(r.recordedAt)}, ${lengthWords(r.seconds)}${r.project === null ? "" : `, in ${oneLine(r.project)}`}${r.confidential ? ", confidential" : ""}`,
+    ...(r.cameOfIt.length === 0 ? [] : [r.cameOfIt.map((o) => `- ${PART_NAMES[o.kind] ?? "About"}: ${oneLine(o.text)}`).join("\n")]),
+    ...r.said.map((p) => `${clockOf(p.at)} ${oneLine(p.text)}`)].join("\n\n")).join("\n\n");
+}
+
 interface ExportedFile { name: string; words?: string; picture?: string }
 interface ExportedTurn { at: string; asked: string; files?: ExportedFile[]; answer: string; answeredBy: string; fromTheWeb?: true; /** The question before it, put to another AI. */ secondOpinion?: true; ended: string }
 interface ExportedChat { id: string; title: string; startedAt: string; turns: ExportedTurn[] }
@@ -538,10 +561,14 @@ function readChats(db: DatabaseSync, includeConfidential: boolean): { chats: Exp
     pictures.push({ path, data: f.picture });
     return { name: f.name, picture: path };
   });
+  // What was told of a recording that is confidential now goes as the recording does.
+  // Of one that was deleted nobody can tell any more whether it was, so it counts as if.
+  const open = new Set(!holdsRecordings(db) ? [] : (db.prepare("SELECT id FROM recordings WHERE confidential = 0").all() as Row[]).map((r) => `${RECORDED}${safeText(r.id)}`));
   let leftOut = 0;
   for (const r of db.prepare("SELECT id, title, created_at FROM chats ORDER BY created_at ASC, id ASC").all() as Row[]) {
     const all = kept.turns(safeText(r.id));
     const out = includeConfidential ? new Set<number>() : restingOn(all, hidden);
+    if (!includeConfidential) for (const t of all) if (t.calendars.some((c) => c.startsWith(RECORDED) && !open.has(c))) out.add(t.id);
     leftOut += out.size;
     const turns = all.filter((t) => !out.has(t.id));
     if (turns.length === 0) continue;
@@ -590,6 +617,7 @@ export function everything(store: RecordStore | DatabaseSync, opts: ExportAllOpt
   let confidentialLeftOut: number;
   let schema: number;
   let changedSettings: Array<{ name: string; value: string; changedAt: string }> = [];
+  let spoken: ReturnType<typeof readRecordings> = { all: [], leftOut: 0 };
   let talk: ReturnType<typeof readChats> = { chats: [], leftOut: 0, pictures: [] };
   const control = dbControl(db);
   let inRead = false;
@@ -641,6 +669,7 @@ export function everything(store: RecordStore | DatabaseSync, opts: ExportAllOpt
     }
     try {
       talk = readChats(db, includeConfidential);
+      spoken = readRecordings(db, includeConfidential);
     } catch {
       // A record made before conversations were kept has none.
     }
@@ -702,6 +731,10 @@ export function everything(store: RecordStore | DatabaseSync, opts: ExportAllOpt
     }, null, 2)}\n`,
   });
 
+  if (spoken.all.length > 0) {
+    outputs.push({ path: "recordings.md", content: renderRecordings(spoken.all) });
+    outputs.push({ path: "recordings.json", content: `${JSON.stringify({ format: EXPORT_FORMAT, recordings: spoken.all, leftOut: spoken.leftOut }, null, 2)}\n` });
+  }
   if (talk.chats.length > 0) {
     outputs.push({ path: "conversations.md", content: renderChats(talk.chats) });
     outputs.push({ path: "conversations.json", content: `${JSON.stringify({ format: EXPORT_FORMAT, conversations: talk.chats, turnsLeftOut: talk.leftOut }, null, 2)}\n` });

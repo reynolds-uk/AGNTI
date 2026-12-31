@@ -8,6 +8,8 @@ import { BRING_IN_TITLE } from "./start-words.ts";
 import { START_TITLE } from "./start-model.ts";
 import { TWO_WEEKS } from "./calendar-model.ts";
 import { WAITING_TITLE } from "./mail-model.ts";
+import { RECORDINGS_TITLE, RECORD_MEETING } from "./recordings-model.ts";
+import type { RecordFor } from "./record-start.ts";
 import { ITEM_READER_TITLE, itemAddress } from "./item-reader-model.ts";
 import type { ChosenNote } from "./job-notes-model.ts";
 import type { PaletteAction } from "./palette-model.ts";
@@ -31,6 +33,8 @@ const loadChangePage = () => import("./change-page.tsx");
 const loadCompare = () => import("./compare.tsx");
 const loadCalendarPage = () => import("./calendar-page.tsx");
 const loadMailPage = () => import("./mail-page.tsx");
+const loadRecordings = () => import("./recordings.tsx");
+const loadRecordSheet = () => import("./record-sheet.tsx");
 const loadStart = () => import("./start.tsx");
 const loadBuilding = () => import("./building.tsx");
 const loadMarkedWrong = () => import("./marked-wrong.tsx");
@@ -355,6 +359,27 @@ export function ComparePage({ id }: { id: string }) {
     return <Component id={id} />;
   }
   return <Page title="Compare AIs">{state.status === "error" ? <LoadFailed what="the comparison" onRetry={retry} /> : <Loading label="Loading the comparison" rows={4} />}</Page>;
+}
+
+/** The recordings, or one of them. */
+export function RecordingsPage({ id }: { id: string | null }) {
+  const { state, retry } = useLazyModule(loadRecordings, true);
+  if (state.status === "ready") {
+    const Component = state.module.RecordingsPage;
+    return <Component id={id} />;
+  }
+  return <Page title={RECORDINGS_TITLE}>{state.status === "error" ? <LoadFailed what="your recordings" onRetry={retry} /> : <Loading label="Loading your recordings" rows={4} />}</Page>;
+}
+
+/** Before a recording. */
+export function RecordSheet({ open, from, onClose }: { open: boolean; from: RecordFor | null; onClose: () => void }) {
+  const { state, retry } = useLazyModule(loadRecordSheet, open);
+  if (state.status === "ready") {
+    const Component = state.module.RecordSheet;
+    return <Component open={open} from={from} onClose={onClose} />;
+  }
+  if (!open) return null;
+  return <Sheet open title={RECORD_MEETING} onClose={onClose}>{state.status === "error" ? <LoadFailed what="recording" onRetry={retry} /> : <Loading label="Loading" rows={2} />}</Sheet>;
 }
 
 /** The first set-up, a page of its own. */

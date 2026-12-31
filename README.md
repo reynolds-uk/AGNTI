@@ -57,7 +57,8 @@ AGNTI uses the same AIs. The difference is that what they learn about you stays 
 | If you change to another AI | It carries on where you were | You move your history yourself |
 | Getting started | A computer that stays on, and two lines in Terminal | You sign up and it works |
 | Updates and backups | You look after them | They look after them |
-| Voice, video and making pictures | No | Often |
+| Recording a meeting | On your own computer: the words, what was decided, who promised what | Sometimes, in their cloud |
+| Talking by voice, video and making pictures | No | Often |
 
 It is made for one person. It does not suit a team, or anyone without a computer that can stay on.
 

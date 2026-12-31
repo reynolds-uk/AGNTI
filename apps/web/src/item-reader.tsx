@@ -371,7 +371,7 @@ function LoadedItem({ view, stale, online, now, onCorrected, onReplaced, onCheck
             <p className="mt-1 break-words text-sm text-text-secondary">{view.source.locator}</p>
           )}
           {view.source.chat !== null && (
-            <div className="-ml-4 lg:-ml-3"><Button look="quiet" onClick={() => openAddress(view.source.chat!)}>Open the conversation</Button></div>
+            <div className="-ml-4 lg:-ml-3"><Button look="quiet" onClick={() => openAddress(view.source.chat!)}>{view.source.chat.startsWith("/recordings/") ? "Open the recording" : "Open the conversation"}</Button></div>
           )}
           {view.source.passage && (
             <blockquote className="mt-3 whitespace-pre-wrap break-words border-l-2 border-border-strong pl-3 text-md text-text-secondary">

@@ -31,8 +31,11 @@ export const answeredBy = (turns: Turn[], first: number, ai: string, without: nu
   turns.some((t) => questionOf(t) === first && t.by.id === ai && t.id !== without && (t.state === "writing" || wasSaid(t)));
 
 const MAILBOX = "mbx-";
+/** What stands before a recording's id among the names of what an AI was told of. */
+export const RECORDED = "rec-";
+/** A recording goes by the same yes as the notes, so it is not said on its own. */
 const kinds = (ids: string[]): Told[] => [
-  ...(ids.some((id) => !id.startsWith(MAILBOX)) ? ["calendar" as const] : []), ...(ids.some((id) => id.startsWith(MAILBOX)) ? ["mail" as const] : []),
+  ...(ids.some((id) => !id.startsWith(MAILBOX) && !id.startsWith(RECORDED)) ? ["calendar" as const] : []), ...(ids.some((id) => id.startsWith(MAILBOX)) ? ["mail" as const] : []),
 ];
 
 /** What it was told of the owner's days and mail, itself or by way of an earlier turn. */

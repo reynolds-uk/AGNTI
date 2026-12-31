@@ -150,7 +150,7 @@ test("a file-backed record survives closing and reopening", () => {
   a.save({ kind: "decision", text: "Keep backups for 90 days.", origin: "said", sourceId: src });
   a.close();
   const b = new RecordStore({ path });
-  assert.equal(b.schemaVersion(), 18);
+  assert.equal(b.schemaVersion(), 19);
   assert.equal(b.search("backups")[0].item.source.title, "notes.md");
   b.close();
   rmSync(dir, { recursive: true, force: true });
@@ -162,7 +162,7 @@ test("the record stays inside the table budget", () => {
     "SELECT name FROM sqlite_schema WHERE type = 'table' AND name NOT LIKE 'records_fts_%' AND name NOT LIKE 'sqlite_%' ORDER BY name",
   ).all().map((r) => (r as { name: string }).name);
   assert.deepEqual(tables, [...TABLES].sort());
-  assert.ok(tables.length <= 16);
+  assert.ok(tables.length <= 17);
   rec.close();
 });
 

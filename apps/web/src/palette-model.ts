@@ -52,6 +52,8 @@ export type PaletteCommandId =
   | "search"
   | "account"
   | "compare"
+  | "record"
+  | "recordings"
   | "marked-wrong"
   | "system"
   | `system-${SystemDoorKey}`
@@ -70,6 +72,8 @@ export type PaletteAction =
   | { type: "search"; query: string }
   | { type: "account" }
   | { type: "compare" }
+  | { type: "record" }
+  | { type: "recordings" }
   | { type: "marked-wrong" }
   | { type: "system"; section?: SystemDoorKey }
   | { type: "setting"; name: string }
@@ -176,6 +180,20 @@ export const PALETTE_COMMANDS: readonly PaletteCommand[] = [
     detail: "Settings and theme",
     keywords: ["account", "open account", "settings", "setting", "theme", "light", "dark", "profile", "sign out", "face id", "passkey", "preferences"],
     action: { type: "account" },
+  },
+  {
+    id: "record",
+    label: "Record a meeting",
+    detail: "And find what was decided and promised",
+    keywords: ["record", "record a meeting", "recording", "dictate", "dictation", "transcribe", "transcript", "minutes", "microphone", "voice", "voice memo", "meeting notes", "speech to text"],
+    action: { type: "record" },
+  },
+  {
+    id: "recordings",
+    label: "Recordings",
+    detail: "What was said in your meetings",
+    keywords: ["recordings", "transcripts", "meetings", "what was said", "voice memos"],
+    action: { type: "recordings" },
   },
   {
     id: "compare",
@@ -457,6 +475,8 @@ function copyAction(action: PaletteAction): PaletteAction {
     case "search": return { type: "search", query: action.query };
     case "account": return { type: "account" };
     case "compare": return { type: "compare" };
+    case "record": return { type: "record" };
+    case "recordings": return { type: "recordings" };
     case "marked-wrong": return { type: "marked-wrong" };
     case "system": return action.section === undefined ? { type: "system" } : { type: "system", section: action.section };
     case "setting": return { type: "setting", name: action.name };

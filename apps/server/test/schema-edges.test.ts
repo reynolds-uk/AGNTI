@@ -793,7 +793,7 @@ test("the schema lists its tables once, inside the budget, and never repeats a m
   try {
     const store = openFresh(join(dir, "record.sqlite"));
     assert.equal(TABLES.length, new Set(TABLES).size);
-    assert.ok(TABLES.length <= 16);
+    assert.ok(TABLES.length <= 17);
     assert.equal(MIGRATIONS.length, new Set(MIGRATIONS).size);
     assert.ok(MIGRATIONS.length > 0);
     for (const sql of MIGRATIONS) {

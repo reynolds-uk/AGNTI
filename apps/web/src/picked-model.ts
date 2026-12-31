@@ -1,4 +1,4 @@
-// The one mail or event a question is asked from: the words that are put in Chat's box, who may be told of it, and what is said of
+// The one mail, event or recording a question is asked from: the words that are put in Chat's box, who may be told of it, and what is said of
 // that before anything is sent. AGNTI reads what stands in it; the app names it and no more. No React here.
 import type { ChatStatus } from "./chat-status.ts";
 import { isLocal } from "./chat-second-model.ts";
@@ -6,7 +6,7 @@ import { theDay } from "./dates.ts";
 import type { DayEvent } from "./calendar-model.ts";
 import { aboutWords, NO_SUBJECT } from "./mail-model.ts";
 
-export interface Picked { kind: "mail" | "event"; id: string }
+export interface Picked { kind: "mail" | "event" | "recording"; id: string }
 /** In the box: with the words AGNTI put there, so that they can make room for others while nobody changed them. */
 export interface PickedInBox extends Picked { words: string }
 /** With a question that was sent: also who was said to be told of it. */
@@ -20,7 +20,7 @@ const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object
 const text = (v: unknown): string => (typeof v === "string" ? v : "");
 const WHY = new Set<unknown>(["key", "notes", "loose", "closed", "private"]);
 
-export const readPicked = (v: unknown): Picked | null => (isObj(v) && (v.kind === "mail" || v.kind === "event") && /^[A-Za-z0-9_-]{1,64}$/.test(text(v.id)) ? { kind: v.kind, id: text(v.id) } : null);
+export const readPicked = (v: unknown): Picked | null => (isObj(v) && (v.kind === "mail" || v.kind === "event" || v.kind === "recording") && /^[A-Za-z0-9_-]{1,64}$/.test(text(v.id)) ? { kind: v.kind, id: text(v.id) } : null);
 export function readPickedInBox(v: unknown): PickedInBox | null {
   const p = readPicked(v);
   return p === null ? null : { ...p, words: text((v as Record<string, unknown>).words) };
@@ -75,10 +75,11 @@ export const CHECKING = "Checking who may be told of it";
 export const PICKED_NOT_WEB = "Web is off for this question.";
 
 /** Over an empty conversation, while such a question stands in the box. */
-export const PICKED_TITLES: Record<Picked["kind"], string> = { mail: DRAFT, event: PREPARE };
+export const PICKED_TITLES: Record<Picked["kind"], string> = { mail: DRAFT, event: PREPARE, recording: "Ask about it" };
 export const PICKED_ADD: Record<Picked["kind"], string> = {
   mail: "Add what you want to say, such as yes, but after ten. You get a draft to copy: AGNTI never sends anything.",
   event: "Add what you want to know, or press the arrow as it is.",
+  recording: "Ask anything about what was said, or press the arrow as it is.",
 };
 
 /** Who is told of it with the next question: the AI that answers in Chat, or one the owner named for this question. */
@@ -118,7 +119,7 @@ export function pickedWhy(picked: Picked, look: PickedLook): string | null {
 }
 export const takeAwayLabel = (picked: Picked): string => `Ask without the ${picked.kind}`;
 /** Over a question that was sent. */
-export const withPicked = (picked: Picked): string => (picked.kind === "mail" ? "With the words of the mail" : "With the words of the event");
+export const withPicked = (picked: Picked): string => `With the words of the ${picked.kind}`;
 
 /** Chat's status as it is for the AI that was named for this question alone. */
 export function statusOf(status: ChatStatus | null, id: string | undefined): ChatStatus | null {

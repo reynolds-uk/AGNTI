@@ -15,6 +15,7 @@ The first release.
 - **Standing jobs:** set one in plain words, once or on repeat, or have a good answer asked again regularly, and what it writes waits for you.
 - **Build software:** an AI from your plan, or a free program with a model of your own, makes the change on a copy, your own checks run on it, and you put it in or throw it away.
 - **Your calendar and your mail,** for reading only. From a mail to a draft of the answer, and from an event to what you need for it.
+- **Record a meeting:** AGNTI writes down what is said on your own computer, finds what was decided and who promised what, and keeps what you choose. A voice memo can be brought in as well.
 - **You decide who reads what,** one AI at a time, and one monthly limit covers every AI you pay by use.
 - **On your phone,** with Face ID, over your own private network.
 - **Notices from AGNTI itself:** one press on the phone. A notice only says that there is something to see.

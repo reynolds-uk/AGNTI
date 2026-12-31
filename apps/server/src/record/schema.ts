@@ -333,6 +333,31 @@ export const MIGRATIONS: readonly string[] = [
   `,
   // 18: one that is done once, at a time the owner sets. `every` is then 'day', and only the first of its times counts.
   `ALTER TABLE standing_jobs ADD COLUMN once INTEGER NOT NULL DEFAULT 0 CHECK (once IN (0, 1));`,
+  // 19: recordings of meetings, and of what the owner said: the words, and what came of it. The sound is a file beside the
+  // record while it is there, and is in no backup. What the owner keeps of one becomes items like any other.
+  `
+  CREATE TABLE recordings (
+    id           TEXT PRIMARY KEY CHECK (length(id) = 22),
+    title        TEXT NOT NULL CHECK (length(title) BETWEEN 1 AND 200),
+    project_id   INTEGER REFERENCES projects(id),
+    confidential INTEGER NOT NULL CHECK (confidential IN (0, 1)),
+    language     TEXT NOT NULL CHECK (length(language) BETWEEN 2 AND 8),
+    write_up     INTEGER NOT NULL CHECK (write_up IN (0, 1)),
+    begun_at     TEXT NOT NULL,
+    ended_at     TEXT,
+    finished     INTEGER NOT NULL DEFAULT 0 CHECK (finished IN (0, 1)),
+    seconds      REAL NOT NULL DEFAULT 0 CHECK (seconds >= 0),
+    heard_at     TEXT,
+    paragraphs   TEXT NOT NULL DEFAULT '[]' CHECK (length(paragraphs) BETWEEN 2 AND 8000000),
+    outcomes     TEXT NOT NULL DEFAULT '[]' CHECK (length(outcomes) BETWEEN 2 AND 400000),
+    ai           TEXT,
+    ai_name      TEXT,
+    wrote_at     TEXT,
+    seen_at      TEXT,
+    sound_until  TEXT,
+    problem      TEXT
+  ) STRICT;
+  `,
 ];
 
 /**
@@ -345,5 +370,5 @@ export const LOOKUPS = `
   CREATE INDEX IF NOT EXISTS chat_turns_by_project ON chat_turns (project_id, id);
 `;
 
-/** Tables this order adds, counted against the build plan's budget of sixteen. */
-export const TABLES = ["projects", "sources", "records", "records_fts", "jobs", "approvals", "passkeys", "feedback", "schedules", "job_steps", "settings", "chats", "chat_turns", "chat_files", "project_briefs", "standing_jobs"] as const;
+/** Tables this order adds, counted against the build plan's budget, which was raised to seventeen for recordings. */
+export const TABLES = ["projects", "sources", "records", "records_fts", "jobs", "approvals", "passkeys", "feedback", "schedules", "job_steps", "settings", "chats", "chat_turns", "chat_files", "project_briefs", "standing_jobs", "recordings"] as const;

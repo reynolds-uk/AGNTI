@@ -44,6 +44,13 @@ import { mailRoute } from "../mail/routes.ts";
 import { mailPicked, mailToldTo } from "../mail/told.ts";
 import { pickedRoute } from "../chat/picked.ts";
 import { dayOf } from "../chat/whole-picture.ts";
+import { LocalSpeech } from "../recordings/adapters/speech.ts";
+import type { SpeechPart } from "../recordings/adapters/speech.ts";
+import { Listener } from "../recordings/listener.ts";
+import { RecordingDesk, fullDay } from "../recordings/routes.ts";
+import { RECORDED } from "../chat/second.ts";
+import { RecordingStore } from "../recordings/store.ts";
+import { recordingPicked } from "../recordings/writer.ts";
 import type { MailNet } from "../mail/net.ts";
 import { chatRoute, questionLimit, wordsLimit } from "../chat/routes.ts";
 import { answerSource } from "../chat/keep.ts";
@@ -189,6 +196,8 @@ export interface ServerOptions {
   noticeNet?: Net;
   /** How a mail server is looked up and reached, for tests. Optional: unset is the real network. */
   mailNet?: MailNet;
+  /** What turns speech into words, for tests. */
+  speech?: SpeechPart;
   /** Where newer facts about the companies' plans are looked for once a day. Without it, nowhere. */
   factsFrom?: string;
   /** The companies' programs are asked how they stand as AGNTI starts, so that Your AIs opens at once. */
@@ -374,8 +383,10 @@ export function startServer(opts: ServerOptions): Promise<Running> {
   if (mail.damaged) console.error("the list of mailboxes cannot be read: mail/mailboxes.json in the data folder");
   const mailReader = new MailReader({ store: mail, net: opts.mailNet, now: () => new Date(now()) });
   chat.mail = (outside, at) => mailToldTo(mail, outside, at);
-  chat.picked = (p, by, at) => (p.kind === "mail" ? mailPicked(mail, p.id, by, at, dayOf) : eventPicked(calendars, p.id, by, at));
-  const keeper = new BriefKeeper({ use, proof, store, calendars: (outside, loose) => [...toldTo(calendars, outside, new Date(now()))?.ids ?? [], ...(loose ? null : mailToldTo(mail, outside, new Date(now())))?.ids ?? []], kept: () => keptFor(chat, store), chosen: () => (aiStore.damaged ? damagedAis : chooseAnswerer(aiStore, aiDeps.door, meter, chat.settings, chat.offReason)), fallback: () => localAnswerer(chat), now: () => new Date(now()), onPlan: (id) => costsNothingMore(aiDeps.door, id, aiStore) });
+  const recordings = new RecordingStore(store.db, dataDir, () => new Date(now()));
+  chat.recorded = (loose) => (loose ? [] : recordings.open().map((id) => `${RECORDED}${id}`));
+  chat.picked = (p, by, at) => (p.kind === "mail" ? mailPicked(mail, p.id, by, at, dayOf) : p.kind === "recording" ? recordingPicked((id) => recordings.get(id), p, by, (iso) => fullDay(new Date(iso))) : eventPicked(calendars, p.id, by, at));
+  const keeper = new BriefKeeper({ use, proof, store, calendars: (outside, loose) => [...toldTo(calendars, outside, new Date(now()))?.ids ?? [], ...(loose ? null : mailToldTo(mail, outside, new Date(now())))?.ids ?? [], ...chat.recorded!(loose)], kept: () => keptFor(chat, store), chosen: () => (aiStore.damaged ? damagedAis : chooseAnswerer(aiStore, aiDeps.door, meter, chat.settings, chat.offReason)), fallback: () => localAnswerer(chat), now: () => new Date(now()), onPlan: (id) => costsNothingMore(aiDeps.door, id, aiStore) });
   const damagedAis = { ok: false as const, id: "", name: "", reason: "The list of your AIs cannot be read. Look at Your AIs." };
   const namedAi = (id: string): ReturnType<typeof chooseAnswerer> => (aiStore.damaged ? damagedAis : chooseAnswerer(aiStore, aiDeps.door, meter, chat.settings, chat.offReason, id));
   /** The month: what the jobs spent and what the AIs that are paid by use cost, against the one figure. */
@@ -413,10 +424,20 @@ export function startServer(opts: ServerOptions): Promise<Running> {
     }
   };
   if (line.held !== null) keeper.hold(true);
+  const listener: Listener = new Listener({
+    store: recordings, speech: opts.speech ?? new LocalSpeech(dataDir), now: () => new Date(now()), heard: (id) => desk.heard(id), log: (words) => console.error(words),
+    // The project's name and the others', which are what is said most.
+    hints: (id) => { const of = recordings.get(id)?.projectId, all = store.listProjects(); return [...all.filter((p) => p.id === of), ...all.filter((p) => p.id !== of)].slice(0, 40).map((p) => p.name).join(", "); },
+  });
+  const desk: RecordingDesk = new RecordingDesk({
+    store, recordings, speech: listener.speech, listener, now: () => new Date(now()), dataDir, held: () => line.held !== null, log: (words) => console.error(words),
+    chosen: () => (aiStore.damaged ? damagedAis : chooseAnswerer(aiStore, aiDeps.door, meter, chat.settings, chat.offReason)), fallback: () => namedAi(LOCAL_ID), counted: (by) => use.counted(by, "you"),
+    tell: (went, id) => notify(went === "ready" ? "job-finished" : "job-failed", `/recordings/${id}`),
+  });
   const buildingDeps: BuildingDeps = { store, builds, runner: builder, host: codeHost, ais: aiStore, door: aiDeps.door, line, now };
   const standingDeps: StandingRouteDeps = { store, jobs: standingJobs, runner: standing, ais: aiStore, named: namedAi, chat };
   const workDeps: WorkDeps = {
-    line, store, chat, now: () => new Date(now()), builds, builder, standingJobs, standing, compares, keeper, jobs, schedules, linked: () => linkDispatch !== null,
+    line, store, chat, now: () => new Date(now()), builds, builder, standingJobs, standing, compares, keeper, jobs, schedules, recordings: desk, linked: () => linkDispatch !== null,
     building: (path, body) => buildingRoute(buildingDeps, "POST", path, async () => body), standingDo: (path) => standingRoute(standingDeps, "POST", path, async () => ({})),
   };
   // Read the model rules once at start. A missing or bad file leaves rules off.
@@ -507,6 +528,7 @@ export function startServer(opts: ServerOptions): Promise<Running> {
   let calendarTimer: ReturnType<typeof setInterval> | undefined;
   let factsTimer: ReturnType<typeof setInterval> | undefined;
   let mailTimer: ReturnType<typeof setInterval> | undefined;
+  let recordingTimer: ReturnType<typeof setInterval> | undefined;
   // T81-01: the day the morning brief's notice was last dealt with; set when the server starts.
   let briefNoticeDay: string | null = null;
   // T70-01: the status file of the first factory, whichever setting names it; null when there is none.
@@ -716,6 +738,16 @@ export function startServer(opts: ServerOptions): Promise<Running> {
       }
       ok(v as Record<string, unknown>);
     });
+    req.on("error", fail);
+  });
+
+  /** Sound, as bytes and as nothing else. A page of another site cannot send this kind without being asked first, and is refused. */
+  const readSound = (req: IncomingMessage, maxBytes: number): Promise<Uint8Array> => new Promise((ok, fail) => {
+    const right = /^application\/octet-stream$/i.test(String(req.headers["content-type"] ?? "").trim());
+    let size = 0;
+    const chunks: Buffer[] = [];
+    req.on("data", (c: Buffer) => { size += c.length; if (right && size <= maxBytes) chunks.push(c); });
+    req.on("end", () => (!right ? fail(new Unreadable("send sound")) : size > maxBytes ? fail(new Unreadable("too large")) : ok(Buffer.concat(chunks))));
     req.on("error", fail);
   });
 
@@ -1189,6 +1221,18 @@ export function startServer(opts: ServerOptions): Promise<Running> {
       const answer = await buildingRoute(buildingDeps, method, path, async (keys) => {
         const body = await readJson(req);
         return onlyKeys(body, keys) ?? body;
+      });
+      return answer === null ? send(res, 404, { error: "not found" }) : send(res, answer.status, answer.body);
+    }
+
+    if (path === "/api/recordings" || path.startsWith("/api/recordings/")) {
+      const answer = await desk.route(method, path, url.searchParams, async (keys) => {
+        const body = await readJson(req);
+        return onlyKeys(body, keys) ?? body;
+      }, async (most) => {
+        const sound = await readSound(req, most);
+        if (signedInAtFirst.has(req) && !sessionOf(req)) throw new SignedOut();
+        return sound;
       });
       return answer === null ? send(res, 404, { error: "not found" }) : send(res, answer.status, answer.body);
     }
@@ -2014,6 +2058,11 @@ export function startServer(opts: ServerOptions): Promise<Running> {
         factsTimer = setInterval(look, 60 * 60_000);
         factsTimer.unref();
       }
+      const tidyRecordings = safely("The recordings could not be looked at", () => { listener.silent(); listener.wake(); desk.next(); recordings.tidy(); });
+      tidyRecordings();
+      safely("The recordings could not be looked at", () => desk.resume())();
+      recordingTimer = setInterval(tidyRecordings, opts.scheduleEveryMs ?? 60_000);
+      recordingTimer.unref();
       mailReader.tick();
       mailTimer = setInterval(safely("The mailboxes could not be looked at", () => mailReader.tick()), opts.scheduleEveryMs ?? 60_000);
       mailTimer.unref();
@@ -2033,6 +2082,7 @@ export function startServer(opts: ServerOptions): Promise<Running> {
             proof.stop();
             calendarReader.stop();
             mailReader.stop();
+            desk.stop();
             phones.stop();
             chat.running?.cut();
             chat.standing?.cut();
@@ -2063,6 +2113,7 @@ export function startServer(opts: ServerOptions): Promise<Running> {
           clearInterval(calendarTimer);
           clearInterval(factsTimer);
           clearInterval(mailTimer);
+          clearInterval(recordingTimer);
           keeper.stop();
           if (briefTimer !== undefined) {
             clearInterval(briefTimer);
@@ -2073,7 +2124,7 @@ export function startServer(opts: ServerOptions): Promise<Running> {
             server.close(() => { store.close(); done(); });
             server.closeAllConnections();
           };
-          void Promise.all([linkInFlight, keeper.settled(), standing.settled(), builder.settled(), compares.settled(), proof.settled(), calendarReader.settled(), mailReader.settled(), downloads.stop(), phones.settled()]).then(finish, finish);
+          void Promise.all([linkInFlight, listener.close(), desk.settled(), keeper.settled(), standing.settled(), builder.settled(), compares.settled(), proof.settled(), calendarReader.settled(), mailReader.settled(), downloads.stop(), phones.settled()]).then(finish, finish);
         }),
       });
     });

@@ -375,9 +375,9 @@ test("the tabs' counts are read again after every change the server accepts, whi
   const hooks = readFileSync(new URL("frame-hooks.ts", src), "utf8");
   assert.match(hooks, /window\.addEventListener\(RECORD_CHANGED, onChange\)/);
   assert.match(hooks, /window\.removeEventListener\(RECORD_CHANGED, onChange\)/);
-  // These send something that changes neither count: a question, a mark on an answer, a setting, a schedule, a factory task.
+  // These send something that changes neither count: a question, a mark on an answer, a setting, a schedule, a factory task, sound.
   const noCount = new Set(["chat-stream.ts", "factory-api.ts", "feedback-api.ts", "notice-test.tsx", "profiles-api.ts",
-    "rules-api.ts", "schedules-api.ts", "system-api.ts"]);
+    "recordings-api.ts", "rules-api.ts", "schedules-api.ts", "system-api.ts"]);
   const senders = readdirSync(src, { recursive: true }).map(String)
     .filter((name) => /\.tsx?$/.test(name) && !name.startsWith("gallery") && !noCount.has(name))
     .filter((name) => {

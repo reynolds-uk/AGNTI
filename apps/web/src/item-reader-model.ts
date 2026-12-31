@@ -1,5 +1,5 @@
 // One item of the record read whole, and the states of its reader. No React here.
-import { isAnswerPlace } from "../../../packages/shared/src/answer-place.ts";
+import { isAnswerPlace, isRecordingPlace } from "../../../packages/shared/src/answer-place.ts";
 import { dayMonth, recentDay, when } from "./dates.ts";
 import { kindWords } from "./search-model.ts";
 import type { Kind } from "./api.ts";
@@ -274,8 +274,8 @@ function sourceView(item: ItemData, topSource: unknown, now: Date): ItemSourceVi
   const kindWordsForSource = SOURCE_KIND_WORDS[kind] ?? "Source";
   const locatorRaw = raw.locator;
   const written = typeof locatorRaw === "string" && locatorRaw.trim() !== "" ? locatorRaw.trim() : null;
-  // An answer that was kept says where it stood with the conversation's address, which is for pressing and not for reading.
-  const chat = isAnswerPlace(written) ? written : null;
+  // What was kept from an answer or a recording says where it stood with an address of AGNTI's own, which is for pressing and not for reading.
+  const chat = isAnswerPlace(written) || isRecordingPlace(written) ? written : null;
   // "app" is how the record says that it was typed here, which the title says already.
   const locator = chat === null && written !== "app" ? written : null;
   const passageRaw = item.passage;

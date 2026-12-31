@@ -3,7 +3,7 @@
 // Design: what is going on stands first; what stands by is beside it on a wide screen, and under it on a narrow one.
 // Design: there is one way to begin anything, New, and one way to rest all of it, Pause everything.
 import { useEffect, useRef, useState } from "react";
-import { CirclePlay, CloudOff, Code, Columns3, FolderGit2, Hammer, MessageSquare, Monitor, Pause, PiggyBank, Plus, Repeat, CalendarClock } from "lucide-react";
+import { CirclePlay, CloudOff, Code, Columns3, FolderGit2, Hammer, MessageSquare, Mic, Monitor, Pause, PiggyBank, Plus, Repeat, CalendarClock } from "lucide-react";
 import { api } from "../api.ts";
 import { openAddress } from "../address.ts";
 import { Button, Empty, ErrorState, Page, SectionHeader, SkeletonRows, cx, useOnline } from "../ui.tsx";
@@ -16,6 +16,8 @@ import type { StandingForm } from "../standing-model.ts";
 import { CodeSheet, NewChangeSheet, failWords } from "../building.tsx";
 import { BUILDING_CODE, BUILDING_NEW } from "../building-model.ts";
 import type { BuildingView } from "../building-model.ts";
+import { askToRecord } from "../record-start.ts";
+import { RECORDINGS_PATH, RECORDINGS_TITLE, RECORD_MEETING } from "../recordings-model.ts";
 import { COMPARE_PATH } from "../compare-model.ts";
 import { MoreMenu } from "../more-menu.tsx";
 import { WorkRows, useWorkDoing } from "../work-rows.tsx";
@@ -306,10 +308,12 @@ export function Work({ focus = null, now = new Date(), onAsk }: { focus?: WorkFo
     { label: "Ask for something now", line: "It is answered in Chat, and goes on when you leave", icon: MessageSquare, onPress: () => (onAsk ?? (() => openAddress("/chat")))() },
     { label: "Something for later", line: "Once or on repeat, at the time you set", icon: CalendarClock, onPress: () => beginStanding({}) },
     { label: "A change to your code", line: "Made on a copy, checked, and put in by you", icon: Hammer, onPress: beginChange },
+    { label: RECORD_MEETING, line: "What was said, decided and promised", icon: Mic, onPress: () => askToRecord() },
     { label: "Compare AIs", line: "The same work for several, and you choose", icon: Columns3, onPress: () => openAddress(COMPARE_PATH) },
     ...(other ? [{ label: "A job on another computer", line: "Research from files or the web", icon: Monitor, onPress: openNewJob }] : []),
   ];
   const more = [
+    { label: RECORDINGS_TITLE, icon: Mic, onPress: () => openAddress(RECORDINGS_PATH) },
     { label: "Your code and its key", icon: FolderGit2, onPress: () => withBuilding(() => { setPanel("code"); frontPanel(BUILDING_CODE); }) },
     ...(spend === null ? [] : [{ label: "Spending and the limit", icon: PiggyBank, onPress: () => setSpendOpen(true) }]),
     ...(other ? [{ label: "Schedules on another computer", icon: CalendarClock, onPress: () => { setPanel("schedules"); frontPanel("Schedules"); } }] : []),

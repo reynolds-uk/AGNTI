@@ -3,9 +3,9 @@
 import { join } from "node:path";
 import { readPrivate, writePrivate } from "../ais/store.ts";
 
-export type WorkKind = "change" | "standing" | "compare" | "job" | "schedule" | "chat" | "notes";
+export type WorkKind = "change" | "standing" | "compare" | "job" | "schedule" | "chat" | "notes" | "recording";
 export type WorkKey = `${WorkKind}:${string}`;
-const KEY = /^(?:change|standing|compare|job|schedule|chat|notes):[A-Za-z0-9_-]{1,80}$/;
+const KEY = /^(?:change|standing|compare|job|schedule|chat|notes|recording):[A-Za-z0-9_-]{1,80}$/;
 export const isKey = (v: unknown): v is WorkKey => typeof v === "string" && KEY.test(v);
 const MOST_AWAY = 300;
 const MOST_WAITING = 100;

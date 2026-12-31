@@ -11,6 +11,7 @@ import type { ChatProject } from "./chat-store.ts";
 import { timeWords } from "./dates.ts";
 import { MailText } from "./mail-text.tsx";
 import { Sheet } from "./overlays.tsx";
+import { askToRecord } from "./record-start.ts";
 import { PREPARE, prepareWords } from "./picked-model.ts";
 import { askFrom } from "./picked-start.ts";
 import { Button, SkeletonRows, useOnline, useShowSkeleton } from "./ui.tsx";
@@ -41,7 +42,10 @@ export function EventSheet({ open, now, onClose }: { open: OpenEvent | null; now
   const why = !online ? "You are offline" : wrong !== null ? "The event could not be read" : "Reading the event";
   return (
     <Sheet open title={event.title} onClose={onClose} footer={over ? undefined : (
+      <>
       <Button wide disabled={!online || more === null} why={why} onClick={() => askFrom({ kind: "event", id: event.id }, prepareWords(event, date, today), project ?? more?.project ?? null)}>{PREPARE}</Button>
+      <Button wide look="secondary" disabled={!online} why="You are offline" onClick={() => { onClose(); askToRecord({ title: event.title, project: project ?? more?.project ?? undefined }); }}>Record it</Button>
+      </>
     )}>
       <div className="flex flex-col gap-5">
         <dl className="flex flex-col gap-3">

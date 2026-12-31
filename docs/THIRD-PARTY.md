@@ -47,6 +47,7 @@ You install these yourself, from their own pages, and each has its own licence a
 | Antigravity | https://antigravity.google/docs | Answers on a Google AI plan |
 | OpenCode | https://github.com/anomalyco/opencode | Answers and changes code on an OpenCode Go plan |
 | Ollama | https://ollama.com | Runs a model on your own computer. Any other model server with the same kind of address works too |
+| TinyASR, commit `c2e03f26442ab2e4b9e14c3919a85eede2f86d84` | https://github.com/dkaraush/tinyasr | Turns speech into words. AGNTI fetches it when you first record, and uses each file only when its sha256 is the one named in `apps/server/src/recordings/adapters/speech.ts`. Apache-2.0, its models too; they were trained mostly on [YODAS v3](https://huggingface.co/datasets/espnet/yodas3), CC BY 3.0. It has Silero VAD (MIT) in it |
 | Tailscale | https://tailscale.com | Carries your phone's connection, when you run `setup phone` |
 
 Jobs on a second computer are not switched on. They would also use:

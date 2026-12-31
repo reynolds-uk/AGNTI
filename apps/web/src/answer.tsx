@@ -13,7 +13,7 @@ import { LookingLine, WebPages } from "./chat-web.tsx";
 import { LOOKING_LINE } from "./chat-web-model.ts";
 import { WrongButton } from "./feedback-button.tsx";
 import { openItem } from "./item-reader.tsx";
-import { isAnswerPlace } from "../../../packages/shared/src/answer-place.ts";
+import { isAnswerPlace, isRecordingPlace } from "../../../packages/shared/src/answer-place.ts";
 
 export { AnswerText };
 
@@ -35,7 +35,7 @@ function sourceInfo(s: AnswerSource): SourceInfo {
     : "said";
   return {
     title: s.source.title,
-    locator: isAnswerPlace(s.source.locator) ? null : s.source.locator,
+    locator: isAnswerPlace(s.source.locator) || isRecordingPlace(s.source.locator) ? null : s.source.locator,
     kind,
     origin: s.origin,
     at: new Date(s.at),

@@ -9,7 +9,7 @@
 // Design: a project's page opens the sheet with its project chosen; a draft being written keeps its own project.
 import { useEffect, useId, useLayoutEffect, useState } from "react";
 import type { KeyboardEvent as ReactKeyboardEvent } from "react";
-import { CloudOff } from "lucide-react";
+import { CloudOff, Mic } from "lucide-react";
 import { api } from "./api.ts";
 import { signedOut } from "./signed-out.ts";
 import { Sheet } from "./overlays.tsx";
@@ -69,6 +69,8 @@ import {
 } from "./capture-model.ts";
 import type { CaptureAnswer, CaptureBody, CaptureDraft, CaptureKind, CaptureProject, CaptureSaved } from "./capture-model.ts";
 import { ADDABLE_KINDS } from "./kinds.ts";
+import { askToRecord } from "./record-start.ts";
+import { RECORD_LINE, RECORD_MEETING } from "./recordings-model.ts";
 import { recordChanged } from "./record-changed.ts";
 import { SAVE_ID_HEADER, saveIds } from "./save-id.ts";
 import { heldWords, holdWords } from "./typed-words.ts";
@@ -435,6 +437,13 @@ export function CaptureSheet({ open, onClose, initialDraft, project = null, answ
             )}
           </div>
         </form>
+        {keepOnDevice && online && (
+          <div className="border-t border-border pt-2">
+            <ListGroup label="Another way">
+              <ListRow title={RECORD_MEETING} line={RECORD_LINE} leading={<Mic aria-hidden className="size-5" strokeWidth={1.75} />} onClick={() => askToRecord({ project: draft.projectId === null ? undefined : { id: draft.projectId, name: draft.projectName } })} />
+            </ListGroup>
+          </div>
+        )}
       </div>
     </Sheet>
   );

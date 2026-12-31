@@ -17,12 +17,14 @@ Open the file, and it becomes a folder. On an iPhone, tap it in the **Files** ap
 
 - a folder for each project, with one Markdown file for each note, decision, fact and promise, earlier versions too. A note you took back is there as well, marked as undone. A notes app such as Obsidian opens the folder as it is;
 - `conversations.md`, with your conversations to read, and a folder with the pictures you added;
-- `record.json` and `conversations.json`, with every field and the words of the files you added, for another program;
+- `recordings.md`, with the words of your [recordings](recordings.md) and what came of each;
+- `record.json` and `conversations.json` and `recordings.json`, with every field and the words of the files you added, for another program;
 - `settings.json`, with the settings you changed. No key is in it.
 
 ## What is not in it
 
 - the keys to your AIs and to GitHub;
+- the sound of your recordings;
 - your calendars and your mail, because AGNTI only reads them. A conversation about a mail or an event can still quote it;
 - your standing jobs, what an AI wrote about where each project stands, and changes to your software.
 

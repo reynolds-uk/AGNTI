@@ -38,6 +38,7 @@ New here? Read [Install](install.md), then [Your first day](first-day.md).
 - [Projects](projects.md)
 - [Notes, decisions and promises](notes.md)
 - [Bring in what you have](bring-in.md)
+- [Record a meeting](recordings.md)
 - [Work](work.md)
 - [Standing jobs](standing-jobs.md)
 - [Build software](building.md)

@@ -72,6 +72,8 @@ import {
   MailPage,
   Palette,
   PasskeySetupSheet,
+  RecordSheet,
+  RecordingsPage,
   ShellLoading,
   StartPage,
   System,
@@ -85,6 +87,11 @@ import { START_PATH, startSeen } from "./start-model.ts";
 import { getFirstDay } from "./first-day-api.ts";
 import { firstDayUntouched } from "./first-day-model.ts";
 import { readBuildLink } from "./building-model.ts";
+import { readRecordingLink } from "./recordings-model.ts";
+import { onAskToRecord } from "./record-start.ts";
+import type { RecordFor } from "./record-start.ts";
+import { recorderNow, stopRecorder } from "./recorder.ts";
+import { RecorderStrip } from "./recorder-parts.tsx";
 import { COMPARE_PATH, readCompareLink } from "./compare-model.ts";
 import { parseWorkFocus, workJobAddress } from "./work-focus-model.ts";
 import type { WorkFocus } from "./work-focus-model.ts";
@@ -195,6 +202,9 @@ function MainApp({ path, installHint, searchFirst }: { path: string; installHint
   const [chatFocus, setChatFocus] = useState(false);
   const [buildOpen, setBuildOpen] = useState<string | null>(() => readBuildLink(window.location.pathname));
   const [compareOpen, setCompareOpen] = useState<string | null>(() => readCompareLink(window.location.pathname));
+  /** The recording that is open, null for the list of them, undefined for another page. */
+  const [recordingOpen, setRecordingOpen] = useState(() => readRecordingLink(window.location.pathname));
+  const [recordFor, setRecordFor] = useState<RecordFor | null>(null);
   const [calendarOpen, setCalendarOpen] = useState(() => isCalendarLink(window.location.pathname));
   const [mailOpen, setMailOpen] = useState(() => isMailLink(window.location.pathname));
   const [chatOpen, setChatOpen] = useState<string | null>(() => readChatLink(window.location.pathname));
@@ -239,6 +249,7 @@ function MainApp({ path, installHint, searchFirst }: { path: string; installHint
     setCaptureOpen(true);
     frontPanel(CAPTURE_TITLE);
   };
+  useEffect(() => onAskToRecord((from) => { closeCapture(); setRecordFor(from); frontPanel("Record a meeting"); }), []);
   // A pressed notice opens its page here, over whatever stood open.
   useEffect(() => onNoticePressed((to) => {
     setAccount(false);
@@ -385,6 +396,7 @@ function MainApp({ path, installHint, searchFirst }: { path: string; installHint
       setChatOpen(readChatLink(window.location.pathname));
       setBuildOpen(readBuildLink(window.location.pathname));
       setCompareOpen(readCompareLink(window.location.pathname));
+      setRecordingOpen(readRecordingLink(window.location.pathname));
       setCalendarOpen(isCalendarLink(window.location.pathname));
       setMailOpen(isMailLink(window.location.pathname));
       setShare(nextShare);
@@ -478,6 +490,7 @@ function MainApp({ path, installHint, searchFirst }: { path: string; installHint
     setWorkFocus(null);
     setBuildOpen(null);
     setCompareOpen(null);
+    setRecordingOpen(undefined);
     setCalendarOpen(false);
     setMailOpen(false);
     setSystemOpen(false);
@@ -588,6 +601,8 @@ function MainApp({ path, installHint, searchFirst }: { path: string; installHint
     if (action.type === "new-job") { setNewJob(true); frontPanel("New job"); return; }
     if (action.type === "account") { openAccountControl(); return; }
     if (action.type === "compare") { openAddress(COMPARE_PATH); return; }
+    if (action.type === "record") { setRecordFor({}); frontPanel("Record a meeting"); return; }
+    if (action.type === "recordings") { openAddress("/recordings"); return; }
     if (action.type === "marked-wrong") { setAccountRow("marked-wrong"); return; }
     if (action.type === "system") { openSystem(action.section); return; }
     if (action.type === "setting") { openSystem("settings", action.name); return; }
@@ -642,7 +657,7 @@ function MainApp({ path, installHint, searchFirst }: { path: string; installHint
     return () => window.removeEventListener("keydown", key);
   }, [desk]);
   const pickTheme = (c: ThemeChoice) => { applyChoice(c); setTheme(c); };
-  const signOut = async () => { await api.signOut().catch(() => undefined); setAccount(false); setSignedIn(false); };
+  const signOut = async () => { if (recorderNow().phase !== "idle") await stopRecorder(); await api.signOut().catch(() => undefined); setAccount(false); setSignedIn(false); };
   const openItem = (id: number) => {
     const current = `${window.location.pathname}${window.location.search}`;
     const next = itemAddress(window.location.pathname, window.location.search, id);
@@ -783,9 +798,9 @@ function MainApp({ path, installHint, searchFirst }: { path: string; installHint
 
       <div className="min-w-0 flex-1">
         {/* B9: the top bar. */}
-        <header className={cx("sticky top-0 z-10 flex items-center gap-2 pt-[env(safe-area-inset-top)] transition-[border-color] duration-fast",
-          "border-b bg-canvas pl-gutter pr-3 lg:pr-gutter",
+        <header className={cx("sticky top-0 z-10 pt-[env(safe-area-inset-top)] transition-[border-color] duration-fast border-b bg-canvas",
           scrolled ? "border-border" : "border-transparent")}>
+          <div className="flex items-center gap-2 pl-gutter pr-3 lg:pr-gutter">
           <div className="flex h-top-bar min-w-0 flex-1 items-center gap-2">
             <span className={cx("text-lg truncate transition-opacity duration-fast",
               scrolledTitle ? "opacity-100" : "opacity-0")}>{unknown ? NOT_FOUND_TITLE : frame.title}</span>
@@ -813,6 +828,8 @@ function MainApp({ path, installHint, searchFirst }: { path: string; installHint
               </button>
             </>
           )}
+          </div>
+          <RecorderStrip here={recordingOpen ?? null} />
         </header>
         <ConnectionLine connection={frame.connection} />
 
@@ -853,7 +870,7 @@ function MainApp({ path, installHint, searchFirst }: { path: string; installHint
                   <ScreenGuard onToday={goToday}><Projects adding={adding} onAdding={setAdding} onOpenProject={openProject} onStart={openStart} refreshKey={projectRefresh}
                     onAskAll={() => askAnew()} /></ScreenGuard>
                 ))}
-                {frame.content.tab === "work" && <ScreenGuard onToday={goToday}>{buildOpen !== null ? <ChangePage id={buildOpen} /> : compareOpen !== null ? <ComparePage id={compareOpen} /> : <Work key={workVersion} focus={workFocus} onAsk={() => askAnew()} />}</ScreenGuard>}
+                {frame.content.tab === "work" && <ScreenGuard onToday={goToday}>{buildOpen !== null ? <ChangePage id={buildOpen} /> : compareOpen !== null ? <ComparePage id={compareOpen} /> : recordingOpen !== undefined ? <RecordingsPage id={recordingOpen} /> : <Work key={workVersion} focus={workFocus} onAsk={() => askAnew()} />}</ScreenGuard>}
               </>
             )}
           </div>
@@ -924,6 +941,9 @@ function MainApp({ path, installHint, searchFirst }: { path: string; installHint
           </ScreenGuard>
           <ScreenGuard onToday={goToday}>
             <CaptureSheet open={keeping !== null} answer={keeping} onClose={() => setKeeping(null)} onSaved={noteSaved} />
+          </ScreenGuard>
+          <ScreenGuard onToday={goToday}>
+            <RecordSheet open={recordFor !== null} from={recordFor} onClose={() => setRecordFor(null)} />
           </ScreenGuard>
           <ScreenGuard onToday={goToday}>
             <BringInSheet open={bringIn !== null} projectId={bringIn?.projectId ?? null} onClose={() => setBringIn(null)}

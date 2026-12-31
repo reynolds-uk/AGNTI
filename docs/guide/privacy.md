@@ -7,6 +7,7 @@
 | Notes marked confidential | No | No | No |
 | [Your calendar](calendar.md), a week of it | Yes | Only a calendar you switched on for that | No |
 | [Your mail](mail.md): who waits, and a few mails you ask about | Yes | Only a mailbox you switched on for that | No |
+| [A recording](recordings.md): the words, never the sound | Yes | The one you have it read | No |
 | What it said before in the conversation | Yes | Yes | Yes, unless it rests on notes |
 | What another AI said before | Yes | No | No |
 

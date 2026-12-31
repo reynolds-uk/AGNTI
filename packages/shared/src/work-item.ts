@@ -4,7 +4,7 @@
 /** For the owner to look at or answer; being done; waiting its turn; resting; coming back at its time; over. */
 export type WorkState = "you" | "working" | "next" | "paused" | "repeat" | "done" | "failed" | "stopped";
 export type WorkDo = "stop" | "pause" | "go" | "more" | "now" | "again" | "away" | "end" | "change";
-export type WorkKind = "change" | "standing" | "compare" | "job" | "schedule" | "chat" | "notes";
+export type WorkKind = "change" | "standing" | "compare" | "job" | "schedule" | "chat" | "notes" | "recording";
 export interface WorkItem {
   key: string; kind: WorkKind; title: string; project: { id: number; name: string } | null; state: WorkState;
   /** One line: what is happening, or what it waits for. */
@@ -24,7 +24,7 @@ export interface WorkItem {
 export interface WorkView { held: string | null; items: WorkItem[] }
 const STATES = new Set<string>(["you", "working", "next", "paused", "repeat", "done", "failed", "stopped"]);
 const DOES = new Set<string>(["stop", "pause", "go", "more", "now", "again", "away", "end", "change"]);
-const KINDS = new Set<string>(["change", "standing", "compare", "job", "schedule", "chat", "notes"]);
+const KINDS = new Set<string>(["change", "standing", "compare", "job", "schedule", "chat", "notes", "recording"]);
 export const isDo = (v: unknown): v is WorkDo => typeof v === "string" && DOES.has(v);
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
