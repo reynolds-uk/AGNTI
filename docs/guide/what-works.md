@@ -42,7 +42,8 @@
 | [Comparing AIs](proof.md#compare) without seeing their names | Being proved. Used with ChatGPT and a model on the computer itself |
 | [Work](work.md) in one list: a line, pausing, going on, saying more, and pausing all | Being proved. Tested with stand-ins |
 | [Building software](building.md), on a Mac | Being proved. Two real AIs built this way in a test outside the app. No real project has been changed with it yet |
-| [Asking about your code](chat.md#ask-about-your-code) in Chat, on a Mac | Being proved. Tested with a stand-in for the AI |
+| [Asking about your code](chat.md#ask-about-your-code) in Chat, on a Mac | Being proved. Claude's real program looked in a project as asked and stayed inside it, with a stand-in for its company |
+| Several answers at once, and [a big job that goes on by itself](building.md#a-big-job) | Being proved. Tested with stand-ins |
 | `setup` on a Mac | Being proved. It has run on one real Mac, which had git and Node already |
 
 ## What comes next

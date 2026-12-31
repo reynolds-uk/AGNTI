@@ -23,6 +23,17 @@ For the first one, choose a small change to words or a colour, in a project that
 
 Changes to different projects are made side by side: up to three on a computer with 16 GB of memory, and two with 8 GB. Each project has one at a time, so a second change to the same one waits its turn. While one is being made you can pause it, say more or stop it, and put the ones that wait in another order. [Work](work.md) says how.
 
+## A big job
+
+The AI gets 20 minutes for one go at a change, and as much use as 100 questions. When that is over, or the plan's limit is reached, the change waits for you. For something bigger, tick **Keep going by itself** in the sheet:
+
+- **It goes on from where it was cut off:** at once after it ran out of time, and after a limit when the plan has room again. What you keep of the plan [for yourself](proof.md#use) stays yours. The page says when it goes on.
+- **It stops for you** after nine goes, after about as much use as 300 questions, when a try got no further than the one before, or when the plan opens later than a day from now.
+- **Carry on now** and **Leave it paused** are on its page. **Pause all** holds it as well.
+- You are told once, when it is ready or needs you.
+
+Your checks still run at the end, and nothing goes in without your yes. A job that you can cut into two changes is easier to look through than one big one.
+
 ## Ask before you change
 
 In Chat, press **Code** and [ask about the project](chat.md#ask-about-your-code) first: how something works, or what a change would touch. **Build this** stands under the answer.
@@ -85,7 +96,7 @@ Where no check can run, the page says that nothing has tried the change out. A s
 | The key may read but not change | On GitHub, open the key and set **Contents** to **Read and write** |
 | The project has another name | Press **Your code and its key** on Work, pick the project and change its address |
 | It failed, or you stopped it | Press **Do it again**, or **Ask in other words** |
-| It is paused, and you did not pause it | Its AI reached a limit, or AGNTI was restarted. Press **Carry on** |
+| It is paused, and you did not pause it | Its AI reached a limit or ran out of time, or AGNTI was restarted. Press **Carry on**. For next time, there is [**Keep going by itself**](#a-big-job) |
 
 ## What keeps it safe
 

@@ -1,11 +1,13 @@
 // Changes to a project's code: what the server says of them, and the words on the screens. Pure functions.
 import { stepWords } from "../../../packages/shared/src/change-words.ts";
+import { LONG_MOST } from "../../../packages/shared/src/ai-use.ts";
+import { whenWords } from "./dates.ts";
 import type { DiffFile, ParsedDiff } from "./change-review-model.ts";
 
 export type ChangeState = "waiting" | "working" | "paused" | "ready" | "nothing" | "failed" | "stopped" | "in" | "branch" | "thrown-away";
 export interface ChangeRow {
   id: string; title: string; project: { id: number; name: string } | null; repo: string; state: ChangeState; step: string; round: number; did: number; /** How long it has been at it. */ seconds: number; aiName: string;
-  startedAt: string; endedAt: string | null; problem: string | null; sound: boolean | null; files: number; seen: boolean; /** It is coming to rest. */ resting: boolean;
+  startedAt: string; endedAt: string | null; problem: string | null; sound: boolean | null; files: number; seen: boolean; /** It is coming to rest. */ resting: boolean; /** It goes on by itself after a limit. */ long: boolean; /** When it does. */ onAt: string | null;
 }
 export interface ChangeCheck { name: string; passed: boolean; before: boolean | null; timedOut: boolean; output: string }
 export interface WholeChange extends ChangeRow {
@@ -35,7 +37,7 @@ function row(v: unknown): ChangeRow | null {
   if (id === null || title === null || !STATES.includes(String(v.state))) return null;
   return {
     id, title, project: named(v.project), repo: text(v.repo) ?? "", state: v.state as ChangeState, step: text(v.step) ?? "", round: whole(v.round), did: whole(v.did), seconds: whole(v.seconds), aiName: text(v.aiName) ?? "The AI",
-    startedAt: text(v.startedAt) ?? "", endedAt: text(v.endedAt), problem: text(v.problem), sound: typeof v.sound === "boolean" ? v.sound : null, files: whole(v.files), seen: v.seen === true, resting: v.resting === true,
+    startedAt: text(v.startedAt) ?? "", endedAt: text(v.endedAt), problem: text(v.problem), sound: typeof v.sound === "boolean" ? v.sound : null, files: whole(v.files), seen: v.seen === true, resting: v.resting === true, long: v.long === true, onAt: text(v.onAt),
   };
 }
 
@@ -108,7 +110,8 @@ export function rowWords(c: ChangeRow): { words: string; bad: boolean } {
   switch (c.state) {
     case "working": return { words: `${stepWords(c)}.`, bad: false };
     case "waiting": return { words: "Waits its turn.", bad: false };
-    case "paused": return { words: c.problem === null ? "Paused." : c.problem.split("\n")[0]!, bad: c.problem !== null };
+    case "paused": if (c.onAt !== null) return { words: `Goes on by itself ${whenWords(c.onAt, new Date())}.`, bad: false };
+      return { words: c.problem === null ? "Paused." : c.problem.split("\n")[0]!, bad: c.problem !== null };
     case "ready": return c.sound === false ? { words: "Look at this one with care: something is not right yet.", bad: true } : { words: "Ready for you to look at.", bad: false };
     case "nothing": return { words: "Nothing needed changing.", bad: false };
     case "failed": return { words: (c.problem ?? "It did not work.").split("\n")[0]!, bad: true };
@@ -164,6 +167,10 @@ export function builderFor(view: Pick<BuildingView, "ais" | "chat">, picked: str
   return can.find((a) => a.id === picked) ?? can.find((a) => a.id === view.chat) ?? can[0] ?? null;
 }
 
+/** For a job that is more than one try can do. */
+export const LONG_LABEL = "Keep going by itself";
+export const LONG_HINT = `For a big job. Where it runs out of time or reaches the plan's limit, it goes on from there by itself. It stops for you after about as much use as ${LONG_MOST} questions.`;
+export const LEAVE_PAUSED = "Leave it paused";
 /** Picked in place of a project: one is made for the code, and named after it. */
 export const NEW_PROJECT = "new";
 export const ADD_CODE = "Add a project's code";

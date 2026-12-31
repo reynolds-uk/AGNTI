@@ -41,5 +41,5 @@ A standing job is one question, so it has no half-way: stop it, or let it finish
 ## When something is cut off
 
 - **AGNTI was restarted**, as for an update. A change goes on by itself from what was kept, or is made anew when nothing could be. After a power cut or a crash it is paused instead, and **Carry on** goes on with it. What waited still waits, in the same order.
-- **The AI's plan reached its limit**, or it took too long. What it had done is kept, and the change is paused.
+- **The AI's plan reached its limit**, or it took too long. What it had done is kept, and the change is paused. A big one with [**Keep going by itself**](building.md#a-big-job) goes on when there is room again, and the row says when.
 - **The other computer does not answer**, for a job that runs on one. The row says so. **Put away** lets it go.

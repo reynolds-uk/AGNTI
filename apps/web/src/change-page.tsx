@@ -17,6 +17,7 @@ import { NewChangeSheet, failWords } from "./building.tsx";
 import { TextLink } from "./ais-parts.tsx";
 import { questionsWords } from "./ai-use-model.ts";
 import * as M from "./building-model.ts";
+import { whenWords } from "./dates.ts";
 import type { BuildingView, ChangeCheck, PageView, WholeChange } from "./building-model.ts";
 
 function CheckRow({ check }: { check: ChangeCheck }) {
@@ -173,7 +174,7 @@ export function ChangePage({ id }: { id: string }) {
                 <Button look="secondary" icon={MessageSquarePlus} disabled={!online || change.resting} why={why} onClick={() => setAdding(true)}>Say more</Button>
                 <Button look="danger-quiet" icon={Square} waiting={busy === "stop"} disabled={!online} why={why} onClick={() => { void act("stop"); }}>Stop</Button>
               </div>
-              <p className="text-md text-text-secondary">You can leave this page. It goes on by itself, and you are told when it is ready.{change.did > 0 && ` ${change.did === 1 ? "One step" : `${change.did} steps`} so far.`}</p>
+              <p className="text-md text-text-secondary">You can leave this page. It goes on by itself, and you are told when it is ready.{change.long && " It is a big job, so it also goes on after a limit."}{change.did > 0 && ` ${change.did === 1 ? "One step" : `${change.did} steps`} so far.`}</p>
             </div>
           )}
           {change.state === "waiting" && (
@@ -188,9 +189,10 @@ export function ChangePage({ id }: { id: string }) {
           )}
           {change.state === "paused" && (
             <div className="flex flex-col items-start gap-4">
-              <p role="status" className="text-lg text-text">{files.length === 0 ? "It is paused, and nothing was changed yet." : `It is paused, with ${files.length === 1 ? "one file" : `${files.length} files`} changed so far.`}</p>
+              <p role="status" className="text-lg text-text">{change.onAt !== null ? `It goes on by itself ${whenWords(change.onAt, new Date())}${files.length === 0 ? "" : `, with ${files.length === 1 ? "one file" : `${files.length} files`} changed so far`}.` : files.length === 0 ? "It is paused, and nothing was changed yet." : `It is paused, with ${files.length === 1 ? "one file" : `${files.length} files`} changed so far.`}</p>
               <div className="flex flex-wrap gap-2">
-                <Button icon={CirclePlay} waiting={busy === "go"} disabled={!online} why={why} onClick={() => { void act("go"); }}>Carry on</Button>
+                <Button icon={CirclePlay} waiting={busy === "go"} disabled={!online} why={why} onClick={() => { void act("go"); }}>{change.onAt !== null ? "Carry on now" : "Carry on"}</Button>
+                {change.onAt !== null && <Button look="secondary" waiting={busy === "pause"} disabled={!online} why={why} onClick={() => { void act("pause"); }}>{M.LEAVE_PAUSED}</Button>}
                 <Button look="secondary" icon={MessageSquarePlus} disabled={!online} why={why} onClick={() => setAdding(true)}>Say more</Button>
                 <Button look="danger-quiet" waiting={busy === "throw-away"} disabled={!online} why={why} onClick={() => setAsking("throw-away")}>Throw it away</Button>
               </div>
@@ -203,7 +205,7 @@ export function ChangePage({ id }: { id: string }) {
           )}
           {!working && (change.words !== "" || change.problem !== null) && (
             <div className="flex flex-col gap-3">
-              {change.problem !== null && <p role="alert" className="whitespace-pre-wrap break-words text-md text-danger">{change.problem}</p>}
+              {change.problem !== null && <p role={change.onAt === null ? "alert" : undefined} className={cx("whitespace-pre-wrap break-words text-md", change.onAt === null ? "text-danger" : "text-text-secondary")}>{change.problem}</p>}
               {change.words !== "" && <p className="whitespace-pre-wrap break-words text-md text-text">{change.words}</p>}
             </div>
           )}

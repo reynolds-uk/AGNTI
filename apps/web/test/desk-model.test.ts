@@ -1,7 +1,7 @@
 // The desk: the side bar's lists, and when the AI stands beside a page.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { besideOpen, besideTitle, dayPages, iconCount, sideChats, sideProjects } from "../src/desk-model.ts";
+import { answeredSince, besideOpen, besideTitle, dayPages, iconCount, sideChats, sideProjects } from "../src/desk-model.ts";
 
 test("the conversation beside a page is as the owner left it, and open from the start only where there is much room", () => {
   assert.equal(besideOpen(null, true, true), true);
@@ -42,4 +42,12 @@ test("the icon in the Dock counts what waits on Today and on Work, and a phone's
   assert.equal(iconCount({ today: null, work: 1 }, true), 1);
   assert.equal(iconCount({ today: 2, work: 1 }, false), 0);
   assert.equal(iconCount(null, true), 0);
+});
+
+test("a conversation whose answer came while the owner looked elsewhere is marked until it is opened", () => {
+  const chat = (id: string, writing = false) => ({ id, title: id, ...(writing ? { writing } : {}) }) as never;
+  const none: ReadonlySet<string> = new Set();
+  assert.deepEqual([...answeredSince(new Set(["a", "b"]), none, [chat("a"), chat("b", true)], null)], ["a"], "b is still being written");
+  assert.deepEqual([...answeredSince(new Set(["a"]), none, [chat("a")], "a")], [], "it is open");
+  assert.deepEqual([...answeredSince(none, new Set(["a", "gone"]), [chat("a"), chat("b")], "b")], ["a"], "the mark stays, and goes with its conversation");
 });

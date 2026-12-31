@@ -9,7 +9,7 @@ On a computer's screen AGNTI keeps three things in view: where you can go, the p
 | **Find or do anything** | A page, a project, a setting or a job, by its name. It is one key away: **⌘K**, or **Ctrl+K** |
 | **Today, Chat, Projects, Work, Calendar, Mail** | The pages |
 | **Projects** | Every project, one press each. A yellow dot says that something in it needs you |
-| **Conversations** | The last ones. The rest are behind the clock in Chat |
+| **Conversations** | The last ones. A turning mark says that one is being answered, and a dot that its answer is new. The rest are behind the clock in Chat |
 | **System** and **Account** | How it is set up, and this device |
 
 What you type in **Find or do anything** can also be a question. Choose **Ask**, and it stands in the box for you to send.

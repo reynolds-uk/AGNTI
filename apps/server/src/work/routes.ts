@@ -1,5 +1,6 @@
 // All work in one list, whatever started it, and the few things that can be done to any of it: stop, pause, carry on, run now,
 // do again, put away, move up or down the line, and pause everything. Each is done by the part that owns the work.
+import { atWhen } from "../ais/use.ts";
 import { stepWords } from "../../../../packages/shared/src/change-words.ts";
 import { ruleWords } from "../../../../packages/shared/src/standing-rule.ts";
 import { isDo } from "../../../../packages/shared/src/work-item.ts";
@@ -80,7 +81,7 @@ export function workList(d: WorkDeps): WorkItem[] {
     switch (c.state) {
       case "working": say("working", d.builder.resting(c.id) ? "Coming to rest." : `${stepWords(c)}.`, d.builder.resting(c.id) ? ["stop"] : ["pause", "more", "stop"], false, { seconds: since(c.startedAt), at: null }); break;
       case "waiting": say("next", held ? place(key) : c.problem ?? placeInProject(key, c.repo), ["more", "stop"], false, { at: null }); break;
-      case "paused": say("paused", c.problem !== null ? first(c.problem) : c.files.length === 0 ? "Paused." : `Paused, with ${c.files.length === 1 ? "one file" : `${c.files.length} files`} changed so far.`, ["go", "more", "away"], c.problem !== null); break;
+      case "paused": say("paused", c.onAt !== undefined && !held ? `Goes on by itself ${Date.parse(c.onAt) <= now.getTime() ? "in a moment" : atWhen(new Date(c.onAt), now)}.` : c.problem !== null ? first(c.problem) : c.files.length === 0 ? "Paused." : `Paused, with ${c.files.length === 1 ? "one file" : `${c.files.length} files`} changed so far.`, ["go", "more", "away"], c.problem !== null && c.onAt === undefined); break;
       case "ready": say("you", isSound(c) ? "Ready for you to look at." : "Look at this one with care: something is not right yet.", ["away"], !isSound(c)); break;
       case "failed": say(c.seen ? "failed" : "you", first(c.problem ?? "It did not work."), [...(goOn(c) ? ["go" as const] : []), "again", "away"], true); break;
       case "stopped": say("stopped", c.problem === null ? "You stopped it." : first(c.problem), ["again", "away"]); break;

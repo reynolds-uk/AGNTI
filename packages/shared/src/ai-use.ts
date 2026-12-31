@@ -8,6 +8,9 @@ export interface Took { in: number; cached: number; out: number }
 export const QUESTION = 15_000;
 /** The most that one change to a project may take, in questions. */
 export const CHANGE_MOST = 100;
+/** The most that a change may take when it goes on by itself, in questions, and how many times it may go on. */
+export const LONG_MOST = 300;
+export const LONG_TURNS = 8;
 /** The most that one question about a project's code may take, in questions. */
 export const READ_MOST = 40;
 

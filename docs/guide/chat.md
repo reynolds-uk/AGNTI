@@ -47,6 +47,14 @@ Press **Code** under the box, and ask how something in one of your products work
 
 This works on a Mac, through Claude, ChatGPT or OpenCode Go. If the one that answers in Chat can't do it, choose another for that question. Files, a mail and the web don't go with a question about code. What was said about code is left out of a project's summary.
 
+## Several questions at once
+
+You don't have to wait for an answer. Begin another conversation, or open an older one, and ask there: up to three answers are written at the same time, one in each conversation. The AI on your own computer writes one at a time.
+
+- In the side bar, and in the list behind the clock, a conversation says **Being answered**, and then **New answer** until you open it.
+- An answer goes on when you leave the conversation or close the app. If it takes longer than a short while and you are away, a [notice](phone.md#notices) tells you when it is there.
+- Several at once use up a plan sooner. Each one counts as a question of its own.
+
 ## Change who answers
 
 Press the name at the top. You can change in the middle of a conversation. An AI is shown only what it is allowed to see: another AI's answers that rest on your notes are kept from one that may not read them, and Chat says so.

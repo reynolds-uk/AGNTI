@@ -533,7 +533,7 @@ export const api = {
   workHold: async (held: boolean): Promise<WorkView> => parseWork(await call("POST", "/api/work/hold", { held }, isWork, CALENDAR_TIMEOUT_MS))!,
   // Changes to a project's code: asked for here, made by an AI on a copy, and put in by the owner only.
   building: async (): Promise<BuildingView> => parseBuilding(await call("GET", "/api/building", undefined, isBuilding))!,
-  buildingAsk: async (body: { ask: string; projectId: number; ai: string; from: string | null }): Promise<BuildingView> => parseBuilding(await call("POST", "/api/building", body, isBuilding))!,
+  buildingAsk: async (body: { ask: string; projectId: number; ai: string; from: string | null; long?: true }): Promise<BuildingView> => parseBuilding(await call("POST", "/api/building", body, isBuilding))!,
   buildingKey: async (key: string): Promise<BuildingView> => parseBuilding(await call("PUT", "/api/building/key", { key }, isBuilding, CALENDAR_TIMEOUT_MS))!,
   buildingKeyAway: async (): Promise<BuildingView> => parseBuilding(await call("DELETE", "/api/building/key", {}, isBuilding))!,
   buildingCode: async (projectId: number | "new", body: { repo: string; branch: string | null; checks: string[] | null }): Promise<BuildingView> => parseBuilding(await call("PUT", `/api/building/code/${projectId}`, body, isBuilding, CALENDAR_TIMEOUT_MS))!,

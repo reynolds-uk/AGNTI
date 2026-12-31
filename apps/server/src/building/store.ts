@@ -38,6 +38,12 @@ export interface Change {
   lost?: boolean;
   /** Paused with everything else, so it goes on when everything does. */
   held?: boolean;
+  /** A big job: where it runs out of time or reaches its plan's limit, it goes on by itself. */
+  long?: boolean;
+  /** When it does, as it is paused until then. */
+  onAt?: string;
+  /** How often it went on by itself since the owner last said go, and what that took, in tokens' worth. */
+  turns?: number; spent?: number;
   /** The code was changed there since, so it can go on a branch and no longer straight in. */
   behind?: boolean;
 }

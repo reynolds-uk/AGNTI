@@ -47,7 +47,7 @@ const projectOf = (d: BuildingDeps, id: number): { id: number; name: string } | 
 function short(d: BuildingDeps, c: Change): Record<string, unknown> {
   return {
     id: c.id, title: c.title, project: projectOf(d, c.projectId), repo: c.repo, state: c.state, step: c.step, round: c.round, did: c.did, seconds: c.state === "working" ? Math.max(0, Math.floor((Date.parse(d.now()) - Date.parse(c.startedAt)) / 1000)) : 0, aiName: c.aiName, startedAt: c.startedAt, endedAt: c.endedAt,
-    problem: c.problem, sound: c.state === "ready" ? isSound(c) : null, files: c.files.length, seen: c.seen, resting: d.runner.resting(c.id),
+    problem: c.problem, sound: c.state === "ready" ? isSound(c) : null, files: c.files.length, seen: c.seen, long: c.long === true, onAt: c.state === "paused" ? c.onAt ?? null : null, resting: d.runner.resting(c.id),
   };
 }
 /** Whether another change can go on from this one. */
@@ -143,7 +143,8 @@ export async function buildingRoute(d: BuildingDeps, method: string, path: strin
   }
 
   if (path === "/api/building" && method === "POST") {
-    const b = await body(["ask", "projectId", "ai", "from"]);
+    const b = await body(["ask", "projectId", "ai", "from", "long"]);
+    if (typeof b !== "string" && b.long !== undefined && typeof b.long !== "boolean") return no("long must be yes or no.");
     if (typeof b === "string") return no(b);
     const ask = typeof b.ask === "string" ? b.ask.replace(/\u0000/g, "").trim() : "";
     if (ask === "" || ask.length > MAX_ASK) return no(`Say what should change, in 1 to ${MAX_ASK.toLocaleString("en-GB")} characters.`);
@@ -163,7 +164,7 @@ export async function buildingRoute(d: BuildingDeps, method: string, path: strin
       projectId, title: nameOf(ask), ask, earlier: from === null ? null : { id: from.id, ask: [from.earlier?.ask, from.ask].filter((x) => x !== undefined).join("\n\nThen: ").slice(-15_000) },
       repo: its.repo, branch: its.branch, commit: from?.commit ?? null, ai: ai.id, aiName: ai.name, model: ai.model, state: "waiting", step: "", round: 0, did: 0, startedAt: d.now(), endedAt: null,
       // What it goes on from is its own from now on, whatever becomes of the earlier one while this waits.
-      files: structuredClone(from?.files ?? []), diff: null, checks: [], words: "", problems: [], left: [], problem: null, url: null, seen: false,
+      files: structuredClone(from?.files ?? []), diff: null, checks: [], words: "", problems: [], left: [], problem: null, url: null, seen: false, ...(b.long === true ? { long: true } : {}),
     });
     if (!d.runner.ask(change)) { d.builds.keep({ ...change, state: "stopped", problem: FULL }); return no(FULL, 409); }
     return { status: 201, body: await list(d, { made: change.id }) };
@@ -203,6 +204,8 @@ export async function buildingRoute(d: BuildingDeps, method: string, path: strin
     return as();
   }
   if (one[2] === "pause") {
+    // One that rests and would go on by itself is left where it is.
+    if (c.state === "paused" && c.onAt !== undefined) { const { onAt: _, ...rest } = c; d.builds.keep({ ...rest, problem: null }); return as(); }
     if (c.state !== "working") return no("It is not being made now.", 409);
     return await d.runner.pause(c.id) ? as() : no("It could not be paused. Stop it instead, or let it finish.", 409);
   }
@@ -224,7 +227,7 @@ export async function buildingRoute(d: BuildingDeps, method: string, path: strin
     const by = await pick();
     if (typeof by === "string") return no(by, 409);
     if (d.builds.get(c.id)?.state !== c.state) return as();
-    return d.runner.ask({ ...c, ...by }, true) ? as() : no(FULL, 409);
+    return d.runner.ask({ ...c, ...by, turns: 0, spent: 0 }, true) ? as() : no(FULL, 409);
   }
   if (one[2] === "again") {
     if (!["failed", "stopped", "nothing"].includes(c.state)) return no("It is still there to go on with.", 409);
@@ -235,7 +238,7 @@ export async function buildingRoute(d: BuildingDeps, method: string, path: strin
     const from = c.earlier === null ? null : d.builds.get(c.earlier.id);
     if (c.earlier !== null && !goesOn(from)) return no("The change that this one goes on from is gone. Ask in other words, and all of it is made anew.", 409);
     const { id: _old, ...same } = c;
-    const fresh = d.builds.add({ ...same, ...by, state: "waiting", commit: from?.commit ?? null, step: "", round: 0, did: 0, startedAt: d.now(), endedAt: null, files: structuredClone(from?.files ?? []), diff: null, checks: [], words: "", problems: [], left: [], took: 0, pages: 0, problem: null, url: null, seen: false, tried: undefined, behind: false, begun: false, lost: false, held: false });
+    const fresh = d.builds.add({ ...same, ...by, state: "waiting", commit: from?.commit ?? null, step: "", round: 0, did: 0, startedAt: d.now(), endedAt: null, files: structuredClone(from?.files ?? []), diff: null, checks: [], words: "", problems: [], left: [], took: 0, pages: 0, problem: null, url: null, seen: false, tried: undefined, behind: false, begun: false, lost: false, held: false, turns: 0, spent: 0, onAt: undefined });
     if (!d.runner.ask(fresh)) { d.builds.keep({ ...fresh, state: "stopped", problem: FULL }); return no(FULL, 409); }
     // The one that did not work has nothing more to say.
     d.builds.keep({ ...c, state: "thrown-away", files: [], diff: null, seen: true });

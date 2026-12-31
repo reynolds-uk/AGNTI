@@ -76,6 +76,7 @@ export function NewChangeSheet({ open, view, start = "", said = [], projectId = 
   const [repo, setRepo] = useState("");
   const [key, setKey] = useState("");
   const [ai, setAi] = useState("");
+  const [long, setLong] = useState(false);
   const [projects, setProjects] = useState<Project[]>([]);
   const [failed, setFailed] = useState<string | null>(null);
   const [empty, setEmpty] = useState(false);
@@ -85,7 +86,7 @@ export function NewChangeSheet({ open, view, start = "", said = [], projectId = 
   const place = `change:${from?.id ?? ""}`;
   useEffect(() => {
     if (!open) return;
-    setAsk(start || heldWords(place)); setRepo(heldWords(`${place}:code`)); setKey(""); setFailed(null); setEmpty(false);
+    setAsk(start || heldWords(place)); setRepo(heldWords(`${place}:code`)); setKey(""); setFailed(null); setEmpty(false); setLong(false);
     setProject(from?.project ? String(from.project.id) : projectId !== null ? String(projectId) : view.code.length === 1 ? String(view.code[0]!.project.id) : "");
     if (from === null) void api.projects().then((r) => { setProjects(r.projects); if (r.projects.length === 0) setProject((p) => (p === "" ? M.NEW_PROJECT : p)); }).catch(() => { /* The ones with code are known already. */ });
     const timer = setTimeout(() => { const b = box.current; if (b) { b.focus(); b.setSelectionRange(b.value.length, b.value.length); } }, 60);
@@ -113,7 +114,7 @@ export function NewChangeSheet({ open, view, start = "", said = [], projectId = 
         onView(next);
         setProject(String(at));
       }
-      const made = await api.buildingAsk({ ask: ask.trim(), projectId: at, ai: by?.id ?? "", from: from?.id ?? null });
+      const made = await api.buildingAsk({ ask: ask.trim(), projectId: at, ai: by?.id ?? "", from: from?.id ?? null, ...(long ? { long } : {}) });
       holdWords(place, "");
       holdWords(`${place}:code`, "");
       onView(made);
@@ -149,6 +150,10 @@ export function NewChangeSheet({ open, view, start = "", said = [], projectId = 
         {its !== undefined && <p className="-mt-3 break-words text-sm text-text-secondary">{its.repo}, {its.branch}</p>}
         {!view.host.hasKey && <KeyPart host={view.host} value={key} onChange={(v) => { setKey(v); setFailed(null); }} />}
         {can.length > 1 && <Pick label="Who builds it" value={by?.id ?? ""} options={can.map((a) => ({ value: a.id, label: a.name }))} onChange={setAi} />}
+        <label className="flex min-h-tap cursor-pointer items-start gap-3 text-md text-text">
+          <input type="checkbox" checked={long} onChange={(e) => setLong(e.target.checked)} className="mt-1 size-5 shrink-0 accent-accent" />
+          <span className="min-w-0 break-words">{M.LONG_LABEL}<span className="mt-1 block text-sm text-text-secondary">{M.LONG_HINT}</span></span>
+        </label>
         <p role="status" className={cx("text-sm", none === null ? "text-text-secondary" : "text-danger")}>{none !== null ? <AisWords words={none} /> : (by === null ? "" : `${can.length > 1 ? "" : `${by.name} builds it. `}${M.sentWords(by, M.fromNotes(ask, said))}`)}</p>
       </form>
     </Sheet>

@@ -8,9 +8,9 @@ import type { Diff } from "../../../../packages/shared/src/line-diff.ts";
 import { DoorError } from "../ais/door-client.ts";
 import type { DoorClient } from "../ais/door-client.ts";
 import { failureWords } from "../ais/words.ts";
-import { questions } from "../ais/use.ts";
+import { atWhen, questions } from "../ais/use.ts";
 import type { UseBook } from "../ais/use.ts";
-import { worth } from "../../../../packages/shared/src/ai-use.ts";
+import { LONG_MOST, LONG_TURNS, worth } from "../../../../packages/shared/src/ai-use.ts";
 import { HostError, hostWords } from "./adapters/code-host.ts";
 import type { CodeHost } from "./adapters/code-host.ts";
 import { packedFiles } from "./packed.ts";
@@ -25,6 +25,8 @@ export interface BuildDeps { use?: UseBook; builds: BuildStore; host: CodeHost; 
 export type May = { ok: true } | { ok: false; words: string; away: boolean };
 const SOON_MS = 5_000;
 const LATER_MS = 60_000;
+/** One whose plan opens later than this waits for the owner. */
+const LONGEST_WAIT = 24 * 3_600_000;
 
 const WORDS: Record<string, (said: string | null) => string> = {
   packages: (s) => `The packages this project needs could not be fetched, so nothing was changed. It may be the connection: ask again in a few minutes. If it says the same again, somebody who knows the project has to look at it.${s === null ? "" : ` This is what was said:\n\n${s}`}`,
@@ -95,7 +97,8 @@ export class BuildRunner {
   /** Puts a change in the line, and starts it when nothing is before it. False when the line is full. */
   ask(change: Change, first = false): boolean {
     if (!this.d.line.add(`change:${change.id}`, first)) return false;
-    this.d.builds.keep({ ...change, state: "waiting", step: "", endedAt: null, problem: null, held: false });
+    const { onAt: _, ...now } = change;
+    this.d.builds.keep({ ...now, state: "waiting", step: "", endedAt: null, problem: null, held: false });
     this.next();
     return true;
   }
@@ -104,6 +107,7 @@ export class BuildRunner {
   next(): void {
     const { line, builds } = this.d;
     if (this.wait !== null || this.ending) return;
+    if (line.held === null) for (const c of builds.list()) if (c.state === "paused" && c.onAt !== undefined && Date.parse(c.onAt) <= Date.parse(this.d.now()) && line.add(`change:${c.id}`)) { const { onAt: _, ...rest } = c; builds.keep({ ...rest, state: "waiting", endedAt: null, problem: null, held: false }); }
     for (const key of [...line.waiting]) {
       if (this.now.size >= this.most || line.held !== null) return;
       if (!key.startsWith("change:")) continue;
@@ -134,6 +138,18 @@ export class BuildRunner {
       // A full disk may keep the line from being written. That is no reason for AGNTI to end; it is tried again each minute.
       try { this.next(); } catch (e) { console.error("the next change could not be begun:", e instanceof Error ? e.message : "not known why"); }
     });
+  }
+
+  /** Whether a big job goes on by itself after it was cut off, and when; or in words why it waits for the owner. */
+  private goesOn(c: Change, cut: DoorError, further: boolean): { at: number } | { words: string } | null {
+    if (c.long !== true || !["limit", "timeout", "too-much"].includes(cut.why)) return null;
+    const now = Date.parse(this.d.now());
+    if ((c.turns ?? 0) >= LONG_TURNS || questions(c.spent ?? 0) >= LONG_MOST) return { words: `It has gone on by itself for as long as it may, and took about as much as ${questions(c.spent ?? 0)} questions in all. Look at what is there, and carry on if you want more.` };
+    // Asked again and again for nothing, it would use up a plan.
+    if (cut.why !== "limit" && !further) return { words: "It got no further this time, so it does not go on by itself. Say more about what you want, or ask for a smaller part." };
+    const plan = cut.why === "limit" ? null : this.d.use?.plan({ id: c.ai, name: c.aiName }) ?? null;
+    const at = cut.why === "limit" ? Date.parse(this.d.use?.rest(c.ai)?.until ?? "") || now + 3_600_000 : now + (plan === null || plan.ok ? 0 : plan.waitMs);
+    return at - now > LONGEST_WAIT ? { words: "It goes on when you say so." } : { at };
   }
 
   /** Puts one back at the front that could not be begun just now, and waits a little longer each time. */
@@ -181,11 +197,20 @@ export class BuildRunner {
     const { signal } = mine.control;
     const { builds, host, door, now } = this.d;
     let took = 0, went = true;
-    const end = (more: Partial<Change>): void => { Object.assign(c, more, { endedAt: now(), step: "", ...(took > 0 ? { took: questions(took) } : {}) }); builds.keep(c); };
+    const spent = c.spent ?? 0, before = c.took ?? 0;
+    const end = (more: Partial<Change>): void => { Object.assign(c, more, { endedAt: now(), step: "", ...(took > 0 ? { took: before + questions(took), spent: spent + took } : {}) }); builds.keep(c); };
     /** It rests now. What it goes on from is in it. */
     const rest = (more: Partial<Change>): void => {
       end({ ...more, words: "", state: "paused", held: mine.rest === "held", seen: true });
       if (mine.rest === "go-on" || mine.rest === "resume") { this.d.line.add(`change:${c.id}`, true); builds.keep({ ...c, state: "waiting", endedAt: null }); }
+    };
+    /** It was cut off: by its plan's limit, or by the time or the most one try may take. Nobody asked for that rest, so the owner is told, unless it goes on by itself. */
+    const cutOff = (cut: DoorError, more: Partial<Change>, further: boolean, note: string | null): void => {
+      if (took > 0) c.spent = spent + took;
+      const on = this.goesOn(c, cut, further), at = on !== null && "at" in on ? on.at : null, nowMs = Date.parse(now());
+      const words = [`${failureWords(cut, c.aiName, new Date(nowMs))}${(more.files ?? c.files).length > 0 ? " What it had done is kept." : ""}${at !== null && at > nowMs ? ` It goes on by itself ${atWhen(new Date(at), new Date(nowMs))}.` : ""}`, on !== null && "words" in on ? on.words : null, note].filter((x) => x !== null).join("\n\n");
+      rest({ ...more, begun: true, problems: [], problem: words, ...(at === null ? {} : { turns: (c.turns ?? 0) + 1, onAt: new Date(at).toISOString() }) });
+      if (at === null) { c.seen = false; builds.keep(c); this.d.tell("failed", c); }
     };
     try {
       const not = await this.d.may(c);
@@ -221,8 +246,9 @@ export class BuildRunner {
         const [why = "", ...said] = (because ?? "").split("\n");
         const cut = because === null ? null : new DoorError(why, said.join("\n").trim() || null);
         if (cut?.why === "limit") this.d.use?.limit(c.ai, cut.said ?? "");
-        rest({ ...kept, begun: true, problems: [], problem: [cut === null ? null : `${failureWords(cut, c.aiName)} What it had done is kept.`, problems.length === 0 ? null : `Some of what it had done could not be kept:\n${problems.join("\n")}`].filter((x) => x !== null).join("\n\n") || null });
-        if (cut !== null) { c.seen = false; builds.keep(c); this.d.tell("failed", c); }
+        const note = problems.length === 0 ? null : `Some of what it had done could not be kept:\n${problems.join("\n")}`;
+        if (cut === null || mine.rest !== null) rest({ ...kept, begun: true, problems: [], problem: note });
+        else cutOff(cut, kept, JSON.stringify(kept.files.map((f) => [f.path, f.text])) !== JSON.stringify(start.map((f) => [f.path, f.text])), note);
         return;
       }
       if (nothing) {
@@ -243,6 +269,8 @@ export class BuildRunner {
       if (!signal.aborted && e instanceof DoorError && c.did === 0 && took === 0 && (e.why === "busy" || e.why === "closed")) { if (mine.rest !== null) rest({}); else this.later(c, "Waits for the part of AGNTI that builds.", SOON_MS); return; }
       if (!signal.aborted && e instanceof DoorError && e.why === "lost" && (mine.rest !== null || c.lost !== true)) { if (mine.rest !== null) { rest({}); return; } c.lost = true; this.later(c, "Waits for the part of AGNTI that builds.", SOON_MS); return; }
       if (signal.aborted) { if (this.ending && mine.halted !== true) { mine.rest ??= "resume"; rest({}); } else end({ state: "stopped", problem: null }); return; }
+      // A big job whose plan was used up before it had changed anything goes on as well.
+      if (c.long === true && mine.rest === null && e instanceof DoorError && e.why === "limit") { cutOff(e, {}, true, null); return; }
       if (!(e instanceof HostError) && !(e instanceof DoorError)) console.error("a change to a project's code could not be made:", e instanceof Error ? e.name : "unknown");
       end({ state: "failed", problem: failed(e, c.aiName, c.repo) });
       this.d.tell("failed", c);

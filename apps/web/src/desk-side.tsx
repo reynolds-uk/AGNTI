@@ -33,7 +33,8 @@ export function useSideLists(on: boolean, chatOpen: boolean): Lists {
   }, []);
   const chats = useCallback(() => { void chatsApi.list("").then((r) => {
     if (!live.current) return;
-    const open = onChat.current ? chatStore.get().conversationId : null;
+    // Beside another page a conversation is in view as well.
+    const open = onChat.current || document.querySelector(".composer") !== null ? chatStore.get().conversationId : null;
     setLists((l) => ({ ...l, chats: r.chats, fresh: answeredSince(new Set(l.chats.filter((c) => c.writing === true).map((c) => c.id)), l.fresh, r.chats, open) }));
   }).catch(() => { /* the same */ }); }, []);
   useEffect(() => {

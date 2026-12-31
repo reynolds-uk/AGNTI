@@ -43,10 +43,10 @@ export function sideProjects(projects: readonly { id: number; name: string; life
   const kept = new Set([...all].sort((a, b) => Number(b.needs) - Number(a.needs) || changed(b.id).localeCompare(changed(a.id))).slice(0, most).map((p) => p.id));
   return { rows: all.filter((p) => kept.has(p.id)), more: all.length - most };
 }
-/** The conversations the owner had, and not those a standing job writes: they are on Work. */
 /** Which conversations have an answer that came while another one was open. `was` were being answered when it was last looked. */
 export function answeredSince(was: ReadonlySet<string>, fresh: ReadonlySet<string>, chats: readonly ChatLine[], open: string | null): Set<string> {
   const writing = new Set(chats.filter((c) => c.writing === true).map((c) => c.id)), there = new Set(chats.map((c) => c.id));
   return new Set([...fresh, ...was].filter((id) => !writing.has(id) && id !== open && there.has(id)));
 }
+/** The conversations the owner had, and not those a standing job writes: they are on Work. */
 export const sideChats = (chats: readonly ChatLine[], most = MOST_CHATS): ChatLine[] => chats.filter((c) => !c.id.startsWith("standing-")).slice(0, most);
