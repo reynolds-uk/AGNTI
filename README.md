@@ -4,8 +4,12 @@
 
 **An AI chief of staff you run yourself.**
 
-AGNTI keeps track of every venture, client and project you have on the go. It tells you where each one stands and what needs you, answers questions from your own notes with any AI you choose, and has changes made to your software.
-It runs on your own computers, and your notes and conversations are kept there in one file.
+You run several things at once. AGNTI knows where each one stands, tells you what needs you, and gets work done while you are away.
+It uses the AIs you already pay for, on your own computer. What they learn about you is kept there, in one file.
+
+1. **You tell it what you run.** Bring in the notes you have, and connect your calendar and your mail.
+2. **It tells you what needs you.** What is stuck, what you promised, who is waiting, and where two of your own notes do not agree.
+3. **You hand over the work.** A question, a check every Monday, a change to one of your products. The result waits for your yes or no.
 
 [Website](https://agnti.ai) · [Documentation](docs/guide/README.md) · [Install](docs/guide/install.md) · [What works today](#what-works-today)
 
@@ -35,7 +39,7 @@ It runs on your own computers, and your notes and conversations are kept there i
 
 ## What it works with
 
-AGNTI is a layer over other people's models and open-source agents. You can change any of them and keep your notes.
+Already running agents? Keep them. Codex, OpenCode and Goose do the task in front of them. AGNTI knows what the task is for, hands it out, and brings the result back to you. You can change any of them and keep your notes.
 
 | | |
 |---|---|

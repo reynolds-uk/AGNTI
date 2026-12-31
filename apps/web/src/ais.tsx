@@ -10,6 +10,9 @@ import {
 } from "./ais-model.ts";
 import { AiMark, AiStateWords, TextLink, Wrong } from "./ais-parts.tsx";
 import { UseSection } from "./ai-use.tsx";
+import { PlansSection, usePlans } from "./plans.tsx";
+import type { PlansOpen } from "./plans.tsx";
+import { leftWords } from "./plans-model.ts";
 import { openAddress } from "./address.ts";
 import { COMPARE_LINE, COMPARE_PATH, COMPARE_TITLE } from "./compare-model.ts";
 import { AddSheet, AiSheet, ChooseSheet } from "./ais-sheets.tsx";
@@ -51,14 +54,16 @@ const icon = (Icon: LucideIcon) => <Icon aria-hidden className="size-5 shrink-0 
 
 export type AisOpen = { what: "choose" } | { what: "add"; company?: string } | { what: "ai"; id: string } | null;
 
-export function AisView({ ais, onChanged, first = null, stale = null }: {
-  ais: Ais; onChanged: () => void; first?: AisOpen;
+export function AisView({ ais, onChanged, first = null, firstPlans = null, stale = null }: {
+  ais: Ais; onChanged: () => void; first?: AisOpen; firstPlans?: PlansOpen;
   /** Why the newest reading failed, when an older one is shown. */
   stale?: string | null;
 }) {
   const [open, setOpen] = useState<AisOpen>(first);
+  const { plans, lost, setPlans } = usePlans();
+  const left = (ai: Ai): string | null => { const l = plans?.left[ai.id]; return l === undefined || ai.state !== "ready" ? null : leftWords(l); };
   const row = (ai: Ai) => (
-    <ListRow key={ai.id} title={ai.name} line={aiLine(ai)} leading={<AiMark ai={ai} />} selected={open?.what === "ai" && open.id === ai.id}
+    <ListRow key={ai.id} title={ai.name} line={left(ai) ?? aiLine(ai)} leading={<AiMark ai={ai} />} selected={open?.what === "ai" && open.id === ai.id}
       trailing={<><AiStateWords ai={ai} answers={ai.id === ais.chat && aiUsable(ai)} />{CHEVRON}</>} onClick={() => setOpen({ what: "ai", id: ai.id })} />
   );
   const of = (kind: Ai["kind"]) => ais.ais.filter((a) => a.kind === kind);
@@ -99,6 +104,7 @@ export function AisView({ ais, onChanged, first = null, stale = null }: {
             trailing={CHEVRON} onClick={() => setOpen({ what: "add" })} />
         </ListGroup>
       </section>
+      <PlansSection plans={plans} lost={lost} onChanged={setPlans} first={firstPlans} />
       <UseSection />
       <TextLink href={AIS_DOCS_HREF} out>{AIS_DOCS_LABEL}</TextLink>
       </div>
@@ -111,11 +117,11 @@ export function AisView({ ais, onChanged, first = null, stale = null }: {
   );
 }
 
-export function AisScreen({ first = null }: { first?: AisOpen }) {
+export function AisScreen({ first = null, firstPlans = null }: { first?: AisOpen; firstPlans?: PlansOpen }) {
   const online = useOnline();
   const { ais, error, loading, reload } = useAis(online);
   const slow = useShownLoading(loading && ais === null);
   if (!online && ais === null) return <Empty icon={CloudOff} title={SYSTEM_OFFLINE_TITLE}>{SYSTEM_OFFLINE_BODY}</Empty>;
   if (ais === null) return error !== null ? <ErrorState title={AIS_ERROR_TITLE} reason={error} onRetry={() => void reload()} /> : slow ? <SkeletonRows rows={6} label={AIS_LOADING} /> : null;
-  return <AisView ais={ais} onChanged={() => void reload()} first={first} stale={error} />;
+  return <AisView ais={ais} onChanged={() => void reload()} first={first} firstPlans={firstPlans} stale={error} />;
 }

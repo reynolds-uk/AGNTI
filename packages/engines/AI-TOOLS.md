@@ -11,6 +11,10 @@ The AI door (`packages/engines/src/ai-door/`) asks a question of a company's own
 
 Install a tool as its own page says, as the user the door runs as: with `./setup`, that is you. Read that company's terms: a plan is for your own use.
 
+## Routes, beside them
+
+[Routes](https://routes.sh) is no AI, and the door never asks it for work. Where the owner turned it on, `GET /v1/routes/now` has the door run `routes now --json --alone` and passes the answer on; AGNTI keeps only the numbers (`packages/shared/src/routes-now.ts`). `POST /v1/routes/install` fetches its installer from `https://routes.sh/install` when the owner presses for it. Every program that the door starts is given `ROUTES_LISTEN=off`, so that Routes does not ask about work that AGNTI started.
+
 ## What each run is given
 
 - A folder that is empty but for the pictures that go with the question, and is taken away afterwards, and a short list of environment names. Keys in the door's own environment are not passed on.

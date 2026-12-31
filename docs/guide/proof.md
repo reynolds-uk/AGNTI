@@ -32,10 +32,24 @@ It counts in questions. One is about what an ordinary question to Chat takes. A 
 
 - **A share for each day.** Standing jobs and summaries stop for the day when they have taken 50 questions from one AI. Choose from 10 to 200 under **What AGNTI may use by itself**.
 - **A limit is respected.** When a company says that its limit is reached, AGNTI leaves that AI alone until the time it names, or for an hour, then two, then four. For a weekly or monthly limit it waits twelve hours each time. It never keeps asking, and **Your AIs** shows until when.
+- **What is left, before it runs out.** With [Routes](#see-what-is-left-with-routes) each plan shows it, and AGNTI stops while there is still something left for you.
+- **Another AI can take over.** Turn it on under **When a plan runs low**, on **Your AIs**. A standing job whose AI is at its limit is then done by another one. It has to be allowed to see the same, to have passed the test, and to add to no bill. One more is asked, and never all of them in turn. The answer says who wrote it.
 - **Nothing is made for nobody.** A job whose last three answers were not read waits.
 - **A change to your software** is stopped when it has taken as much as 100 questions and is not done, where the company's program says so while it works.
 
 When something takes most, comes to nothing too often or isn't read, the page says so and what to do.
+
+## See what is left, with Routes
+
+AGNTI does not need this. Without it, it learns that a plan is used up when the company says so.
+
+[Routes](https://routes.sh) is a free, open program of its own. It asks the programs of the plans you are signed in to how much is left, and uses up none of a plan. Today it can tell for ChatGPT and Claude. To use it, open **Your AIs**, **See what is left**, and press **Use Routes**. If it is not on AGNTI's computer yet, AGNTI fetches it from routes.sh.
+
+- **What is left stands beside each plan**, with the time it starts again.
+- **You keep some for yourself.** Standing jobs and summaries wait when less than a fifth of a plan is left. Choose from nothing to half. What you ask yourself is never held back.
+- **Your own order counts.** If you wrote down in Routes which AI goes first, AGNTI goes by that when another one takes over.
+
+Routes can hold AGNTI back and never lets it do more: the test, the day's share and your permissions stand as they are. AGNTI asks it one question, at most every five minutes and only when it needs to know. It does not put Routes into your AIs, and Routes does not ask you anything about work that AGNTI started. If it can't be asked, AGNTI goes on as if it were not there.
 
 ## Compare
 

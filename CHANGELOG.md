@@ -12,6 +12,7 @@ The first release.
 - **Chat with any AI you connect:** a plan you pay for, an AI with a key, or one on your own computer. Answers show which words come from your notes. **Web** looks something up without sending your notes. Ask a second AI the same question, and keep an answer as a note that says who wrote it.
 - **Notes, decisions and promises,** with search and every earlier version. Bring in files, or what another AI knows about you.
 - **What each plan gives and forbids,** from the companies' own pages by way of Routes, kept up to date.
+- **When a plan runs low:** add Routes, a free program, to see what is left of a plan and to keep some of it for yourself. Another AI you allowed can do a standing job whose AI is at its limit.
 - **Standing jobs:** set one in plain words, once or on repeat, or have a good answer asked again regularly, and what it writes waits for you.
 - **Build software:** an AI from your plan, or a free program with a model of your own, makes the change on a copy, your own checks run on it, and you put it in or throw it away.
 - **Your calendar and your mail,** for reading only. From a mail to a draft of the answer, and from an event to what you need for it.

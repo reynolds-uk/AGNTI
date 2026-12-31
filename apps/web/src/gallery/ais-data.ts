@@ -1,6 +1,8 @@
 // The AIs screen in every state, with made-up companies.
 import type { Ai, AiFacts, AiProof, Ais, LocalAi } from "../ais-api.ts";
 import type { UseView } from "../ai-use-model.ts";
+import type { Plans } from "../plans-model.ts";
+import type { PlansOpen } from "../plans.tsx";
 import type { GalleryState } from "./fake-fetch.ts";
 import type { AisOpen } from "../ais.tsx";
 
@@ -39,6 +41,9 @@ export const USE: UseView = {
   jobs: [{ id: 1, title: "What changed at the three cafes", chatId: "c1", took: 31, unread: 0 }, { id: 2, title: "News about bakeries", chatId: "c2", took: 9, unread: 3 }],
 };
 
+export const PLANS: Plans = { routes: { on: false, reached: true, installed: false, installing: false, wrong: null, at: null }, tells: ["Northlight", "Harbour"], keep: 20, keeps: [0, 10, 20, 30, 50], takeOver: false, left: {} };
+export const PLANS_ON: Plans = { ...PLANS, takeOver: true, routes: { ...PLANS.routes, on: true, installed: true, at: today(9, 0) }, left: { "tool:northlight": { left: 0.58, window: "week", resets: today(23, 0) } } };
+
 export const MANY: Ais = { chat: "tool:northlight", door: "open", damaged: false, companies: COMPANIES, ais: [LOCAL, NORTHLIGHT, HARBOUR, BEACON, QUARRY, HERON, SALTMARSH] };
 export const FIRST_DAY: Ais = { ...MANY, chat: "local", door: "not-set-up", ais: [LOCAL, ...[NORTHLIGHT, HARBOUR, BEACON, QUARRY].map((a): Ai => ({ ...a, state: "off", tried: null, models: [] }))] };
 const LONG_MODELS = Array.from({ length: 74 }, (_, i) => `saltmarsh-${["large", "small", "swift"][i % 3]}-${2 + Math.floor(i / 3)}${i % 5 === 0 ? "-preview-with-a-very-long-name-2026-12" : ""}`);
@@ -48,9 +53,9 @@ export const LOCAL_MODELS: LocalAi = {
   offers: [{ model: "middle-model:9b", words: "Better answers, and slower.", size: 6.6 }],
 };
 
-export interface AisState extends GalleryState { first?: AisOpen; ais?: Ais; press?: string[] }
+export interface AisState extends GalleryState { first?: AisOpen; plans?: PlansOpen; ais?: Ais; press?: string[] }
 const ok = (body: unknown, status = 200) => ({ status, body });
-const with_ = (ais: Ais, more: GalleryState["replies"] = {}): GalleryState["replies"] => ({ "GET /api/ais": ok(ais), "GET /api/use": ok(USE), "GET /api/ais/local/models": ok(LOCAL_MODELS), ...more });
+const with_ = (ais: Ais, more: GalleryState["replies"] = {}): GalleryState["replies"] => ({ "GET /api/ais": ok(ais), "GET /api/use": ok(USE), "GET /api/plans": ok(PLANS), "GET /api/ais/local/models": ok(LOCAL_MODELS), ...more });
 const one = (over: Partial<Ai>, base: Ai): Ais => ({ ...MANY, ais: MANY.ais.map((a) => (a.id === base.id ? { ...a, ...over } : a)) });
 
 export const states: AisState[] = [
@@ -77,6 +82,11 @@ export const states: AisState[] = [
   { surface: "Your AIs", state: "Not proven yet", first: { what: "ai", id: "tool:northlight" }, replies: with_(one({ proof: proof({}) }, NORTHLIGHT)) },
   { surface: "Your AIs", state: "Did not pass the test", first: { what: "ai", id: "tool:northlight" }, replies: with_(one({ proof: FAILED }, NORTHLIGHT)) },
   { surface: "Your AIs", state: "At its limit", replies: with_(one({ resting: { since: today(9, 0), until: today(23, 0) } }, NORTHLIGHT), { "GET /api/use": ok({ ...USE, ais: USE.ais.map((a, i) => (i === 0 ? { ...a, rest: { since: today(9, 0), until: today(23, 0) } } : a)) }) }) },
+  { surface: "Your AIs", state: "What is left of a plan, with Routes", replies: with_(MANY, { "GET /api/plans": ok(PLANS_ON) }) },
+  { surface: "Your AIs", state: "Routes, not used yet", plans: "routes", replies: with_(MANY) },
+  { surface: "Your AIs", state: "Routes, being put in", plans: "routes", replies: with_(MANY, { "GET /api/plans": ok({ ...PLANS, routes: { ...PLANS.routes, on: true, installing: true } }) }) },
+  { surface: "Your AIs", state: "Routes, in use", plans: "routes", replies: with_(MANY, { "GET /api/plans": ok(PLANS_ON) }) },
+  { surface: "Your AIs", state: "Another AI may take over", plans: "take-over", replies: with_(MANY, { "GET /api/plans": ok(PLANS_ON) }) },
   { surface: "Your AIs", state: "Nothing used yet", replies: with_(MANY, { "GET /api/use": ok({ ...USE, advice: [], ais: [], jobs: [] }) }) },
   { surface: "Your AIs", state: "Adding a plan", first: { what: "add", company: "tidewater" }, replies: with_(MANY) },
   { surface: "Your AIs", state: "A plan that can't be used", first: { what: "add", company: "quayplan" }, replies: with_(MANY) },

@@ -1,0 +1,158 @@
+// What is left of the plans, as Routes tells it, holds AGNTI back and never lets it do more; without Routes nothing changes.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { mkdtempSync, statSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { PlansNow, plansRoute } from "../../src/ais/plans-now.ts";
+import { UseBook } from "../../src/ais/use.ts";
+import type { RoutesHere } from "../../src/ais/door-client.ts";
+import { readRoutes } from "../../../../packages/shared/src/routes-now.ts";
+
+const HOUR = 3_600_000;
+const worker = (over: Record<string, unknown> = {}): Record<string, unknown> => ({ program: "codex", name: "Codex", plan: "openai-chatgpt", plan_name: "ChatGPT Plus", can: "yes", why: "x", allowed: "yes", signed_in: "yes", company_says: "not_said", ...over });
+const answer = (at: Date, workers: unknown[], more: Record<string, unknown> = {}) => ({ routes_now: 1, at: at.toISOString(), answer: "", job: {}, anyone: true, workers, note: "", ...more });
+const GPT = { id: "tool:chatgpt", name: "ChatGPT", outside: true };
+
+function kit() {
+  const dir = mkdtempSync(join(tmpdir(), "agnti-plans-"));
+  const box = { now: new Date(2026, 11, 31, 10), asked: [] as boolean[], here: null as RoutesHere | null, installs: 0 };
+  const door = { routes: async (ask: boolean) => { box.asked.push(ask); return box.here === null ? null : ask ? box.here : { ...box.here, now: null }; }, installRoutes: async () => { box.installs++; return { ok: true as const }; } };
+  const plans = new PlansNow(dir, door, () => box.now);
+  const says = (workers: unknown[], more = {}): void => { box.here = { installed: true, installing: false, installWrong: null, now: readRoutes(answer(box.now, workers, more)) }; };
+  return { dir, box, door, plans, says };
+}
+
+test("without Routes nothing is asked, and no AI is held back by it", async () => {
+  const k = kit();
+  k.says([worker({ left: 0.01, company_says: "no", can: "no" })]);
+  await k.plans.fresh();
+  assert.deepEqual(k.box.asked, []);
+  assert.deepEqual(k.plans.may(GPT), { ok: true });
+  const v = await k.plans.view();
+  assert.deepEqual([v.routes.on, v.routes.installed, v.left, v.takeOver, v.keep], [false, true, {}, false, 20]);
+  assert.deepEqual(k.box.asked, [false], "it only looked whether Routes is there");
+});
+
+test("with it, what AGNTI does by itself waits while something is left for the owner", async () => {
+  const k = kit();
+  const resets = new Date(2027, 0, 1, 9);
+  k.says([worker({ left: 0.12, window: "week", resets: resets.toISOString(), as_of: k.box.now.toISOString() })]);
+  k.plans.set({ routes: true });
+  await k.plans.fresh();
+  const no = k.plans.may(GPT);
+  assert.ok(!no.ok);
+  assert.equal(no.words, "ChatGPT has 12% left, and you keep 20% for yourself. This goes on tomorrow at 09:00.");
+  assert.equal(no.waitMs, 12 * HOUR, "it is looked at again within half a day, whatever was said");
+  k.plans.set({ keep: 10 });
+  assert.equal(k.plans.may(GPT).ok, true);
+  k.plans.set({ keep: 20 });
+  k.box.now = new Date(2027, 0, 1, 9, 1);
+  assert.equal(k.plans.may(GPT).ok, true, "the window has begun again, so the number says nothing any more");
+  assert.equal(statSync(join(k.dir, "ais", "plans.json")).mode & 0o077, 0);
+});
+
+test("exactly what is kept is still used, and the owner's own number is the line", async () => {
+  const k = kit();
+  k.plans.set({ routes: true, keep: 20 });
+  k.says([worker({ left: 0.2, window: "week" })]);
+  await k.plans.fresh();
+  assert.equal(k.plans.may(GPT).ok, true);
+  const one = kit();
+  one.plans.set({ routes: true, keep: 0 });
+  one.says([worker({ left: 0, window: "week" })]);
+  await one.plans.fresh();
+  assert.equal(one.plans.may(GPT).ok, true, "with nothing kept back the company says when it is over");
+});
+
+test("a company that says no is believed, with the time it gave or an hour", async () => {
+  const k = kit();
+  k.plans.set({ routes: true });
+  k.says([worker({ can: "no", company_says: "no", until: new Date(2026, 11, 31, 15).toISOString() })]);
+  await k.plans.fresh();
+  const a = k.plans.may(GPT);
+  assert.ok(!a.ok && a.words === "ChatGPT's limit is reached. This goes on at 15:00." && a.waitMs === 5 * HOUR, JSON.stringify(a));
+  k.box.now = new Date(2026, 11, 31, 10, 6);
+  k.says([worker({ can: "no", company_says: "no" })]);
+  await k.plans.fresh();
+  const b = k.plans.may(GPT);
+  assert.ok(!b.ok && b.waitMs === HOUR && /looks again in an hour/.test(b.words), JSON.stringify(b));
+  assert.deepEqual((await k.plans.view()).left, { "tool:chatgpt": { until: null } });
+});
+
+test("a yes from Routes gives nothing: the day's share and the rest at a limit stand", async () => {
+  const k = kit();
+  k.plans.set({ routes: true });
+  k.says([worker({ left: 1, window: "week", company_says: "yes" })]);
+  await k.plans.fresh();
+  const use = new UseBook(k.dir, () => k.box.now);
+  use.plan = (ai) => k.plans.may(ai);
+  use.limit(GPT.id, "used up");
+  assert.equal(use.may(GPT).ok, false);
+  use.answered(GPT.id);
+  assert.equal(use.may(GPT).ok, true);
+  k.says([worker({ left: 0.05, window: "week" })]);
+  k.box.now = new Date(k.box.now.getTime() + 6 * 60_000);
+  await k.plans.fresh();
+  assert.equal(use.may(GPT).ok, false);
+  assert.equal(use.may({ ...GPT, outside: false }).ok, true, "one on this computer has no plan");
+});
+
+test("it is asked at most every five minutes, at once only one time, and an old answer is not believed", async () => {
+  const k = kit();
+  k.plans.set({ routes: true });
+  k.says([worker({ left: 0.05, window: "week" })]);
+  await Promise.all([k.plans.fresh(), k.plans.fresh()]);
+  await k.plans.fresh();
+  assert.deepEqual(k.box.asked, [true]);
+  assert.equal(k.plans.may(GPT).ok, false);
+  k.box.here = null;
+  k.box.now = new Date(k.box.now.getTime() + 5 * 60_000);
+  await k.plans.fresh();
+  assert.equal(k.box.asked.length, 2);
+  assert.equal(k.plans.may(GPT).ok, true, "it cannot be asked, so AGNTI goes on as without it");
+  k.says([worker({ left: 0.05, window: "week" })]);
+  k.box.now = new Date(k.box.now.getTime() + 5 * 60_000);
+  await k.plans.fresh();
+  assert.equal(k.plans.may(GPT).ok, false);
+  k.box.now = new Date(k.box.now.getTime() + 2 * HOUR + 1);
+  assert.equal(k.plans.may(GPT).ok, true);
+});
+
+test("one plan is never taken for another, and what is paid by use is no plan", async () => {
+  const k = kit();
+  k.plans.set({ routes: true });
+  k.says([worker({ program: "opencode", plan: "openai-chatgpt", left: 0 }), worker({ plan: "something-else", left: 0 }), worker({ program: "claude-code", plan: "anthropic-claude", left: 0.01, pays: "by_use" })], { pick: { program: "claude-code", why: "" } });
+  await k.plans.fresh();
+  for (const id of ["tool:chatgpt", "tool:claude", "tool:opencode", "key-aaaaaaaaaa", "local"]) assert.equal(k.plans.may({ id, name: "X" }).ok, true, id);
+  assert.equal(k.plans.first(), "tool:claude");
+  k.box.now = new Date(k.box.now.getTime() + 2 * HOUR + 1);
+  assert.equal(k.plans.first(), null, "an old order is no order");
+});
+
+test("the address takes only what it knows, and puts Routes in only when pressed", async () => {
+  const k = kit();
+  const call = (method: string, path: string, body: Record<string, unknown> = {}) => plansRoute(k.plans, method, path, async (keys) => Object.keys(body).find((x) => !keys.includes(x)) ?? body);
+  k.box.here = { installed: false, installing: false, installWrong: null, now: null };
+  assert.equal((await call("PUT", "/api/plans", { keep: 21 }))!.status, 400);
+  assert.equal((await call("PUT", "/api/plans", { routes: "yes" }))!.status, 400);
+  assert.equal((await call("PUT", "/api/plans", { other: 1 }))!.status, 400);
+  assert.equal((await call("PUT", "/api/plans", { routes: true }))!.status, 200);
+  assert.equal(k.box.installs, 0);
+  assert.equal((await call("POST", "/api/plans/routes"))!.status, 202);
+  assert.equal(k.box.installs, 1);
+  assert.equal(await call("DELETE", "/api/plans"), null);
+  const again = new PlansNow(k.dir, k.door, () => k.box.now);
+  assert.equal((await again.view()).routes.on, true);
+});
+
+test("an answer that is not Routes' own, or that holds something odd, is cut down or left out", () => {
+  const at = new Date();
+  for (const v of [null, [], {}, { routes_now: 2, at: at.toISOString(), workers: [] }, { routes_now: 1, workers: [] }, { routes_now: 1, at: "soon", workers: [] }]) assert.equal(readRoutes(v), null);
+  const r = readRoutes(answer(at, [worker({ left: 7, window: "week" }), worker({ program: "<b>x</b>" }), worker({ left: 0.5, window: "week <script>", resets: "never", company_says: "maybe" }), 4], { pick: { program: "no such" } }))!;
+  assert.deepEqual(r.plans, [
+    { program: "codex", plan: "openai-chatgpt", left: null, window: null, resets: null, says: null, until: null },
+    { program: "codex", plan: "openai-chatgpt", left: 0.5, window: null, resets: null, says: null, until: null },
+  ]);
+  assert.equal(r.first, null);
+});

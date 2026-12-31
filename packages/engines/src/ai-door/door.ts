@@ -9,6 +9,7 @@ import { tmpdir } from "node:os";
 import { Family, PASTED, ask, findProgram, modelsHere, planModels, readSignInCode, readSignInPage, shortRun, signedIn, toolEnv } from "./run.ts";
 import { KEY, PlanKeys } from "./keys.ts";
 import { install } from "./install.ts";
+import { ROUTES, askRoutes, routesFolders, routesHere } from "./routes.ts";
 import { plain, saidBy } from "./readers.ts";
 import type { DoorPicture } from "./run.ts";
 import { MIN_PASSWORD, callProof, doorProof, isNonce, newNonce, same } from "./proof.ts";
@@ -64,6 +65,8 @@ export interface DoorOptions {
   programs?: string[]; closed?: string[];
   /** Where the keys of plans are kept. Without it none is taken. */
   keys?: string;
+  /** Stands in for Routes in a test. */
+  routes?: typeof askRoutes;
   /** Stands in for the company's installer in a test. */
   installs?: typeof install;
 }
@@ -428,7 +431,7 @@ export function startDoor(o: DoorOptions): Promise<{ server: Server; port: numbe
       installing.set(tool.id, control);
       installWrong.delete(tool.id);
       log(`${tool.id}: its installer was started`);
-      void (o.installs ?? install)(tool, o.folders, AbortSignal.any([control.signal, ending.signal]), undefined, wall).catch(() => "its installer could not be started").then((wrong) => {
+      void (o.installs ?? install)(tool, tool === ROUTES ? routesFolders(o.folders) : o.folders, AbortSignal.any([control.signal, ending.signal]), undefined, wall).catch(() => "its installer could not be started").then((wrong) => {
         installing.delete(tool.id);
         seen.delete(tool.id);
         if (wrong !== null) installWrong.set(tool.id, wrong);
@@ -436,6 +439,15 @@ export function startDoor(o: DoorOptions): Promise<{ server: Server; port: numbe
       });
     }
     send(res, 202, {});
+  };
+
+  // Asked twice at once, it is run once.
+  let routesAsked: Promise<object | null> | null = null;
+  const routesRoute = async (ask: boolean, res: ServerResponse): Promise<void> => {
+    const installed = routesHere(o.folders);
+    if (installed && ask) routesAsked ??= (o.routes ?? askRoutes)(o.folders, { wall, signal: ending.signal }).catch(() => null).finally(() => { routesAsked = null; });
+    const now = installed && ask ? await routesAsked : null;
+    send(res, 200, { installed, installing: installing.has(ROUTES.id), installWrong: installed ? null : installWrong.get(ROUTES.id) ?? null, now });
   };
 
   const server = createServer((req, res) => {
@@ -465,6 +477,8 @@ export function startDoor(o: DoorOptions): Promise<{ server: Server; port: numbe
       if (req.method === "GET" && path === "/v1/tools") { send(res, 200, { tools: (await Promise.all(o.tools.map((t) => listed(byId(t.id)!)))).map(asItIs) }); return; }
       const one = req.method === "GET" && path.startsWith("/v1/tools/") ? byId(path.slice("/v1/tools/".length)) : undefined;
       if (one !== undefined) { send(res, 200, { tools: [asItIs(await look(one))] }); return; }
+      if (req.method === "GET" && (path === "/v1/routes" || path === "/v1/routes/now")) { await routesRoute(path.endsWith("/now"), res); return; }
+      if (req.method === "POST" && path === "/v1/routes/install") { installRoute(ROUTES, res); return; }
       if (req.method === "POST" && path === "/v1/ask") { await askRoute(readBody(text), res); return; }
       if (req.method === "POST" && path === "/v1/build") { await buildRoute(readBody(text), res); return; }
       if (req.method === "POST" && path === "/v1/build/pause") { const was = resting !== null; resting?.abort(); send(res, 200, { pausing: was }); return; }

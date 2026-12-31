@@ -53,7 +53,8 @@ export function findProgram(tool: ToolSpec, folders: string[]): string | null {
  * passed on, because a tool that finds one may bill it instead of using the owner's plan.
  */
 export function toolEnv(tool: ToolSpec, folders: string[], tmp: string, base: Record<string, string | undefined> = process.env): Record<string, string> {
-  const out: Record<string, string> = { PATH: folders.join(delimiter), TMPDIR: tmp, LANG: "en_GB.UTF-8", NO_COLOR: "1", TERM: "dumb" };
+  // The last keeps Routes, where the owner has put it into these programs, from asking about a limit that AGNTI sees to itself.
+  const out: Record<string, string> = { PATH: folders.join(delimiter), TMPDIR: tmp, LANG: "en_GB.UTF-8", NO_COLOR: "1", TERM: "dumb", ROUTES_LISTEN: "off" };
   for (const name of ["HOME", "USER", "LOGNAME", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "HTTPS_PROXY", "NO_PROXY", "NODE_EXTRA_CA_CERTS"]) {
     const value = base[name];
     if (typeof value === "string" && value !== "") out[name] = value;

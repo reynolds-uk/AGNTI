@@ -1,4 +1,5 @@
-// Runs the standing jobs, one at a time, each with the AI the owner chose for it and no other. A job that looks on the web
+// Runs the standing jobs, one at a time, each with the AI the owner chose for it. Another one does it only when that one is at its
+// limit and the owner allowed that: one that may see the same, has passed the test, and adds to no bill. A job that looks on the web
 // is not given the owner's notes, so that nothing of theirs can end up in a search or an address. Only an AI whose
 // cost is known to be held is asked: one on this computer, a plan already paid for, or one that the monthly limit stops.
 import type { RecordStore } from "../record/record.ts";
@@ -8,6 +9,7 @@ import type { Answerer, Chosen, Paid } from "../ais/answerer.ts";
 import { UNREAD_MOST } from "../ais/use.ts";
 import type { UseBook } from "../ais/use.ts";
 import type { ProofBook } from "../ais/proof.ts";
+import type { PlansNow } from "../ais/plans-now.ts";
 import { ruleWords } from "../../../../packages/shared/src/standing-rule.ts";
 import { dbWords } from "../record/db-words.ts";
 import { AGAIN_MS } from "./store.ts";
@@ -28,6 +30,10 @@ export interface StandingDeps {
   use?: UseBook;
   /** Whether an AI has shown that it may do this with nobody watching. */
   proof?: ProofBook;
+  /** What is left of the plans, and whether another AI may do the job of one that is at its limit. */
+  plans?: Pick<PlansNow, "fresh" | "takeOver" | "first">;
+  /** Every AI that is connected, in the order of the list. */
+  others?: () => Answerer[];
   /** Something is ready to read, or did not work. Never says what. */
   tell: (went: "ready" | "failed", job: StandingJob) => void;
 }
@@ -137,13 +143,32 @@ export class StandingRunner {
 
   stop(): void { this.ending = true; }
 
+  /** Another AI for the job of one that is at its limit, or null. The one that the owner's rules put first is taken first. */
+  private async other(job: StandingJob, than: Answerer): Promise<Answerer | null> {
+    const { plans, use, proof, others } = this.d;
+    if (plans?.takeOver !== true || others === undefined) return null;
+    const first = plans.first();
+    for (const o of others().filter((a) => a.id !== than.id).sort((a, b) => Number(b.id === first) - Number(a.id === first))) {
+      const shown = proof?.of(o).proof;
+      if (!(shown?.passed === true || shown?.allowed === true) || proof!.may(o).ok === false || use?.may(o).ok === false) continue;
+      const fit = await this.fit(o.id, job.web);
+      if (fit.ok && (await this.d.paid(o.id).catch(() => "away" as const)) === "nothing more") return fit.by;
+    }
+    return null;
+  }
+
   private stoppedWords(id: number): string { return this.later === id ? HELD_WORDS : "It was stopped before it was done."; }
 
-  private async run(job: StandingJob, byItself: boolean): Promise<void> {
+  private async run(given: StandingJob, byItself: boolean): Promise<void> {
     const { jobs, chat, store } = this.d;
-    const { ok, came } = jobs.take(job);
+    const { ok, came } = jobs.take(given);
     if (!ok) return;
-    if (byItself && jobs.unread(job.id) >= UNREAD_MOST) { jobs.ran(job.id, null, UNREAD_WORDS, null, came, !byItself); return; }
+    if (byItself && jobs.unread(given.id) >= UNREAD_MOST) { jobs.ran(given.id, null, UNREAD_WORDS, null, came, !byItself); return; }
+    // Asking what is left can take half a minute. The job, its AI and what that may read are looked at after it, as they are then.
+    await this.d.plans?.fresh();
+    const again = jobs.get(given.id);
+    if (this.ending || again === null) return;
+    const job: StandingJob = { ...again, problem: given.problem };
     const fit = await this.fit(job.ai, job.web);
     if (this.ending || jobs.get(job.id) === null) return;
     if (this.halted) { jobs.ran(job.id, null, this.stoppedWords(job.id), this.later === job.id && byItself ? 0 : null, came, !byItself); return; }
@@ -153,13 +178,18 @@ export class StandingRunner {
       if (job.problem !== fit.error) this.d.tell("failed", job);
       return;
     }
-    const left = byItself ? this.d.use?.may(fit.by) : undefined;
+    let who = fit.by;
+    const left = byItself ? this.d.use?.may(who) : undefined;
+    const instead = left?.ok === false ? await this.other(job, who) : null;
+    if (this.ending) return;
+    if (this.halted) { jobs.ran(job.id, null, this.stoppedWords(job.id), this.later === job.id && byItself ? 0 : null, came, !byItself); return; }
+    if (instead !== null) who = instead;
     // Not tested when it would not be asked anyway.
-    const may = left?.ok === false ? left : byItself ? this.d.proof?.may(fit.by) : undefined;
+    const may = instead !== null ? undefined : left?.ok === false ? left : byItself ? this.d.proof?.may(who) : undefined;
     // It waits, which is no failure and nothing to call the owner for.
     if (may?.ok === false) { jobs.ran(job.id, null, may.words, may.waitMs, came, !byItself); return; }
-    const plain: Answerer = job.web ? { ...fit.by, notes: false } : fit.by;
-    const by = this.d.use?.counted(plain, byItself ? "jobs" : "you", job.id) ?? plain;
+    const taken = (as: Answerer): Answerer => { const plain: Answerer = job.web ? { ...as, notes: false } : as; return this.d.use?.counted(plain, byItself ? "jobs" : "you", job.id) ?? plain; };
+    let by = taken(who);
     const once = (conversationId: string): ReturnType<typeof answerTurn> => answerTurn(chat, store, by, {
       question: job.ask, conversationId, place: job.projectId, instead: null, files: [], lane: "standing", told: told(job), web: job.web,
     }, () => {});
@@ -168,6 +198,12 @@ export class StandingRunner {
     let end = await once(chatId);
     if (end === "full") { chatId = jobs.fresh(job.id); end = await once(chatId); }
     if (end === "full") throw new Error("a new conversation is full");
+    // It met its limit while it was asked. Once, another one is asked the same.
+    if (end.state === "failed" && !this.ending && !this.halted && (this.d.use?.rest(who.id) ?? null) !== null) {
+      const next = await this.other(job, who);
+      if (this.halted) end = { ...end, state: "stopped" };
+      else if (next !== null && !this.ending) { by = taken(next); const more = await once(chatId); if (more !== "full") end = more; }
+    }
     if (!named || chatId !== job.chatId) keptFor(chat, store).rename(chatId, job.title);
     // AGNTI is stopping. The job is tried once more in an hour, as it was written down before it was asked.
     if (this.ending) return;

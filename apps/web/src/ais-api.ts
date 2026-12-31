@@ -2,6 +2,8 @@
 import { signedOut } from "./signed-out.ts";
 import { readUse } from "./ai-use-model.ts";
 import type { UseView } from "./ai-use-model.ts";
+import { readPlans } from "./plans-model.ts";
+import type { Plans } from "./plans-model.ts";
 import { readCompared, readComparedRows } from "./compare-model.ts";
 import type { Compared, ComparedRow, Entrant } from "./compare-model.ts";
 import { plainReason, statusReason } from "./went-wrong.ts";
@@ -195,6 +197,11 @@ export async function allowAi(id: string, allowed: boolean): Promise<AiProof> { 
 function useIn(data: unknown): UseView { const use = readUse(data); if (use === null) throw new Error(AIS_UNREADABLE); return use; }
 export async function getUse(): Promise<UseView> { return useIn(await call("GET", "/api/use")); }
 export async function setUseShare(share: number): Promise<UseView> { return useIn(await call("PUT", "/api/use", { share })); }
+
+function plansIn(data: unknown): Plans { const p = readPlans(data); if (p === null) throw new Error(AIS_UNREADABLE); return p; }
+export async function getPlans(): Promise<Plans> { return plansIn(await call("GET", "/api/plans")); }
+export async function setPlans(o: { routes?: boolean; keep?: number; takeOver?: boolean }): Promise<Plans> { return plansIn(await call("PUT", "/api/plans", o)); }
+export async function installRoutes(): Promise<Plans> { return plansIn(await call("POST", "/api/plans/routes")); }
 
 function comparedIn(data: unknown): Compared { const c = readCompared(data); if (c === null) throw new Error(AIS_UNREADABLE); return c; }
 export async function comparedAll(): Promise<ComparedRow[]> { const all = readComparedRows(await call("GET", "/api/compare")); if (all === null) throw new Error(AIS_UNREADABLE); return all; }

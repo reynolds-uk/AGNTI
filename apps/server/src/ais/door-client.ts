@@ -5,6 +5,8 @@ import { TOOLS } from "../../../../packages/engines/src/ai-door/tools.ts";
 import type { ChangedFile } from "../../../../packages/shared/src/change-rules.ts";
 import { readTook } from "../../../../packages/shared/src/ai-use.ts";
 import type { Took } from "../../../../packages/shared/src/ai-use.ts";
+import { readRoutes } from "../../../../packages/shared/src/routes-now.ts";
+import type { RoutesNow } from "../../../../packages/shared/src/routes-now.ts";
 import { readPrivate } from "./store.ts";
 
 export type DoorSignIn = { how: "none" } | { how: "code" } | { how: "paste"; command: string } | { how: "key"; page: string; command: string; first: string } | { how: "command"; command: string };
@@ -15,6 +17,8 @@ export interface DoorTool {
   builds: boolean; buildsNot: string | null; here: boolean;
   signIn: DoorSignIn; signsOut: boolean; installer: string | null; installing: boolean; installWrong: string | null;
 }
+/** Routes on this computer. `now` is what it says when it was asked, or null. */
+export interface RoutesHere { installed: boolean; installing: boolean; installWrong: string | null; now: RoutesNow | null }
 export type BuildEvent = { kind: "took"; took: Took } | { kind: "step"; step: string; round: number } | { kind: "did" } | { kind: "done"; result: unknown };
 export type DoorState = { state: "not-set-up" } | { state: "closed" } | { state: "open"; tools: DoorTool[] };
 
@@ -185,6 +189,17 @@ export class DoorClient {
   signOut(tool: string) { return this.press(`/v1/tools/${encodeURIComponent(tool)}/sign-out`, "POST", {}, 25_000); }
   /** Starts the company's installer. How it goes is seen in the list of tools. */
   install(tool: string) { return this.press(`/v1/tools/${encodeURIComponent(tool)}/install`, "POST", {}, 10_000); }
+
+  /** Whether Routes is here, and with `ask` what it says now. Null when the door could not be reached. */
+  async routes(ask: boolean): Promise<RoutesHere | null> {
+    if (!this.setUp) return null;
+    try {
+      const res = await this.call(ask ? "/v1/routes/now" : "/v1/routes", "GET", undefined, AbortSignal.timeout(ask ? 40_000 : 5_000));
+      const v: unknown = await res.json();
+      return res.ok && isObj(v) ? { installed: v.installed === true, installing: v.installing === true, installWrong: word(v.installWrong, 400), now: readRoutes(v.now) } : null;
+    } catch { return null; }
+  }
+  installRoutes() { return this.press("/v1/routes/install", "POST", {}, 10_000); }
 
   async stopSignIn(tool: string): Promise<void> {
     await this.call(`/v1/tools/${encodeURIComponent(tool)}/sign-in`, "DELETE", undefined, AbortSignal.timeout(5_000)).catch(() => {});

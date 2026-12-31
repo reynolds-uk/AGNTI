@@ -34,7 +34,7 @@ export const entries = states.map((state) => ({
   render: (): ReactNode => (
     <Page title={AIS_TITLE}>
       <Pressed labels={state.press ?? []}>
-        <SystemSectionView><AisScreen first={state.first ?? null} /></SystemSectionView>
+        <SystemSectionView><AisScreen first={state.first ?? null} firstPlans={state.plans ?? null} /></SystemSectionView>
       </Pressed>
     </Page>
   ),

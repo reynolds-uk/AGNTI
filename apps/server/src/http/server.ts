@@ -139,6 +139,7 @@ import { UseBook } from "../ais/use.ts";
 import { ProofBook } from "../ais/proof.ts";
 import { CompareBook, compareRoute } from "../ais/compare.ts";
 import { useRoute } from "../ais/use-routes.ts";
+import { PlansNow, plansRoute } from "../ais/plans-now.ts";
 import { createMcpMeter, mcpSettings, originAllowed, tokenMatches } from "../mcp/gate.ts";
 import { handleMcp } from "../mcp/protocol.ts";
 import { AiStore, LOCAL_ID } from "../ais/store.ts";
@@ -375,6 +376,8 @@ export function startServer(opts: ServerOptions): Promise<Running> {
       choose: (model) => { clearModelListCache(); settingsStore.set("AGNTI_MODEL", model); console.log("setting changed: AGNTI_MODEL"); refreshChat(); },
     }),
   };
+  const plans = new PlansNow(dataDir, aiDeps.door, () => new Date(now()));
+  use.plan = (ai) => plans.may(ai);
   const calendars = new CalendarStore(dataDir);
   if (calendars.damaged) console.error("the list of calendars cannot be read: calendars/calendars.json in the data folder");
   const calendarReader = new CalendarReader({ store: calendars, net: opts.calendarNet, now: () => new Date(now()) });
@@ -386,7 +389,7 @@ export function startServer(opts: ServerOptions): Promise<Running> {
   const recordings = new RecordingStore(store.db, dataDir, () => new Date(now()));
   chat.recorded = (loose) => (loose ? [] : recordings.open().map((id) => `${RECORDED}${id}`));
   chat.picked = (p, by, at) => (p.kind === "mail" ? mailPicked(mail, p.id, by, at, dayOf) : p.kind === "recording" ? recordingPicked((id) => recordings.get(id), p, by, (iso) => fullDay(new Date(iso))) : eventPicked(calendars, p.id, by, at));
-  const keeper = new BriefKeeper({ use, proof, store, calendars: (outside, loose) => [...toldTo(calendars, outside, new Date(now()))?.ids ?? [], ...(loose ? null : mailToldTo(mail, outside, new Date(now())))?.ids ?? [], ...chat.recorded!(loose)], kept: () => keptFor(chat, store), chosen: () => (aiStore.damaged ? damagedAis : chooseAnswerer(aiStore, aiDeps.door, meter, chat.settings, chat.offReason)), fallback: () => localAnswerer(chat), now: () => new Date(now()), onPlan: (id) => costsNothingMore(aiDeps.door, id, aiStore) });
+  const keeper = new BriefKeeper({ use, plans, proof, store, calendars: (outside, loose) => [...toldTo(calendars, outside, new Date(now()))?.ids ?? [], ...(loose ? null : mailToldTo(mail, outside, new Date(now())))?.ids ?? [], ...chat.recorded!(loose)], kept: () => keptFor(chat, store), chosen: () => (aiStore.damaged ? damagedAis : chooseAnswerer(aiStore, aiDeps.door, meter, chat.settings, chat.offReason)), fallback: () => localAnswerer(chat), now: () => new Date(now()), onPlan: (id) => costsNothingMore(aiDeps.door, id, aiStore) });
   const damagedAis = { ok: false as const, id: "", name: "", reason: "The list of your AIs cannot be read. Look at Your AIs." };
   const namedAi = (id: string): ReturnType<typeof chooseAnswerer> => (aiStore.damaged ? damagedAis : chooseAnswerer(aiStore, aiDeps.door, meter, chat.settings, chat.offReason, id));
   /** The month: what the jobs spent and what the AIs that are paid by use cost, against the one figure. */
@@ -399,7 +402,7 @@ export function startServer(opts: ServerOptions): Promise<Running> {
   const line = new WorkLine(dataDir);
   const standingJobs = new StandingStore(store.db, () => new Date(now()));
   const standing = new StandingRunner({
-    line, store, chat, use, proof, jobs: standingJobs, named: namedAi, paid: (id) => howPaid(aiDeps.door, id, aiStore),
+    line, store, chat, use, proof, plans, others: () => connected(aiStore.get(), namedAi), jobs: standingJobs, named: namedAi, paid: (id) => howPaid(aiDeps.door, id, aiStore),
     tell: (went, job) => notify(went === "ready" ? "job-finished" : "job-failed", `/chat/${job.chatId}`),
   });
   chat.standingWords = (chatId, question) => { const job = standingJobs.inChat(chatId); return job !== null && job.ask === question ? standingTold(job) : undefined; };
@@ -1214,6 +1217,11 @@ export function startServer(opts: ServerOptions): Promise<Running> {
 
     if (path === "/api/use") {
       const answer = await useRoute({ use, ais: aiStore, standing: standingJobs }, method, path, async () => { const body = await readJson(req); return onlyKeys(body, ["share"]) ?? body; });
+      return answer === null ? send(res, 404, { error: "not found" }) : send(res, answer.status, answer.body);
+    }
+
+    if (path === "/api/plans" || path === "/api/plans/routes") {
+      const answer = await plansRoute(plans, method, path, async (keys) => { const body = await readJson(req); return onlyKeys(body, keys) ?? body; });
       return answer === null ? send(res, 404, { error: "not found" }) : send(res, answer.status, answer.body);
     }
 

@@ -1,6 +1,6 @@
 # AGNTI documentation
 
-AGNTI is an AI chief of staff you run yourself. It keeps track of every venture, client and project you have on the go, tells you what needs you, and answers from your own notes with any AI you choose. It runs on your own computers, and it is free and open source.
+AGNTI is an AI chief of staff you run yourself. It knows where each thing you run stands, tells you what needs you, and gets work done while you are away. It uses the AIs you already pay for, on your own computer, and it is free and open source.
 
 New here? Read [Install](install.md), then [Your first day](first-day.md).
 

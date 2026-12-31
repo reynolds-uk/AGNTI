@@ -47,7 +47,7 @@ A job that looks on the web is given none of your notes, because what an AI know
 - **Its AI has to be proven first.** The first time a job runs by itself, AGNTI tests its AI with six short questions. See [Proof, use and comparing](proof.md).
 - **When the plan's own rules forbid it.** Some companies say that a plan may only be used while a person is there. AGNTI then gives that AI nothing to do by itself. Where the company does not say, the AI's page tells you so.
 - **When three answers in a row have not been read**, the job waits and uses nothing. Read one, and it goes on.
-- **When its AI has reached a limit**, or has taken its share for the day, the job says so and goes on later by itself. **Run now** always runs it.
+- **When its AI has reached a limit**, or has taken its share for the day, the job says so and goes on later by itself, or [another AI does it](proof.md#use) if you allowed that. **Run now** always runs it.
 - **Pause**, **Change it** and **End it** are on the job itself. What it wrote stays in Chat. You can change what it does, when, its project and its AI. Whether it looks at your notes or the web stays as it was made.
 
 A standing job reads and writes an answer. It never changes or sends anything.

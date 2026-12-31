@@ -4,6 +4,7 @@
 import type { RecordStore } from "../record/record.ts";
 import type { Chosen, Answerer } from "../ais/answerer.ts";
 import type { UseBook } from "../ais/use.ts";
+import type { PlansNow } from "../ais/plans-now.ts";
 import type { ProofBook } from "../ais/proof.ts";
 import { ModelError } from "../model/client.ts";
 import { UNFINISHED } from "../ais/words.ts";
@@ -32,6 +33,8 @@ export interface KeeperDeps {
   now: () => Date;
   /** Counts what the summaries take, and says when an AI is to be left alone. */
   use?: UseBook;
+  /** What is left of the plans, asked afresh before AGNTI uses one by itself. */
+  plans?: Pick<PlansNow, "fresh">;
   /** Whether an AI has shown that it may do this with nobody watching. */
   proof?: ProofBook;
   /** Whether asking this AI costs nothing more: the local one, or a tool that says it is signed in to a plan. */
@@ -229,6 +232,8 @@ export class BriefKeeper {
       // One that did not work is tried again a day later too, or a single bad evening would end it for good.
       if (this.early(Date.parse(brief.madeAt)) || this.early(this.problems.get(id)?.at) || newSince(this.d.store.db, brief) === 0) continue;
       if (!await this.d.onPlan(w.by.id).catch(() => false)) continue;
+      await this.d.plans?.fresh();
+      if (this.writing !== null || this.line !== null || this.ending || this.held) return null;
       if (this.d.use?.may(w.by).ok === false || this.d.proof?.may(w.by).ok === false) return null;
       if (this.start(id, w.by.id, true).ok) return id;
     }

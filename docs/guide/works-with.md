@@ -51,7 +51,7 @@ For reading only.
 
 ## Where its facts come from
 
-What a plan costs, gives and allows, and which models end when, comes from [Routes](https://routes.sh), an open list under CC BY 4.0. It tells AGNTI what companies say. Whether an AI is good enough is for [AGNTI's own test](proof.md) to show.
+What a plan costs, gives and allows, and which models end when, comes from [Routes](https://routes.sh), an open list under CC BY 4.0. If you want, AGNTI also uses the Routes program, to [see what is left of a plan](proof.md#see-what-is-left-with-routes). It tells AGNTI what companies say. Whether an AI is good enough is for [AGNTI's own test](proof.md) to show.
 
 ## What it is built with
 

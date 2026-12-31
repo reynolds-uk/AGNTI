@@ -63,7 +63,7 @@ const noFault = (e: unknown): boolean => (e instanceof DoorError && ["busy", "st
 export const questions = (n: number): number => (n <= 0 ? 0 : Math.max(1, Math.round(n / QUESTION)));
 const clock = (d: Date): string => `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
 const sameDay = (a: Date, b: Date): boolean => a.toDateString() === b.toDateString();
-const when = (d: Date, now: Date): string => `${sameDay(d, now) ? "" : new Date(now.getTime() + 24 * HOUR).toDateString() === d.toDateString() ? "tomorrow at " : `${new Intl.DateTimeFormat("en-GB", { weekday: "long" }).format(d)} at `}${clock(d)}`;
+export const when = (d: Date, now: Date): string => `${sameDay(d, now) ? "" : new Date(now.getTime() + 24 * HOUR).toDateString() === d.toDateString() ? "tomorrow at " : `${new Intl.DateTimeFormat("en-GB", { weekday: "long" }).format(d)} at `}${clock(d)}`;
 
 export type May = { ok: true } | { ok: false; words: string; waitMs: number };
 
@@ -71,6 +71,8 @@ export class UseBook {
   private readonly file: string;
   private readonly now: () => Date;
   private kept: Kept;
+  /** What is known of the plan itself, where something here knows it: it can hold an AI back, and never lets it do more. */
+  plan: (ai: Pick<Answerer, "id" | "name">) => May = () => ({ ok: true });
 
   constructor(dataDir: string, now: () => Date) {
     this.file = join(dataDir, "ais", "use.json");
@@ -138,7 +140,7 @@ export class UseBook {
       const next = new Date(now); next.setDate(next.getDate() + 1); next.setHours(0, 5, 0, 0);
       return { ok: false, waitMs: next.getTime() - now.getTime(), words: `AGNTI has used today's share of ${ai.name} for what it does by itself, about ${this.kept.share} questions. It goes on tomorrow. You can change the share under Your AIs.` };
     }
-    return { ok: true };
+    return this.plan(ai);
   }
 
   /** The same AI, with what it takes written down. The local one costs nothing and is not counted. */
