@@ -15,7 +15,7 @@ The first release.
 - **What each plan gives and forbids,** from the companies' own pages by way of Routes, kept up to date.
 - **When a plan runs low:** add Routes, a free program, to see what is left of a plan and to keep some of it for yourself. Another AI you allowed can do a standing job whose AI is at its limit.
 - **Standing jobs:** set one in plain words, once or on repeat, or have a good answer asked again regularly, and what it writes waits for you.
-- **Build software:** an AI from your plan, or a free program with a model of your own, makes the change on a copy, your own checks run on it, and you put it in or throw it away.
+- **Build software:** an AI from your plan, or a free program with a model of your own, makes the change on a copy, your own checks run on it, and you put it in or throw it away. Begin in Chat, and press what was agreed into the request. The first change to a project goes on a branch.
 - **Your calendar and your mail,** for reading only. From a mail to a draft of the answer, and from an event to what you need for it.
 - **Record a meeting:** AGNTI writes down what is said on your own computer, finds what was decided and who promised what, and keeps what you choose. A voice memo can be brought in as well.
 - **Made for a computer's screen too:** your projects and conversations in the side bar, all your projects in one table, and your AI beside every page, one key away.

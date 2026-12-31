@@ -9,7 +9,7 @@ export interface ChangeRow {
 }
 export interface ChangeCheck { name: string; passed: boolean; before: boolean | null; timedOut: boolean; output: string }
 export interface WholeChange extends ChangeRow {
-  ask: string; earlier: { id: string; ask: string; there: boolean } | null; branch: string; checks: ChangeCheck[]; words: string; problems: string[]; left: string[]; diff: ParsedDiff | null; url: string | null; /** The code has moved on since, so it can't go straight in. */ behind: boolean; /** About as many questions as it took of the plan. */ took: number; /** How many of its pages can be looked at. */ pages: number;
+  ask: string; earlier: { id: string; ask: string; there: boolean } | null; branch: string; checks: ChangeCheck[]; words: string; problems: string[]; left: string[]; diff: ParsedDiff | null; url: string | null; /** The code has moved on since, so it can't go straight in. */ behind: boolean; /** Nothing from here has reached this project's code yet. */ first: boolean; /** About as many questions as it took of the plan. */ took: number; /** How many of its pages can be looked at. */ pages: number;
 }
 /** A page of the project, whole in itself, as it was and as it would be. */
 export interface PageView { path: string; before: string | null; after: string | null }
@@ -64,7 +64,7 @@ export function parseChange(v: unknown): WholeChange | null {
   if (r === null) return null;
   const earlier = isObj(c.earlier) && text(c.earlier.id) ? { id: String(c.earlier.id), ask: text(c.earlier.ask) ?? "", there: c.earlier.there === true } : null;
   const checks = (Array.isArray(c.checks) ? c.checks : []).flatMap((k) => (isObj(k) && text(k.name) ? [{ name: String(k.name), passed: k.passed === true, before: typeof k.before === "boolean" ? k.before : null, timedOut: k.timedOut === true, output: text(k.output) ?? "" }] : []));
-  return { ...r, ask: text(c.ask) ?? "", earlier, branch: text(c.branch) ?? "main", checks, words: text(c.words) ?? "", problems: strings(c.problems), left: strings(c.left), diff: readDiff(c.diff), url: web(c.url), behind: c.behind === true, took: whole(c.took), pages: whole(c.pages) };
+  return { ...r, ask: text(c.ask) ?? "", earlier, branch: text(c.branch) ?? "main", checks, words: text(c.words) ?? "", problems: strings(c.problems), left: strings(c.left), diff: readDiff(c.diff), url: web(c.url), behind: c.behind === true, first: c.first === true, took: whole(c.took), pages: whole(c.pages) };
 }
 
 export function parsePages(v: unknown): PageView[] | null {
@@ -139,6 +139,13 @@ export function checksWords(checks: readonly ChangeCheck[]): { words: string; ba
 export const UNTRIED = "You can still put it in. To try it yourself first, put it on a branch: whoever hosts your site may make a trial copy from that.";
 export const untried = (checks: readonly ChangeCheck[]): boolean => !checks.some((k) => k.passed) && !checks.some(broke);
 
+/** The first change to a project goes beside its main code, unless the owner says otherwise: nobody knows yet what putting one in sets off there. */
+export const FIRST_ON_BRANCH = "This is the first change to this project from here, so try it on a branch first. Your main code stays as it is, and you can put it in from this page afterwards.";
+export const BRANCH_LABEL = "Put it on a branch";
+export const branchFirst = (c: Pick<WholeChange, "first" | "problems">): boolean => c.first && c.problems.length === 0;
+/** What to say before a change that stands on a branch goes into the main code. */
+export const FROM_BRANCH = " It goes in as it was made here. What was changed on the branch since is not in it.";
+
 /** What a check looks at, for whoever does not know its command. */
 export function checkTitle(name: string): string | null {
   if (/\b(typecheck|type-check|check-types|tsc)\b/.test(name)) return "Types";
@@ -169,6 +176,18 @@ export function noBuilderWords(view: Pick<BuildingView, "ais" | "tools">): strin
   return view.ais.map((a) => `${a.name}: ${a.why}`).join(" ");
 }
 
-export const sentWords = (a: Builder): string => `${a.company} is sent this project's code and your words, and none of your notes.`;
+export const sentWords = (a: Builder, fromNotes = false): string => (fromNotes
+  ? `${a.company} is sent this project's code and the words above. Some of them came from your notes, so take out what it should not read.`
+  : `${a.company} is sent this project's code and your words, and none of your notes.`);
+
+/** What an AI said in Chat, in pieces the owner can take into a change one at a time. */
+export interface SaidBefore { key: number; by: string; /** It was written from the owner's notes. */ notes: boolean; parts: string[] }
+export const SAID_BEFORE = "From your conversation";
+export const SAID_BEFORE_LINE = "Press what was agreed, and it is added above. Only what stands above is sent.";
+/** Whether a piece stands among the typed words, as it is. */
+export const hasPart = (typed: string, part: string): boolean => typed.includes(part);
+export const addPart = (typed: string, part: string): string => (hasPart(typed, part) ? typed : typed.trim() === "" ? part : `${typed.trimEnd()}\n\n${part}`);
+/** Whether anything that came out of the notes still stands in what will be sent. */
+export const fromNotes = (typed: string, said: readonly SaidBefore[]): boolean => said.some((s) => s.notes && s.parts.some((p) => hasPart(typed, p)));
 export const checksToText = (checks: string[] | null): string => (checks ?? []).join("\n");
 export const textToChecks = (typed: string): string[] | null => { const list = typed.split("\n").map((l) => l.trim()).filter((l) => l !== ""); return list.length === 0 ? null : list; };

@@ -24,3 +24,10 @@ export function noteWords(answer: string, highest: number): string {
   const plain = highest === 0 ? answer : splitCitations(answer, highest).map((part) => ("text" in part ? part.text : "")).join("").replace(/\u2060/g, "");
   return answerShape(plain).map(wordsOf).filter((w) => w.trim() !== "").join("\n\n").trim();
 }
+
+/** An answer in pieces that make sense by themselves: each line of a list, each paragraph. Headings, very short words and a line that only leads to the next ("Here are three:") are left out. */
+export function noteParts(answer: string, highest: number): string[] {
+  const plain = highest === 0 ? answer : splitCitations(answer, highest).map((part) => ("text" in part ? part.text : "")).join("").replace(/\u2060/g, "");
+  const parts = answerShape(plain).flatMap((block) => (block.kind === "heading" || block.kind === "rule" ? [] : block.kind === "list" ? block.items.map((item) => item.map(wordsOf).join("\n")) : [wordsOf(block)]));
+  return [...new Set(parts.map((p) => p.trim()).filter((p) => p.length > 2 && !/^[^\n]*:$/.test(p)))];
+}

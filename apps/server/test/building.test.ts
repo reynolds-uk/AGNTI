@@ -339,3 +339,37 @@ test("the lines that differ, and the names of projects and branches", () => {
   for (const v of ["shop", "https://example.com/sam/shop", "sam/..", "sam/shop x", "", null, "../sam/shop"]) assert.equal(readRepo(v), null, String(v));
   assert.deepEqual(["main", "a/b", "a..b", "/a", "a b", "x.lock"].map(isBranch), [true, true, false, false, false, false]);
 });
+
+test("one that was tried on a branch first goes into the main code from here, and once", async () => {
+  const k = await kit();
+  try {
+    await k.ready();
+    const id = await k.ask();
+    assert.equal((await k.over(id)).first, true, "nothing from here is in this code yet");
+    const beside = await k.call("POST", `/api/building/${id}/branch`, {});
+    assert.deepEqual([beside.body.change.state, beside.body.change.first], ["branch", false]);
+    assert.deepEqual(k.host.files("main"), SHOP, "the main code is as it was");
+    assert.equal((await k.call("POST", `/api/building/${id}/branch`, {})).status, 409, "one branch is enough");
+    const put = await k.call("POST", `/api/building/${id}/put-in`, {});
+    assert.deepEqual([put.status, put.body.change.state], [200, "in"], JSON.stringify(put.body));
+    assert.equal(k.host.files("main")["price.js"], "module.exports = (n) => n * 2;\n");
+    assert.equal((await k.call("POST", `/api/building/${id}/put-in`, {})).status, 409, "once only");
+    assert.equal((await k.over(await k.ask({ ask: "Again." }))).first, false);
+  } finally { await k.close(); }
+});
+
+test("one on a branch does not go over code that has changed since", async () => {
+  const k = await kit();
+  try {
+    await k.ready();
+    const one = await k.ask(), two = await k.ask({ ask: "Another." });
+    await k.over(one); await k.over(two);
+    assert.equal((await k.call("POST", `/api/building/${one}/branch`, {})).body.change.state, "branch");
+    assert.equal((await k.call("POST", `/api/building/${two}/put-in`, {})).body.change.state, "in");
+    const now = k.host.files("main");
+    assert.equal((await k.call("POST", `/api/building/${one}/put-in`, {})).status, 409);
+    const c = (await k.call("GET", `/api/building/${one}`)).body.change;
+    assert.deepEqual([c.state, c.behind], ["branch", true]);
+    assert.deepEqual(k.host.files("main"), now);
+  } finally { await k.close(); }
+});

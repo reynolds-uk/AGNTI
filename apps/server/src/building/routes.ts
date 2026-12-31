@@ -53,7 +53,7 @@ function short(d: BuildingDeps, c: Change): Record<string, unknown> {
 /** Whether another change can go on from this one. */
 const goesOn = (c: Change | null): c is Change => c !== null && c.files.length > 0 && (c.state === "ready" || c.state === "branch");
 function whole(d: BuildingDeps, c: Change): Record<string, unknown> {
-  return { ...short(d, c), ask: c.ask, earlier: c.earlier === null ? null : { id: c.earlier.id, ask: c.earlier.ask, there: goesOn(d.builds.get(c.earlier.id)) }, branch: c.branch, checks: c.checks, words: c.words, problems: c.problems, left: c.left, diff: c.diff, url: c.url, behind: c.behind === true, took: c.took ?? 0, pages: c.pages ?? 0 };
+  return { ...short(d, c), ask: c.ask, earlier: c.earlier === null ? null : { id: c.earlier.id, ask: c.earlier.ask, there: goesOn(d.builds.get(c.earlier.id)) }, branch: c.branch, checks: c.checks, words: c.words, problems: c.problems, left: c.left, diff: c.diff, url: c.url, behind: c.behind === true, first: !d.builds.list().some((x) => x.repo === c.repo && (x.state === "in" || x.state === "branch")), took: c.took ?? 0, pages: c.pages ?? 0 };
 }
 
 async function list(d: BuildingDeps, more: Record<string, unknown> = {}): Promise<Record<string, unknown>> {
@@ -251,7 +251,9 @@ export async function buildingRoute(d: BuildingDeps, method: string, path: strin
     return { status: 200, body: { change: whole(d, d.builds.get(c.id)!) } };
   }
   // Pressing twice puts it in once: what is asked for is taken off the list before anything is sent.
-  if (c.state !== "ready" || busy.has(c.id)) return no(c.state === "ready" ? "It is being put in now." : "It is not waiting to be put in.", 409);
+  // One that was tried on a branch of its own first goes into the main code from here as well, and not only over there.
+  const may = c.state === "ready" || (c.state === "branch" && one[2] === "put-in" && c.files.length > 0);
+  if (!may || busy.has(c.id)) return no(may ? "It is being put in now." : "It is not waiting to be put in.", 409);
   if (c.problems.length > 0) return no("It may not be put in as it is. Ask for a change to it first.", 409);
   busy.add(c.id);
   try {

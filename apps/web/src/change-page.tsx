@@ -2,7 +2,7 @@
 // with it, and the lines themselves for whoever reads them.
 // Design: the order is the order of the questions. What did it do, does it work, what do you want, and only then the code.
 import { useEffect, useRef, useState } from "react";
-import { Check, ChevronDown, ChevronLeft, CirclePlay, GitBranch, MessageSquarePlus, Pause, Square, Trash2 } from "lucide-react";
+import { Check, ChevronDown, ChevronLeft, CirclePlay, GitBranch, GitMerge, MessageSquarePlus, Pause, Square, Trash2 } from "lucide-react";
 import { api } from "./api.ts";
 import { openAddress } from "./address.ts";
 import { FileBlock } from "./change-review.tsx";
@@ -151,8 +151,10 @@ export function ChangePage({ id }: { id: string }) {
   const verdict = byEye ? { bad: false, words: M.LOOK_FIRST } : M.checksWords(change.checks);
   const ready = change.state === "ready";
   const mayGoIn = change.problems.length === 0 && !change.behind;
+  const first = M.branchFirst(change);
   const place = `the ${change.branch} branch of ${change.repo}`;
   const files = change.diff === null ? [] : changeFiles(change.diff);
+  const fromBranch = change.state === "branch" && files.length > 0 && mayGoIn;
   const why = online ? undefined : "You are offline";
   return (
     <div className="lg:flex [&>main]:min-w-0">
@@ -195,7 +197,9 @@ export function ChangePage({ id }: { id: string }) {
             </div>
           )}
           {(change.state === "in" || change.state === "branch") && (
-            <div className="flex flex-col items-start"><p role="status" className="break-words text-lg text-text">{change.state === "in" ? `It is in ${place}.` : `It is on a branch of its own in ${change.repo}, a copy beside your main code. Nothing changed in ${change.branch}.`}</p>{change.state === "branch" && <p className="mt-2 text-md text-text-secondary">To let it into your main code, look at it there, press Create pull request, and then Merge pull request.</p>}{change.url !== null && <TextLink out href={change.url}>Look at it there</TextLink>}</div>
+            <div className="flex flex-col items-start"><p role="status" className="break-words text-lg text-text">{change.state === "in" ? `It is in ${place}.` : `It is on a branch of its own in ${change.repo}, a copy beside your main code. Nothing changed in ${change.branch}.`}</p>{change.state === "branch" && <p className="mt-2 text-md text-text-secondary">To let it into your main code, look at it there, press Create pull request, and then Merge pull request. Or put it in from here.</p>}{change.url !== null && <TextLink out href={change.url}>Look at it there</TextLink>}
+              {fromBranch && <div className="mt-4"><Button waiting={busy === "put-in"} disabled={!online || busy !== null} why={why} onClick={() => setAsking("put-in")}>Put it in</Button></div>}
+              {change.state === "branch" && change.behind && failed === null && <p className="mt-2 text-md text-text">The main code has changed since, so it can't go in from here. If you merged it there, it is in already.</p>}</div>
           )}
           {!working && (change.words !== "" || change.problem !== null) && (
             <div className="flex flex-col gap-3">
@@ -217,6 +221,7 @@ export function ChangePage({ id }: { id: string }) {
               {change.problems.length > 0 ? (
                 <div role="alert" className="flex flex-col gap-1 text-md text-danger"><p>It may not be put in as it is:</p><ul className="list-disc pl-5">{change.problems.map((p) => <li key={p} className="whitespace-pre-wrap break-words">{p}</li>)}</ul></div>
               ) : <p className={cx("text-md font-medium", verdict.bad ? "text-danger" : "text-text")}>{verdict.words}{!byEye && M.untried(change.checks) && <span className="mt-2 block font-normal text-text-secondary">{M.UNTRIED}</span>}</p>}
+              {first && !change.behind && <p className="text-md text-text-secondary">{M.FIRST_ON_BRANCH}</p>}
               {change.behind && failed === null && <p className="text-md text-text">The code has changed there since this was made, so it can't go straight in.</p>}
             </div>
           )}
@@ -244,10 +249,11 @@ export function ChangePage({ id }: { id: string }) {
               <div className="flex flex-wrap items-center gap-2">
                 {change.behind && <Button waiting={busy !== null} disabled={!online} why={why} onClick={() => goOn("again")}>Ask again on the newest code</Button>}
                 {verdict.bad && !change.behind && <Button waiting={busy !== null && !mayGoIn} disabled={!online} why={why} onClick={() => goOn("on")}>Ask for a change</Button>}
-                {mayGoIn && <Button look={verdict.bad ? "secondary" : "primary"} waiting={busy !== null} disabled={!online} why={why} onClick={() => setAsking("put-in")}>Put it in</Button>}
+                {mayGoIn && <Button look={verdict.bad ? "secondary" : "primary"} waiting={busy !== null} disabled={!online} why={why} onClick={() => { if (first) void act("branch"); else setAsking("put-in"); }}>{first ? M.BRANCH_LABEL : "Put it in"}</Button>}
                 {!verdict.bad && !change.behind && <Button look="secondary" disabled={!online} why={why} onClick={() => goOn("on")}>Ask for a change</Button>}
                 {online && <MoreMenu label="More for this change" items={[
-                  ...(change.problems.length === 0 ? [{ label: "Put it on a branch", icon: GitBranch, line: "A copy beside your main code, to try or to show first", onPress: () => { void act("branch"); } }] : []),
+                  ...(first && mayGoIn ? [{ label: "Put it in now", icon: GitMerge, line: `Straight into ${change.branch}. If your site publishes itself from there, it goes live`, onPress: () => setAsking("put-in") }]
+                    : change.problems.length === 0 ? [{ label: M.BRANCH_LABEL, icon: GitBranch, line: "A copy beside your main code, to try or to show first", onPress: () => { void act("branch"); } }] : []),
                   { label: "Throw it away", icon: Trash2, danger: true, onPress: () => setAsking("throw-away") },
                 ]} />}
               </div>
@@ -259,7 +265,7 @@ export function ChangePage({ id }: { id: string }) {
       <SayMore item={adding ? { key: `change:${id}`, state: working ? "working" : "next", title: change.title } : null} onClose={() => setAdding(false)}
         onSay={async (words) => { setChange(await api.buildingDo(id, "more", { words })); setReadAt(Date.now()); void lookAtWork(); }} />
       <Dialog open={asking === "put-in"} title="Put this change in?" action="Put it in" cancel="Not yet"
-        body={`It goes into your main code, ${place}, now. If your site publishes itself from there, this makes it live.${verdict.bad ? ` ${verdict.words}` : ""}${change.diff?.cut === true ? " A part of it is too long to show on this page, so look at it on a branch first if you want to read it all." : ""}`}
+        body={`It goes into your main code, ${place}, now. If your site publishes itself from there, this makes it live.${change.state === "branch" ? M.FROM_BRANCH : ""}${verdict.bad ? ` ${verdict.words}` : ""}${change.diff?.cut === true ? " A part of it is too long to show on this page, so look at it on a branch first if you want to read it all." : ""}`}
         onAction={() => { setAsking(null); void act("put-in"); }} onCancel={() => setAsking(null)} />
       <Dialog open={asking === "throw-away"} title="Throw this change away?" body="Your code stays as it is. The change can't be brought back." action="Throw it away" cancel="Keep it" danger
         onAction={() => { setAsking(null); void act("throw-away"); }} onCancel={() => setAsking(null)} />

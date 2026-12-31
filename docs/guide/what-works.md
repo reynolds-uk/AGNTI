@@ -41,8 +41,8 @@
 | [What is left of a plan, with Routes](proof.md#see-what-is-left-with-routes), and another AI taking over at a limit | Being proved. The real Routes was used, with stand-ins for the companies' programs |
 | [Comparing AIs](proof.md#compare) without seeing their names | Being proved. Used with ChatGPT and a model on the computer itself |
 | [Work](work.md) in one list: a line, pausing, going on, saying more, and pausing all | Being proved. Tested with stand-ins |
-| [Building software](building.md), on a Mac | Being proved. Two real AIs built this way in a test outside the app |
-| Set-up on a clean Mac | Being proved |
+| [Building software](building.md), on a Mac | Being proved. Two real AIs built this way in a test outside the app. No real project has been changed with it yet |
+| `setup` on a Mac | Being proved. It has run on one real Mac, which had git and Node already |
 
 ## What comes next
 
@@ -65,6 +65,6 @@ What is in a version can change until it is out. A thing that isn't good enough 
 
 ## Where it runs
 
-- **Mac:** everything above. `setup` is new and has not yet been run on a clean Mac.
+- **Mac:** everything above. `setup` is new, and has run on one real Mac, which had git and Node already.
 - **Linux:** everything except plans you pay for, and so no building and no looking at the web. `setup` has been tested with stand-ins for the system's own programs.
 - **Windows:** not yet.

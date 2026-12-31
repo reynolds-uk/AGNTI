@@ -38,6 +38,8 @@ What was looked up, and what was said after it in answers that were shown it, is
 
 Press the name at the top. You can change in the middle of a conversation. An AI is shown only what it is allowed to see: another AI's answers that rest on your notes are kept from one that may not read them, and Chat says so.
 
+**To go on with another AI where the last one stopped,** press **Keep as a note** under the answer that holds what you agreed. An AI that may read your notes finds it there. One that may not is told only what you type.
+
 If the AI you chose can't answer, Chat says why. It never asks another in its place by itself: you can press **Ask Claude instead**, or whichever other AI you have connected.
 
 ## Ask a second AI

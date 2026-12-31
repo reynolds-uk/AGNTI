@@ -23,8 +23,8 @@ An agent is a program that lets a model do things: run commands, change files, l
 |---|---|---|
 | [Codex](https://github.com/openai/codex) | Answers in Chat and does standing jobs on a ChatGPT plan, looks at the web, and [builds software](building.md) | In use for Chat. Building is new |
 | [OpenCode](https://github.com/anomalyco/opencode) | Answers in Chat on an OpenCode Go plan, and [builds software](building.md) | In use for Chat. Building is new |
-| [Claude Code](https://code.claude.com/docs) | Answers in Chat on a Claude plan, and [builds software](building.md) | Tested with a stand-in |
-| [Antigravity](https://antigravity.google/docs) | Answers in Chat on a Google AI plan | Tested with a stand-in |
+| [Claude Code](https://code.claude.com/docs) | Answers in Chat on a Claude plan, and [builds software](building.md) | The real program starts as AGNTI asks it to. An answer from a real account has not been seen yet |
+| [Antigravity](https://antigravity.google/docs) | Answers in Chat on a Google AI plan | The real program starts as AGNTI asks it to. An answer from a real account has not been seen yet |
 | [Goose](https://github.com/aaif-goose/goose) | [Builds software](building.md) with a model on your own computer. Also research jobs on a second computer, inside a sandbox | Building is tested with a stand-in. The second computer has run two jobs with a person watching, and is not switched on |
 
 On a Mac you can add a program of your own without code: any that reads a question and prints an answer. The [technical reference](reference.md) says how.

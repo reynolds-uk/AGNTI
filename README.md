@@ -141,10 +141,10 @@ This is version 0.1, the first release.
 **What to know before you rely on it:**
 
 - Using a plan you pay for works on a Mac only, for now. So do building software and looking at the web, which need such a plan.
-- ChatGPT and OpenCode Go have been used with real accounts, and ChatGPT has looked things up on the web with one. Claude and Google AI have been tested against stand-ins only.
+- ChatGPT and OpenCode Go have been used with real accounts, and ChatGPT has looked things up on the web with one. The programs of Claude and Google AI start as AGNTI asks them to, but an answer from a real account has not been seen yet.
 - Your calendar and your mail have been tested with a calendar and a mail server made for it, and not with real ones yet.
 - Building software is new. Two real AIs built this way in a test, and no real project has been changed with it yet.
-- `setup` is new. Its tests use stand-ins for a Mac's own programs, and it has not yet been run on a clean computer.
+- `setup` is new. It has run on one real Mac, which had git and Node already, and nobody but its maker has run it yet.
 - Jobs that run by themselves in a sandbox are built and tested, and are not switched on. Two have run, with a person watching.
 
 [What works today](docs/guide/what-works.md) has the full list.
@@ -165,7 +165,7 @@ The [guide](docs/guide/README.md) is short and in plain words. The same pages ar
 
 Questions, faults and ideas are welcome as [issues](https://github.com/reynolds-uk/AGNTI/issues). Please open one before a large change. For a security problem, follow the [security policy](docs/SECURITY.md) and do not open an issue.
 
-`npm test` runs every test in about five minutes. Run it as an ordinary user, because some tests of file permissions fail for root. `npm run check` looks for secrets and personal details in every tracked file.
+`npm test` runs the tests of the app in about five minutes, and `npm run test:tools` those of `setup` and the other tools in about three. Run them as an ordinary user, because some tests of file permissions fail for root. `npm run check` looks for secrets and personal details in every tracked file.
 
 ## Licence and credits
 

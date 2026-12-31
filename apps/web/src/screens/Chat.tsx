@@ -39,6 +39,8 @@ import type { PickedInBox, PickedSaid } from "../picked-model.ts";
 import { takeFresh } from "../picked-start.ts";
 import { Answer } from "../answer.tsx";
 import { noteWords } from "../note-words.ts";
+import { saidBefore } from "../said-before.ts";
+import type { SaidBefore } from "../building-model.ts";
 import { readChatBox, writeChatBox } from "../chat-box.ts";
 import { chatStore, keepRecord } from "../chat-store.ts";
 import type { Reply, Said } from "../chat-store.ts";
@@ -140,7 +142,7 @@ export function Chat({ open = null, onOpened, showSources = false, onStart, onWe
   const [selectedSource, setSelectedSource] = useState<number | null>(null);
   const [choosing, setChoosing] = useState(false);
   const [canBuild, setCanBuild] = useState(false);
-  const [building, setBuilding] = useState<string | null>(null);
+  const [building, setBuilding] = useState<{ start: string; said: SaidBefore[] } | null>(null);
   const [history, setHistory] = useState(false);
   /** The question another AI is being chosen for. */
   const [another, setAnother] = useState<Said | null>(null);
@@ -851,7 +853,7 @@ export function Chat({ open = null, onOpened, showSources = false, onStart, onWe
             // Asked again by itself it would have no mail and no event beside it.
             again={!online || turnId === undefined || s.picked !== undefined ? undefined : { inWords: s.web !== undefined && s === last && newest && !conversationId.startsWith("standing-"), onPress: () => setAgain({ chatId: conversationId, turnId }) }}
             onWeb={!online || s.files !== undefined || s.web !== undefined || s.picked !== undefined ? undefined : webHere ? () => askTheWeb(s.text) : onWeb && (() => onWeb(s.text))}
-            onBuild={canBuild && online && s.files === undefined && s.picked === undefined ? () => setBuilding(s.text) : undefined}
+            onBuild={canBuild && online && s.files === undefined && s.picked === undefined ? () => setBuilding({ start: s.text, said: saidBefore(said, LOCAL_AI_NAME, s.key) }) : undefined}
           />
         )}
         {chatWholeRecordOfferShown({ askedInProject: s.askedInProject === true && s.files === undefined && s.web === undefined && s.picked === undefined && all.length === 1, answer }) && (
@@ -1036,7 +1038,7 @@ export function Chat({ open = null, onOpened, showSources = false, onStart, onWe
         files={{ count: added.length, line: `${webOn && added.length > 0 ? `${WEB_NOT_WITH_FILES} ` : ""}${filesGoLine(added.length, asks)}`, over }}
         onFiles={addFiles}
         web={picked === null && (webOn || webHere) ? { on: webOn, onChange: setWeb } : undefined}
-        onBuild={canBuild && online && picked === null ? () => setBuilding(text.trim()) : undefined}
+        onBuild={canBuild && online && picked === null ? () => setBuilding({ start: text.trim(), said: saidBefore(said, LOCAL_AI_NAME) }) : undefined}
       >
         {over && <p role="status" className="mb-2 text-md font-medium text-text">{DROP_LINE}</p>}
         {faults.length > 0 && <div role="alert" className="mb-2 flex flex-col gap-1 text-sm text-danger">{faults.map((f, i) => <p key={i} className="break-words">{f}</p>)}</div>}
@@ -1077,7 +1079,7 @@ export function Chat({ open = null, onOpened, showSources = false, onStart, onWe
     {chats}
     <AnotherSheet first={another} others={another === null || status === null || status.on !== true ? [] : othersFor(status.ais ?? [], answersTo(said, another))} onClose={() => setAnother(null)} onPick={(ai) => askAlso(another!, ai)} />
     {again !== null && <AskAgainSheet key={`${again.chatId}-${again.turnId}`} chatId={again.chatId} turnId={again.turnId} onClose={() => setAgain(null)} />}
-    <BuildFromChat open={building !== null} start={building ?? ""} projectId={project?.id ?? null} onClose={() => setBuilding(null)} />
+    <BuildFromChat open={building !== null} start={building?.start ?? ""} said={building?.said ?? []} projectId={project?.id ?? null} onClose={() => setBuilding(null)} />
     <ChooseAiSheet open={choosing} onClose={() => setChoosing(false)} onMore={onAis}
       onChanged={() => { chatStore.set((s) => ({ ...s, offWords: null })); setPickedNamed(null); setPickedFault(null); setStatusTries((n) => n + 1); }} />
   </>);

@@ -1,7 +1,7 @@
 // Changes to a project's code: asking for one, and where each project's code is. One change has a page of its own.
 // Design: the sentence comes first. What is needed only once (the code's address, a key) is asked for in the same place, when it is needed.
 import { useEffect, useId, useRef, useState } from "react";
-import { ChevronRight } from "lucide-react";
+import { Check, ChevronRight, Plus } from "lucide-react";
 import { api } from "./api.ts";
 import type { Project } from "./api.ts";
 import { openAddress } from "./address.ts";
@@ -40,9 +40,36 @@ function KeyPart({ host, value, onChange }: { host: BuildingView["host"]; value:
   );
 }
 
+/** As many letters as the server takes. */
+const MOST = 8000;
+/** How many pieces are shown before the rest is asked for. */
+const FEW = 5;
+/** What was said in Chat, to press into the box. It copies words and asks no AI. */
+function FromChat({ said, typed, onAdd }: { said: M.SaidBefore[]; typed: string; onAdd: (part: string) => void }) {
+  const [all, setAll] = useState(false);
+  const rows = said.flatMap((s) => s.parts.map((part, i) => ({ id: `${s.key}:${i}`, by: s.by, part })));
+  if (rows.length === 0) return null;
+  return (
+    <section aria-label={M.SAID_BEFORE} className="flex flex-col gap-3">
+      <div>
+        <h3 className="text-sm font-medium text-text">{M.SAID_BEFORE}</h3>
+        <p className="mt-1 text-sm text-text-secondary">{M.SAID_BEFORE_LINE}</p>
+      </div>
+      <ListGroup label={M.SAID_BEFORE}>
+        {(all ? rows : rows.slice(0, FEW)).map((r) => {
+          const has = M.hasPart(typed, r.part);
+          return <ListRow key={r.id} title={<span className="line-clamp-3 whitespace-pre-line break-words">{r.part}</span>} line={has ? `Added. ${r.by}` : r.by} onClick={has ? undefined : () => onAdd(r.part)}
+            trailing={has ? <Check aria-hidden className="size-4 text-text-secondary" strokeWidth={2} /> : <Plus aria-hidden className="size-4 text-text-tertiary" strokeWidth={1.75} />} />;
+        })}
+      </ListGroup>
+      {!all && rows.length > FEW && <div><Button look="quiet" onClick={() => setAll(true)}>{`Show ${rows.length - FEW} more`}</Button></div>}
+    </section>
+  );
+}
+
 /** Asks for a change, or for more on one that is there. Also opened from Chat, with what was typed. */
-export function NewChangeSheet({ open, view, start = "", projectId = null, from = null, onClose, onView, onMade }: {
-  open: boolean; view: BuildingView; start?: string; projectId?: number | null; from?: Pick<WholeChange, "id" | "project"> | null; onClose: () => void; onView: (v: BuildingView) => void; onMade: (id: string) => void;
+export function NewChangeSheet({ open, view, start = "", said = [], projectId = null, from = null, onClose, onView, onMade }: {
+  open: boolean; view: BuildingView; start?: string; /** What was said in Chat before it. */ said?: M.SaidBefore[]; projectId?: number | null; from?: Pick<WholeChange, "id" | "project"> | null; onClose: () => void; onView: (v: BuildingView) => void; onMade: (id: string) => void;
 }) {
   const [ask, setAsk] = useState("");
   const [project, setProject] = useState("");
@@ -108,10 +135,11 @@ export function NewChangeSheet({ open, view, start = "", projectId = null, from 
       <form className="flex flex-col gap-6" onSubmit={(e) => { e.preventDefault(); void build(); }}>
         <div className="flex flex-col">
           <label htmlFor={askId} className="mb-2 text-sm font-medium text-text">What should change?</label>
-          <textarea ref={box} id={askId} value={ask} maxLength={8000} onChange={(e) => { setAsk(e.target.value); holdWords(place, e.target.value); setEmpty(false); setFailed(null); }}
+          <textarea ref={box} id={askId} value={ask} maxLength={MOST} onChange={(e) => { setAsk(e.target.value); holdWords(place, e.target.value); setEmpty(false); setFailed(null); }}
             aria-invalid={empty || undefined} aria-describedby={empty ? `${askId}-fault` : undefined} className={cx(fieldBase, "min-h-32 py-2", empty ? "border-danger" : "border-border-control")} />
           {empty && <p id={`${askId}-fault`} role="alert" className="mt-1 text-sm text-danger">Say what should change.</p>}
         </div>
+        <FromChat said={said} typed={ask} onAdd={(part) => { const next = M.addPart(ask, part); if (next.length > MOST) { setFailed("That is too long to add. Take something out first."); return; } setAsk(next); holdWords(place, next); setEmpty(false); setFailed(null); }} />
         {from === null && (
           <Pick label="Which project" value={project} onChange={(v) => { setProject(v); setFailed(null); }} options={[{ value: "", label: "Choose one" }, ...[...names].map(([id, name]) => ({ value: String(id), label: name })), { value: M.NEW_PROJECT, label: "A new project" }]} />
         )}
@@ -121,7 +149,7 @@ export function NewChangeSheet({ open, view, start = "", projectId = null, from 
         {its !== undefined && <p className="-mt-3 break-words text-sm text-text-secondary">{its.repo}, {its.branch}</p>}
         {!view.host.hasKey && <KeyPart host={view.host} value={key} onChange={(v) => { setKey(v); setFailed(null); }} />}
         {can.length > 1 && <Pick label="Who builds it" value={by?.id ?? ""} options={can.map((a) => ({ value: a.id, label: a.name }))} onChange={setAi} />}
-        <p role="status" className={cx("text-sm", none === null ? "text-text-secondary" : "text-danger")}>{none !== null ? <AisWords words={none} /> : (by === null ? "" : `${can.length > 1 ? "" : `${by.name} builds it. `}${M.sentWords(by)}`)}</p>
+        <p role="status" className={cx("text-sm", none === null ? "text-text-secondary" : "text-danger")}>{none !== null ? <AisWords words={none} /> : (by === null ? "" : `${can.length > 1 ? "" : `${by.name} builds it. `}${M.sentWords(by, M.fromNotes(ask, said))}`)}</p>
       </form>
     </Sheet>
   );
@@ -187,10 +215,10 @@ export function CodeSheet({ open, view, onClose, onView }: { open: boolean; view
 }
 
 /** For Chat: what was typed, as a change to build. It reads the state itself, when it is opened. */
-export function BuildFromChat({ open, start, projectId, onClose }: { open: boolean; start: string; projectId: number | null; onClose: () => void }) {
+export function BuildFromChat({ open, start, said, projectId, onClose }: { open: boolean; start: string; said: M.SaidBefore[]; projectId: number | null; onClose: () => void }) {
   const [view, setView] = useState<BuildingView | null>(null);
   const [lost, setLost] = useState<string | null>(null);
   useEffect(() => { if (open) { setLost(null); void api.building().then(setView).catch((e: unknown) => setLost(failWords(e, "It could not be opened. Try again."))); } }, [open]);
   if (view === null) return <Dialog open={open && lost !== null} title="That did not open" body={lost ?? ""} action="Close" onAction={onClose} onCancel={onClose} />;
-  return open && <NewChangeSheet open view={view} start={start} projectId={projectId} onClose={onClose} onView={setView} onMade={(id) => { onClose(); openAddress(`/build/${id}`); }} />;
+  return open && <NewChangeSheet open view={view} start={start} said={said} projectId={projectId} onClose={onClose} onView={setView} onMade={(id) => { onClose(); openAddress(`/build/${id}`); }} />;
 }

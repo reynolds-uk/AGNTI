@@ -1,4 +1,5 @@
 // Parts of the app that are not needed for the first screen load only when they are opened.
+import type { SaidBefore } from "./building-model.ts";
 import { useEffect, useRef, useState } from "react";
 import { ErrorState, Page, SkeletonRows, useShowSkeleton } from "./ui.tsx";
 import { replaceAddress } from "./address.ts";
@@ -413,7 +414,7 @@ export function MailPage() {
 }
 
 /** Asking for a change to a project's code, from Chat. */
-export function BuildFromChat(props: { open: boolean; start: string; projectId: number | null; onClose: () => void }) {
+export function BuildFromChat(props: { open: boolean; start: string; said: SaidBefore[]; projectId: number | null; onClose: () => void }) {
   const { state, retry } = useLazyModule(loadBuilding, props.open);
   if (state.status === "ready") {
     const Component = state.module.BuildFromChat;

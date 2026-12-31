@@ -16,12 +16,20 @@ For the first one, choose a small change to words or a colour, in a project that
 
 ## Ask for a change
 
-1. Open **Work**, press **New**, and choose **A change to your code**. After the first one you can also type it in Chat and press **Build this**.
+1. Open **Work**, press **New**, and choose **A change to your code**. After the first one you can also begin in Chat: [see below](#from-a-conversation).
 2. Say what should change, as you would to a person: "Add a discount code to the checkout. SAVE10 takes 10% off the whole basket."
 3. Choose the project it is for. **A new project** makes one, named after the code.
 4. Press **Build it**. You can close the app. Today tells you when it is ready.
 
 One change is made at a time. Ask for another, and it waits its turn. While one is being made you can pause it, say more or stop it, and put the ones that wait in another order. [Work](work.md) says how.
+
+## From a conversation
+
+Talk a change through in Chat first, if you like. Then press the three dots under an answer, and **Build this**.
+
+Your question stands in the box. Under it is **From your conversation**, with what the last three answers said, in pieces. Press the headline or the sentence you chose, and it is added to the box. Change it or take it out as you like: only what stands in the box is sent, and nothing is built until you press **Build it**.
+
+If a piece came from an answer that was written from your notes, the sheet says so. Take out what the AI that builds should not read. Answers about a mail, an event or a file you added are not offered.
 
 ## Look at it
 
@@ -32,14 +40,18 @@ The page of a change says:
 - **The page itself**, for a site of plain pages (HTML files that need no building). When the project has no checks of its own, it is open already; otherwise press **See the page**. You look at it as it is now and with the change, on a desk's width and a phone's. It is drawn on your own computer. Its links, forms and scripts don't work there, and nothing from other sites is shown.
 - **The code**, line by line, if you want to read it.
 
+**The first change to a project goes on a branch.** Your main code stays as it is while you find out what a change sets off there, such as a site that publishes itself. The button says **Put it on a branch**, and the way straight in is behind the three dots. Afterwards press **Put it in** on the same page.
+
 Then choose:
 
 | Press | What happens |
 |---|---|
 | **Put it in** | It goes into your main code (the main *branch*), as one change (a *commit*). If your site publishes itself from there, it goes live |
 | **Ask for a change** | The AI goes on from this change |
-| **Put it on a branch**, behind the three dots | It goes into a copy of its own beside your main code, for you or somebody else to look at first. To let it in, open it on GitHub and press **Create pull request**, then **Merge pull request** |
+| **Put it on a branch**, behind the three dots | It goes into a copy of its own beside your main code, for you or somebody else to look at first. To let it in, press **Put it in** on this page, or open it on GitHub and press **Create pull request**, then **Merge pull request** |
 | **Throw it away**, behind the three dots | It is gone, and your code was never touched |
+
+From a branch, AGNTI puts in the change as it was made here. If somebody changed the branch on GitHub, merge it there.
 
 If somebody changed the code in the meantime, AGNTI doesn't put yours over it. It says so, and you can use a branch, or press **Ask again on the newest code**.
 

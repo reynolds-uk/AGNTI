@@ -78,7 +78,7 @@ npm run typecheck:web
 npm run build:web
 ```
 
-`npm test` leaves out the tests in `tools/`. Run those of a tool you change, such as `node --test tools/settings.test.mjs`. For the web app, also run `node tools/design-check.mjs --strict` and `node tools/a11y-check.mjs --strict`. There is no type check for the server yet.
+`npm test` leaves out the tests in `tools/`, which `npm run test:tools` runs. While you work, run those of a tool you change, such as `node --test tools/settings.test.mjs`. For the web app, also run `node tools/design-check.mjs --strict` and `node tools/a11y-check.mjs --strict`. There is no type check for the server yet.
 
 ## Rules for this repository
 

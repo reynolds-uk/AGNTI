@@ -15,6 +15,7 @@
   "scripts": {
     "check": "node tools/checks/run.mjs --all",
     "test": "node --test --test-timeout=30000 \"tools/checks/test/*.test.mjs\" \"packages/*/test/*.test.ts\" \"apps/*/test/*.test.ts\"",
+    "test:tools": "node --test --test-timeout=300000 \"tools/*.test.mjs\"",
     "build": "node tools/build.mjs",
     "build:web": "npm run build --workspace @agnti/web",
     "typecheck:web": "npm run typecheck --workspace @agnti/web",
