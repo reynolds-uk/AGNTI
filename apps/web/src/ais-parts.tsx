@@ -101,7 +101,7 @@ export function CopyRow({ text, label }: { text: string; label: string }) {
   const { label: button, announcement, copy } = useCopyButton();
   return (
     <div className="flex min-w-0 items-center gap-2 rounded-card border border-border bg-canvas py-1 pl-4 pr-1">
-      <code aria-label={label} className="min-w-0 flex-1 break-all font-mono text-sm text-text">{text}</code>
+      <code aria-label={label} className="min-w-0 flex-1 break-words font-mono text-sm text-text">{text}</code>
       <Button look="quiet" onClick={() => void copy(text)}>{button}</Button>
       <span role="status" className="sr-only">{announcement}</span>
     </div>

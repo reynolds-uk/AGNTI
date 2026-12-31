@@ -9,7 +9,7 @@ import { startDoor } from "../src/ai-door/door.ts";
 import { failureOf, lineReader, readStatus, saidBy } from "../src/ai-door/readers.ts";
 import type { ReaderName } from "../src/ai-door/readers.ts";
 import { ask, noFileMarks, readSignInCode, readSignInPage, shortRun, toolEnv, toolInput, workingIn, clearLeftovers } from "../src/ai-door/run.ts";
-import { TOOLS, extraTools } from "../src/ai-door/tools.ts";
+import { TOOLS, extraTools, majorOf } from "../src/ai-door/tools.ts";
 import type { ToolSpec } from "../src/ai-door/tools.ts";
 import { callProof, doorProof, newNonce } from "../src/ai-door/proof.ts";
 
@@ -32,6 +32,17 @@ test("each tool's lines: the pieces, the end, a failure, and reaching for a tool
   assert.deepEqual(heard("text", ["\u001b[31mred\u001b[0m"]), [{ kind: "piece", text: "red\n" }]);
 });
 
+test("Google's program is given the question on its input and no switch that would take one, and may use none of its tools", () => {
+  const google = TOOLS.find((t) => t.id === "google")!, words = google.ask({ model: "a-model", system: "", pictures: [] });
+  assert.ok(!words.some((w) => /^(-p|--print|--prompt|-i|--prompt-interactive)$/.test(w)));
+  assert.ok(words.includes("--no-server"));
+  const rules = JSON.parse(words[words.indexOf("--settings") + 1]!) as { permissions: { deny: string[] } };
+  for (const what of ["command", "unsandboxed", "read_file", "write_file", "read_url", "execute_url", "mcp"]) assert.ok(rules.permissions.deny.includes(`${what}(*)`), what);
+  const said = JSON.parse(toolInput(google, "Be short.", "Hello @~/x")) as { event: string; message: { content: string } };
+  assert.equal(said.event, "user");
+  assert.match(said.message.content, /^Answer in words[^]*Be short\.\n\nHello @\u2060~\/x$/);
+});
+
 test("whether a tool is signed in, with no name or address carried along", () => {
   assert.deepEqual(readStatus("codex", "Logged in using ChatGPT\n", true), { signedIn: true, billed: "plan", plan: null });
   assert.deepEqual(readStatus("codex", "Logged in using an API key - sk-***", true), { signedIn: true, billed: "use", plan: null });
@@ -47,6 +58,10 @@ test("what went wrong is told from the words, which stay behind", () => {
   assert.equal(failureOf("You've hit your usage limit"), "limit");
   assert.equal(failureOf("The model gpt-x does not exist"), "model");
   assert.equal(failureOf("boom"), "failed");
+  // Said by a program that has changed how it is started. Google's did, and it read the next switch as the question.
+  assert.equal(failureOf("Attach the prompt to the flag (-p='your prompt') and move --sandbox elsewhere on the command line."), "not-understood");
+  assert.equal(failureOf("flags provided but not defined: -bogus"), "not-understood");
+  assert.equal(failureOf("error: unexpected argument '--x' found"), "not-understood");
   // OpenCode's own words when nobody is signed in to it. They say nothing about a plan the owner pays for.
   assert.equal(failureOf("Free usage exceeded, subscribe to Go"), "free-used");
   assert.equal(failureOf("FreeUsageLimitError: Rate limit exceeded. Please try again later."), "free-used");
@@ -554,4 +569,27 @@ test("what ChatGPT says before it looks something up is not in the answer, unles
   assert.equal(text([says("One."), says("Two."), end]), "One.\n\nTwo.");
   assert.equal(text([says("I'll check."), looks, end]), "I'll check.");
   assert.equal(text([says("First, the files."), { type: "item.started", item: { type: "command_execution" } }, says("Done."), end]), "First, the files.\n\nDone.");
+});
+
+test("a tool that works through a server it leaves running is given one of its own, by its version, for everything it is started for", async () => {
+  assert.deepEqual([majorOf("opencode v2.7.0"), majorOf("1.18.0\n"), majorOf("codex-cli 0.180.0"), majorOf("no number")], [2, 1, 0, null]);
+  for (const [version, own] of [["opencode v2.7.0", true], ["1.18.0", false], ["who knows", true]] as const) {
+    const dir = here(), started = join(dir, "started");
+    const token = "t".repeat(40);
+    writeFileSync(join(dir, "opencode"), `#!/bin/sh\necho "$*" >> ${started}\ncase "$1" in\n--version) echo "${version}";;\nauth) echo "one integration";;\nmodels) echo opencode-go/a;;\nrun) cat >/dev/null; echo '{"type":"text","part":{"text":"ready"}}';;\nesac\n`, { mode: 0o755 });
+    const door = await startDoor({ token, tools: TOOLS.filter((t) => t.id === "opencode"), folders: [dir, "/usr/bin", "/bin"], keys: join(dir, "keys") });
+    try {
+      const call = async (method: string, path: string, body?: unknown): Promise<string> => {
+        const nonce = newNonce(), url = `http://127.0.0.1:${door.port}`;
+        const { challenge } = await (await fetch(`${url}/v1/hello/${nonce}`, { headers: { "X-AGNTI": "1" } })).json() as { challenge: string };
+        const text = body === undefined ? "" : JSON.stringify(body);
+        return (await fetch(`${url}${path}`, { method, headers: { "X-AGNTI-Challenge": challenge, "X-AGNTI-Proof": callProof(token, challenge, method, path, text) }, ...(text === "" ? {} : { body: text }) })).text();
+      };
+      assert.match(await call("POST", "/v1/ask", { tool: "opencode", model: "opencode-go/a", system: "s", prompt: "p" }), /ready/);
+      const lines = readFileSync(started, "utf8").trim().split("\n");
+      assert.equal(lines.filter((l) => l === "--version").length, 1, "its version is asked once");
+      for (const l of lines.filter((x) => x !== "--version")) assert.equal(l.endsWith(" --standalone"), own, `${version}: ${l}`);
+      assert.ok(lines.some((l) => l.startsWith("run ")));
+    } finally { await door.close(); rmSync(dir, { recursive: true, force: true }); }
+  }
 });

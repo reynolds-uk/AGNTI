@@ -238,7 +238,7 @@ export function readStatus(name: StatusReader, output: string, ok: boolean): Sig
   return { signedIn: true, billed: plan !== "" ? "plan" : /key|console/i.test(str(e.authMethod)) ? "use" : null, plan: /^[a-z0-9_ -]{1,24}$/i.test(plan) ? plan : null };
 }
 
-export type AskFailure = "signed-out" | "free-used" | "limit" | "too-much" | "model" | "used-a-tool" | "timeout" | "failed" | "empty" | "not-installed" | "busy" | "needs-model";
+export type AskFailure = "signed-out" | "free-used" | "limit" | "too-much" | "model" | "used-a-tool" | "timeout" | "failed" | "empty" | "not-installed" | "busy" | "needs-model" | "not-understood";
 
 /**
  * The tool's own words for what went wrong, fit to be shown to the owner: without an email address, the tail of a web
@@ -258,6 +258,8 @@ export const toolName = (name: string): string => (/^[\w.:-]{1,60}$/.test(name) 
 /** What went wrong, from the tool's own words. */
 export function failureOf(words: string): AskFailure {
   const w = words.toLowerCase();
+  // Its program has changed how it is started. That is for AGNTI to mend, and nothing the owner did.
+  if (/on the command line|flags? provided but not defined|(?:unknown|unrecognized|unexpected|invalid) (?:option|flag|argument|switch)|unexpected argument/.test(w)) return "not-understood";
   // Not signed in, this company lends its tool a little for nothing. That says nothing about a plan the owner pays for.
   if (/free usage|free (tier|allowance|messages)|freeusagelimit/.test(w)) return "free-used";
   if (/not (logged|signed) in|log ?in|sign ?in|authentication|unauthori[sz]ed|\b401\b|expired|oauth/.test(w)) return "signed-out";

@@ -2,13 +2,13 @@
 // Used by an AI's own sheet and by the first set-up, so that both do it in one way.
 import { useEffect, useRef, useState } from "react";
 import type { FormEvent, ReactNode } from "react";
-import { Download, ExternalLink } from "lucide-react";
+import { Check, Download, ExternalLink } from "lucide-react";
 import { bringSignIn, changeAi, fetchModel, installAi, localAi, signInAi, signOutAi, stopFetching, stopSignIn, tryAi } from "./ais-api.ts";
-import type { Ai, LocalAi } from "./ais-api.ts";
+import type { Ai, LocalAi, LocalStep } from "./ais-api.ts";
 import { signOutBody, siteWords, toolMissing } from "./ais-model.ts";
 import { ChoiceRow, Choices, CopyRow, DoneThis, More, Part, TextLink, Wrong, useWork } from "./ais-parts.tsx";
 import { Dialog } from "./overlays.tsx";
-import { Button, Field, ListGroup, ListRow, Ring } from "./ui.tsx";
+import { Button, Field, ListGroup, ListRow, Ring, cx } from "./ui.tsx";
 
 const LOOK_MS = 3_000;
 const CODE_MS = 15 * 60_000;
@@ -180,31 +180,93 @@ export function SignInPart({ ai, onChanged }: { ai: Ai; onChanged: () => void })
   );
 }
 
-/** The AI on the owner's own computer: get the program, fetch a model, choose one. */
+const size = (gb: number): string => `${gb < 10 ? gb.toFixed(1) : Math.round(gb)} GB`;
+/** What the program itself takes to fetch, about. */
+const PROGRAM_GB = 0.25;
+
+/** What goes on, one line for each thing, with how far along the one is that is done now. */
+function LocalGoing({ going, program, first }: { going: NonNullable<LocalAi["fetching"]>; program: string; first: LocalStep }) {
+  const all: { step: LocalStep; words: string }[] = [{ step: "get", words: `Get ${program}` }, { step: "open", words: "Open it" }, ...(going.model === null ? [] : [{ step: "fetch" as const, words: `Fetch ${going.model}` }])];
+  const from = all.findIndex((s) => s.step === first), now = all.findIndex((s) => s.step === going.step);
+  return (
+    <ol className="flex flex-col gap-4">
+      {all.slice(Math.max(0, from)).map((s, i) => {
+        const at = i + Math.max(0, from), done = at < now, on = at === now, counted = on && s.step !== "open";
+        return (
+          <li key={s.step} aria-current={on ? "step" : undefined} className="flex items-start gap-3">
+            <span aria-hidden className="flex size-6 shrink-0 items-center justify-center">{done ? <Check className="size-5 text-ok" strokeWidth={2} /> : on ? <Ring /> : <span className="size-2 rounded-pill bg-text-disabled" />}</span>
+            <div className="min-w-0 flex-1">
+              <p role={on ? "status" : undefined} className={cx("break-words text-md", on ? "text-text" : "text-text-secondary")}>{s.words}{counted && `, ${going.done}%`}{done && <span className="sr-only">, done</span>}</p>
+              {counted && <svg aria-hidden viewBox="0 0 100 1" preserveAspectRatio="none" className="mt-2 h-1 w-full rounded-pill bg-surface-selected"><rect height={1} width={Math.max(2, going.done)} className="fill-text transition-all duration-slow ease-out" /></svg>}
+            </div>
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
+/** The AI on the owner's own computer: AGNTI looks what is there, and gets the rest: the program, open, and a model in it. */
 export function LocalPart({ ai, onChanged }: { ai: Ai; onChanged: () => void }) {
   const { doing, wrong, run } = useWork();
   const [view, setView] = useState<LocalAi | null>(null);
   const [lost, setLost] = useState<string | null>(null);
   const [other, setOther] = useState("");
+  const [wanted, setWanted] = useState<string | null>(null);
   const look = (): void => { void localAi().then((v) => { setView(v); setLost(null); }).catch((e: unknown) => setLost(e instanceof Error ? e.message : "That could not be read. Try again.")); };
   useEffect(look, []);
-  const getting = view?.fetching ?? null, before = useRef<string | null>(null);
+  const getting = view?.fetching ?? null, before = useRef(false), first = useRef<LocalStep | null>(null);
+  if (getting !== null) first.current ??= getting.step; else first.current = null;
   useLooking(getting !== null, look);
   // Once a model is here it answers, and the rest of the screen should know.
-  useEffect(() => { if (before.current !== null && getting === null) onChanged(); before.current = getting?.model ?? null; }, [getting]);
-  if (view === null) return lost !== null ? <Part title="Its model"><Wrong words={lost} /><div><Button look="secondary" onClick={look}>Look again</Button></div></Part> : null;
-  const size = (gb: number): string => `${gb < 10 ? gb.toFixed(1) : Math.round(gb)} GB`;
-  const begin = async (model: string): Promise<void> => { if (await run(model, () => fetchModel(model))) setOther(""); look(); };
+  useEffect(() => { if (before.current && getting === null) onChanged(); before.current = getting !== null; }, [getting]);
+  if (view === null) return lost !== null ? <Part title="Its model"><Wrong words={lost} /><div><Button look="secondary" onClick={look}>Look again</Button></div></Part> : <p role="status" className="flex min-h-tap items-center gap-3 text-md text-text-secondary"><Ring />Looking at what is on this computer</p>;
+  const begin = async (model: string | null): Promise<void> => { if (await run(model ?? "open", () => fetchModel(model))) setOther(""); look(); onChanged(); };
   const pick = async (model: string): Promise<void> => { if (await run(model, () => changeAi(ai.id, { model }))) onChanged(); };
-  if (!view.running) return (
-    <Part title={`Get ${view.program}`}>
-      <p className="text-md text-text-secondary">{view.program} is a free program that runs models on your own computer. Install it on the computer AGNTI runs on, and open it once. AGNTI does the rest from here.</p>
-      <div className="flex flex-wrap items-center gap-2">
-        {view.page !== null && <PageButton href={view.page}>Get {view.program}</PageButton>}
-        <Button look="quiet" onClick={() => { look(); onChanged(); }}>Look again</Button>
-      </div>
+  if (getting !== null && (getting.step !== "fetch" || !view.running || first.current !== "fetch")) return (
+    <Part title="Being set up">
+      <LocalGoing going={getting} program={view.program} first={first.current ?? getting.step} />
+      <p className="text-md text-text-secondary lg:text-sm">It goes on if you leave this page.</p>
+      {getting.step !== "open" && <div><Button look="secondary" waiting={doing === "stop"} onClick={() => void run("stop", stopFetching).then(look)}>Stop</Button></div>}
     </Part>
   );
+  if (!view.running) {
+    const model = view.offers.find((o) => o.model === (wanted ?? view.best)) ?? view.offers[0] ?? null;
+    const failed = <>{view.wrong !== null && <Wrong words={view.wrong} />}{wrong !== null && <Wrong words={wrong} />}</>;
+    const self = view.page !== null && <TextLink href={view.page} out>Get {view.program} yourself</TextLink>;
+    if (!view.can) return (
+      <Part title={`Get ${view.program}`}>
+        <p className="text-md text-text-secondary">{view.program} is a free program that runs models on your own computer. AGNTI looked, and nothing answers. It can't put it there on this kind of computer: get it from its makers, open it once, and look again.</p>
+        {failed}
+        <div className="flex flex-wrap items-center gap-2">
+          {view.page !== null && <PageButton href={view.page}>Get {view.program}</PageButton>}
+          <Button look="quiet" onClick={() => { look(); onChanged(); }}>Look again</Button>
+        </div>
+      </Part>
+    );
+    if (view.found) return (
+      <Part title={`${view.program} is here, and closed`}>
+        <p className="text-md text-text-secondary">AGNTI found it on the computer it runs on. Once it is open, AGNTI sees which models it has.</p>
+        {failed}
+        <div><Button look="primary" waiting={doing !== null} onClick={() => void begin(null)}>Open it</Button></div>
+      </Part>
+    );
+    return (
+      <Part title="Set it up here">
+        <p className="text-md text-text-secondary">It needs {view.program}, a free program that runs models on your own computer. AGNTI looked, and it isn't here. AGNTI can get it from its makers, open it, and fetch a model for it.</p>
+        {view.offers.length > 0 && (
+          <Choices label="Which model">
+            {view.offers.map((o) => <ChoiceRow key={o.model} on={o.model === model?.model} title={o.model} line={`${size(o.size)}. ${o.words}${o.model === view.best ? " AGNTI suggests this one." : ""}`} onPick={() => setWanted(o.model)} />)}
+          </Choices>
+        )}
+        {failed}
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+          <Button look="primary" waiting={doing !== null} onClick={() => void begin(model?.model ?? null)}>{view.wrong !== null ? "Try again" : `Set it up, ${size(PROGRAM_GB + (model?.size ?? 0))} to fetch`}</Button>
+          {self}
+        </div>
+      </Part>
+    );
+  }
   return (
     <>
       {getting !== null && (
@@ -224,7 +286,7 @@ export function LocalPart({ ai, onChanged }: { ai: Ai; onChanged: () => void }) 
       {getting === null && view.offers.length > 0 && (
         <Part title={view.models.length > 0 ? "Fetch another" : "Fetch a model"}>
           <ListGroup label="Fetch a model">
-            {view.offers.map((o) => <ListRow key={o.model} title={o.model} line={o.words} trailing={doing === o.model ? <Ring /> : <span className="flex items-center gap-2 text-sm text-text-secondary">{size(o.size)}<Download aria-hidden className="size-4" strokeWidth={1.75} /></span>} onClick={() => void begin(o.model)} />)}
+            {view.offers.map((o) => <ListRow key={o.model} title={o.model} line={o.model === view.best && view.models.length === 0 ? `${o.words} AGNTI suggests this one.` : o.words} trailing={doing === o.model ? <Ring /> : <span className="flex items-center gap-2 text-sm text-text-secondary">{size(o.size)}<Download aria-hidden className="size-4" strokeWidth={1.75} /></span>} onClick={() => void begin(o.model)} />)}
           </ListGroup>
           <More title="Another one, by its name">
             <form className="flex flex-col items-start gap-3" onSubmit={(e) => { e.preventDefault(); if (other.trim() !== "") void begin(other.trim()); }}>

@@ -17,6 +17,8 @@ export interface DoorTool {
   builds: boolean; buildsNot: string | null; here: boolean;
   signIn: DoorSignIn; signsOut: boolean; installer: string | null; installing: boolean; installWrong: string | null;
 }
+/** The program that runs models on this computer: whether it is there, whether it can be got here, and how that goes. */
+export interface ModelProgramHere { installed: boolean; gets: boolean; doing: "get" | "open" | null; done: number; wrong: string | null }
 /** Routes on this computer. `now` is what it says when it was asked, or null. */
 export interface RoutesHere { installed: boolean; installing: boolean; installWrong: string | null; now: RoutesNow | null }
 export type BuildEvent = { kind: "took"; took: Took } | { kind: "step"; step: string; round: number } | { kind: "did" } | { kind: "done"; result: unknown };
@@ -200,6 +202,17 @@ export class DoorClient {
     } catch { return null; }
   }
   installRoutes() { return this.press("/v1/routes/install", "POST", {}, 10_000); }
+
+  /** Looks at the program that runs models here, has it got and opened, or stops the getting. Null when the door could not be reached, or can do nothing about it. */
+  async modelProgram(what: "look" | "ready" | "stop" = "look"): Promise<ModelProgramHere | null> {
+    if (!this.setUp) return null;
+    try {
+      const res = await this.call("/v1/model-program", what === "look" ? "GET" : what === "ready" ? "POST" : "DELETE", undefined, AbortSignal.timeout(5_000));
+      const v: unknown = await res.json();
+      if (!res.ok || !isObj(v)) return null;
+      return { installed: v.installed === true, gets: v.gets === true, doing: v.doing === "get" || v.doing === "open" ? v.doing : null, done: typeof v.done === "number" && v.done >= 0 && v.done <= 100 ? Math.floor(v.done) : 0, wrong: word(v.wrong, 400) };
+    } catch { return null; }
+  }
 
   async stopSignIn(tool: string): Promise<void> {
     await this.call(`/v1/tools/${encodeURIComponent(tool)}/sign-in`, "DELETE", undefined, AbortSignal.timeout(5_000)).catch(() => {});

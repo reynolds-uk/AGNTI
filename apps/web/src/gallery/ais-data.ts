@@ -49,7 +49,7 @@ export const FIRST_DAY: Ais = { ...MANY, chat: "local", door: "not-set-up", ais:
 const LONG_MODELS = Array.from({ length: 74 }, (_, i) => `saltmarsh-${["large", "small", "swift"][i % 3]}-${2 + Math.floor(i / 3)}${i % 5 === 0 ? "-preview-with-a-very-long-name-2026-12" : ""}`);
 
 export const LOCAL_MODELS: LocalAi = {
-  running: true, program: "Modelbox", page: "https://modelbox.example/download", models: ["small-model:4b", "large-model:35b"], fetching: null, wrong: null,
+  running: true, program: "Modelbox", page: "https://modelbox.example/download", models: ["small-model:4b", "large-model:35b"], fetching: null, wrong: null, best: "middle-model:9b", found: false, can: false,
   offers: [{ model: "middle-model:9b", words: "Better answers, and slower.", size: 6.6 }],
 };
 
@@ -98,7 +98,11 @@ export const states: AisState[] = [
   { surface: "Your AIs", state: "Sign in with the plan's key", first: { what: "ai", id: "tool:harbour" }, replies: with_(one({ signIn: { how: "key", page: "https://harbour.example/keys", command: "harbour login", first: "Turn “Use balance” off at Harbour. With it on, what goes beyond the plan is taken from your balance." } }, HARBOUR)) },
   { surface: "Your AIs", state: "Signed in, and can be signed out", first: { what: "ai", id: "tool:northlight" }, replies: with_(one({ signsOut: true }, NORTHLIGHT)) },
   { surface: "Your AIs", state: "The local AI, with nothing to run it", first: { what: "ai", id: "local" }, replies: with_(one({ state: "off", model: null }, LOCAL), { "GET /api/ais/local/models": ok({ ...LOCAL_MODELS, running: false, models: [], offers: [] }) }) },
-  { surface: "Your AIs", state: "The local AI, fetching a model", first: { what: "ai", id: "local" }, replies: with_(MANY, { "GET /api/ais/local/models": ok({ ...LOCAL_MODELS, fetching: { model: "middle-model:9b", done: 40 } }) }) },
+  { surface: "Your AIs", state: "The local AI, which AGNTI can set up", first: { what: "ai", id: "local" }, replies: with_(one({ state: "off", model: null }, LOCAL), { "GET /api/ais/local/models": ok({ ...LOCAL_MODELS, running: false, models: [], can: true }) }) },
+  { surface: "Your AIs", state: "The local AI, there and closed", first: { what: "ai", id: "local" }, replies: with_(one({ state: "off", model: null }, LOCAL), { "GET /api/ais/local/models": ok({ ...LOCAL_MODELS, running: false, models: [], can: true, found: true }) }) },
+  { surface: "Your AIs", state: "The local AI, being set up", first: { what: "ai", id: "local" }, replies: with_(one({ state: "off", model: null }, LOCAL), { "GET /api/ais/local/models": ok({ ...LOCAL_MODELS, running: false, models: [], can: true, fetching: { model: "middle-model:9b", done: 45, step: "get" } }) }) },
+  { surface: "Your AIs", state: "The local AI, could not be set up", first: { what: "ai", id: "local" }, replies: with_(one({ state: "off", model: null }, LOCAL), { "GET /api/ais/local/models": ok({ ...LOCAL_MODELS, running: false, models: [], can: true, wrong: "Modelbox could not be set up: its installer could not be fetched. Check this computer's internet connection." }) }) },
+  { surface: "Your AIs", state: "The local AI, fetching a model", first: { what: "ai", id: "local" }, replies: with_(MANY, { "GET /api/ais/local/models": ok({ ...LOCAL_MODELS, fetching: { model: "middle-model:9b", done: 40, step: "fetch" } }) }) },
   { surface: "Your AIs", state: "The local AI, a model did not arrive", first: { what: "ai", id: "local" }, replies: with_(MANY, { "GET /api/ais/local/models": ok({ ...LOCAL_MODELS, wrong: "middle-model:9b could not be fetched. There is not enough room on the disk." }) }) },
   { surface: "Your AIs", state: "One that only builds", first: { what: "ai", id: "tool:heron" }, replies: with_(MANY) },
   { surface: "Your AIs", state: "One that only builds, without a model", first: { what: "ai", id: "tool:heron" }, replies: with_(one({ state: "needs-model", model: null, models: [] }, HERON)) },

@@ -61,9 +61,14 @@ Press **Add an AI with a key** and choose OpenAI, Anthropic, Google, Mistral, Ki
 
 Free for each question, and nothing leaves the computer. AGNTI leaves out models that Ollama passes on to a company, whose names end in "cloud". It goes by the name, so don't rename such a model, and don't put a program here that passes your questions on to a company: AGNTI would take it for an AI on your computer, which may read everything that isn't confidential.
 
-1. Install [Ollama](https://ollama.com) on the computer AGNTI runs on, and open it once.
-2. In **Your AIs**, open **Local AI**. AGNTI suggests models that fit the computer's memory, and says how large each is.
-3. Press one. AGNTI fetches it, shows how far it is, and uses it when it is there. You can leave meanwhile.
+It needs [Ollama](https://ollama.com), a free program that runs models. In **Your AIs**, open **Local AI**. AGNTI looks at what is on the computer first:
+
+- **Nothing yet, on a Mac:** choose a model, and press **Set it up**. AGNTI runs the installer of Ollama's makers, from ollama.com, opens Ollama, and fetches the model. It shows how far each step is, and says beforehand how much there is to fetch. Ollama goes in your Applications folder.
+- **Ollama is there and closed:** press **Open it**.
+- **Ollama is running:** choose one of its models, or press one that AGNTI suggests to fetch it.
+- **On Linux:** install Ollama as its own page says, then press **Look again**.
+
+The suggestions fit the computer's memory. You can leave while something is fetched, and AGNTI uses the model when it is there.
 
 Other model servers that offer the same kind of address work too. Their models are listed there, and are fetched with the server's own program.
 

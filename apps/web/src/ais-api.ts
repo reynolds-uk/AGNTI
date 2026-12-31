@@ -31,7 +31,10 @@ export interface Ai {
   /** All it does: it answers no questions. */
   only?: "building";
   signsOut?: boolean; installer?: string | null; installing?: boolean; installWrong?: string | null;
+  /** For the AI on the owner's own computer, while it can't answer: what AGNTI found there, and the program it is about. */
+  found?: LocalFound; program?: string;
 }
+export type LocalFound = "nothing" | "closed" | "no-model" | "models";
 /** What a plan's own rules say of one thing. */
 export interface AiRule { is: "yes" | "no" | "limited" | "not-said"; words: string; page: string | null }
 /** What a company says of its plan, where, and the day it was read. */
@@ -95,6 +98,7 @@ function readSignIn(v: unknown): AiSignIn | null {
   return v.how === "key" && page !== null ? { how: "key", page, command: v.command, first: orNull(v.first) ?? "" } : { how: "command", command: v.command };
 }
 
+const FOUND = new Set<unknown>(["nothing", "closed", "no-model", "models"]);
 function readAi(v: unknown): Ai | null {
   if (!isObj(v) || typeof v.id !== "string" || typeof v.name !== "string" || !STATES.has(String(v.state))) return null;
   if (v.kind !== "local" && v.kind !== "tool" && v.kind !== "key") return null;
@@ -105,6 +109,7 @@ function readAi(v: unknown): Ai | null {
     notes: v.notes !== false, state: v.state as AiState, model: orNull(v.model), models: strings(v.models), ...(v.needsModel === true ? { needsModel: true } : {}), ...(v.only === "building" ? { only: "building" as const } : {}),
     billed: v.billed === "free" || v.billed === "plan" || v.billed === "use" ? v.billed : null, plan: orNull(v.plan), note: orNull(v.note), page: webPage(v.page),
     signIn: readSignIn(v.signIn), ...(v.kind === "tool" ? { signsOut: v.signsOut === true, installer: webPage(v.installer), installing: v.installing === true, installWrong: orNull(v.installWrong) } : {}),
+    ...(v.kind === "local" && FOUND.has(v.found) ? { found: v.found as LocalFound, installing: v.installing === true, ...(orNull(v.program) === null ? {} : { program: String(v.program) }) } : {}),
     tried: readTried(v.tried), company: orNull(v.company), ...("price" in v ? { price: readPrice(v.price) } : {}), ...(proof === null ? {} : { proof }),
     ...(isObj(v.resting) && Number.isFinite(Date.parse(String(v.resting.until))) ? { resting: { since: String(v.resting.since), until: String(v.resting.until) } } : {}),
     ...(isObj(v.facts) ? { facts: readFacts(v.facts) } : {}), ...(isObj(v.ends) && typeof v.ends.on === "string" ? { ends: { on: v.ends.on, instead: strings(v.ends.instead), page: webPage(v.ends.page) } } : {}),
@@ -171,19 +176,25 @@ export async function bringSignIn(id: string, what: { code: string } | { key: st
 export async function signOutAi(id: string): Promise<void> { await call("POST", `${at(id)}/sign-out`); }
 /** The AI on the owner's own computer: what its model server has, and what could be fetched. */
 export interface LocalAi {
-  running: boolean; program: string; page: string | null; models: string[]; offers: { model: string; words: string; size: number }[];
-  fetching: { model: string; done: number } | null; wrong: string | null;
+  running: boolean; program: string; page: string | null; models: string[]; offers: { model: string; words: string; size: number }[]; /** The offer that suits the computer best. */ best: string | null;
+  /** Where nothing answers: whether the program is there all the same, and whether AGNTI can get or open it. */
+  found: boolean; can: boolean;
+  /** What goes on. Without a model, only the program is seen to. */
+  fetching: { model: string | null; done: number; step: LocalStep } | null; wrong: string | null;
 }
+export type LocalStep = "get" | "open" | "fetch";
 export async function localAi(): Promise<LocalAi> {
   const v = await call("GET", "/api/ais/local/models");
   if (!isObj(v) || typeof v.running !== "boolean" || !Array.isArray(v.models)) throw new Error(AIS_UNREADABLE);
   return {
     running: v.running, program: orNull(v.program) ?? "", page: webPage(v.page), models: strings(v.models), wrong: orNull(v.wrong),
     offers: (Array.isArray(v.offers) ? v.offers : []).flatMap((o) => (isObj(o) && typeof o.model === "string" && typeof o.size === "number" ? [{ model: o.model, words: orNull(o.words) ?? "", size: o.size }] : [])),
-    fetching: isObj(v.fetching) && typeof v.fetching.model === "string" ? { model: v.fetching.model, done: count(v.fetching.done) } : null,
+    best: orNull(v.best), found: v.found === true, can: v.can === true,
+    fetching: isObj(v.fetching) ? { model: orNull(v.fetching.model), done: count(v.fetching.done), step: v.fetching.step === "get" || v.fetching.step === "open" ? v.fetching.step : "fetch" } : null,
   };
 }
-export async function fetchModel(model: string): Promise<void> { await call("POST", "/api/ais/local/fetch", { model }); }
+/** Fetches a model, and sees to the program that runs it first where that is missing or closed. Without a model, only that. */
+export async function fetchModel(model: string | null): Promise<void> { await call("POST", "/api/ais/local/fetch", { model }); }
 export async function stopFetching(): Promise<void> { await call("DELETE", "/api/ais/local/fetch"); }
 /** Starts the company's own installer. The list of AIs says how it goes. */
 export async function installAi(id: string): Promise<void> { await call("POST", `${at(id)}/install`); }

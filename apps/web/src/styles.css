@@ -181,7 +181,7 @@
   .start-foot { padding-bottom: max(env(safe-area-inset-bottom), 12px); }
   /* Where there is room, the panel lies beside the column and nothing moves for it. */
   .start-panels { display: contents; }
-  @media (min-width: 90rem) { .start-panels { display: block; position: fixed; z-index: 20; top: 0; right: 0; padding-top: var(--spacing-top-bar); } }
+  @media (min-width: 90rem) { .start-panels { display: block; position: fixed; z-index: 20; top: 0; right: 0; } }
   .sheet-foot { padding-bottom: calc(env(safe-area-inset-bottom) + 16px); }
   @keyframes sheet-in { from { transform: translateY(100%); } }
   .dialog[open] { animation: dialog-in var(--motion-base) var(--ease-out); }

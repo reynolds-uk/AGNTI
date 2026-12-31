@@ -87,6 +87,7 @@ export async function codeHost(files: Record<string, string>) {
 export function buildingTool(dir: string, work: string): void {
   writeFileSync(join(dir, "opencode"), `#!${process.execPath}
 const fs = require("node:fs"), a = process.argv.slice(2);
+if (a[0] === "--version") { console.log("opencode v2.7.0"); process.exit(0); }
 if (a[0] === "models") { console.log(${JSON.stringify(MODEL)}); process.exit(0); }
 if (a[0] === "auth") { console.log("OpenCode stored"); process.exit(0); }
 const say = (e) => console.log(JSON.stringify(e)), used = (tool) => say({ type: "tool_use", part: { tool, state: { status: "completed" } } }), words = (text) => say({ type: "text", part: { text } });

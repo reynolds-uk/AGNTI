@@ -59,7 +59,7 @@ What is in a version can change until it is out. A thing that isn't good enough 
 | | |
 |---|---|
 | ChatGPT and OpenCode Go plans | Used with real accounts |
-| Claude and Google AI plans | Tested with stand-ins |
+| Claude and Google AI plans | Their real programs start as AGNTI asks them to. An answer from a real account has not been seen yet |
 | AIs with a key | Tested with stand-ins |
 | Ollama on the same computer | Used for real, on a Mac |
 

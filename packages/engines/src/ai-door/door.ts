@@ -9,12 +9,14 @@ import { tmpdir } from "node:os";
 import { Family, PASTED, ask, findProgram, modelsHere, planModels, readSignInCode, readSignInPage, shortRun, signedIn, toolEnv } from "./run.ts";
 import { KEY, PlanKeys } from "./keys.ts";
 import { install } from "./install.ts";
+import { ModelProgram } from "./model-program.ts";
+import type { ModelProgramParts } from "./model-program.ts";
 import { ROUTES, askRoutes, routesFolders, routesHere } from "./routes.ts";
 import { plain, saidBy } from "./readers.ts";
 import type { DoorPicture } from "./run.ts";
 import { MIN_PASSWORD, callProof, doorProof, isNonce, newNonce, same } from "./proof.ts";
 import type { SignInCode } from "./run.ts";
-import { listsModels, unknownSwitch, withoutSwitches } from "./tools.ts";
+import { listsModels, majorOf, onItsOwn, unknownSwitch, withoutSwitches } from "./tools.ts";
 import type { ToolSpec } from "./tools.ts";
 import { build } from "./build.ts";
 import { tryCloser } from "./walls.ts";
@@ -69,6 +71,8 @@ export interface DoorOptions {
   routes?: typeof askRoutes;
   /** Stands in for the company's installer in a test. */
   installs?: typeof install;
+  /** What stands in for parts of getting and opening the program that runs models here. */
+  models?: Partial<ModelProgramParts>;
 }
 
 /** A sign-in that is going on. `ended` says how the tool ended, and its last words. */
@@ -123,6 +127,7 @@ export function startDoor(o: DoorOptions): Promise<{ server: Server; port: numbe
   const closer = new Map<string, { of: string; why: string | null }>();
   /** Ends what looks at the tools when the door is closed. */
   const ending = new AbortController();
+  const modelProgram = new ModelProgram({ folders: o.folders, wall, signal: ending.signal, log, ...(o.installs === undefined ? {} : { installs: o.installs }), ...o.models });
   const trying = new Map<string, Promise<void>>();
   /** One trial at a time: a second one waits for the first and is told the same. */
   const tried = (tool: ToolSpec, program: string, again = false): Promise<void> => {
@@ -147,7 +152,22 @@ export function startDoor(o: DoorOptions): Promise<{ server: Server; port: numbe
   const installing = new Map<string, AbortController>();
   const installWrong = new Map<string, string>();
   /** A tool as it is started: with its key, where it is signed in with one. */
-  const byId = (id: unknown): ToolSpec | undefined => { const t = o.tools.find((x) => x.id === id), given = t === undefined ? undefined : keys?.given(t) ?? t, less = given && lacking.get(given.id); return given !== undefined && less !== undefined ? withoutSwitches(given, less) : given; };
+  const byId = (id: unknown): ToolSpec | undefined => { const t = o.tools.find((x) => x.id === id), given = t === undefined ? undefined : keys?.given(t) ?? t, less = given && lacking.get(given.id); const as = given !== undefined && less !== undefined ? withoutSwitches(given, less) : given; return as !== undefined && own.get(as.id)?.is === true ? onItsOwn(as) : as; };
+  /** For a tool that may work through a server it leaves running, whether the program that is here now does. */
+  const own = new Map<string, { of: string; is: boolean }>();
+  /** Looked at before the tool is started for anything else. One that can't say its version is taken for a new one: it then answers nothing, and that is better than answering by other rules. */
+  const settled = async (id: string): Promise<ToolSpec> => {
+    const tool = byId(id)!, program = tool.ownServer === undefined ? null : findProgram(tool, o.folders);
+    if (tool.ownServer === undefined || program === null) return tool;
+    let of = program;
+    try { const real = realpathSync(program), i = statSync(real); of = `${real}:${i.size}:${i.mtimeMs}`; } catch { /* asked again next time */ }
+    if (own.get(id)?.of !== of) {
+      const said = await shortRun(tool, program, ["--version"], o.folders, { wall, signal: ending.signal }).catch(() => ({ ok: false, output: "" }));
+      const major = majorOf(said.output);
+      own.set(id, { of, is: major === null || major >= tool.ownServer.from });
+    }
+    return byId(id)!;
+  };
   /** The switches that the programs on this computer said they do not know. Learnt again after a start. */
   const lacking = new Map<string, Set<string>>();
   const learnt = (tool: ToolSpec, said: string | undefined): boolean => {
@@ -163,7 +183,8 @@ export function startDoor(o: DoorOptions): Promise<{ server: Server; port: numbe
     res.end(JSON.stringify(body));
   };
 
-  const look = async (tool: ToolSpec): Promise<DoorTool> => {
+  const look = async (asked: ToolSpec): Promise<DoorTool> => {
+    const tool = await settled(asked.id);
     const kept = seen.get(tool.id);
     if (kept?.tool.installed && Date.now() - kept.at < STATUS_KEEP_MS) return kept.tool;
     const program = findProgram(tool, o.folders);
@@ -209,8 +230,9 @@ export function startDoor(o: DoorOptions): Promise<{ server: Server; port: numbe
 
   const askRoute = async (body: Record<string, unknown> | null, res: ServerResponse): Promise<void> => {
     if (body === null) { send(res, 400, { error: "the question could not be read" }); return; }
-    const tool = byId(body.tool);
-    if (!tool) { send(res, 404, { error: "no such tool" }); return; }
+    const named = byId(body.tool);
+    if (!named) { send(res, 404, { error: "no such tool" }); return; }
+    const tool = await settled(named.id);
     if (tool.here !== undefined) { send(res, 409, { error: "it only builds" }); return; }
     const model = body.model === null || body.model === undefined ? null : body.model;
     if (model !== null && (typeof model !== "string" || !MODEL_NAME.test(model))) { send(res, 400, { error: "that model name cannot be used" }); return; }
@@ -270,7 +292,7 @@ export function startDoor(o: DoorOptions): Promise<{ server: Server; port: numbe
   };
 
   const buildRoute = async (body: Record<string, unknown> | null, res: ServerResponse): Promise<void> => {
-    const tool = byId(body?.tool);
+    const named = byId(body?.tool), tool = named === undefined ? undefined : await settled(named.id);
     if (body === null || !tool) { send(res, tool || body === null ? 400 : 404, { error: "no such tool" }); return; }
     const model = body.model ?? null;
     const checks = body.checks === null ? null : readChecks(body.checks);
@@ -479,6 +501,12 @@ export function startDoor(o: DoorOptions): Promise<{ server: Server; port: numbe
       if (one !== undefined) { send(res, 200, { tools: [asItIs(await look(one))] }); return; }
       if (req.method === "GET" && (path === "/v1/routes" || path === "/v1/routes/now")) { await routesRoute(path.endsWith("/now"), res); return; }
       if (req.method === "POST" && path === "/v1/routes/install") { installRoute(ROUTES, res); return; }
+      if (path === "/v1/model-program") {
+        if (req.method === "POST" && !modelProgram.ready()) { send(res, 409, { error: "it cannot be got from here" }); return; }
+        if (req.method === "DELETE") modelProgram.stop();
+        send(res, req.method === "POST" ? 202 : 200, modelProgram.view());
+        return;
+      }
       if (req.method === "POST" && path === "/v1/ask") { await askRoute(readBody(text), res); return; }
       if (req.method === "POST" && path === "/v1/build") { await buildRoute(readBody(text), res); return; }
       if (req.method === "POST" && path === "/v1/build/pause") { const was = resting !== null; resting?.abort(); send(res, 200, { pausing: was }); return; }

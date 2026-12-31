@@ -29,6 +29,14 @@ export interface ToolSpec {
   web?: true;
   /** Switches it is given where it knows them. A version that has dropped one refuses every question until it is left out. None of these may be one that keeps it from the owner's files or from a command. */
   mayLack?: readonly string[];
+  /**
+   * For one that works through a server it leaves running for every window of the owner's: that server was started with other
+   * rules than ours, and goes on when a run is stopped. The switch gives a run a server of its own; versions before this one
+   * have no such server, and refuse the switch.
+   */
+  ownServer?: { with: string; from: number };
+  /** Said before everything else, to one that would sooner set to work than answer. */
+  first?: string;
   /** Whether the instructions go in the words above; otherwise they go at the top of what is written to the tool. */
   systemInArgs: boolean;
   env: Record<string, string>;
@@ -42,7 +50,7 @@ export interface ToolSpec {
   /** The words that sign it out, for every program on the computer that uses it. */
   signOut?: string[];
   /** The company's own installer: where it is, and what reads it. The door runs this one address and no other. */
-  install?: { from: string; with: string[]; env?: Record<string, string> };
+  install?: { from: string; with: string[]; env?: Record<string, string>; /** How long it may take, where it brings more than a program. */ ms?: number };
   /**
    * For a tool that turns to free models, whose makers may keep what is asked, when nobody is signed in or no model is named:
    * how the models of the plan begin, and the words that list them. Nothing is asked of any other model.
@@ -101,6 +109,9 @@ const ALONE = ["-c", "features.apps=false", "-c", "features.remote_plugin=false"
 /** Its question on its input, no session kept, and none of the owner's own extensions, which could reach anywhere. */
 const GOOSE = ["run", "--instructions", "-", "--no-session", "--no-profile", "--output-format", "stream-json", "--provider", "ollama"];
 
+/** Every kind of thing it could do beside answering, refused for this one run. Its own settings stay as they are. */
+const GOOGLE_RULES = JSON.stringify({ permissions: { deny: ["command", "unsandboxed", "read_file", "write_file", "read_url", "execute_url", "mcp"].map((what) => `${what}(*)`) } });
+
 /** Whether it is asked nothing until one of the models it lists is chosen. */
 export const listsModels = (t: ToolSpec): boolean => t.planOnly !== undefined || t.here !== undefined;
 
@@ -114,6 +125,18 @@ export function withoutSwitches(tool: ToolSpec, names: ReadonlySet<string>): Too
   const gone = new Set([...names].map((n) => `features.${n}=false`));
   const out = (words: string[]): string[] => words.filter((w, i) => !(gone.has(w) && words[i - 1] === "-c") && !(w === "-c" && gone.has(words[i + 1] ?? "")));
   return { ...tool, ask: (o) => out(tool.ask(o)), ...(tool.build === undefined ? {} : { build: { ...tool.build, words: (o) => out(tool.build!.words(o)) } }) };
+}
+
+/** The first number of a version, as a program says it of itself: "opencode v2.7.0", "1.18.0". */
+export const majorOf = (said: string): number | null => { const m = /(?:^|[\sv])(\d{1,4})\.\d+/.exec(said); return m === null ? null : Number(m[1]); };
+/** The same tool, with a server of its own for all that it is started for. */
+export function onItsOwn(tool: ToolSpec): ToolSpec {
+  const add = tool.ownServer?.with;
+  if (add === undefined) return tool;
+  return {
+    ...tool, ask: (o) => [...tool.ask(o), add], ...(tool.build === undefined ? {} : { build: { ...tool.build, words: (o) => [...tool.build!.words(o), add] } }),
+    ...(tool.status === null ? {} : { status: { ...tool.status, argv: [...tool.status.argv, add] } }), ...(tool.planOnly === undefined ? {} : { planOnly: { ...tool.planOnly, list: [...tool.planOnly.list, add] } }),
+  };
 }
 
 export const TOOLS: readonly ToolSpec[] = [
@@ -193,8 +216,10 @@ export const TOOLS: readonly ToolSpec[] = [
     name: "Google AI",
     company: "Google",
     bins: ["agy"],
+    // Not with its switch for one question: that takes the word after it for the question. What comes on its input is asked by itself.
+    // Alone too: left to itself it starts a server that goes on after the answer, for every window of the owner's.
     ask: ({ model }) => [
-      "-p", "--sandbox", "--mode", "plan", "--disable-slash-commands",
+      "--no-server", "--sandbox", "--mode", "plan", "--disable-slash-commands", "--settings", GOOGLE_RULES,
       "--input-format", "stream-json", "--output-format", "stream-json",
       ...(model === null ? [] : ["--model", model]),
     ],
@@ -210,6 +235,7 @@ export const TOOLS: readonly ToolSpec[] = [
     page: "https://antigravity.google/docs",
     models: [],
     note: "Its tool keeps a history of its own on your computer.",
+    first: "Answer in words, from what stands here alone. Use no tools, open nothing, and write no plan.",
     loose: true,
   },
   {
@@ -219,6 +245,7 @@ export const TOOLS: readonly ToolSpec[] = [
     bins: ["opencode"],
     ask: ({ model }) => ["run", "--format", "json", ...(model === null ? [] : ["--model", model])],
     systemInArgs: false,
+    ownServer: { with: "--standalone", from: 2 },
     // Every tool of its own is refused, and nothing is shared or updated.
     env: {
       OPENCODE_CONFIG_CONTENT: JSON.stringify({ permission: { "*": "deny" }, share: "disabled", autoupdate: false }),

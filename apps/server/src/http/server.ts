@@ -145,6 +145,7 @@ import { handleMcp } from "../mcp/protocol.ts";
 import { AiStore, LOCAL_ID } from "../ais/store.ts";
 import { DoorClient } from "../ais/door-client.ts";
 import { PlanFactBook } from "../ais/adapters/plan-facts.ts";
+import { fromHere } from "../setup-line.ts";
 import { LocalModels } from "../ais/adapters/local-models.ts";
 import { aiRoute, chooseAnswerer } from "../ais/routes.ts";
 import type { AiDeps } from "../ais/routes.ts";
@@ -157,6 +158,8 @@ export interface ServerOptions {
   dataDir: string;
   /** The built web app (apps/web/dist). Optional: the API works without it. */
   staticDir?: string;
+  /** How the set-up is started in Terminal. Said on the sign-in page of this computer alone. */
+  setupLine?: string | null;
   host?: string;
   port?: number;
   /** Seconds after saving during which Undo works. */
@@ -367,11 +370,12 @@ export function startServer(opts: ServerOptions): Promise<Running> {
   const facts = new PlanFactBook(dataDir, () => new Date(now()));
   // Keys go by the company whose plan they are of.
   proof.rules = (id) => facts.forbids(aiStore.get().keyed.find((k) => k.id === id)?.company ?? id);
+  const door = new DoorClient(opts.aiEnv ?? process.env);
   const aiDeps: AiDeps = {
-    facts, use, store: aiStore, meter, door: new DoorClient(opts.aiEnv ?? process.env), now, proof, named: (id) => namedAi(id), log: (line) => console.log(line),
+    facts, use, store: aiStore, meter, door, now, proof, named: (id) => namedAi(id), log: (line) => console.log(line),
     ownModel: () => ({ settings: chat.settings, offReason: chat.offReason }),
     onThis: new LocalModels({
-      chosen: () => chat.settings?.model ?? null,
+      chosen: () => chat.settings?.model ?? null, program: (what) => door.modelProgram(what),
       server: () => modelListSettings(process.env),
       choose: (model) => { clearModelListCache(); settingsStore.set("AGNTI_MODEL", model); console.log("setting changed: AGNTI_MODEL"); refreshChat(); },
     }),
@@ -928,7 +932,9 @@ export function startServer(opts: ServerOptions): Promise<Running> {
       if (method === "GET") {
         const signedIn = sessionOf(req);
         if (signedIn) keepSignedIn(req, res);
-        return send(res, 200, { signedIn, passkey: passkeySignIn.offered() });
+        // Only on the computer itself is it said how the code is had again, because that names a folder.
+        const here = !signedIn && opts.setupLine != null && fromHere(req);
+        return send(res, 200, { signedIn, passkey: passkeySignIn.offered(), ...(here ? { setup: opts.setupLine } : {}) });
       }
       if (!sameOrigin(req)) return send(res, 403, { error: "not from this app" });
       if (method === "POST") {

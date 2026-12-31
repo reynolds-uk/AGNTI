@@ -1,3 +1,4 @@
+import { setupLine } from "./setup-line.ts";
 import "./quiet-node.ts";
 // Starts the Record role. Settings come from the environment, never from the repository:
 //   AGNTI_DATA_DIR   where the record lives (required; created when missing; outside every repository)
@@ -350,6 +351,7 @@ async function run(): Promise<void> {
       return await startServer({
         dataDir,
         staticDir,
+        setupLine: setupLine(resolve(here, "../../..")),
         host: process.env.AGNTI_HOST ?? "127.0.0.1",
         port,
         secure: process.env.AGNTI_SECURE === "1",

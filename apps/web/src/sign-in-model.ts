@@ -10,10 +10,13 @@ export const SIGN_IN_TITLE = "Sign in";
 export const SIGN_IN_USE_CODE = "Type a code instead";
 /** Where a code is to be had: the quick way first. */
 export const SIGN_IN_WAYS = [
-  "Just installed: it is on the clipboard of the computer AGNTI runs on. Paste it above.",
+  "Just installed: it is on the clipboard of the computer AGNTI runs on. Paste it above, before you copy anything else.",
   "On a device that is signed in: open Account, then Sign in another device.",
-  "On the computer AGNTI runs on: in Terminal, ~/agnti/setup code puts it on the clipboard again.",
 ] as const;
+/** The line for Terminal, which is shown whole on the computer itself. Elsewhere nobody is told where AGNTI's folder is. */
+export const signInAgain = (setup: string | null): { words: string; line: string } => (setup === null
+  ? { words: "On the computer AGNTI runs on: in Terminal, in AGNTI's own folder, this puts it on the clipboard again.", line: "./setup code" }
+  : { words: "Copied something else since? In Terminal, this puts it on the clipboard again.", line: `${setup} code` });
 
 /** What to say when Face ID did not sign in, or null when the owner put it away himself. */
 export function passkeyFailure(error: unknown): string | null {

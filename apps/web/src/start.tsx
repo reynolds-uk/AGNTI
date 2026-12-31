@@ -2,14 +2,13 @@
 // afterwards where it lives, and nothing is asked twice: what is done already is shown as done.
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
-import { CalendarDays, Check, ChevronRight, FileUp, Mail, MessageSquare, Repeat, Smartphone } from "lucide-react";
+import { CalendarDays, ChevronRight, FileUp, Mail, MessageSquare, Repeat, Smartphone } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { api } from "./api.ts";
 import type { Project } from "./api.ts";
-import { changeAi, chooseForChat, tryAi } from "./ais-api.ts";
-import type { Ai } from "./ais-api.ts";
-import { aiUsable, notesQuestionBody } from "./ais-model.ts";
-import { AiMark, ChoiceRow, Choices, More, Wrong, useWork } from "./ais-parts.tsx";
+import { changeAi } from "./ais-api.ts";
+import { notesQuestionBody } from "./ais-model.ts";
+import { ChoiceRow, Choices, More, TriedLine, Wrong, useWork } from "./ais-parts.tsx";
 import { AddSheet, AiSheet } from "./ais-sheets.tsx";
 import { useAis } from "./ais.tsx";
 import { beginAt } from "./begin.ts";
@@ -17,9 +16,10 @@ import { getFirstDay } from "./first-day-api.ts";
 import { guide } from "./guide.ts";
 import { BringInSheet } from "./lazy.tsx";
 import { DESK_PANELS_ID } from "./overlays.tsx";
-import { START_TITLE, addNames, chosenAi, inOrder, namesTyped, rememberStart, startAiLine, startSteps } from "./start-model.ts";
+import { WhoAnswers } from "./set-up-here.tsx";
+import { ALL_STEPS, START_TITLE, addNames, chosenAi, namesTyped, rememberStart, startSteps } from "./start-model.ts";
 import type { StartStep } from "./start-model.ts";
-import { Button, ErrorState, ListGroup, ListRow, Ring, SkeletonRows, cx } from "./ui.tsx";
+import { Button, ErrorState, ListGroup, ListRow, SkeletonRows, cx } from "./ui.tsx";
 
 const CHEVRON = <ChevronRight aria-hidden className="size-4 shrink-0 text-text-tertiary" strokeWidth={1.75} />;
 const icon = (Icon: LucideIcon) => <Icon aria-hidden className="size-5 shrink-0 text-text-secondary" strokeWidth={1.75} />;
@@ -53,14 +53,6 @@ export function StartPage({ onLeave, first = "who" }: { /** Goes to Today, or to
   const changed = useCallback(() => { void reload(); }, [reload]);
   const readProjects = useCallback(() => { void api.projects().then((r) => setProjects(r.projects)).catch(() => { /* the step works without them */ }); }, []);
   useEffect(() => { rememberStart(); readProjects(); }, [readProjects]);
-  // An installer goes on while the list is on the screen, and says so there.
-  const installing = ais?.ais.some((a) => a.installing === true) === true && open === null;
-  useEffect(() => {
-    if (!installing) return;
-    const timer = window.setInterval(() => { if (!document.hidden) void reload(); }, 3_000);
-    return () => window.clearInterval(timer);
-  }, [installing, reload]);
-
   const chosen = chosenAi(ais);
   const steps = startSteps(chosen);
   const at = Math.max(0, steps.indexOf(step));
@@ -79,49 +71,20 @@ export function StartPage({ onLeave, first = "who" }: { /** Goes to Today, or to
     readProjects();
     if (ok) next();
   };
-  const pick = (ai: Ai): void => {
-    if (!aiUsable(ai)) { setOpen({ what: "ai", id: ai.id }); return; }
-    void run(ai.id, () => chooseForChat(ai.id)).then(changed);
-  };
-
-  // The one that is being set up here is wanted for answers. Once it has answered a word it is chosen, and its sheet has done its work.
-  const setting = useRef<string | null>(null);
-  const opened = open?.what === "ai" ? ais?.ais.find((a) => a.id === open.id) ?? null : null;
-  useEffect(() => { if (opened !== null && !aiUsable(opened)) setting.current = opened.id; }, [opened]);
-  useEffect(() => {
-    if (opened === null || setting.current !== opened.id || (opened.state !== "ready" && opened.state !== "untried")) return;
-    setting.current = null;
-    void (async () => {
-      if (opened.state === "untried" && !(await tryAi(opened.id).catch(() => ({ ok: false }))).ok) { changed(); return; }
-      if (await run(opened.id, () => chooseForChat(opened.id))) setOpen(null);
-      changed();
-    })();
-  }, [opened]);
-
-  const sheetAi = opened;
-  // What works already stands first. The order is made once, so that no row moves under a finger.
-  const order = useRef<string[] | null>(null);
-  if (order.current === null && ais !== null) order.current = inOrder(ais.ais).map((a) => a.id);
-  const placeOf = (a: Ai): number => { const i = order.current?.indexOf(a.id) ?? -1; return i === -1 ? Infinity : i; };
-  const listed = [...(ais?.ais ?? [])].filter((a) => a.only === undefined || a.kind === "key").sort((a, b) => placeOf(a) - placeOf(b) || 0);
+  const sheetAi = open?.what === "ai" ? ais?.ais.find((a) => a.id === open.id) ?? null : null;
   const names0 = (projects ?? []).map((p) => p.name);
-
-  const row = (ai: Ai): ReactNode => (
-    <ListRow key={ai.id} title={ai.name} line={startAiLine(ai)} leading={<AiMark ai={ai} />} selected={open?.what === "ai" && open.id === ai.id} onClick={() => pick(ai)}
-      trailing={doing === ai.id || ai.installing === true ? <Ring /> : chosen?.id === ai.id ? <span className="flex items-center gap-2 text-sm font-medium text-text">Answers you<Check aria-hidden className="size-5" strokeWidth={2} /></span> : CHEVRON} />
-  );
 
   const body: Record<StartStep, () => ReactNode> = {
     who: () => (
       <>
-        <StepWords title="Who should answer you?">AGNTI works with the AI you choose, and you can change it whenever you like. If you already pay for one of these, use that: it costs nothing more.</StepWords>
+        <StepWords title="Connect your AIs">Connect as many as you like. One of them answers you, and you can switch whenever you want. A plan you already pay for costs nothing more here.</StepWords>
         <div className="mt-8">
-          {ais === null ? (error !== null ? <ErrorState title="Couldn't load your AIs" reason={error} onRetry={changed} /> : <SkeletonRows rows={5} label="Loading your AIs" />) : (
-            <ListGroup label="Who answers">
-              {listed.map(row)}
-              <ListRow title="Another AI, with a key" line="From any company that gives you one. Billed for each use" leading={<AiMark ai={{ kind: "key", name: "+" }} />} trailing={CHEVRON} selected={open?.what === "add"} onClick={() => setOpen({ what: "add" })} />
-            </ListGroup>
-          )}
+          {ais === null ? (error !== null ? <ErrorState title="Couldn't load your AIs" reason={error} onRetry={changed} /> : (
+            <>
+              <p role="status" className="mb-3 text-md text-text-secondary">Looking at what is on this computer already</p>
+              <SkeletonRows rows={5} label="Loading your AIs" />
+            </>
+          )) : <WhoAnswers ais={ais} chosen={chosen} onChanged={changed} onOpenKey={(id) => setOpen({ what: "ai", id })} onAddKey={() => setOpen({ what: "add" })} />}
         </div>
       </>
     ),
@@ -153,11 +116,13 @@ export function StartPage({ onLeave, first = "who" }: { /** Goes to Today, or to
     ),
     next: () => (
       <>
-        <StepWords title={chosen === null ? "Your notes are ready" : "You're ready"}>
-          {chosen === null ? "Nobody answers questions yet. You can keep notes and promises meanwhile, and choose an AI whenever you like." : `${chosen.name} answers. The more AGNTI knows, the more it can tell you. These make the most difference.`}
+        <StepWords title={chosen === null ? "Your notes are ready" : chosen.state === "failing" ? "Almost ready" : "You're ready"}>
+          {chosen?.state === "failing" ? `Everything is in place but one thing: ${chosen.name} did not answer when AGNTI tried it.` : chosen === null ? "Nobody answers questions yet. You can keep notes and promises meanwhile, and choose an AI whenever you like." : `${chosen.name} answers. The more AGNTI knows, the more it can tell you. These make the most difference.`}
         </StepWords>
-        <div className="mt-8">
+        <div className="mt-8 flex flex-col gap-4">
+          {chosen?.state === "failing" && chosen.tried !== null && <TriedLine tried={chosen.tried} />}
           <ListGroup label="What makes the most difference">
+            {chosen?.state === "failing" && <ListRow title="Look at who answers" line="Try it again, or choose another" leading={icon(MessageSquare)} trailing={CHEVRON} onClick={() => go("who")} />}
             {chosen === null && <ListRow title="Choose who answers" line="It takes a minute" leading={icon(MessageSquare)} trailing={CHEVRON} onClick={() => go("who")} />}
             {!brought && <ListRow title="Bring in what you have" line="From the AI you use now, or from files. Then it knows where things stand" leading={icon(FileUp)} trailing={CHEVRON} onClick={() => setBringing(true)} />}
             {chosen !== null && <ListRow title="Ask your first question" line={brought && names0.length > 0 && (chosen.kind === "local" || chosen.notes) ? "For example: what should I look at first?" : "Anything at all"} leading={icon(MessageSquare)} trailing={CHEVRON} onClick={() => onLeave("/chat")} />}
@@ -191,12 +156,12 @@ export function StartPage({ onLeave, first = "who" }: { /** Goes to Today, or to
         </header>
         <main aria-label={START_TITLE} className="mx-auto w-full max-w-start flex-1 px-gutter pb-8 pt-6 lg:pt-[10vh]">
           <ol aria-label={`Step ${at + 1} of ${steps.length}`} className="mb-6 flex gap-2">
-            {steps.map((s, i) => <li key={s} aria-current={i === at ? "step" : undefined} className={cx("h-1 w-10 rounded-pill", i === at ? "bg-mark" : i < at ? "bg-text" : "bg-surface-selected")} />)}
+            {ALL_STEPS.map((s, i) => { const now = ALL_STEPS.indexOf(steps[at]!); return <li key={s} aria-current={i === now ? "step" : undefined} className={cx("h-1 w-10 rounded-pill", i === now ? "bg-mark" : i < now ? "bg-text" : "bg-surface-selected")} />; })}
           </ol>
           <div key={step}>{body[steps[at]!]()}</div>
           {wrong !== null && <div className="mt-4"><Wrong words={wrong} /></div>}
         </main>
-        <footer className="sticky bottom-0 border-t border-border bg-canvas start-foot pt-3">
+        <footer className="sticky bottom-0 z-10 border-t border-border bg-canvas start-foot pt-3">
           <div className="mx-auto flex w-full max-w-start items-center justify-between gap-3 px-gutter">
             {at > 0 ? <Button look="quiet" onClick={() => go(steps[at - 1])}>Back</Button> : <span />}
             {main}

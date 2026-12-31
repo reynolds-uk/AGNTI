@@ -13,7 +13,7 @@ export const INSTALL_MS = 10 * 60_000;
 /** An installer is a page of words. Anything longer is not one. */
 const MOST = 2_000_000;
 
-function step(command: string[], o: { env: Record<string, string>; folder: string; input: number | "ignore"; ms: number; signal: AbortSignal }): Promise<{ ok: boolean; said: string }> {
+function step(command: string[], o: { env: Record<string, string>; folder: string; input: number | "ignore"; ms: number; signal: AbortSignal; hear?: (words: string) => void }): Promise<{ ok: boolean; said: string }> {
   return new Promise((resolve) => {
     let said = "", over = false;
     const child = spawn(command[0]!, command.slice(1), { cwd: o.folder, env: o.env, stdio: [o.input, "pipe", "pipe"], detached: true });
@@ -30,7 +30,7 @@ function step(command: string[], o: { env: Record<string, string>; folder: strin
     const timer = setTimeout(() => end(false), o.ms);
     const stopped = (): void => end(false);
     o.signal.addEventListener("abort", stopped, { once: true });
-    const hear = (chunk: Buffer): void => { said = (said + chunk.toString("utf8")).slice(-8_000); };
+    const hear = (chunk: Buffer): void => { const words = chunk.toString("utf8"); said = (said + words).slice(-8_000); o.hear?.(words); };
     child.stdout!.on("data", hear);
     child.stderr!.on("data", hear);
     child.on("error", () => end(false));
@@ -41,7 +41,7 @@ function step(command: string[], o: { env: Record<string, string>; folder: strin
 /** Gives null when the tool is there afterwards, or what to tell the owner. `fetcher` stands in for the network in a test. */
 export async function install(tool: ToolSpec, folders: string[], signal: AbortSignal, fetcher: (from: string, to: string) => string[] = (from, to) => [
   "/usr/bin/curl", "--fail", "--silent", "--show-error", "--location", "--proto", "=https", "--proto-redir", "=https", "--max-time", String(FETCH_S), "--max-filesize", String(MOST), "--output", to, from,
-], /** Words put before it, where the tools themselves run behind a wall too. */ wall: readonly string[] = []): Promise<string | null> {
+], /** Words put before it, where the tools themselves run behind a wall too. */ wall: readonly string[] = [], /** What the installer says while it works. */ hear?: (words: string) => void): Promise<string | null> {
   if (tool.install === undefined) return "it has no installer that AGNTI can run";
   const folder = mkdtempSync(join(tmpdir(), `agnti-ask-${process.pid}-`));
   const file = join(folder, "installer");
@@ -53,7 +53,7 @@ export async function install(tool: ToolSpec, folders: string[], signal: AbortSi
     if (!got.ok || size === 0 || size > MOST) return "its installer could not be fetched. Check this computer's internet connection";
     const input = openSync(file, "r");
     let ran;
-    try { ran = await step([...wall, ...tool.install.with], { env, folder, input, ms: INSTALL_MS, signal }); } finally { closeSync(input); }
+    try { ran = await step([...wall, ...tool.install.with], { env, folder, input, ms: tool.install.ms ?? INSTALL_MS, signal, hear }); } finally { closeSync(input); }
     if (findProgram(tool, folders) !== null) return null;
     const last = saidBy(plain(ran.said).trim().split("\n").at(-1) ?? "");
     return `its installer ended, and the program is not there${last === null ? "" : `. It said: ${last}`}`;

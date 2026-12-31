@@ -37,7 +37,7 @@ export function failureWords(e: unknown, name: string): string {
     const words = (DOOR[e.why] ?? ((n: string) => `${n} could not answer.`))(name);
     // Without its name nobody could say what has to change.
     if (e.why === "used-a-tool" && e.said !== null) return `${words} It reached for "${e.said.replace(/"/g, "'")}".`;
-    if (e.why === "failed" && /unknown (configuration field|option|argument|flag)/i.test(e.said ?? "")) return `${name}'s own program is of a version that this AGNTI does not fit yet, so it answers nothing. Look for a newer AGNTI, and pick another AI under Your AIs until then. It said: "${e.said!.replace(/"/g, "'")}"`;
+    if (e.why === "not-understood" || (e.why === "failed" && /unknown (configuration field|option|argument|flag)/i.test(e.said ?? ""))) return `${name}'s own program is of a version that this AGNTI does not fit yet, so it answers nothing. That is AGNTI's fault and not yours. Look for a newer AGNTI, and use another AI until then.${e.said === null ? "" : ` It said: "${e.said.replace(/"/g, "'")}"`}`;
     return e.said !== null && (e.why === "limit" || e.why === "failed" || e.why === "model") ? `${words} It said: "${e.said.replace(/"/g, "'")}"` : words;
   }
   if (e instanceof OverLimit) return e.words;

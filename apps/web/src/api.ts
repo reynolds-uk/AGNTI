@@ -186,9 +186,9 @@ function isProject(value: unknown): value is Project {
 }
 
 /** `passkey`: whether Face ID or Touch ID can sign in here. An older server does not say. */
-export interface SessionReply { signedIn: boolean; passkey?: boolean }
+export interface SessionReply { signedIn: boolean; passkey?: boolean; /** On the computer AGNTI runs on: how its set-up is started in Terminal. */ setup?: string }
 function isSessionReply(value: unknown): value is SessionReply {
-  return isRecord(value) && isBoolean(value, "signedIn") && (value.passkey === undefined || typeof value.passkey === "boolean");
+  return isRecord(value) && isBoolean(value, "signedIn") && (value.passkey === undefined || typeof value.passkey === "boolean") && (value.setup === undefined || typeof value.setup === "string");
 }
 const isDeviceCode = (value: unknown): value is { code: string; until: string } => isRecord(value) && isText(value, "code") && isText(value, "until");
 export interface PasskeyEntry { id: string; name: string; addedAt: string; usedAt: string | null }

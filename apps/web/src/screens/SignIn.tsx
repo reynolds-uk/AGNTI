@@ -1,17 +1,19 @@
 import { useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import { CloudOff } from "lucide-react";
+import { CopyRow } from "../ais-parts.tsx";
 import { api } from "../api.ts";
 import { Button, Field, Ring, cx, useOnline } from "../ui.tsx";
 import { deviceWords } from "../device-words.ts";
 import { passkeysAvailable } from "../passkey.ts";
-import { SIGN_IN_HINT_ID, SIGN_IN_TITLE, SIGN_IN_USE_CODE, SIGN_IN_WAYS, passkeyFailure, signInAnnouncement, signInButton, signInButtonDisabled, signInFailure, signInSurface } from "../sign-in-model.ts";
+import { SIGN_IN_HINT_ID, SIGN_IN_TITLE, SIGN_IN_USE_CODE, SIGN_IN_WAYS, passkeyFailure, signInAgain, signInAnnouncement, signInButton, signInButtonDisabled, signInFailure, signInSurface } from "../sign-in-model.ts";
 import type { SignInFailure } from "../sign-in-model.ts";
 
 /** What is known before anything is typed: signed in after all, or whether Face ID or Touch ID can sign in here. Null when AGNTI did not answer. */
-async function lookFirst(): Promise<"in" | boolean | null> {
+async function lookFirst(place: (setup: string | null) => void): Promise<"in" | boolean | null> {
   try {
-    const { signedIn, passkey } = await api.session();
+    const { signedIn, passkey, setup } = await api.session();
+    place(setup ?? null);
     return signedIn ? "in" : passkey === true && await passkeysAvailable();
   } catch { return null; }
 }
@@ -23,6 +25,7 @@ export function SignIn({ onDone }: {
   // Null until it is known. The code field is not shown first and then taken away from somebody who is typing.
   const [passkey, setPasskey] = useState<boolean | null>(null);
   const [typing, setTyping] = useState(false);
+  const [setup, setSetup] = useState<string | null>(null);
   const [asking, setAsking] = useState(false);
   const [passkeyWrong, setPasskeyWrong] = useState<string | null>(null);
   const [code, setCode] = useState("");
@@ -38,7 +41,7 @@ export function SignIn({ onDone }: {
     let live = true;
     const late = setTimeout(() => { if (live) setTyping(true); }, 1500);
     const look = () => {
-      void lookFirst().then((seen) => {
+      void lookFirst((at) => { if (live) setSetup(at); }).then((seen) => {
         clearTimeout(late);
         if (!live) return;
         // Opened before the private network was up: the device is signed in, and is let through once AGNTI answers.
@@ -103,6 +106,7 @@ export function SignIn({ onDone }: {
   const error = state.kind === "error" ? state.failure.words : null;
   const waiting = state.kind === "loading";
   const button = signInButton(state);
+  const again = signInAgain(setup);
 
   return (
     <main className="mx-auto flex min-h-full w-full max-w-form flex-col px-gutter pb-16 pt-8 lg:justify-center lg:pb-16 lg:pt-0">
@@ -151,6 +155,8 @@ export function SignIn({ onDone }: {
         <div className="flex flex-col gap-2 border-t border-border pt-4 text-md text-text-secondary">
           <h2 className="text-md font-semibold text-text">Where to find a code</h2>
           {SIGN_IN_WAYS.map((way) => <p key={way}>{way}</p>)}
+          <p>{again.words}</p>
+          <CopyRow text={again.line} label="The line for Terminal" />
         </div>
       </form>}
     </main>

@@ -11,6 +11,12 @@ The AI door (`packages/engines/src/ai-door/`) asks a question of a company's own
 
 Install a tool as its own page says, as the user the door runs as: with `./setup`, that is you. Read that company's terms: a plan is for your own use.
 
+After a change to how a tool is started, try it with the companies' real programs: `AGNTI_REAL_PROGRAMS=<a folder with them> node --test packages/engines/test/real-programs.test.ts`. It starts each one signed in to nothing, and sees that it understood what it was asked. It asks no company anything.
+
+## The program for a model of your own
+
+`GET /v1/model-program` says whether Ollama is on the computer. `POST` has the door get it, on a Mac, with its makers' own installer from `https://ollama.com/install.sh`, behind the same wall as the tools, and then open it. It stands outside the wall from then on: it is the owner's program, as if he had opened it himself. `DELETE` stops the getting.
+
 ## Routes, beside them
 
 [Routes](https://routes.sh) is no AI, and the door never asks it for work. Where the owner turned it on, `GET /v1/routes/now` has the door run `routes now --json --alone` and passes the answer on; AGNTI keeps only the numbers (`packages/shared/src/routes-now.ts`). `POST /v1/routes/install` fetches its installer from `https://routes.sh/install` when the owner presses for it. Every program that the door starts is given `ROUTES_LISTEN=off`, so that Routes does not ask about work that AGNTI started.
@@ -21,12 +27,13 @@ Install a tool as its own page says, as the user the door runs as: with `./setup
 - The question on its input, never in the words of a command, where another user of the computer could read it.
 - Its own tools turned off, by the switches the company gives. A run that still starts a command, changes a file or calls another tool is stopped, with everything it started.
 - Its words with every `@` that could name a file broken by a mark that is not seen. Some tools open such a file and send it.
+- For OpenCode from version 2 on, a server of its own for that one run. Left to itself it works through a server that it leaves running for every window of yours, which was started with other rules.
 
 **What this does not do:**
 
 - `codex` looks things up on the web, through OpenAI, only when it is asked to. AGNTI asks it to only for a question with no notes and no files. One that looks something up all the same is stopped.
 - `codex` is started without the apps you connected to ChatGPT, plugins and hooks. A call to one stops it.
-- The tools of `agy` can't be switched off for sure. It is stopped once it says that it used one, and it is never told of your mail.
+- The tools of `agy` are refused by its own rules for that one run, but can't be switched off for sure. It is stopped once it says that it used one, and it is never told of your mail.
 - `agy` and `opencode` keep a history of their own in the door user's folder. AGNTI has no switch for that.
 - The switches differ from one company to another, and a tool runs with the rights of the door's user. Run the door as a user that cannot open AGNTI's data folder and has nothing private of its own.
 - A run is stopped by looking up what it started. A helper that hides both who started it and its environment may not be found.

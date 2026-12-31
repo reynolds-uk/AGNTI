@@ -16,7 +16,8 @@ import { OverLimit } from "./meter.ts";
 import type { Meter } from "./meter.ts";
 import type { DoorClient, DoorState, DoorTool } from "./door-client.ts";
 import type { Ending, PlanFact, PlanFactBook, Rule } from "./adapters/plan-facts.ts";
-import type { LocalModels } from "./adapters/local-models.ts";
+import { PROGRAM } from "./adapters/local-models.ts";
+import type { LocalFound, LocalModels } from "./adapters/local-models.ts";
 import { LOCAL_ID, MAX_KEYED, readPrice } from "./store.ts";
 import type { AiStore, Keyed, Price, Tried } from "./store.ts";
 import { streamChat } from "../model/client.ts";
@@ -43,6 +44,8 @@ export interface AiView {
   proof?: ProofView;
   /** What its company says of the plan. */
   facts?: PlanView;
+  /** For the AI on this computer, while it can't answer: what AGNTI found when it looked. */
+  found?: LocalFound; /** The program to get or to open for it. */ program?: string;
   /** When its maker ends the model that is chosen. */
   ends?: Ending;
   /** Its company says that its limit is reached: since when, and until when AGNTI leaves it alone. That may be over: then nobody has asked it since. */
@@ -107,11 +110,12 @@ const planOffer = (id: string, plan: PlanFacts, facts: PlanFactBook | undefined)
 
 export async function aisView(d: AiDeps): Promise<AisReply> {
   const ais = d.store.get();
-  const door = await d.door.look();
   const { settings } = d.ownModel();
+  const [door, found] = await Promise.all([d.door.look(), settings === null ? d.onThis?.look() : undefined]);
   const list: AiView[] = [{
     id: LOCAL_ID, kind: "local", name: LOCAL_NAME, by: "Your own computer", outside: false, notes: true, state: settings === null ? "off" : "ready",
     model: settings?.model ?? null, models: [], billed: "free", plan: null, note: null, page: null, signIn: null, tried: null, company: null,
+    ...(found === undefined ? {} : { found, program: PROGRAM, installing: d.onThis!.busy }),
   }];
   // With the door shut, the known tools are still named, so the owner can see what is possible.
   const tools: DoorTool[] = door.state === "open" ? door.tools : TOOLS.map((t) => ({
@@ -451,8 +455,8 @@ export async function aiRoute(d: AiDeps, method: string, path: string, read: (ke
     if (id !== LOCAL_ID || d.onThis === undefined) return null;
     if (method === "DELETE") { d.onThis.stop(); return { status: 200, body: {} }; }
     if (what !== "fetch") return null;
-    const r = d.onThis.fetch(typeof body.model === "string" ? body.model.trim() : "");
-    if (r.ok) d.log?.("a model is being fetched for this computer");
+    const r = d.onThis.fetch(body.model === null ? null : typeof body.model === "string" ? body.model.trim() : "");
+    if (r.ok) d.log?.(body.model === null ? "the program for models is being opened on this computer" : "a model is being fetched for this computer");
     return r.ok ? { status: 202, body: {} } : bad(r.error, 409);
   }
   if (method === "POST" && act === "try") return tryIt(d, id);

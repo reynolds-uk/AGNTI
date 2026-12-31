@@ -232,7 +232,7 @@ export type AskResult = { ok: true } | { ok: false; why: AskFailure | "stopped";
 
 /** What is written to the tool. A tool that takes its instructions in its words is given the question alone. */
 export function toolInput(tool: ToolSpec, system: string, prompt: string, pictures: DoorPicture[] = []): string {
-  const text = noFileMarks(tool.systemInArgs ? prompt : `${system}\n\n${prompt}`);
+  const text = noFileMarks(`${tool.first === undefined ? "" : `${tool.first}\n\n`}${tool.systemInArgs ? prompt : `${system}\n\n${prompt}`}`);
   if (tool.pictures === "input" && pictures.length > 0) {
     const content = [{ type: "text", text }, ...pictures.map((p) => ({ type: "image", source: { type: "base64", media_type: p.type, data: p.data } }))];
     return `${JSON.stringify({ type: "user", message: { role: "user", content }, parent_tool_use_id: null })}\n`;
