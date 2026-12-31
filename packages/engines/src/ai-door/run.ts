@@ -6,7 +6,7 @@ import { accessSync, constants, lstatSync, mkdtempSync, readdirSync, readlinkSyn
 import { homedir, tmpdir, userInfo } from "node:os";
 import { delimiter, isAbsolute, join } from "node:path";
 import { failureOf, lineReader, plain, readStatus, saidBy, toolName } from "./readers.ts";
-import type { AskFailure, SignedIn } from "./readers.ts";
+import type { AskFailure, SignedIn, Heard } from "./readers.ts";
 import type { ToolSpec } from "./tools.ts";
 import { worth } from "../../../shared/src/ai-use.ts";
 import type { Took } from "../../../shared/src/ai-use.ts";
@@ -289,9 +289,9 @@ export function ask(o: AskOptions): Promise<AskResult> {
     };
     const onAbort = (): void => settle({ ok: false, why: "stopped" });
 
-    const take = (line: string): void => {
-      if (over !== null || finished) return;
-      const news = read(line), ends = news.some((h) => h.kind === "done");
+    const take = (line: string): void => { if (over === null && !finished) hear(read(line)); };
+    const hear = (news: Heard[]): void => {
+      const ends = news.some((h) => h.kind === "done");
       for (const h of news) {
         if (h.kind === "piece") {
           const text = h.text.slice(0, MAX_ANSWER - chars);
@@ -321,6 +321,7 @@ export function ask(o: AskOptions): Promise<AskResult> {
         const rest = buffer + decoder.decode();
         buffer = "";
         if (rest !== "") take(rest);
+        if (code === 0 && over === null && !finished) hear(read.rest?.() ?? []);
         if (closed) return;
       }
       closed = true;

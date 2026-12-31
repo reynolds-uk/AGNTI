@@ -74,6 +74,7 @@ export function ProjectBrief({ projectId, brief: given, why, onOpenItem }: {
           </ul>
         </div>
       )}
+      <div className="brief-groups empty:hidden">
       {BRIEF_GROUPS.map(({ part, title }) => {
         const lines = of(part);
         if (lines.length === 0) return null;
@@ -88,6 +89,7 @@ export function ProjectBrief({ projectId, brief: given, why, onOpenItem }: {
           </section>
         );
       })}
+      </div>
       {writing && <SkeletonRows rows={3} label={BRIEF_WRITING} />}
       <div className="flex flex-col items-start gap-3">
         <p role="status" className={writing || (!empty && brief.madeAt !== null) ? "text-sm text-text-secondary" : "sr-only"}>

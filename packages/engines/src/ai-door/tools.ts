@@ -27,6 +27,8 @@ export interface ToolSpec {
   ask: (o: { model: string | null; system: string; pictures: string[]; web?: boolean }) => string[];
   /** Whether it can be asked to look things up on the web as it is now, through its own company. */
   web?: true;
+  /** Switches it is given where it knows them. A version that has dropped one refuses every question until it is left out. None of these may be one that keeps it from the owner's files or from a command. */
+  mayLack?: readonly string[];
   /** Whether the instructions go in the words above; otherwise they go at the top of what is written to the tool. */
   systemInArgs: boolean;
   env: Record<string, string>;
@@ -102,6 +104,18 @@ const GOOSE = ["run", "--instructions", "-", "--no-session", "--no-profile", "--
 /** Whether it is asked nothing until one of the models it lists is chosen. */
 export const listsModels = (t: ToolSpec): boolean => t.planOnly !== undefined || t.here !== undefined;
 
+/** The switch that a tool says it does not know, when it can do without it, or null. */
+export function unknownSwitch(tool: ToolSpec, said: string | undefined): string | null {
+  const name = /unknown configuration field `features\.([a-z_]{1,60})`/.exec(said ?? "")?.[1];
+  return name !== undefined && tool.mayLack?.includes(name) === true ? name : null;
+}
+/** The same tool, started without these switches. */
+export function withoutSwitches(tool: ToolSpec, names: ReadonlySet<string>): ToolSpec {
+  const gone = new Set([...names].map((n) => `features.${n}=false`));
+  const out = (words: string[]): string[] => words.filter((w, i) => !(gone.has(w) && words[i - 1] === "-c") && !(w === "-c" && gone.has(words[i + 1] ?? "")));
+  return { ...tool, ask: (o) => out(tool.ask(o)), ...(tool.build === undefined ? {} : { build: { ...tool.build, words: (o) => out(tool.build!.words(o)) } }) };
+}
+
 export const TOOLS: readonly ToolSpec[] = [
   {
     id: "chatgpt",
@@ -109,6 +123,7 @@ export const TOOLS: readonly ToolSpec[] = [
     company: "OpenAI",
     bins: ["codex"],
     web: true,
+    mayLack: ["remote_plugin", "hooks", "multi_agent"],
     ask: ({ model, pictures, web }) => [
       "exec", ...pictures.map((p) => `--image=${p}`), "--json", "--sandbox", "read-only", "--ephemeral", "--ignore-user-config", "--ignore-rules",
       "--skip-git-repo-check", "-c", "features.shell_tool=false", "-c", "features.unified_exec=false", ...ALONE, "-c", "approval_policy=\"never\"",
@@ -166,7 +181,7 @@ export const TOOLS: readonly ToolSpec[] = [
     reader: "claude",
     status: { argv: ["auth", "status"], reader: "claude" },
     // Told that there is no browser here, it gives the address whose page shows a code, for whichever device the owner holds.
-    signIn: { how: "paste", argv: ["auth", "login", "--claudeai"], hosts: ["claude.com", "claude.ai"], env: { NO_BROWSER: "1" }, command: "claude auth login" },
+    signIn: { how: "paste", argv: ["auth", "login"], hosts: ["claude.com", "claude.ai"], env: { NO_BROWSER: "1" }, command: "claude auth login" },
     signOut: ["auth", "logout"],
     install: { from: "https://claude.ai/install.sh", with: ["/bin/bash"] },
     page: "https://code.claude.com/docs",

@@ -76,13 +76,10 @@ test("the trial starts on 127.0.0.1 with the sample pack, a sign-in code and no 
 
     const cookie = await signIn(running.url, running.code);
 
-    const packsResponse = await fetch(`${running.url}/api/packs`, { headers: { cookie } });
-    assert.equal(packsResponse.status, 200);
-    const { packs } = await packsResponse.json();
-    assert.deepEqual(
-      packs.map((pack) => ({ name: pack.name, files: pack.files, items: pack.items })),
-      [{ name: "Sample garden project with measurements, supplier quotes and joinery notes", files: 4, items: 30 }],
-    );
+    // The sample is a project like any other, and is not listed a second time as a pack.
+    const get = async (path) => { const response = await fetch(`${running.url}${path}`, { headers: { cookie } }); assert.equal(response.status, 200); return response.json(); };
+    assert.deepEqual((await get("/api/packs")).packs, []);
+    assert.ok((await get("/api/projects")).projects.some((project) => project.name === "Garden room"));
 
     const searchResponse = await fetch(`${running.url}/api/search?q=cedar`, { headers: { cookie } });
     assert.equal(searchResponse.status, 200);
@@ -91,7 +88,7 @@ test("the trial starts on 127.0.0.1 with the sample pack, a sign-in code and no 
 
     const chatResponse = await fetch(`${running.url}/api/chat`, { headers: { cookie } });
     assert.equal(chatResponse.status, 200);
-    assert.deepEqual(await chatResponse.json(), { on: false, reason: "Chat needs a model server running on this machine, with one of its models chosen. AGNTI looks for it at http://127.0.0.1:11434." });
+    assert.deepEqual(await chatResponse.json(), { on: false, reason: "No AI answers yet. Choose one under Your AIs." });
 
     const dir = running.dataDir;
     await running.stop();

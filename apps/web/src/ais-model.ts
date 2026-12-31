@@ -38,6 +38,8 @@ export type AiTone = "good" | "attention" | "off";
 const untilWords = (at: string, now: Date): string => { const d = new Date(at); return d.toDateString() === now.toDateString() ? clock(d) : dayMonth(d); };
 export function aiState(ai: Ai, now = new Date()): { words: string; tone: AiTone } {
   if (ai.resting !== undefined && Date.parse(ai.resting.until) > now.getTime()) return { words: `At its limit. Next try ${untilWords(ai.resting.until, now)}`, tone: "attention" };
+  // Nobody has asked it since, so nobody knows that it is ready.
+  if (ai.resting !== undefined && (ai.state === "ready" || ai.state === "untried")) return { words: "Was at its limit", tone: "attention" };
   switch (ai.state) {
     case "ready": return { words: "Ready", tone: "good" };
     case "untried": return { words: "Not tried yet", tone: "off" };

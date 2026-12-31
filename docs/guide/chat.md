@@ -30,7 +30,7 @@ Press **Web** under the box. Your next questions in this conversation are looked
 - It can take some minutes, and goes on if you close the app. **Stop** ends it.
 - After it, turn **Web** off to ask about your notes. An AI that may read your notes can then use both what it found and what you wrote.
 
-This works through ChatGPT for now, and was tested with a stand-in. If another AI answers in Chat, you can choose ChatGPT for that one question. If none of your AIs can do it, there is no **Web** button.
+This works through ChatGPT for now. If another AI answers in Chat, you can choose ChatGPT for that one question. If none of your AIs can do it, there is no **Web** button.
 
 What was looked up, and what was said after it in answers that were shown it, is left out of a project's summary.
 

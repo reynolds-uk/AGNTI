@@ -80,5 +80,5 @@ test("an AI at its limit is not called ready, and says when it is tried again", 
   const now = new Date(2026, 11, 30, 18, 50), until = (d: Date) => ({ ...MANY.ais[1], state: "ready" as const, resting: { since: now.toISOString(), until: d.toISOString() } });
   assert.deepEqual(aiState(until(new Date(2026, 11, 30, 19, 45)), now), { words: "At its limit. Next try 19:45", tone: "attention" });
   assert.equal(aiState(until(new Date(2027, 0, 4, 0, 5)), now).words, "At its limit. Next try 4th January");
-  assert.equal(aiState(until(new Date(2026, 11, 30, 18, 0)), now).words, "Ready");
+  assert.equal(aiState(until(new Date(2026, 11, 30, 18, 0)), now).words, "Was at its limit");
 });

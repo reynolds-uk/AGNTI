@@ -13,7 +13,7 @@ import { plain, saidBy } from "./readers.ts";
 import type { DoorPicture } from "./run.ts";
 import { MIN_PASSWORD, callProof, doorProof, isNonce, newNonce, same } from "./proof.ts";
 import type { SignInCode } from "./run.ts";
-import { listsModels } from "./tools.ts";
+import { listsModels, unknownSwitch, withoutSwitches } from "./tools.ts";
 import type { ToolSpec } from "./tools.ts";
 import { build } from "./build.ts";
 import { tryCloser } from "./walls.ts";
@@ -144,7 +144,16 @@ export function startDoor(o: DoorOptions): Promise<{ server: Server; port: numbe
   const installing = new Map<string, AbortController>();
   const installWrong = new Map<string, string>();
   /** A tool as it is started: with its key, where it is signed in with one. */
-  const byId = (id: unknown): ToolSpec | undefined => { const t = o.tools.find((x) => x.id === id); return t === undefined ? undefined : keys?.given(t) ?? t; };
+  const byId = (id: unknown): ToolSpec | undefined => { const t = o.tools.find((x) => x.id === id), given = t === undefined ? undefined : keys?.given(t) ?? t, less = given && lacking.get(given.id); return given !== undefined && less !== undefined ? withoutSwitches(given, less) : given; };
+  /** The switches that the programs on this computer said they do not know. Learnt again after a start. */
+  const lacking = new Map<string, Set<string>>();
+  const learnt = (tool: ToolSpec, said: string | undefined): boolean => {
+    const name = unknownSwitch(tool, said);
+    if (name === null || lacking.get(tool.id)?.has(name) === true) return false;
+    lacking.set(tool.id, new Set([...(lacking.get(tool.id) ?? []), name]));
+    log(`${tool.id} does not know the switch ${name}, and is started without it`);
+    return true;
+  };
   const send = (res: ServerResponse, status: number, body: unknown): void => {
     if (res.headersSent) return;
     res.writeHead(status, { "Content-Type": "application/json", "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" });
@@ -235,10 +244,13 @@ export function startDoor(o: DoorOptions): Promise<{ server: Server; port: numbe
         const why = now.signedIn !== true ? "signed-out" : model === null || !now.models.includes(model) ? "needs-model" : null;
         if (why !== null) { seen.delete(tool.id); line({ error: why }); log(`asked ${tool.id}: ${why}`); res.end(); return; }
       }
-      const result = await ask({
-        tool, program, folders: o.folders, model, system: body.system, prompt: body.prompt, pictures, web, wall,
+      const { system, prompt } = body as { system: string; prompt: string };
+      const once = (as: ToolSpec) => ask({
+        tool: as, program, folders: o.folders, model, system, prompt, pictures, web, wall,
         onPiece: (text) => line({ piece: text }), onTook: (took) => line({ took }), signal: control.signal,
       });
+      let result = await once(tool);
+      for (let i = 0; i < (tool.mayLack?.length ?? 0) && !result.ok && learnt(tool, result.said); i++) result = await once(byId(tool.id)!);
       if (result.ok) line({ done: true });
       else {
         // A tool that has just said it is signed out is asked again at once, not after the kept answer goes stale.
@@ -294,6 +306,7 @@ export function startDoor(o: DoorOptions): Promise<{ server: Server; port: numbe
         onStep: (step, round) => line({ step, round }), onTool: () => line({ did: true }), onTook: (took) => line({ took }), signal: control.signal, pause: pause.signal, begun: body.begun === true,
       });
       if (!end.ok && end.why === "signed-out") seen.delete(tool.id);
+      if (!end.ok) learnt(tool, end.said);
       line(end.ok ? { done: end.done } : { error: end.why, ...(end.said === undefined ? {} : { said: end.said }) });
       log(`built with ${tool.id}: ${end.ok ? `${end.done.rounds} rounds` : end.why}`);
     } finally {

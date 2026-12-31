@@ -31,7 +31,7 @@ A plan has no price for each question, so a [monthly limit](limit.md) can't guar
 It counts in questions. One is about what an ordinary question to Chat takes. A long answer, or a change to a project's code, counts as more. It is an estimate: only the company knows exactly what is left.
 
 - **A share for each day.** Standing jobs and summaries stop for the day when they have taken 50 questions from one AI. Choose from 10 to 200 under **What AGNTI may use by itself**.
-- **A limit is respected.** When a company says that its limit is reached, AGNTI leaves that AI alone until the time it names, or for an hour, then two, then four. It never keeps asking, and **Your AIs** shows until when.
+- **A limit is respected.** When a company says that its limit is reached, AGNTI leaves that AI alone until the time it names, or for an hour, then two, then four. For a weekly or monthly limit it waits twelve hours each time. It never keeps asking, and **Your AIs** shows until when.
 - **Nothing is made for nobody.** A job whose last three answers were not read waits.
 - **A change to your software** is stopped when it has taken as much as 100 questions and is not done, where the company's program says so while it works.
 

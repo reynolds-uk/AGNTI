@@ -210,6 +210,13 @@
 
   /* All work: what is going on, and beside it what stands by, where there is room for both. */
   .work-columns { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 38rem), 1fr)); gap: 40px 64px; align-items: start; }
+  /* A project on a very wide screen: where it stands in two columns, and what is in it in a third. */
+  .brief-groups { display: flex; flex-direction: column; gap: 24px; }
+  @media (min-width: 112rem) {
+    .project-columns { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); }
+    .brief-groups { display: block; columns: 2; column-gap: 64px; }
+    .brief-groups > * { break-inside: avoid; margin-bottom: 24px; }
+  }
   .ways { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 18rem), 1fr)); gap: 12px; }
   /* Many projects beside each other on a wide screen. Each row has its line over it, so that the columns read across. */
   .in-columns > .list-group { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 34rem), 1fr)); column-gap: 32px; }

@@ -104,11 +104,15 @@ export class UseBook {
   limit(ai: string, words: string): void {
     const now = this.now(), old = this.kept.rests[ai];
     if (old !== undefined && Date.parse(old.until) > now.getTime()) return;
-    const told = waitIn(words), hours = old === undefined ? 1 : Math.min(old.hours * 2 || 1, LONGEST_REST / HOUR);
+    // A limit of a week or a month is not over in an hour.
+    const told = waitIn(words), hours = /\b(week|month)ly?\b/i.test(words) ? LONGEST_REST / HOUR : old === undefined ? 1 : Math.min(old.hours * 2 || 1, LONGEST_REST / HOUR);
     this.kept.rests[ai] = { since: now.toISOString(), until: new Date(now.getTime() + (told ?? hours * HOUR)).toISOString(), hours };
     this.write();
   }
   answered(ai: string): void { if (this.kept.rests[ai] !== undefined) { delete this.kept.rests[ai]; this.write(); } }
+
+  /** Its company's last word was that its limit is reached, also when AGNTI may try it again by now. */
+  limited(ai: string): { since: string; until: string } | null { const r = this.kept.rests[ai]; return r === undefined ? null : { since: r.since, until: r.until }; }
 
   /** Until when it is left alone. */
   rest(ai: string): { since: string; until: string } | null {

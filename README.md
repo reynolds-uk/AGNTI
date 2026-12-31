@@ -135,7 +135,7 @@ AGNTI is in development. The first release, 0.1, is out on the 3rd of January.
 **What to know before you rely on it:**
 
 - Using a plan you pay for works on a Mac only, for now. So do building software and looking at the web, which need such a plan.
-- ChatGPT and OpenCode Go have been used with real accounts. Claude and Google AI have been tested against stand-ins only, and so has looking at the web through ChatGPT.
+- ChatGPT and OpenCode Go have been used with real accounts, and ChatGPT has looked things up on the web with one. Claude and Google AI have been tested against stand-ins only.
 - Your calendar and your mail have been tested with a calendar and a mail server made for it, and not with real ones yet.
 - Building software is new. Two real AIs built this way in a test, and no real project has been changed with it yet.
 - `setup` is new. Its tests use stand-ins for a Mac's own programs, and it has not yet been run on a clean computer.

@@ -521,3 +521,37 @@ test("ChatGPT's program is given only the switches that a real one took: one it 
   const all = [chatgpt.ask({ model: null, system: "", pictures: [], web: true }), chatgpt.ask({ model: null, system: "", pictures: [] }), chatgpt.build!.words({ model: null } as never)].flat();
   for (const w of all) { const name = /^features\.([a-z_]+)=/.exec(w)?.[1]; if (name !== undefined) assert.ok(taken.has(name), name); }
 });
+
+test("a switch that a newer program has dropped is left out, when AGNTI can do without it, and only then", async () => {
+  const dir = here();
+  const tool = (mayLack: string[]): ToolSpec => ({ ...script(dir, "strict", `echo "$@" >> ${dir}/asked\ncase "$*" in *features.hooks*) echo 'Error: unknown configuration field \`features.hooks\` for -c/--config.' >&2; exit 1;; esac\ncat > /dev/null\necho '{"type":"item.completed","item":{"type":"agent_message","text":"Hi"}}'; echo '{"type":"turn.completed","usage":{}}'`), ask: () => ["exec", "-c", "features.shell_tool=false", "-c", "features.hooks=false", "-c", "approval=x"], mayLack });
+  const asked = async (of: ToolSpec): Promise<string[]> => {
+    const door = await startDoor({ token: words, tools: [of], folders: ["/usr/bin", "/bin"] });
+    const say = async (): Promise<string> => (await call(door.port, "POST", "/v1/ask", JSON.stringify({ tool: "strict", prompt: "x", system: "", model: null }))).res.text();
+    try { return [await say(), await say()]; } finally { await door.close(); }
+  };
+  try {
+    const [first, second] = await asked(tool(["hooks"]));
+    assert.match(first!, /"piece":"Hi"/); assert.match(second!, /"piece":"Hi"/);
+    assert.deepEqual(readFileSync(join(dir, "asked"), "utf8").trim().split("\n"), ["exec -c features.shell_tool=false -c features.hooks=false -c approval=x", ...Array(2).fill("exec -c features.shell_tool=false -c approval=x")]);
+    const [refused] = await asked(tool([]));
+    assert.match(refused!, /"error":"failed"/); assert.doesNotMatch(refused!, /piece/);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+  for (const t of TOOLS) for (const kept of ["shell_tool", "unified_exec", "apps"]) assert.ok(!(t.mayLack ?? []).includes(kept), `${t.id} is never started without ${kept}`);
+});
+
+test("Google's program answers in lines with what they hold under their own name, as its page says", () => {
+  assert.deepEqual(heard("antigravity", [{ event: "init", init: {} }, { event: "step_update", step_update: { step_type: "agent_response", text_delta: "Hi" } }, { event: "result", result: { status: "SUCCESS", response: "Hi" } }]), [{ kind: "piece", text: "Hi" }, { kind: "done" }]);
+  assert.equal(heard("antigravity", [{ event: "step_update", step_update: { step_type: "tool", tool_name: "run_command" } }])[0]!.kind, "reached");
+  assert.equal(heard("antigravity", [{ event: "result", result: { status: "INTERRUPTED" } }])[0]!.kind, "failed");
+  assert.equal(readStatus("antigravity", "authentication required", false).signedIn, false);
+});
+
+test("what ChatGPT says before it looks something up is not in the answer, unless it is all there is", () => {
+  const says = (text: string) => ({ type: "item.completed", item: { type: "agent_message", text } }), looks = { type: "item.started", item: { type: "tool_call", tool: "exec" } }, end = { type: "turn.completed", usage: {} };
+  const text = (events: object[]): string => heard("codex", events).flatMap((h) => (h.kind === "piece" ? [h.text] : [])).join("");
+  assert.equal(text([says("I'll check the page."), looks, says("It is 26."), end]), "It is 26.");
+  assert.equal(text([says("One."), says("Two."), end]), "One.\n\nTwo.");
+  assert.equal(text([says("I'll check."), looks, end]), "I'll check.");
+  assert.equal(text([says("First, the files."), { type: "item.started", item: { type: "command_execution" } }, says("Done."), end]), "First, the files.\n\nDone.");
+});

@@ -22,11 +22,11 @@ Out on the 3rd of January.
 | [Notices on your phone](phone.md#notices) from AGNTI itself | Being proved. Tested with a stand-in, not yet on a real phone |
 | Letting another AI app read your notes | Works. Off until you switch it on |
 | [A second opinion](chat.md#ask-a-second-ai) from another AI, and [an answer kept as a note](notes.md#keep-an-answer) | Being proved: tested with stand-ins |
-| Where each project stands, written by an AI you choose | Being proved. ChatGPT has written them in the app with a real account, and two real AIs wrote twelve from made-up projects in a test outside it |
+| Where each project stands, written by an AI you choose | Being proved. ChatGPT has written one in the app with a real account, and two real AIs wrote twelve from made-up projects in a test outside it |
 | Bringing in what another AI knows about you | Being proved. Two real AIs' answers were read rightly, in the same test |
 | Standing jobs from your notes | Being proved. ChatGPT has done one in the app with a real account. Two real AIs answered three in a test outside it |
-| Looking something up on the web from Chat, through ChatGPT | Being proved. The first tries with a real account were stopped by AGNTI's own guard. That is mended, and has not been tried with a real account since |
-| Standing jobs from the web, through ChatGPT | Being proved |
+| Looking something up on the web from Chat, through ChatGPT | Being proved. It answers from the web with a real account, and names the pages |
+| Standing jobs from the web, through ChatGPT | Being proved. One has run at its time with a real account |
 | [Your calendar](calendar.md), for reading only, and **Prepare me** for an event | Being proved. Tested with files made for it, not with a real calendar yet. Two real AIs prepared a meeting well, in a test outside the app |
 | [Your mail](mail.md), for reading only: who waits for an answer, and **Draft an answer** | Being proved. Tested with a mail server made for it, not with a real mailbox yet. Two real AIs drafted four answers well in the same test, and did not follow an order hidden in a mail |
 | A monthly limit for AIs you pay by use | Being proved |

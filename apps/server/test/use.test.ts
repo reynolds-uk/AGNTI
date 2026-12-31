@@ -104,3 +104,17 @@ test("the page says what takes most, and what to do about it", async () => {
   assert.equal((await useRoute(d, "PUT", "/api/use", async () => ({ share: 7 })))!.status, 400);
   assert.equal(((await useRoute(d, "PUT", "/api/use", async () => ({ share: 100 })))!.body as { share: number }).share, 100);
 });
+
+test("a weekly limit is not asked about again in an hour, and the last word stays known until it answers", async () => {
+  const k = kit();
+  k.box.say = new DoorError("limit", "Weekly usage limit reached.");
+  await assert.rejects(k.ask(k.book.counted(k.ai, "you")));
+  assert.equal((k.book.may(k.ai) as { waitMs: number }).waitMs, 12 * HOUR);
+  k.box.now = new Date(k.box.now.getTime() + 13 * HOUR);
+  assert.equal(k.book.may(k.ai).ok, true);
+  assert.equal(k.book.rest("tool:one"), null);
+  assert.ok(k.book.limited("tool:one") !== null);
+  k.box.say = "Back.";
+  await k.ask(k.book.counted(k.ai, "you"));
+  assert.equal(k.book.limited("tool:one"), null);
+});

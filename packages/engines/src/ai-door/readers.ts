@@ -42,34 +42,48 @@ const QUIET_ITEMS = new Set(["agent_message", "reasoning", "todo_list", "error"]
  */
 const LOOKS_UP = new Set(["exec", "wait", "webrun", "web.run", "web_search"]);
 
-export type LineReader = (line: string) => Heard[];
+export type LineReader = ((line: string) => Heard[]) & { /** What it still held back when the program ended well. */ rest?: () => Heard[] };
 
 function codex(): LineReader {
   let any = false;
-  return (line) => {
+  // What it says before it looks something up, such as "I'll check the maker's page", is not part of the answer. Each message
+  // comes whole, so it waits here until what follows shows which it was.
+  let held = "", aside = "";
+  const say = (words: string): Heard[] => {
+    if (words === "") return [];
+    const text = (any ? "\n\n" : "") + words;
+    any = true;
+    return [{ kind: "piece", text }];
+  };
+  const out = (): Heard[] => { const words = held; held = ""; return say(words); };
+  const read = (line: string): Heard[] => {
     const e = parse(line);
     if (!e) return [];
     const type = str(e.type);
     if (type === "turn.completed") {
       // What it read from its store is part of what it says it read.
       const u = obj(e.usage), again = Math.min(num(u.cached_input_tokens), num(u.input_tokens));
-      return [...took({ in: num(u.input_tokens) - again, cached: again, out: num(u.output_tokens) }), { kind: "done" }];
+      const last = out();
+      if (!any) last.push(...say(aside));
+      return [...last, ...took({ in: num(u.input_tokens) - again, cached: again, out: num(u.output_tokens) }), { kind: "done" }];
     }
     if (type === "turn.failed") return [{ kind: "failed", words: str(obj(e.error).message) }];
     // A lone error line may be a retry that goes on to succeed; the end of the turn says which.
     if (!type.startsWith("item.")) return [];
     const item = obj(e.item);
     const what = str(item.type);
-    if (what === "web_search") return [{ kind: "searched" }];
+    const looked = (tool?: string): Heard[] => { if (held !== "") aside = held; held = ""; return [{ kind: "searched", ...(tool === undefined ? {} : { tool }) }]; };
+    if (what === "web_search") return looked();
     // Which tool it was. The older lines name only the kind of step.
     const named = what === "tool_call" ? str(item.tool) : what === "function_call_output" ? str(item.name) : "";
-    if (LOOKS_UP.has(named)) return [{ kind: "searched", tool: named }];
-    if (!QUIET_ITEMS.has(what)) return [{ kind: "reached", tool: named || what || "unknown" }];
+    if (LOOKS_UP.has(named)) return looked(named);
+    if (!QUIET_ITEMS.has(what)) return [...out(), { kind: "reached", tool: named || what || "unknown" }];
     if (type !== "item.completed" || what !== "agent_message" || str(item.text) === "") return [];
-    const text = (any ? "\n\n" : "") + str(item.text);
-    any = true;
-    return [{ kind: "piece", text }];
+    const before = out();
+    held = str(item.text);
+    return before;
   };
+  return Object.assign(read, { rest: (): Heard[] => { const last = out(); return any ? last : say(aside); } });
 }
 
 function claude(): LineReader {
@@ -121,7 +135,7 @@ function antigravity(): LineReader {
     }
     if (event !== "result") return [];
     if (str(p.error) !== "") return [{ kind: "failed", words: str(p.error) }];
-    if (/^(error|fail|cancel)/i.test(str(p.status))) return [{ kind: "failed", words: str(p.status) }];
+    if (/^(error|fail|cancel|interrupt|invalid)/i.test(str(p.status))) return [{ kind: "failed", words: str(p.status) }];
     return streamed || str(p.response) === "" ? [{ kind: "done" }] : [{ kind: "piece", text: str(p.response) }, { kind: "done" }];
   };
 }
@@ -211,7 +225,7 @@ export function readStatus(name: StatusReader, output: string, ok: boolean): Sig
     return { signedIn: true, billed: /api key/i.test(text) ? "use" : "plan", plan: null };
   }
   // This one says it with how it ends. A version from before it could be asked says something else, and that is no answer.
-  if (name === "antigravity") return ok ? { signedIn: true, billed: null, plan: null } : /not (signed|logged) in/i.test(text) ? { signedIn: false, billed: null, plan: null } : UNKNOWN;
+  if (name === "antigravity") return ok ? { signedIn: true, billed: null, plan: null } : /not (signed|logged) in|signed out|no (saved )?credentials|authentication required/i.test(text) ? { signedIn: false, billed: null, plan: null } : UNKNOWN;
   // It names those signed in, of any company. Only that there are none is a plain answer.
   if (name === "opencode") return ok && /\bno (authenticated|credentials|integrations)|\b0 (credentials|integrations)/i.test(text) ? { signedIn: false, billed: null, plan: null } : UNKNOWN;
   const from = text.indexOf("{");

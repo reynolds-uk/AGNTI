@@ -470,7 +470,7 @@ export function ProjectPage({ id, onBack, onAsk, onNewJob, onAddNote, onBringIn,
   return (
     // On a desk an open job stands beside the page, not under it.
     <div className="lg:flex [&>main]:min-w-0">
-    <Page title={state.header.name} wide={two} line={[state.header.countsLine, state.header.lastChangedLine].map((line) => line.replace(/\.$/, "")).join(". ") + "."} over={topLine(true)}>
+    <Page title={state.header.name} wide={two ? "full" : false} line={[state.header.countsLine, state.header.lastChangedLine].map((line) => line.replace(/\.$/, "")).join(". ") + "."} over={topLine(true)}>
       <p role="status" className="sr-only">{projectPageAnnouncement(state)}</p>
       {renamedNotice !== "" && (
         <p role="status" className="sr-only">{renamedNotice}</p>
@@ -495,7 +495,7 @@ export function ProjectPage({ id, onBack, onAsk, onNewJob, onAddNote, onBringIn,
         </ListGroup>
       )}
       {/* Where it stands, and beside it, where there is room, what is in it. */}
-      <div className={two ? "columns-that-fit items-start gap-x-16" : "max-w-reading"}>
+      <div className={two ? "project-columns columns-that-fit items-start gap-x-16" : "max-w-reading"}>
       {two && (
         <ProjectBrief key={id} projectId={id} brief={brief} why={canAct ? undefined : PROJECT_PAGE_OFFLINE_WHY} onOpenItem={onOpenItem} />
       )}

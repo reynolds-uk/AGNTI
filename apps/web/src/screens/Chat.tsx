@@ -1068,6 +1068,8 @@ export function Chat({ open = null, onOpened, showSources = false, onStart, onWe
             <ChatSources rows={sources.rows} selectedId={selectedSource} onSelect={setSelectedSource}
               onClose={closeSources} panelRef={sourcesPanel} />
           )}
+          {/* Its place is kept, so that the conversation does not jump sideways when sources come and go. */}
+          {wide && widest && !sourcesOpen && <div aria-hidden className="w-detail-pane shrink-0" />}
         </div>
         {chosen}
       </Page>

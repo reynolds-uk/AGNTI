@@ -45,7 +45,7 @@ export interface AiView {
   facts?: PlanView;
   /** When its maker ends the model that is chosen. */
   ends?: Ending;
-  /** Its company says that its limit is reached: since when, and until when AGNTI leaves it alone. */
+  /** Its company says that its limit is reached: since when, and until when AGNTI leaves it alone. That may be over: then nobody has asked it since. */
   resting?: { since: string; until: string };
 }
 export interface ProofView {
@@ -128,7 +128,7 @@ export async function aisView(d: AiDeps): Promise<AisReply> {
   }
   list.push(...ais.keyed.map(keyedView));
   if (d.proof !== undefined) for (const ai of list) if (ai.only === undefined) ai.proof = proofView(d.proof, ai);
-  if (d.use !== undefined) for (const ai of list) { const r = ai.outside && (ai.state === "ready" || ai.state === "untried" || ai.state === "failing") ? d.use.rest(ai.id) : null; if (r !== null) ai.resting = r; }
+  if (d.use !== undefined) for (const ai of list) { const r = ai.outside && (ai.state === "ready" || ai.state === "untried" || ai.state === "failing") ? d.use.limited(ai.id) : null; if (r !== null) ai.resting = r; }
   if (d.facts !== undefined) for (const ai of list) {
     if (ai.kind === "local" || ai.only !== undefined) continue;
     const f = d.facts.of(ai.kind === "key" ? ai.company : ai.id), ends = d.facts.ends(ai.model);
