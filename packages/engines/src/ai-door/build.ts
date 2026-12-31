@@ -58,7 +58,7 @@ export interface BuildAsk {
 export interface BuildDone { files: ChangedFile[]; checks: CheckResult[]; words: string; rounds: number; /** Why it stopped short, when it did. */ short: string | null; /** What cut it off before its work could be looked at: it rests, as if it had been paused. */ because?: string; problems: string[]; /** New files that are not in it, because the project leaves such names out. */ left: string[] }
 export type BuildEnd = { ok: true; done: BuildDone } | { ok: false; why: string; said?: string };
 
-class Stop extends Error {
+export class Stop extends Error {
   readonly why: string;
   readonly said: string | undefined;
   constructor(why: string, said?: string) { super(why); this.why = why; this.said = said; }
@@ -137,7 +137,7 @@ function walk(root: string, skip: (path: string) => boolean): Map<string, Kept> 
 }
 
 /** Takes out what steers an AI tool, wherever it is, so that no tool reads its settings from the project; and links that lead out of it. */
-function holdBack(root: string): void {
+export function holdBack(root: string): void {
   const into = (folder: string): void => {
     for (const e of readdirSync(folder, { withFileTypes: true })) {
       const path = join(folder, e.name);
@@ -166,8 +166,8 @@ function put(root: string, path: string, text: string | Buffer): void {
   try { writeFileSync(fd, text); } finally { closeSync(fd); }
 }
 
-interface Ran { ok: boolean; code: number | null; timedOut: boolean; output: string }
-function run(wall: string[], command: string[], o: { cwd: string; env: Record<string, string>; root: string; ms: number; signal: AbortSignal }): Promise<Ran> {
+export interface Ran { ok: boolean; code: number | null; timedOut: boolean; output: string }
+export function run(wall: string[], command: string[], o: { cwd: string; env: Record<string, string>; root: string; ms: number; signal: AbortSignal }): Promise<Ran> {
   return new Promise((resolve) => {
     if (o.signal.aborted) { resolve({ ok: false, code: null, timedOut: false, output: "" }); return; }
     const [first, ...rest] = [...wall, ...command];
@@ -253,7 +253,7 @@ export function buildSystem(o: { checks: string[]; commands: boolean }): string 
 }
 
 /** Whether it is a pack at all, and one that fits. */
-async function fitsWhenOpen(code: Buffer): Promise<boolean> {
+export async function fitsWhenOpen(code: Buffer): Promise<boolean> {
   let size = 0;
   try { for await (const part of Readable.from([code]).pipe(createGunzip())) { size += (part as Buffer).length; if (size > MAX_OPEN) return false; } } catch { return false; }
   return size > 0;

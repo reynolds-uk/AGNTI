@@ -21,7 +21,7 @@ const LIST_LIMIT = 50;
 export type TurnState = "writing" | "done" | "stopped" | "failed";
 
 /** Who answered a turn, and what it could read. `calendars` are those it may be told of, and the mailboxes: a name says which it is. */
-export interface TurnBy { id: string; name: string; model: string | null; notes: boolean; /** It was asked to look on the web, and then it was shown no notes. */ web?: true; calendars?: readonly string[] }
+export interface TurnBy { id: string; name: string; model: string | null; notes: boolean; /** It was asked to look on the web, and then it was shown no notes. */ web?: true; /** It was asked about the code of the project, and looked around in it. */ code?: true; calendars?: readonly string[] }
 
 export interface Turn {
   id: number;
@@ -64,13 +64,15 @@ function parsed(text: unknown): unknown[] {
 
 /** Stands among a turn's sources when it was looked up on the web. No note stands beside it: such a question is given none. */
 const FROM_WEB = "web";
+/** Stands there when the AI looked around in the project's code for it. */
+const FROM_CODE = "code";
 /** Stands there too, with the number of the turn whose question another AI was asked. */
 const ALSO = "also:";
 const IS_ALSO = `sources LIKE '%"${ALSO}%'`;
 
 const whole = (v: unknown): v is number => typeof v === "number" && Number.isSafeInteger(v) && v > 0;
 /** The calendars among what is kept with a turn: its sources by number and item, items by their number alone, calendars by name. */
-export const calendarsIn = (sources: unknown): string[] => parsed(sources).filter((v): v is string => typeof v === "string" && v !== FROM_WEB && !v.startsWith(ALSO) && !isPickedMark(v));
+export const calendarsIn = (sources: unknown): string[] => parsed(sources).filter((v): v is string => typeof v === "string" && v !== FROM_WEB && v !== FROM_CODE && !v.startsWith(ALSO) && !isPickedMark(v));
 
 function toTurn(r: Row): Turn {
   return {
@@ -80,7 +82,7 @@ function toTurn(r: Row): Turn {
     answer: String(r.answer),
     state: r.state as TurnState,
     problem: r.problem === null ? null : String(r.problem),
-    by: { id: String(r.ai), name: String(r.ai_name), model: r.ai_model === null ? null : String(r.ai_model), notes: Number(r.ai_notes) === 1, ...(parsed(r.sources).includes(FROM_WEB) ? { web: true as const } : {}) },
+    by: { id: String(r.ai), name: String(r.ai_name), model: r.ai_model === null ? null : String(r.ai_model), notes: Number(r.ai_notes) === 1, ...(parsed(r.sources).includes(FROM_WEB) ? { web: true as const } : {}), ...(parsed(r.sources).includes(FROM_CODE) ? { code: true as const } : {}) },
     sources: parsed(r.sources).filter((s): s is { n: number; id: number } => {
       const v = s as { n?: unknown; id?: unknown } | null;
       return typeof v === "object" && v !== null && whole(v.n) && whole(v.id);
@@ -230,7 +232,7 @@ export class Conversations {
       }
       const made = this.db.prepare(`INSERT INTO chat_turns (chat_id, project_id, asked, state, ai, ai_name, ai_model, ai_notes, sources, earlier, asked_at)
         VALUES (?, ?, ?, 'writing', ?, ?, ?, ?, ?, ?, ?)`)
-        .run(chatId, projectId, question, by.id, by.name, by.model, by.notes ? 1 : 0, JSON.stringify([...sources.map(({ n: number, id }) => ({ n: number, id })), ...rests, ...calendars, ...(by.web ? [FROM_WEB] : []), ...(also === null ? [] : [`${ALSO}${also}`]), ...(picked === null ? [] : [pickedMark(picked)])]), JSON.stringify(earlier), at);
+        .run(chatId, projectId, question, by.id, by.name, by.model, by.notes ? 1 : 0, JSON.stringify([...sources.map(({ n: number, id }) => ({ n: number, id })), ...rests, ...calendars, ...(by.web ? [FROM_WEB] : []), ...(by.code ? [FROM_CODE] : []), ...(also === null ? [] : [`${ALSO}${also}`]), ...(picked === null ? [] : [pickedMark(picked)])]), JSON.stringify(earlier), at);
       const turnId = Number(made.lastInsertRowid);
       if (again && instead !== null) turnAgain(this.db, instead, turnId, behind, sameAi);
       // A second opinion on the old answer is one on the new: it was asked the same. It never becomes something said before it.
@@ -337,12 +339,13 @@ export function webTurns(turns: Turn[], by: TurnBy, projectId: number | null): T
   });
 }
 
-/** The turns that say what stood on a page of the web, and those that were shown one of them. */
-export function fromTheWeb(turns: Pick<Turn, "id" | "by" | "earlier">[]): Set<number> {
+/** The turns that say what stood on a page of the web or in a project's code, and those that were shown one of them. */
+export function lookedUp(turns: Pick<Turn, "id" | "by" | "earlier">[], where: readonly ("web" | "code")[] = ["web", "code"]): Set<number> {
   const out = new Set<number>();
-  for (const t of turns) if (t.by.web === true || t.earlier.some((id) => out.has(id))) out.add(t.id);
+  for (const t of turns) if (where.some((w) => t.by[w] === true) || t.earlier.some((id) => out.has(id))) out.add(t.id);
   return out;
 }
+export const fromTheWeb = (turns: Pick<Turn, "id" | "by" | "earlier">[]): Set<number> => lookedUp(turns, ["web"]);
 
 export const wasSaid = (t: Pick<Turn, "state" | "answer">): boolean => (t.state === "done" || t.state === "stopped") && t.answer.trim() !== "";
 

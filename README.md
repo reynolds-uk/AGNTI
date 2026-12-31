@@ -25,6 +25,7 @@ It uses the AIs you already pay for, on your own computer. What they learn about
 - **Ask any AI about your work.** Use a ChatGPT, Claude, Google AI or OpenCode Go plan you already pay for, an AI you pay by use, with a key, or one on your own computer. When you change to another AI, you don't start again. Before a decision, ask a second one the same question.
 - **Record a meeting.** AGNTI writes down what is said on your own computer, and finds what was decided and who promised what. You choose what to keep.
 - **Have work done while you are away.** Set a standing job, such as "every Monday at seven, tell me what changed at these three competitors". What it writes waits for you on Today.
+- **Ask about your code.** How does the checkout work, and what would a change touch? An AI from your plan looks in the project and tells you in plain words.
 - **Build software.** Say what should change in one of your own products. An AI makes the change on a copy, your own checks run on it, and you put it in or throw it away.
 - **Say a thing once.** Keep a note, a decision or a promise, and it goes with every later question. A promise comes back on the day it is due.
 - **Decide who reads what.** Every outside AI starts with no access to your notes. You allow them one at a time.

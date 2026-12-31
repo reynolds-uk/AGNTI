@@ -51,6 +51,8 @@ export interface Said {
   files?: SaidFile[];
   /** It is looked up on the web, by this AI. */
   web?: Pick<WebAi, "id" | "name">;
+  /** It is read in the code of its project, by this AI. */
+  code?: { id: string; name: string };
   /** The mail or event it was asked from. */
   picked?: PickedSaid;
   /** A second opinion: the number of the turn whose question it answers, and the AI it was put to. */
@@ -74,6 +76,8 @@ export interface ChatSnapshot {
   partial?: true;
   /** The next question here is looked up on the web. */
   web?: true;
+  /** The next question here is about the code of the project. Never together with the web. */
+  code?: true;
 }
 
 const KEY = "agnti.chat.v1";
@@ -166,6 +170,7 @@ function isSaid(value: unknown): value is Said {
     && (value.turnId === undefined || isKey(value.turnId))
     && (value.files === undefined || readSaidFiles(value.files) !== undefined)
     && (value.web === undefined || isWebAi(value.web))
+    && (value.code === undefined || isWebAi(value.code))
     && (value.picked === undefined || (readPicked(value.picked) !== null && ((value.picked as PickedSaid).to === undefined || isWebAi((value.picked as PickedSaid).to))))
     && (value.also === undefined || (isObject(value.also) && isKey(value.also.first) && typeof value.also.to === "string" && typeof value.also.name === "string"))
     && (value.closed === undefined || value.closed === true);
@@ -268,7 +273,7 @@ function restore(value: unknown): ChatSnapshot | null {
     offWords: value.offWords,
     project: projectOf(value.project),
     ...((value as { partial?: unknown }).partial === true ? { partial: true as const } : {}),
-    ...((value as { web?: unknown }).web === true ? { web: true as const } : {}),
+    ...((value as { web?: unknown }).web === true ? { web: true as const } : (value as { code?: unknown }).code === true ? { code: true as const } : {}),
   };
 }
 
@@ -326,8 +331,9 @@ export function createChatStore(storage: ChatStorage | null, now: () => number =
   const controls = new Map<number, AbortController>();
   /** The files of the questions asked from this screen, by the question's key: kept in memory alone, to be sent again if need be. */
   const held = new Map<number, ChatFile[]>();
-  /** Whether the web was on in the conversations that were left. */
-  const webLeft = new Map<string, boolean>();
+  /** Whether the web or the code was on in the conversations that were left. */
+  const onLeft = new Map<string, "web" | "code" | null>();
+  const onNow = (s: ChatSnapshot): "web" | "code" | null => (s.web === true ? "web" : s.code === true ? "code" : null);
 
   function capped(s: ChatSnapshot): ChatSnapshot {
     if (s.said.length <= MAX_SAID) return s;
@@ -373,7 +379,7 @@ export function createChatStore(storage: ChatStorage | null, now: () => number =
     controls.clear();
     held.clear();
     forget();
-    webLeft.set(snapshot.conversationId, snapshot.web === true);
+    onLeft.set(snapshot.conversationId, onNow(snapshot));
     publish({ ...fresh(), offWords: snapshot.offWords });
   }
 
@@ -391,10 +397,11 @@ export function createChatStore(storage: ChatStorage | null, now: () => number =
     const stays = new Set(said.map((s) => s.key));
     for (const key of [...held.keys()]) if (!stays.has(key)) held.delete(key);
     forget();
-    webLeft.set(snapshot.conversationId, snapshot.web === true);
+    onLeft.set(snapshot.conversationId, onNow(snapshot));
     // One that was left on another device is as its last question was. A standing job was not asked by hand, so there it is off.
-    const web = webLeft.get(conversationId) ?? (!conversationId.startsWith("standing-") && said.findLast((s) => s.asked === true)?.web !== undefined);
-    publish({ said, conversationId, offWords: snapshot.offWords, project, ...(web ? { web: true } : {}) });
+    const last = conversationId.startsWith("standing-") ? undefined : said.findLast((s) => s.asked === true);
+    const on = onLeft.has(conversationId) ? onLeft.get(conversationId)! : last?.web !== undefined ? "web" : last?.code !== undefined ? "code" : null;
+    publish({ said, conversationId, offWords: snapshot.offWords, project, ...(on === null ? {} : { [on]: true }) });
   }
 
   leaveOld();

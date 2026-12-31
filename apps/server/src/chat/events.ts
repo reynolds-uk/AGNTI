@@ -6,7 +6,7 @@ export type ChatEvent =
   /** The number the question is kept under. `unseen`: the AI that answers was not shown the question before it. */
   | { type: "turn"; id: number; unseen: boolean; /** What it was told of the owner's days and mail. */ told?: Told[]; /** For a second opinion: what the first AI was told of and this one was not. */ less?: Told[] }
   /** Who is answering, sent only when it is not the local AI. */
-  | { type: "by"; id?: string; name: string; outside: boolean; notes: boolean; /** It looks on the web. */ web?: true }
+  | { type: "by"; id?: string; name: string; outside: boolean; notes: boolean; /** It looks on the web. */ web?: true; /** It looks around in the project's code. */ code?: true }
   | { type: "sources"; sources: unknown[] }
   | { type: "delta"; text: string }
   | { type: "done"; used: number[] }
@@ -61,8 +61,9 @@ function cleanEvent(input: unknown): ChatEvent | null {
       const outside = field(obj, "outside");
       const notes = field(obj, "notes");
       const web = field(obj, "web");
+      const code = field(obj, "code");
       if (!name.ok || typeof name.value !== "string") return null;
-      return { type: "by", ...(id.ok && typeof id.value === "string" ? { id: id.value } : {}), name: name.value, outside: outside.ok && outside.value === true, notes: notes.ok && notes.value === true, ...(web.ok && web.value === true ? { web: true } : {}) };
+      return { type: "by", ...(id.ok && typeof id.value === "string" ? { id: id.value } : {}), name: name.value, outside: outside.ok && outside.value === true, notes: notes.ok && notes.value === true, ...(web.ok && web.value === true ? { web: true } : {}), ...(code.ok && code.value === true ? { code: true } : {}) };
     }
     case "sources": {
       const sources = field(obj, "sources");

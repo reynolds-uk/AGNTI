@@ -3,7 +3,7 @@ import type { Said } from "./chat-store.ts";
 import { whenWords } from "./dates.ts";
 
 /** An AI that could be asked now. */
-export interface OtherAi { id: string; name: string; notes: boolean; limit: number; words: number; pictures: boolean; web: boolean; /** It is at its limit until then. */ opens?: string }
+export interface OtherAi { id: string; name: string; notes: boolean; limit: number; words: number; pictures: boolean; web: boolean; /** It can be asked about a project's code. */ code?: boolean; /** It is at its limit until then. */ opens?: string }
 /** What an AI can be told of the owner beside the question. */
 export type Told = "notes" | "calendar" | "mail";
 
@@ -17,7 +17,7 @@ export const readTold = (v: unknown): Told[] => (Array.isArray(v) ? v.filter((k)
 export function readOthers(v: unknown): OtherAi[] {
   return (Array.isArray(v) ? v : []).filter((a): a is Record<string, unknown> => isObj(a) && typeof a.id === "string" && a.id !== "" && typeof a.name === "string" && a.name !== "")
     // Only a plain no means the notes are kept from it.
-    .map((a) => ({ id: String(a.id), name: String(a.name), notes: a.notes !== false, limit: most(a.limit), words: most(a.words), pictures: a.pictures === true, web: a.web === true, ...(typeof a.opens === "string" && Number.isFinite(Date.parse(a.opens)) ? { opens: a.opens } : {}) }));
+    .map((a) => ({ id: String(a.id), name: String(a.name), notes: a.notes !== false, limit: most(a.limit), words: most(a.words), pictures: a.pictures === true, web: a.web === true, ...(a.code === true ? { code: true } : {}), ...(typeof a.opens === "string" && Number.isFinite(Date.parse(a.opens)) ? { opens: a.opens } : {}) }));
 }
 
 export const isLocal = (id: string): boolean => id === LOCAL_ID;
@@ -46,7 +46,7 @@ export function othersFor(ais: readonly OtherAi[], answers: readonly Said[], now
   const asked = new Set(answers.map(writer));
   const files = first.files ?? [];
   return ais.filter((a) => !asked.has(a.id) && !asked.has(a.name) && first.text.length <= a.limit
-    && (first.web === undefined || a.web) && (a.pictures || !files.some((f) => f.picture)))
+    && (first.web === undefined || a.web) && (first.code === undefined || a.code === true) && (a.pictures || !files.some((f) => f.picture)))
     // Those that can answer now stand first.
     .sort((a, b) => Number(shut(a, now)) - Number(shut(b, now)));
 }
@@ -61,11 +61,11 @@ export function anotherLabel(others: readonly OtherAi[], withFiles: boolean): st
 export const insteadLabel = (others: readonly OtherAi[]): string => (onlyOne(others) !== null ? `Ask ${calledIn(onlyOne(others)!)} instead` : "Ask another AI instead");
 
 /** In the sheet, under the AIs. */
-export function anotherLine(first: Pick<Said, "files" | "web" | "picked">): string {
+export function anotherLine(first: Pick<Said, "files" | "web" | "code" | "picked">): string {
   const files = first.files ?? [];
   const what = files.length === 0 ? "the same question" : `the same question, with ${files.length === 1 ? files[0]!.name : `its ${files.length} files`}`;
   const from = first.picked === undefined ? "" : `, with the words of the ${first.picked.kind}`;
-  return `It gets ${what}${from}, and not the answer you have.${first.web === undefined ? "" : " It looks on the web too, without your notes."}`;
+  return `It gets ${what}${from}, and not the answer you have.${first.web === undefined ? "" : " It looks on the web too, without your notes."}${first.code === undefined ? "" : " It is shown the project's code too."}`;
 }
 
 /** "your calendar and mail" */

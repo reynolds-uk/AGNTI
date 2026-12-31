@@ -4,7 +4,7 @@ import { afterPress } from "../press.ts";
 import { useEffect, useId, useRef, useState } from "react";
 import type { FormEvent, KeyboardEvent, ReactNode, RefObject } from "react";
 import { KEEP_SAID_LABEL } from "../told-model.ts";
-import { ArrowUp, Check, ChevronDown, CloudOff, Copy, Flag, Globe, Hammer, MessagesSquare, NotebookPen, Repeat } from "lucide-react";
+import { ArrowUp, Check, ChevronDown, CloudOff, Code2, Copy, Flag, Globe, Hammer, MessagesSquare, NotebookPen, Repeat } from "lucide-react";
 import type { Kind } from "../api.ts";
 import { AGAIN_LABEL } from "../ask-again-model.ts";
 import type { ChatSource } from "../chat-stream.ts";
@@ -14,6 +14,8 @@ import { answerSurface } from "../answer-state.ts";
 import type { AnswerSource } from "../answer.tsx";
 import { AddFiles } from "../chat-files.tsx";
 import { WebSwitch } from "../chat-web.tsx";
+import { CodeSwitch } from "../chat-code.tsx";
+import { LOOK_IN_CODE_LABEL } from "../chat-code-model.ts";
 import type { Reply } from "../chat-store.ts";
 import { answerPlainText, COPY_ANSWER_LABEL, COPY_DRAFT_LABEL } from "../copy-model.ts";
 import { copyAnnouncement, useCopyButton } from "../copy.ts";
@@ -43,6 +45,7 @@ export function ChatComposer({
   files,
   onFiles,
   web,
+  code,
   onBuild,
 }: {
   box: RefObject<HTMLTextAreaElement | null>;
@@ -63,6 +66,8 @@ export function ChatComposer({
   onFiles: (files: File[]) => void;
   /** The switch for the web. Left out when nobody can look there. */
   web?: { on: boolean; onChange: (on: boolean) => void };
+  /** The switch for a project's code. Left out when none of the AIs could read it. */
+  code?: { on: boolean; onChange: (on: boolean) => void };
   /** Has the words made into a change to a project's code. Only where a project has its code here. */
   onBuild?: () => void;
 }) {
@@ -205,6 +210,7 @@ export function ChatComposer({
               )}
             </div>
             {web && kind === null && <WebSwitch on={web.on} onChange={web.onChange} />}
+            {code && kind === null && <CodeSwitch on={code.on} onChange={code.onChange} />}
             {onBuild && kind === null && <Button look="quiet" onClick={onBuild}>{BUILD_THIS_LABEL}</Button>}
           </div>
       )}
@@ -250,7 +256,7 @@ export const BUILD_THIS_LABEL = "Build this";
 export const KEEP_ANSWER_LABEL = "Keep as a note";
 
 /** One quiet row: copy, keep, and the rest behind More. One thing stands in words, never two: what the owner most likely wants next. */
-export function AnswerActions({ text, sources, used, about, draft = null, onKeep, onKeepSaid, another, again, onWeb, onBuild }: {
+export function AnswerActions({ text, sources, used, about, draft = null, onKeep, onKeepSaid, another, again, onWeb, onCode, onBuild, buildNext = false }: {
   text: string;
   sources: AnswerSource[];
   used: number[];
@@ -265,16 +271,21 @@ export function AnswerActions({ text, sources, used, about, draft = null, onKeep
   /** Makes a standing job of the question. In words under the newest answer from the web, which is out of date soonest, and under More for the rest. */
   again?: { onPress: () => void; inWords: boolean };
   onWeb?: () => void;
+  /** Puts the question to the code of the project. */
+  onCode?: () => void;
   onBuild?: () => void;
+  /** It is the newest answer about the code, and a change is what often comes next. */
+  buildNext?: boolean;
 }) {
   const [wrong, setWrong] = useState(false);
   const online = useOnline();
-  const next = draft !== null ? null : onKeepSaid ? { label: KEEP_SAID_LABEL, onPress: onKeepSaid } : again?.inWords ? { label: AGAIN_LABEL, onPress: again.onPress } : another?.newest ? another : null;
+  const next = draft !== null ? null : onKeepSaid ? { label: KEEP_SAID_LABEL, onPress: onKeepSaid } : buildNext && onBuild ? { label: BUILD_THIS_LABEL, onPress: onBuild } : again?.inWords ? { label: AGAIN_LABEL, onPress: again.onPress } : another?.newest ? another : null;
   const more: MoreItem[] = [
     ...(another && next !== another ? [{ label: another.label, icon: MessagesSquare, onPress: another.onPress }] : []),
     ...(again && !(again.inWords && !onKeepSaid) ? [{ label: AGAIN_LABEL, icon: Repeat, onPress: again.onPress }] : []),
     ...(onWeb ? [{ label: LOOK_ON_WEB_LABEL, icon: Globe, onPress: onWeb }] : []),
-    ...(onBuild ? [{ label: BUILD_THIS_LABEL, icon: Hammer, onPress: onBuild }] : []),
+    ...(onCode ? [{ label: LOOK_IN_CODE_LABEL, icon: Code2, onPress: onCode }] : []),
+    ...(onBuild && next?.onPress !== onBuild ? [{ label: BUILD_THIS_LABEL, icon: Hammer, onPress: onBuild }] : []),
     ...(about && online ? [{ label: FEEDBACK_BUTTON_LABEL, icon: Flag, onPress: () => setWrong(true) }] : []),
   ];
   return (

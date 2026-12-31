@@ -15,6 +15,7 @@ An agent is a program that lets a model do things. AGNTI runs other people's age
 The door is a small server on `127.0.0.1`, started apart from AGNTI's own. AGNTI and the door each show that they hold the same password before anything is said, and neither sends it. The door starts a company's own program for one question or one change, reads what it prints, and stops it with everything it started that can be found.
 
 - **A question** is asked in an empty folder, with the program's own tools switched off as far as the company lets that be done. One that uses a tool all the same is stopped.
+- **A question about a project's code** (`read-code.ts`) uses the same program, walls and copy as a change, with fewer of its tools. Only its words come back.
 - **A change to a project** is made on a copy. The project's checks run on another copy, without a network, and what they say goes back to the agent, three rounds at most. The door puts nothing anywhere: it hands back whole files. The server looks at them again (`apps/server/src/building`), and only the owner puts them in.
 
 [The AI tools the door can run](../packages/engines/AI-TOOLS.md) says what each program is given, what the walls do and don't do, and how to add one.

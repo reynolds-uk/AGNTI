@@ -166,6 +166,7 @@ export function builderFor(view: Pick<BuildingView, "ais" | "chat">, picked: str
 
 /** Picked in place of a project: one is made for the code, and named after it. */
 export const NEW_PROJECT = "new";
+export const ADD_CODE = "Add a project's code";
 export const NEW_PROJECT_HINT = "Paste the page's address, or type its name. The project is named after it.";
 
 /** Why nothing can be built yet, or null. */

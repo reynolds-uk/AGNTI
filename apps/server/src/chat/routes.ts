@@ -35,7 +35,7 @@ function turnBody(deps: ChatRouteDeps, turn: Turn, all: Turn[], closed: boolean)
   return {
     id: turn.id, asked: turn.asked, ...(turn.files.length > 0 ? { files: turn.files } : {}), answer: running ?? turn.answer, state: lost ? "failed" : turn.state, problem: lost ? "The end of this answer could not be saved." : turn.problem, at: turn.askedAt,
     project: project ? { id: project.id, name: project.name } : null,
-    ...(turn.by.id === LOCAL_ID ? {} : { by: { name: turn.by.name, notes: turn.by.notes, ...(turn.by.web ? { web: true, id: turn.by.id } : {}) } }),
+    ...(turn.by.id === LOCAL_ID ? {} : { by: { name: turn.by.name, notes: turn.by.notes, ...(turn.by.web ? { web: true, id: turn.by.id } : {}), ...(turn.by.code ? { code: true, id: turn.by.id } : {}) } }),
     // Who was asked, also when that is the local AI or it never answered.
     ai: turn.by.id, ...(turn.also === null ? {} : { also: turn.also }), ...(turn.picked === null ? {} : { picked: turn.picked }), ...(told.length > 0 ? { told } : {}), ...(less.length > 0 ? { less } : {}),
     unseen: notShown(turn, lastAnswers(saidBefore(all, questionOf(turn)))),

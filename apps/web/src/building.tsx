@@ -156,7 +156,7 @@ export function NewChangeSheet({ open, view, start = "", said = [], projectId = 
 }
 
 /** Where each project's code is, its checks, and the key. */
-export function CodeSheet({ open, view, onClose, onView }: { open: boolean; view: BuildingView; onClose: () => void; onView: (v: BuildingView) => void }) {
+export function CodeSheet({ open, view, into = null, onClose, onView, onAdded }: { open: boolean; view: BuildingView; /** The project the code that is added belongs to. Left out, it gets one of its own. */ into?: { id: number; name: string } | null; onClose: () => void; onView: (v: BuildingView) => void; /** The code of this project is here now. */ onAdded?: (project: { id: number; name: string }) => void }) {
   const [one, setOne] = useState<ProjectCode | null>(null);
   const [repo, setRepo] = useState("");
   const [branch, setBranch] = useState("");
@@ -164,8 +164,26 @@ export function CodeSheet({ open, view, onClose, onView }: { open: boolean; view
   const [key, setKey] = useState("");
   const [busy, setBusy] = useState<string | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
+  const [adding, setAdding] = useState("");
+  const [done, setDone] = useState<string | null>(null);
   const checksId = useId();
-  useEffect(() => { if (open) { setOne(null); setKey(""); setFailed(null); } }, [open]);
+  useEffect(() => { if (open) { setOne(null); setKey(""); setFailed(null); setAdding(""); setDone(null); } }, [open]);
+  const add = async (): Promise<void> => {
+    if (busy !== null) return;
+    if (adding.trim() === "") { setFailed(`Say where its code is on ${view.host.name}.`); return; }
+    if (!view.host.hasKey && key.trim() === "") { setFailed(`Put in a key to ${view.host.name}. The steps are below.`); return; }
+    setBusy("add"); setFailed(null); setDone(null);
+    try {
+      if (!view.host.hasKey) { onView(await api.buildingKey(key.trim())); setKey(""); }
+      const next = await api.buildingCode(into?.id ?? M.NEW_PROJECT, { repo: adding.trim(), branch: null, checks: null });
+      const its = next.code.find((c) => c.project.id === next.project);
+      onView(next); setAdding(""); setDone(its === undefined ? null : `${its.project.name} has its code here now.`);
+      if (its !== undefined) onAdded?.(its.project);
+    } catch (e) {
+      setFailed(failWords(e, "That did not work. Try again."));
+      void api.building().then(onView).catch(() => { /* What went wrong is said already. */ });
+    } finally { setBusy(null); }
+  };
   const pick = (c: ProjectCode): void => { setOne(c); setRepo(c.repo); setBranch(c.branch); setChecks(M.checksToText(c.checks)); setFailed(null); };
   const act = async (what: string, call: () => Promise<BuildingView>): Promise<void> => {
     if (busy !== null) return;
@@ -178,7 +196,12 @@ export function CodeSheet({ open, view, onClose, onView }: { open: boolean; view
       footer={one === null ? undefined : <Button wide waiting={busy === "save"} onClick={() => { void act("save", () => api.buildingCode(one.project.id, { repo: repo.trim(), branch: branch.trim(), checks: M.textToChecks(checks) })); }}>Save</Button>}>
       {one === null ? (
         <div className="flex flex-col gap-8">
-          {view.code.length === 0 ? <p className="text-md text-text-secondary">No project has its code here yet. You are asked for it when you ask for the first change.</p> : (
+          <form className="flex flex-col gap-3" onSubmit={(e) => { e.preventDefault(); void add(); }}>
+            <Field label={into === null ? M.ADD_CODE : `Where is the code of ${into.name} on ${view.host.name}?`} value={adding} placeholder="you/shop" autoCapitalize="none" autoCorrect="off" spellCheck={false} onChange={(e) => { setAdding(e.target.value); setFailed(null); setDone(null); }} hint={into === null ? M.NEW_PROJECT_HINT : "Paste the page's address, or type its name."} />
+            {!view.host.hasKey && <KeyPart host={view.host} value={key} onChange={(v) => { setKey(v); setFailed(null); }} />}
+            <div className="flex flex-wrap items-center gap-3"><Button type="submit" look="secondary" waiting={busy === "add"}>Add it</Button><p role="status" className="text-md text-text-secondary">{done}</p></div>
+          </form>
+          {view.code.length > 0 && (
             <ListGroup label={M.BUILDING_CODE}>
               {view.code.map((c) => <ListRow key={c.project.id} title={c.project.name} line={<span className="break-words">{c.repo}, {c.branch}</span>} onClick={() => pick(c)} trailing={<ChevronRight aria-hidden className="size-4 text-text-tertiary" strokeWidth={1.75} />} />)}
             </ListGroup>
@@ -189,12 +212,7 @@ export function CodeSheet({ open, view, onClose, onView }: { open: boolean; view
               <div><Button look="danger-quiet" waiting={busy === "key"} onClick={() => { void act("key", () => api.buildingKeyAway()); }}>Take the key away</Button></div>
               <p className="text-sm text-text-secondary">That removes it from this computer. End it on {view.host.name} as well.</p>
             </div>
-          ) : (
-            <form className="flex flex-col gap-4" onSubmit={(e) => { e.preventDefault(); void act("key", () => api.buildingKey(key.trim())); }}>
-              <KeyPart host={view.host} value={key} onChange={setKey} />
-              <div><Button type="submit" look="secondary" waiting={busy === "key"}>Keep this key</Button></div>
-            </form>
-          )}
+          ) : null}
           {failed !== null && <p role="alert" className="break-words text-md text-danger">{failed}</p>}
         </div>
       ) : (
@@ -212,6 +230,15 @@ export function CodeSheet({ open, view, onClose, onView }: { open: boolean; view
       )}
     </Sheet>
   );
+}
+
+/** For Chat: where the code of a project is, when a question is about code that is not here yet. */
+export function CodeFromChat({ open, into, onClose, onView, onAdded }: { open: boolean; into: { id: number; name: string } | null; onClose: () => void; onView: (v: BuildingView) => void; onAdded: (project: { id: number; name: string }) => void }) {
+  const [view, setView] = useState<BuildingView | null>(null);
+  const [lost, setLost] = useState<string | null>(null);
+  useEffect(() => { if (open) { setLost(null); void api.building().then(setView).catch((e: unknown) => setLost(failWords(e, "It could not be opened. Try again."))); } }, [open]);
+  if (view === null) return <Dialog open={open && lost !== null} title="That did not open" body={lost ?? ""} action="Close" onAction={onClose} onCancel={onClose} />;
+  return <CodeSheet open={open} view={view} into={into} onClose={onClose} onView={(v) => { setView(v); onView(v); }} onAdded={(p) => { onAdded(p); onClose(); }} />;
 }
 
 /** For Chat: what was typed, as a change to build. It reads the state itself, when it is opened. */

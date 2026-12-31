@@ -15,7 +15,7 @@ export interface ChatLine { id: string; title: string; lastAt: string; turns: nu
 export interface ChatList { chats: ChatLine[]; more: boolean }
 export interface KeptTurn {
   id: number; asked: string; answer: string; state: "writing" | "done" | "stopped" | "failed"; problem: string | null;
-  at: string; project: ChatProject | null; by?: { name: string; notes: boolean; /** The AI that looked it up on the web. */ web?: string }; unseen: boolean; sources: AnswerSource[]; used: number[];
+  at: string; project: ChatProject | null; by?: { name: string; notes: boolean; /** The AI that looked it up on the web. */ web?: string; /** The AI that read it in the project's code. */ code?: string }; unseen: boolean; sources: AnswerSource[]; used: number[];
   files?: SaidFile[];
   /** The mail or event it was asked from. */
   picked?: Picked;
@@ -69,7 +69,7 @@ function readTurn(v: unknown): KeptTurn | null {
   return {
     id: v.id, asked: v.asked, answer: v.answer, state: v.state as KeptTurn["state"], problem: orNull(v.problem), at: String(v.at ?? ""), project,
     // Only a plain no means the notes were kept from it.
-    ...(isObj(v.by) && typeof v.by.name === "string" ? { by: { name: v.by.name, notes: v.by.notes !== false, ...(v.by.web === true && typeof v.by.id === "string" ? { web: v.by.id } : {}) } } : {}),
+    ...(isObj(v.by) && typeof v.by.name === "string" ? { by: { name: v.by.name, notes: v.by.notes !== false, ...(v.by.web === true && typeof v.by.id === "string" ? { web: v.by.id } : {}), ...(v.by.code === true && typeof v.by.id === "string" ? { code: v.by.id } : {}) } } : {}),
     unseen: v.unseen === true, sources: sources as AnswerSource[], used: Array.isArray(v.used) ? v.used.filter(whole) : [],
     ...(readSaidFiles(v.files) === undefined ? {} : { files: readSaidFiles(v.files) }),
     ...(typeof v.ai === "string" && v.ai !== "" ? { ai: v.ai, ...(whole(v.also) ? { also: v.also } : {}) } : {}),
@@ -134,6 +134,7 @@ export function saidOf(turn: KeptTurn, key: number): Said {
     key, text: turn.asked, kind: "note", state: "kept", asked: true, turnId: turn.id, askedInProject: turn.project !== null, ...(turn.files === undefined ? {} : { files: turn.files }), ...(turn.closed ? { closed: true as const } : {}),
     ...(turn.picked === undefined ? {} : { picked: { ...turn.picked, ...(turn.ai === undefined ? {} : { to: { id: turn.ai, name: turn.by?.name ?? LOCAL_AI_NAME } }) } }),
     ...(turn.by?.web === undefined ? {} : { web: { id: turn.by.web, name: turn.by.name } }),
+    ...(turn.by?.code === undefined ? {} : { code: { id: turn.by.code, name: turn.by.name } }),
     ...(turn.also === undefined || turn.ai === undefined ? {} : { also: { first: turn.also, to: turn.ai, name: turn.by?.name ?? LOCAL_AI_NAME } }),
     answer: {
       text: turn.answer, sources: turn.sources, used: turn.used, writing: turn.state === "writing", error,
@@ -157,7 +158,7 @@ export function mergeSaid(here: Said[], turns: KeptTurn[], nextKey: () => number
     && !(s.answer && !s.answer.writing && s.answer.error === null && s.answer.text.trim() !== "")).reverse();
   for (const turn of [...turns].reverse()) {
     if (keys.has(turn.id)) continue;
-    const same = unsent.find((s) => !places.has(s.key) && s.text === turn.asked && filesMark(s.files) === filesMark(turn.files) && (s.web !== undefined) === (turn.by?.web !== undefined) && samePicked(s.picked, turn.picked)
+    const same = unsent.find((s) => !places.has(s.key) && s.text === turn.asked && filesMark(s.files) === filesMark(turn.files) && (s.web !== undefined) === (turn.by?.web !== undefined) && (s.code !== undefined) === (turn.by?.code !== undefined) && samePicked(s.picked, turn.picked)
       && s.also?.first === turn.also && (s.also === undefined || s.also.to === turn.ai));
     if (same) { keys.set(turn.id, same.key); places.set(same.key, turn.id); }
   }

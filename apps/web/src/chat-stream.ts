@@ -104,10 +104,12 @@ export async function askChat(
   web = false,
   /** The mail or event it is asked from. AGNTI reads that itself. */
   picked?: Picked,
+  /** It is about the code of the project. */
+  code = false,
 ): Promise<void> {
   const withFiles = files !== undefined && (typeof files === "number" || files.length > 0);
   const body = {
-    question, conversationId, ...(web ? { web } : {}), ...(picked === undefined ? {} : { picked: { [picked.kind]: picked.id } }), ...((web || withFiles || picked !== undefined) && to !== undefined ? { to } : {}),
+    question, conversationId, ...(web ? { web } : {}), ...(code ? { code } : {}), ...(picked === undefined ? {} : { picked: { [picked.kind]: picked.id } }), ...((web || code || withFiles || picked !== undefined) && to !== undefined ? { to } : {}),
     ...(projectId === undefined || projectId === null ? {} : { projectId }), ...(instead === undefined ? {} : { instead }),
     ...(!withFiles ? {} : { files: typeof files === "number" ? files : files.map((f) => ("words" in f ? { name: f.name, words: f.words } : { name: f.name, picture: f.picture })) }),
   };

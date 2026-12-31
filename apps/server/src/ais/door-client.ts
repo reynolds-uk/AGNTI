@@ -151,6 +151,16 @@ export class DoorClient {
     }
   }
 
+  /** Asks a question about code, which goes along packed. `did` is called each time it looks something up there. */
+  async *readCode(o: { tool: string; model: string | null; system: string; prompt: string; code: string }, signal: AbortSignal, onTook?: (took: Took) => void, did?: () => void): AsyncGenerator<string> {
+    for await (const e of this.lines("/v1/read-code", o, signal)) {
+      if (e.done === true) return;
+      if (typeof e.piece === "string") yield e.piece;
+      else if (e.did === true) did?.();
+      else { const took = readTook(e.took); if (took !== null) onTook?.(took); }
+    }
+  }
+
   /** Has the code changed. The last thing it gives is the result, unread: whoever asked reads it with care. */
   async *build(o: { id: string; tool: string; model: string | null; ask: string; earlier: string | null; code: string; start: ChangedFile[]; checks: string[] | null; begun?: boolean }, signal: AbortSignal): AsyncGenerator<BuildEvent> {
     for await (const e of this.lines("/v1/build", o, signal)) {

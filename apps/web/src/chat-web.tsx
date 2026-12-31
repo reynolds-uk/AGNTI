@@ -2,8 +2,10 @@
 import { useState } from "react";
 import type { MouseEvent } from "react";
 import { Globe, LoaderCircle } from "lucide-react";
+import type { LucideIcon } from "lucide-react";
 import { LOOKING_LINE, NO_PAGES_LINE, pagesIn, STILL_LOOKING_LINE, forThisLabel, WEB_LABEL, WEB_OFF_LABEL, webLine } from "./chat-web-model.ts";
 import type { WebLook } from "./chat-web-model.ts";
+import { READING_CODE_LINE, STILL_READING_CODE_LINE } from "./chat-code-model.ts";
 import { capitalFirst } from "./capital-first.ts";
 import { Button, cx } from "./ui.tsx";
 
@@ -11,14 +13,19 @@ import { Button, cx } from "./ui.tsx";
 const keepFocus = (e: MouseEvent): void => e.preventDefault();
 
 export function WebSwitch({ on, onChange }: { on: boolean; onChange: (on: boolean) => void }) {
+  return <Switch on={on} onChange={onChange} icon={Globe} label={WEB_LABEL} says="Look on the web" />;
+}
+
+/** One of the places the next questions can be looked up in. */
+export function Switch({ on, onChange, icon: Icon, label, says }: { on: boolean; onChange: (on: boolean) => void; icon: LucideIcon; label: string; says: string }) {
   return (
-    <button type="button" role="switch" aria-checked={on} aria-label="Look on the web" onClick={() => onChange(!on)} onMouseDown={keepFocus}
+    <button type="button" role="switch" aria-checked={on} aria-label={says} onClick={() => onChange(!on)} onMouseDown={keepFocus}
       className="btn group inline-flex min-h-tap min-w-tap shrink-0 items-center rounded-pill focus-visible:-outline-offset-2">
       <span className={cx("inline-flex h-9 items-center gap-1.5 rounded-pill px-2.5 text-sm font-medium transition-colors duration-fast ease-out",
         on ? "bg-action text-action-text group-hover:bg-action-hover group-active:bg-action-pressed"
           : "text-text-secondary group-hover:bg-surface-hover group-hover:text-text group-active:bg-surface-selected")}>
-        <Globe aria-hidden className="size-4 shrink-0" strokeWidth={on ? 2 : 1.75} />
-        {WEB_LABEL}
+        <Icon aria-hidden className="size-4 shrink-0" strokeWidth={on ? 2 : 1.75} />
+        {label}
       </span>
     </button>
   );
@@ -35,11 +42,11 @@ export function WebLine({ look, inProject, onUse, onOff }: { look: WebLook; inPr
   );
 }
 
-export function LookingLine({ started }: { started: boolean }) {
+export function LookingLine({ started, code = false }: { started: boolean; code?: boolean }) {
   return (
     <p className="flex items-start gap-2 text-md text-text-secondary">
       <LoaderCircle aria-hidden className="mt-1 size-4 shrink-0 motion-safe:animate-spin" strokeWidth={2} />
-      <span className="min-w-0">{started ? STILL_LOOKING_LINE : LOOKING_LINE}</span>
+      <span className="min-w-0">{code ? (started ? STILL_READING_CODE_LINE : READING_CODE_LINE) : started ? STILL_LOOKING_LINE : LOOKING_LINE}</span>
     </p>
   );
 }

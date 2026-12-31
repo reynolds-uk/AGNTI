@@ -115,8 +115,8 @@ test("the Chat screen draws the empty record rows, the model line above the comp
   assert.match(chat, /guide\.model\.before/);
   assert.match(chat, /guide\.model\.linkHref/);
   assert.match(chat, /guide\.model\.after/);
-  assert.match(chat, /chatSendWhy\(online, text, kind, noModel && !\(web && look\.kind === \"ready\"\) && \(kind !== null \|\| pickedBy\?\.kind !== \"ready\"\), guide\.model\?\.why, limit\)/);
-  assert.match(chat, /!noModel && blind === null && !web && picked === null && \(suggestionSurface\.kind === "one"/);
+  assert.match(chat, /chatSendWhy\(online, text, kind, noModel && !\(web && look\.kind === \"ready\"\) && !\(reads && codeBeside\.kind === \"ready\"\) && \(kind !== null \|\| pickedBy\?\.kind !== \"ready\"\), guide\.model\?\.why, limit\)/);
+  assert.match(chat, /!noModel && blind === null && !web && !reads && picked === null && \(suggestionSurface\.kind === "one"/);
   assert.doesNotMatch(chat, /kinds?=.*Model|No chat model is answering.*role="alert"/);
 });
 

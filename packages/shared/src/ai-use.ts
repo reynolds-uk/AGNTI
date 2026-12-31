@@ -8,6 +8,8 @@ export interface Took { in: number; cached: number; out: number }
 export const QUESTION = 15_000;
 /** The most that one change to a project may take, in questions. */
 export const CHANGE_MOST = 100;
+/** The most that one question about a project's code may take, in questions. */
+export const READ_MOST = 40;
 
 /** Companies count what is written at about four times what is read, and what is read again at about a fifth. */
 export const worth = (t: Took): number => Math.round(t.in + t.cached / 5 + t.out * 4);

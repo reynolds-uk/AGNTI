@@ -160,7 +160,7 @@ test("the project line and clear control use the exact words and keep a long nam
   assert.match(chat, /aria-label=\{CHAT_WHOLE_RECORD_LABEL\}/);
   assert.match(chat, /onClick=\{clearProject\} className="answer-action size-11 shrink-0"/);
   assert.match(chat, /const projectId = chatStore\.get\(\)\.project\?\.id;/);
-  assert.match(chat, /askChat\(question, conversationId, event, signal, projectId, instead, files \?\? turn\?\.files\?\.length, on\?\.id \?\? turn\?\.picked\?\.to\?\.id \?\? answers\?\.id, on !== undefined, turn\?\.picked\)/);
+  assert.match(chat, /askChat\(question, conversationId, event, signal, projectId, instead, files \?\? turn\?\.files\?\.length, on\?\.id \?\? reader\?\.id \?\? turn\?\.picked\?\.to\?\.id \?\? answers\?\.id, on !== undefined, turn\?\.picked, reader !== undefined\)/);
   assert.match(chat, /isNoSuchProject\(e\.kind, e\.message\)/);
   assert.match(chat, /chatStore\.set\(\(snap\) => \(\{ \.\.\.snap, project: null \}\)\)/);
   assert.match(chat, /setText\(question\)/);

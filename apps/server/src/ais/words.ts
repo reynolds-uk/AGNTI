@@ -1,6 +1,6 @@
 // What went wrong with an AI, in words for the owner. What a company's server says to a key is never shown, because it may
 // repeat a part of that key. What a company's own tool says is, once the door has taken out what could be private.
-import { CHANGE_MOST } from "../../../../packages/shared/src/ai-use.ts";
+import { CHANGE_MOST, READ_MOST } from "../../../../packages/shared/src/ai-use.ts";
 import { ModelError } from "../model/client.ts";
 import { DoorError } from "./door-client.ts";
 import { OverLimit } from "./meter.ts";
@@ -12,6 +12,10 @@ const DOOR: Record<string, (name: string) => string> = {
   "free-used": (n) => `${n} is not signed in to your plan. It used the small free allowance it gives everybody, and that has run out. Sign in under Your AIs.`,
   limit: (n) => `${n} says a limit has been reached. Try again later, or pick another AI under Your AIs.`,
   "too-much": (n) => `${n} had taken as much of your plan as ${CHANGE_MOST} questions and was not done, so it was stopped. Ask for a smaller change, or part of it.`,
+  "read-too-much": (n) => `${n} had taken as much of your plan as ${READ_MOST} questions and had no answer yet, so it was stopped. Ask about a smaller part of the code.`,
+  "cannot-read-code": (n) => `${n} can't be kept to the code alone on this computer, so it was shown none of it. Work, New change says why. Pick another AI for this question.`,
+  "code-unreadable": () => "The project's code could not be unpacked, or is too large.",
+  "no-room": () => "There is not enough room on the disk for the project's code.",
   model: (n) => `${n} does not offer that model on your plan. Pick another under Your AIs.`,
   "needs-model": (n) => `Choose one of the models of your ${n} plan under Your AIs. Without one, its tool would use a free model, and those may keep what you type.`,
   "used-a-tool": (n) => `${n} tried to do something on the computer instead of answering, so it was stopped.`,

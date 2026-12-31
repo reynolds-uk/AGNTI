@@ -9,7 +9,7 @@ import type { ProofBook } from "../ais/proof.ts";
 import { ModelError } from "../model/client.ts";
 import { UNFINISHED } from "../ais/words.ts";
 import { ERROR_WORDS } from "../chat/events.ts";
-import { closedTurns, Conversations, fromTheWeb, mayRead, restingOn } from "../chat/conversations.ts";
+import { closedTurns, Conversations, lookedUp, mayRead, restingOn } from "../chat/conversations.ts";
 import type { TurnBy } from "../chat/conversations.ts";
 import { closedNotes } from "../chat/keep.ts";
 import { LOCAL_ID } from "../ais/store.ts";
@@ -195,8 +195,8 @@ export class BriefKeeper {
       const all = kept.turns(chat_id);
       // An answer that rests on a note that was closed since can repeat it.
       const closed = new Set([...closedTurns(store, all), ...restingOn(all, (id) => hidden.has(id))]);
-      const web = fromTheWeb(all);
-      return all.filter((t) => t.projectId === project.id && t.state === "done" && !closed.has(t.id) && !web.has(t.id) && mayRead(who, project.id, t));
+      const found = lookedUp(all);
+      return all.filter((t) => t.projectId === project.id && t.state === "done" && !closed.has(t.id) && !found.has(t.id) && mayRead(who, project.id, t));
     }).map((t) => ({ id: t.id, at: dayOf(t.askedAt, now), asked: t.asked, answer: t.answer.replace(/ ?\[\d+(?:, ?\d+)*\]/g, "") }));
     const top = (sql: string): number => Number((store.db.prepare(sql).get(project.id) as { n: number | null }).n ?? 0);
     const name = closedProjects(store, who, [project]).size > 0 ? "one that you are not told the name of" : project.name;

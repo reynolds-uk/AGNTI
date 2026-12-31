@@ -11,6 +11,7 @@ import { useCopyButton } from "./copy.ts";
 import { shortDay } from "./dates.ts";
 import { LookingLine, WebPages } from "./chat-web.tsx";
 import { LOOKING_LINE } from "./chat-web-model.ts";
+import { READING_CODE_LINE } from "./chat-code-model.ts";
 import { WrongButton } from "./feedback-button.tsx";
 import { openItem } from "./item-reader.tsx";
 import { isAnswerPlace, isRecordingPlace } from "../../../packages/shared/src/answer-place.ts";
@@ -117,7 +118,7 @@ export function CopyButton({ text, sources, used }: { text: string; sources: Ans
   );
 }
 
-export function Answer({ text, sources, used, writing, error, onStop, onRetry, onCite, about, links = false, numbers = true, by = "the AI", web = false, listed = true }: {
+export function Answer({ text, sources, used, writing, error, onStop, onRetry, onCite, about, links = false, numbers = true, by = "the AI", web = false, code = false, listed = true }: {
   text: string;
   sources: AnswerSource[];
   used: number[];
@@ -133,6 +134,8 @@ export function Answer({ text, sources, used, writing, error, onStop, onRetry, o
   by?: string;
   /** It is looked up on the web. */
   web?: boolean;
+  /** It is read in a project's code. */
+  code?: boolean;
   /** False while the notes are listed beside the conversation: they are not shown twice. */
   listed?: boolean;
 }): JSX.Element {
@@ -152,17 +155,17 @@ export function Answer({ text, sources, used, writing, error, onStop, onRetry, o
 
   return (
     <div className="flex w-full min-w-0 flex-col items-stretch text-left">
-      <p role="status" className="sr-only">{web && surface.kind === "loading" ? LOOKING_LINE : answerAnnouncement(surface)}</p>
+      <p role="status" className="sr-only">{web && surface.kind === "loading" ? LOOKING_LINE : code && surface.kind === "loading" ? READING_CODE_LINE : answerAnnouncement(surface)}</p>
       {text.trim() !== "" && <AnswerText text={text} sources={visibleSources} onCite={cite} writing={writing} links={links} numbers={numbers} sites={web} />}
-      {web && surface.kind === "loading" && <div className="mt-2"><LookingLine started={surface.view.kind === "writing"} /></div>}
-      {!web && surface.kind === "loading" && surface.view.kind === "thinking" && (
+      {(web || code) && surface.kind === "loading" && <div className="mt-2"><LookingLine code={code} started={surface.view.kind === "writing"} /></div>}
+      {!web && !code && surface.kind === "loading" && surface.view.kind === "thinking" && (
         <div className="mt-2">
           <SkeletonRows rows={1} label={surface.label} />
         </div>
       )}
-      {surface.kind === "loading" && (surface.view.kind === "writing" && !web || onStop) && (
+      {surface.kind === "loading" && (surface.view.kind === "writing" && !web && !code || onStop) && (
         <div className="mt-2 flex items-center gap-2">
-          {surface.view.kind === "writing" && !web && (
+          {surface.view.kind === "writing" && !web && !code && (
             <LoaderCircle aria-hidden className="size-4 shrink-0 motion-safe:animate-spin" strokeWidth={2} />
           )}
           {onStop && <Button look="quiet" onClick={onStop}>Stop</Button>}

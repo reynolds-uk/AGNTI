@@ -578,7 +578,7 @@ function readChats(db: DatabaseSync, includeConfidential: boolean): { chats: Exp
       // A conversation is named by a question. When that question is left out, so is the name.
       title: all.some((t) => out.has(t.id) && titleOf(t.asked) === title) ? "A conversation" : title,
       startedAt: safeText(r.created_at),
-      turns: turns.map((t) => ({ at: t.askedAt, asked: t.asked, ...(t.files.length > 0 ? { files: filesOf(t.id) } : {}), answer: t.answer, answeredBy: t.by.name || "Local AI", ...(t.by.web ? { fromTheWeb: true as const } : {}), ...(!turns.some((f) => f.id === t.also) ? {} : { secondOpinion: true as const }), ended: t.state })),
+      turns: turns.map((t) => ({ at: t.askedAt, asked: t.asked, ...(t.files.length > 0 ? { files: filesOf(t.id) } : {}), answer: t.answer, answeredBy: t.by.name || "Local AI", ...(t.by.web ? { fromTheWeb: true as const } : {}), ...(t.by.code ? { fromTheCode: true as const } : {}), ...(!turns.some((f) => f.id === t.also) ? {} : { secondOpinion: true as const }), ended: t.state })),
     });
   }
   return { chats, leftOut, pictures };
@@ -587,7 +587,7 @@ function readChats(db: DatabaseSync, includeConfidential: boolean): { chats: Exp
 function renderChats(chats: ExportedChat[]): string {
   const quoted = (text: string): string => text.split("\n").map((line) => (line === "" ? ">" : `> ${line}`)).join("\n");
   return chats.map((chat) => [`# ${oneLine(chat.title)}`, `Started ${plainDate(chat.startedAt)}`,
-    ...chat.turns.flatMap((t) => [t.secondOpinion ? "The same question, put to another AI:" : quoted(t.asked), ...(t.secondOpinion ? [] : t.files ?? []).map((f) => (f.picture === undefined ? `With the file: ${oneLine(f.name)} (its words are in conversations.json)` : `With the picture: ${oneLine(f.name)} (${f.picture})`)), `${t.answeredBy}${t.fromTheWeb ? ", from the web" : ""}, ${plainDate(t.at)}:`, t.answer === "" ? "(no answer)" : t.answer])].join("\n\n")).join("\n\n---\n\n") + "\n";
+    ...chat.turns.flatMap((t) => [t.secondOpinion ? "The same question, put to another AI:" : quoted(t.asked), ...(t.secondOpinion ? [] : t.files ?? []).map((f) => (f.picture === undefined ? `With the file: ${oneLine(f.name)} (its words are in conversations.json)` : `With the picture: ${oneLine(f.name)} (${f.picture})`)), `${t.answeredBy}${t.fromTheWeb ? ", from the web" : t.fromTheCode ? ", from the code" : ""}, ${plainDate(t.at)}:`, t.answer === "" ? "(no answer)" : t.answer])].join("\n\n")).join("\n\n---\n\n") + "\n";
 }
 
 /** All that is taken out, before it is written anywhere. */

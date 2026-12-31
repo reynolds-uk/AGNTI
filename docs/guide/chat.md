@@ -34,6 +34,19 @@ This works through ChatGPT for now. If another AI answers in Chat, you can choos
 
 What was looked up, and what was said after it in answers that were shown it, is left out of a project's summary.
 
+## Ask about your code
+
+Press **Code** under the box, and ask how something in one of your products works, where it is, or what a change would touch. "What happens after somebody pays?" "Why is the first page slow?"
+
+- **The first time,** say where the project's code is on GitHub, and put in a key. [Build software](building.md#before-the-first-one) says how the key is made. You can also add code on Work, behind the three dots, under **Your code and its key**.
+- **It looks in the newest code there,** in a copy that goes away afterwards. It changes nothing.
+- **Over the box** stands who is shown the code, and whether your notes on that project go along. They do when that AI [may read your notes](privacy.md). Your mail doesn't.
+- **The answer names the files,** with the line, for whoever works on them.
+- **Build this,** under the answer, opens [a change](building.md#from-a-conversation) with what was said ready to press in.
+- It can take some minutes, and more of your plan than an ordinary question. AGNTI stops one that has taken as much as 40 questions, where the AI's program says so while it works.
+
+This works on a Mac, through Claude, ChatGPT or OpenCode Go. If the one that answers in Chat can't do it, choose another for that question. Files, a mail and the web don't go with a question about code. What was said about code is left out of a project's summary.
+
 ## Change who answers
 
 Press the name at the top. You can change in the middle of a conversation. An AI is shown only what it is allowed to see: another AI's answers that rest on your notes are kept from one that may not read them, and Chat says so.

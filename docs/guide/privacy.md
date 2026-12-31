@@ -37,6 +37,8 @@ An answer that you [keep as a note](notes.md#keep-an-answer) is a note from then
 
 The AI you chose for it is sent the code of that one project and your words. It is sent none of your notes. With Goose, that AI is a model on your own computer, and the code goes nowhere. See [Build software](building.md).
 
+It is the same when you press [**Code**](chat.md#ask-about-your-code) in Chat, with one difference: an AI that may read your notes is given those on that project as well. The answer comes to you alone, and the AI is given nothing to look on the web with.
+
 ## What a company does with it
 
 That is between you and the company, under the terms of your plan or key. Some free models keep what you type. AGNTI never moves you from a plan to a free model.

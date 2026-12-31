@@ -225,7 +225,7 @@ export interface AskOptions {
   /** Words put before the program: the system's own wall round it. */
   wall?: string[];
   /** For a change to a project: the folder it works in, and one round that for its temporary files. Its own tools are then expected. */
-  build?: { root: string; project: string; closer?: string[]; /** What this one build needs beside what every build of the tool does. */ env?: Record<string, string>; onTool: (name: string) => void };
+  build?: { root: string; project: string; closer?: string[]; /** What this one build needs beside what every build of the tool does. */ env?: Record<string, string>; /** It is only asked about the project, and changes nothing. */ reads?: true; onTool: (name: string) => void };
 }
 
 export type AskResult = { ok: true } | { ok: false; why: AskFailure | "stopped"; /** The tool's own words. */ said?: string };
@@ -253,10 +253,11 @@ export function ask(o: AskOptions): Promise<AskResult> {
       const named = o.tool.pictures === null ? [] : pictures.map((p, i) => join(folder, `picture-${i + 1}.${ENDING[p.type]}`));
       if (o.tool.pictures === "files") named.forEach((path, i) => writeFileSync(path, Buffer.from(pictures[i]!.data, "base64"), { mode: 0o600 }));
       if (o.build !== undefined && o.tool.build === undefined) throw new Error("it does not build");
-      const words = o.build === undefined ? o.tool.ask({ model: o.model, system: o.system, pictures: named, web: o.web ?? false }) : o.tool.build!.words({ model: o.model, system: o.system, closer: o.build.closer });
+      const work = o.build?.reads === true ? o.tool.build!.reads ?? o.tool.build! : o.tool.build;
+      const words = o.build === undefined ? o.tool.ask({ model: o.model, system: o.system, pictures: named, web: o.web ?? false }) : work!.words({ model: o.model, system: o.system, closer: o.build.closer });
       const [program, ...argv] = [...(o.wall ?? []), o.program, ...words];
       child = spawn(program!, argv, {
-        cwd: o.build?.project ?? folder, env: { ...toolEnv(o.tool, o.folders, folder, o.env), ...(o.build === undefined ? {} : { ...o.tool.build!.env, ...o.build.env }) }, stdio: ["pipe", "pipe", "pipe"], detached: true,
+        cwd: o.build?.project ?? folder, env: { ...toolEnv(o.tool, o.folders, folder, o.env), ...(o.build === undefined ? {} : { ...work!.env, ...o.build.env }) }, stdio: ["pipe", "pipe", "pipe"], detached: true,
       });
     } catch {
       // Refused before it began, for example while the tool is being updated.

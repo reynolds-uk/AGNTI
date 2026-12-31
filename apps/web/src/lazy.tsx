@@ -1,5 +1,6 @@
 // Parts of the app that are not needed for the first screen load only when they are opened.
-import type { SaidBefore } from "./building-model.ts";
+import type { BuildingView, SaidBefore } from "./building-model.ts";
+import { BUILDING_CODE } from "./building-model.ts";
 import { useEffect, useRef, useState } from "react";
 import { ErrorState, Page, SkeletonRows, useShowSkeleton } from "./ui.tsx";
 import { replaceAddress } from "./address.ts";
@@ -424,6 +425,21 @@ export function BuildFromChat(props: { open: boolean; start: string; said: SaidB
   return (
     <Sheet open title="New change" onClose={props.onClose}>
       {state.status === "error" ? <LoadFailed what="building" onRetry={retry} /> : <Loading label="Loading" rows={4} />}
+    </Sheet>
+  );
+}
+
+/** Saying where a project's code is, from Chat. */
+export function CodeFromChat(props: { open: boolean; into: { id: number; name: string } | null; onClose: () => void; onView: (v: BuildingView) => void; onAdded: (project: { id: number; name: string }) => void }) {
+  const { state, retry } = useLazyModule(loadBuilding, props.open);
+  if (state.status === "ready") {
+    const Component = state.module.CodeFromChat;
+    return <Component {...props} />;
+  }
+  if (!props.open) return null;
+  return (
+    <Sheet open title={BUILDING_CODE} onClose={props.onClose}>
+      {state.status === "error" ? <LoadFailed what="your code" onRetry={retry} /> : <Loading label="Loading" rows={4} />}
     </Sheet>
   );
 }

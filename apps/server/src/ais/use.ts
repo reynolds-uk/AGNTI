@@ -150,10 +150,10 @@ export class UseBook {
   counted(by: Answerer, purpose: Purpose, job: number | null = null): Answerer {
     if (!by.outside) return by;
     const book = this;
-    return { ...by, async *stream(messages, signal, web) {
+    return { ...by, async *stream(messages, signal, web, _took, code) {
       let told = 0, written = 0, failed = false, met = true;
       try {
-        for await (const piece of by.stream(messages, signal, web, (t) => { told += worth(t); })) { written += piece.length; yield piece; }
+        for await (const piece of by.stream(messages, signal, web, (t) => { told += worth(t); }, code)) { written += piece.length; yield piece; }
         book.answered(by.id);
       } catch (e) {
         const words = atLimit(e);

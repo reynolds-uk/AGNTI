@@ -35,8 +35,8 @@ export function firstOfJob(d: AnswerDeps, at: AnswerPlace, job: { ask: string; w
   const turn = turns.find((t) => t.id === at.turnId);
   if (turn === undefined || turn.state !== "done" || !wasSaid(turn)) return null;
   if (turn.asked !== job.ask || turn.by.id !== job.ai || (turn.by.web === true) !== job.web || turn.projectId !== job.projectId) return null;
-  // A job has no mail and no event beside its question.
-  if (turn.picked !== null || turn.files.length > 0 || turn.earlier.length > 0 || (!job.web && !turn.by.notes)) return null;
+  // A job has no mail, no event and no code beside its question.
+  if (turn.by.code === true || turn.picked !== null || turn.files.length > 0 || turn.earlier.length > 0 || (!job.web && !turn.by.notes)) return null;
   const by = d.named(job.ai);
   // Behind one name another model can answer by now, and that one is not shown what this one said.
   if (!by.ok || by.answerer.model !== turn.by.model) return null;

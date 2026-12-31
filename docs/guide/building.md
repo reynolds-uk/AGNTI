@@ -23,6 +23,10 @@ For the first one, choose a small change to words or a colour, in a project that
 
 Changes to different projects are made side by side: up to three on a computer with 16 GB of memory, and two with 8 GB. Each project has one at a time, so a second change to the same one waits its turn. While one is being made you can pause it, say more or stop it, and put the ones that wait in another order. [Work](work.md) says how.
 
+## Ask before you change
+
+In Chat, press **Code** and [ask about the project](chat.md#ask-about-your-code) first: how something works, or what a change would touch. **Build this** stands under the answer.
+
 ## From a conversation
 
 Talk a change through in Chat first, if you like. Then press the three dots under an answer, and **Build this**.

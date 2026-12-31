@@ -50,6 +50,15 @@ After a change to how a tool is started, try it with the companies' real program
 
 **What this does not do:** a check can ask the system's own services for things that its wall does not know about. A tool's own program reaches the internet, because it must reach its company. Where the door has a user of its own, the commands Codex runs can read what that user can read, its sign-in and the door's password file among it, and what they read goes to the company as part of the work. Give the door a user with nothing private of its own.
 
+## Asking about a project's code
+
+`POST /v1/read-code` has a tool answer a question about code (`read-code.ts`). It is given the code packed, the instructions and the question, and gives back words. The code is unpacked behind the same walls as for a change, and the copy goes away with whatever was done to it, so nothing of it can come back.
+
+- **Claude Code** is given its tools to read and to search, and none to write.
+- **OpenCode** is allowed to read, list and search, and refused everything else.
+- **Codex** is started as for a change, in its own wall, because that is the wall that was tried.
+- **Goose** answers no questions here. It only builds.
+
 ## Start it
 
 On a Mac, `./setup` in AGNTI's folder starts the door for you, as you. The door puts the Mac's own sandbox round each tool (`tools/setup/files.mjs` has the wall). By hand:

@@ -111,8 +111,8 @@ export function briefFor(store: RecordStore, projectId: number, who: TurnBy, not
 /** The conversations of standing jobs that look on the web. What stands on a page is not what the owner or a note said, so a brief is not made from it. */
 export const NOT_FROM_THE_WEB = "chat_id NOT IN (SELECT chat_id FROM chat_turns WHERE chat_id LIKE 'standing-%' AND ai_notes = 0)";
 
-/** The same for one question of Chat: it was looked up there, or was shown an answer that was. */
-const NOT_LOOKED_UP = `sources NOT LIKE '%"web"%' AND NOT EXISTS (SELECT 1 FROM json_each(chat_turns.earlier) j JOIN chat_turns w ON w.id = j.value WHERE w.sources LIKE '%"web"%')`;
+/** The same for one question of Chat: it was looked up there or in a project's code, or was shown an answer that was. */
+const NOT_LOOKED_UP = (["web", "code"]).map((where) => `sources NOT LIKE '%"${where}"%' AND NOT EXISTS (SELECT 1 FROM json_each(chat_turns.earlier) j JOIN chat_turns w ON w.id = j.value WHERE w.sources LIKE '%"${where}"%')`).join(" AND ");
 
 /** Takes what may no longer be shown out of the file as well. */
 export function clearClosedLines(store: RecordStore): void {

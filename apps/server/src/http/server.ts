@@ -31,6 +31,7 @@ import { WorkLine } from "../work/line.ts";
 import { workRoute } from "../work/routes.ts";
 import type { WorkDeps } from "../work/routes.ts";
 import { CodeHost } from "../building/adapters/code-host.ts";
+import { CodeReader } from "../building/to-read.ts";
 import { connected, costsNothingMore, howPaid, lastFailed, webAis } from "../ais/answerer.ts";
 import { CalendarStore } from "../calendar/store.ts";
 import { CalendarReader } from "../calendar/reader.ts";
@@ -414,6 +415,8 @@ export function startServer(opts: ServerOptions): Promise<Running> {
   const builds = new BuildStore(dataDir);
   if (builds.damaged) console.error("the list of projects' code cannot be read: building/code.json in the data folder");
   const codeHost = new CodeHost(() => builds.key(), { api: opts.codeHostApi });
+  const codeReader = new CodeReader(builds, codeHost);
+  chat.code = (projectId) => codeReader.of(projectId);
   const builder = new BuildRunner({ line, may: (c) => mayBuild({ door: aiDeps.door, ais: aiStore }, c.ai), use, builds, host: codeHost, door: aiDeps.door, now, tell: (went, c) => notify(went === "ready" ? "job-finished" : "job-failed", `/build/${c.id}`) });
   // What the owner asks in Chat is counted, and never held back.
   const asked = (c: ReturnType<typeof chooseAnswerer>): ReturnType<typeof chooseAnswerer> => (c.ok ? { ok: true, answerer: use.counted(c.answerer, "you") } : c);
@@ -1156,7 +1159,7 @@ export function startServer(opts: ServerOptions): Promise<Running> {
       if (!chosen.ok) return send(res, 200, { on: false, reason: chosen.reason });
       const { id, name, outside, notes, model, pictures } = chosen.answerer;
       const ais = askable(id).map((a) => ({
-        id: a.id, name: a.name, notes: a.notes, limit: questionLimit(a.id), words: wordsLimit(a.id), pictures: a.pictures, web: a.web === true, ...(use.rest(a.id) === null ? {} : { opens: use.rest(a.id)!.until }),
+        id: a.id, name: a.name, notes: a.notes, limit: questionLimit(a.id), words: wordsLimit(a.id), pictures: a.pictures, web: a.web === true, ...(a.code === true ? { code: true } : {}), ...(use.rest(a.id) === null ? {} : { opens: use.rest(a.id)!.until }),
       }));
       const web = webAis(aiStore.get()).map((a) => ({ ...a, limit: questionLimit(a.id) }));
       return send(res, 200, { on: true, id, model: model ?? name, limit: questionLimit(id), words: wordsLimit(id), pictures, ...(id === LOCAL_ID ? {} : { ai: { name, outside, notes } }), ...(web.length === 0 ? {} : { web }), ais });
@@ -1188,7 +1191,7 @@ export function startServer(opts: ServerOptions): Promise<Running> {
 
     if (path === "/api/chat" && method === "POST") {
       const body = await readJson(req, CHAT_MAX_BODY);
-      const keys = onlyKeys(body, ["question", "conversationId", "projectId", "instead", "files", "to", "web", "also", "picked"]);
+      const keys = onlyKeys(body, ["question", "conversationId", "projectId", "instead", "files", "to", "web", "code", "also", "picked"]);
       if (keys) return send(res, 400, { error: keys });
       await handleChat({ req, store, chat }, body, res);
       return;

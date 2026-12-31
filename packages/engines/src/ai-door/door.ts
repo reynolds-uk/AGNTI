@@ -20,6 +20,7 @@ import type { SignInCode } from "./run.ts";
 import { listsModels, majorOf, onItsOwn, unknownSwitch, withoutSwitches } from "./tools.ts";
 import type { ToolSpec } from "./tools.ts";
 import { build } from "./build.ts";
+import { readCode } from "./read-code.ts";
 import { tryCloser } from "./walls.ts";
 import type { Walls } from "./walls.ts";
 import { realpathSync, statSync } from "node:fs";
@@ -346,6 +347,50 @@ export function startDoor(o: DoorOptions): Promise<{ server: Server; port: numbe
     }
   };
 
+  /** A question about a project's code: the same program and walls as for a change, and an answer in words. */
+  const readRoute = async (body: Record<string, unknown> | null, res: ServerResponse): Promise<void> => {
+    const named = byId(body?.tool), tool = named === undefined ? undefined : await settled(named.id);
+    if (body === null || !tool) { send(res, body === null ? 400 : 404, { error: "no such tool" }); return; }
+    const model = body.model ?? null;
+    if ((model !== null && (typeof model !== "string" || !MODEL_NAME.test(model))) || typeof body.system !== "string" || body.system.length > 8_000 || typeof body.prompt !== "string" || body.prompt.trim() === "" || body.prompt.length > MAX_BODY / 4
+      || typeof body.code !== "string" || !/^[A-Za-z0-9+/]+={0,2}$/.test(body.code)) { send(res, 400, { error: "that could not be read" }); return; }
+    const { system, prompt, code } = body as { system: string; prompt: string; code: string };
+    res.writeHead(200, { "Content-Type": "application/x-ndjson", "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" });
+    const line = (value: unknown): void => { if (!res.destroyed && !res.writableEnded) res.write(`${JSON.stringify(value)}\n`); };
+    if (running.size >= MAX_ASKS) { line({ error: "busy" }); res.end(); return; }
+    const control = new AbortController();
+    running.add(control);
+    const gone = (): void => { if (!res.writableEnded) control.abort(); };
+    res.on("close", gone);
+    const alive = setInterval(() => line({ alive: true }), ALIVE_MS);
+    try {
+      const program = findProgram(tool, o.folders);
+      if (program === null) { line({ error: "not-installed" }); return; }
+      if (listsModels(tool)) {
+        const now = await look(tool);
+        const why = now.signedIn !== true ? "signed-out" : model === null || !now.models.includes(model) ? "needs-model" : null;
+        if (why !== null) { seen.delete(tool.id); line({ error: why }); return; }
+      }
+      // What starts the program can stay the same while the program changes, so its own wall is tried each time.
+      await tried(tool, program, true);
+      if (cannotBuild(tool) !== null || tool.here !== undefined) { line({ error: "cannot-read-code" }); return; }
+      const end = await readCode({
+        ...(tool.build!.wall === "own" && wall.length > 0 ? { closer: programs } : {}),
+        tool, program, folders: o.folders, model, walls: o.walls!, system, prompt, code: Buffer.from(code, "base64"),
+        onPiece: (text) => line({ piece: text }), onTool: () => line({ did: true }), onTook: (took) => line({ took }), signal: control.signal,
+      });
+      if (!end.ok && end.why === "signed-out") seen.delete(tool.id);
+      if (!end.ok) learnt(tool, end.said);
+      line(end.ok ? { done: true } : { error: end.why, ...(end.said === undefined ? {} : { said: end.said }) });
+      log(`asked ${tool.id} about code: ${end.ok ? "answered" : end.why}`);
+    } finally {
+      clearInterval(alive);
+      running.delete(control);
+      res.off("close", gone);
+      res.end();
+    }
+  };
+
   const endSigning = (): void => { const s = signing; signing = null; s?.family.stop(); };
 
   const beginSigning = (tool: ToolSpec, program: string, how: Extract<ToolSpec["signIn"], { how: "code" | "paste" }>): Signing => {
@@ -494,7 +539,7 @@ export function startDoor(o: DoorOptions): Promise<{ server: Server; port: numbe
       const challenge = req.headers["x-agnti-challenge"];
       // Whoever has no challenge is not listened to at all.
       if (!isNonce(challenge) || !fresh(challenge)) { res.once("finish", () => req.destroy()); send(res, 401, { error: "not allowed" }); return; }
-      const text = await readText(req, path === "/v1/build" ? MAX_BUILD_BODY : MAX_BODY);
+      const text = await readText(req, path === "/v1/build" || path === "/v1/read-code" ? MAX_BUILD_BODY : MAX_BODY);
       if (text === null || !same(callProof(o.token, challenge, req.method ?? "", path, text), req.headers["x-agnti-proof"])) {
         send(res, 401, { error: "not allowed" });
         return;
@@ -511,6 +556,7 @@ export function startDoor(o: DoorOptions): Promise<{ server: Server; port: numbe
         return;
       }
       if (req.method === "POST" && path === "/v1/ask") { await askRoute(readBody(text), res); return; }
+      if (req.method === "POST" && path === "/v1/read-code") { await readRoute(readBody(text), res); return; }
       if (req.method === "POST" && path === "/v1/build") { await buildRoute(readBody(text), res); return; }
       if (req.method === "POST" && path === "/v1/build/pause") {
         const id = readBody(text)?.id, one = builds.get(typeof id === "string" ? id : "");

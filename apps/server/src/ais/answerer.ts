@@ -34,12 +34,14 @@ export interface Answerer {
   pictures: boolean;
   /** Whether it can be asked to look things up on the web as it is now. */
   web?: boolean;
+  /** Whether it can be asked about a project's code. Whether its wall holds is found out by the part that runs it. */
+  code?: true;
   /** Its program could use tools of its own, so it is not told of mail. */
   loose?: true;
   /** Null for the local AI, which keeps its own words for what went wrong. */
   words: ((e: unknown) => string) | null;
-  /** `web` has it look things up on the web as it is now. Without it, nothing is looked up. `took` is told what it took, where that is known. */
-  stream: (messages: ChatMessage[], signal: AbortSignal, web?: boolean, took?: (t: Took) => void) => AsyncGenerator<string>;
+  /** `web` has it look things up on the web as it is now. Without it, nothing is looked up. `took` is told what it took, where that is known. `code`, packed, is what it may look around in. */
+  stream: (messages: ChatMessage[], signal: AbortSignal, web?: boolean, took?: (t: Took) => void, code?: Buffer) => AsyncGenerator<string>;
 }
 export type Chosen = { ok: true; answerer: Answerer } | { ok: false; id: string; name: string; reason: string };
 
@@ -113,9 +115,14 @@ export function chooseAnswerer(store: AiStore, door: DoorClient, meter: Meter, l
     const name = choice.name;
     if (known?.here !== undefined) return { ok: false, id, name, reason: `${name} builds software, and answers no questions. Pick another under Your AIs.` };
     return { ok: true, answerer: {
-      id, name, outside: true, notes: choice.notes, model: choice.model, pictures: (TOOLS.find((t) => t.id === tool)?.pictures ?? null) !== null, web: TOOLS.find((t) => t.id === tool)?.web === true, ...(isLoose(tool) ? { loose: true as const } : {}), words: (e) => failureWords(e, name),
-      async *stream(m, s, web, took) {
+      id, name, outside: true, notes: choice.notes, model: choice.model, pictures: (TOOLS.find((t) => t.id === tool)?.pictures ?? null) !== null, web: TOOLS.find((t) => t.id === tool)?.web === true, ...(isLoose(tool) ? { loose: true as const } : {}), ...(known?.build === undefined ? {} : { code: true as const }), words: (e) => failureWords(e, name),
+      async *stream(m, s, web, took, code) {
         if (await billedByUse(door, tool)) throw new OverLimit(keyWords(name));
+        if (code !== undefined) {
+          const { system, prompt } = asOneQuestion(m);
+          yield* door.readCode({ tool, model: choice.model, system, prompt, code: code.toString("base64") }, s, took);
+          return;
+        }
         yield* door.ask({ tool, model: choice.model, ...asOneQuestion(m), ...(web === true ? { web } : {}) }, s, took);
       },
     } };

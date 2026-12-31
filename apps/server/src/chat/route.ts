@@ -7,10 +7,10 @@ import { dayWords } from "../brief/keeper.ts";
 import type { BriefKeeper } from "../brief/keeper.ts";
 import { OUTSIDE_WORDS_OF_NOTES, wholePicture } from "./whole-picture.ts";
 import type { Picture } from "./whole-picture.ts";
-import { buildMessages, EARLIER_FROM_THE_WEB, LOCAL_MAX_QUESTION, LOOK_ON_THE_WEB, MAX_QUESTION, outsidePrompt } from "./prompt.ts";
+import { buildMessages, EARLIER_FROM_THE_CODE, EARLIER_FROM_THE_WEB, LOCAL_MAX_QUESTION, LOOK_ON_THE_WEB, lookInTheCode, MAX_QUESTION, outsidePrompt } from "./prompt.ts";
 import { chatOffWords, chatSettings } from "./settings.ts";
 import type { ChatSettings } from "./settings.ts";
-import { Conversations, CUT_BY_RESTART, earlierFor, fromTheWeb, MAX_ANSWER, mayRead, notShown, restingOn, webTurns } from "./conversations.ts";
+import { Conversations, CUT_BY_RESTART, earlierFor, fromTheWeb, lookedUp, MAX_ANSWER, mayRead, notShown, restingOn, webTurns } from "./conversations.ts";
 import { closedNotes, repeats } from "./keep.ts";
 import { answeredBy, daysAndMail, firstAnswer, lastAnswers, lessThan, saidBefore } from "./second.ts";
 import type { Turn, TurnBy } from "./conversations.ts";
@@ -26,6 +26,8 @@ import { LOCAL_ID } from "../ais/store.ts";
 import { UNFINISHED } from "../ais/words.ts";
 import type { Told } from "../calendar/told.ts";
 import type { MailTold } from "../mail/told.ts";
+import { NoCode } from "../building/to-read.ts";
+import type { CodeToRead } from "../building/to-read.ts";
 
 /** Said at the end of an answer that is longer than one can be. */
 const CUT_WORDS = "\n\n(This answer was too long, so AGNTI stopped it here.)";
@@ -61,6 +63,8 @@ export interface ChatState {
   recorded?: (loose: boolean) => string[];
   /** What stands in the one mail, event or recording a question is asked from, for an AI that may be told of it. */
   picked?: TellPicked;
+  /** Where the code of a project is, for a question about it. */
+  code?: (projectId: number) => CodeToRead | null;
 }
 
 /** The local AI, or the one the owner chose. */
@@ -78,6 +82,8 @@ export function chosenFor(chat: ChatState): Chosen {
 const FILES_OR_WEB = "Files don't go to the web: a search could hold what is in them. Take them away, or turn Web off.";
 
 const PICKED_OR_WEB = "A mail or an event doesn't go to the web: a search could hold what is in it. Take it away, or turn Web off.";
+
+const ONLY_CODE = "A question about a project's code takes no files and no mail or event with it, and isn't looked up on the web. Take that away, or turn Code off.";
 
 const NO_NOTES: Picture = { text: "", sources: [], words: 0, budget: 0, rests: [], calendars: [] };
 
@@ -189,7 +195,7 @@ function againFiles(kept: Conversations, chatId: string, turnId: number, questio
 function secondOf(body: unknown, keys: string[], turns: Turn[]): { first: Turn } | { gone: string } | string {
   const also = own(body, "also");
   if (typeof also !== "number" || !Number.isSafeInteger(also) || also < 1) return "also must be a turn's number";
-  if (keys.some((k) => k === "question" || k === "projectId" || k === "files" || k === "web" || k === "picked")) return "a second opinion takes its question from the first answer";
+  if (keys.some((k) => k === "question" || k === "projectId" || k === "files" || k === "web" || k === "code" || k === "picked")) return "a second opinion takes its question from the first answer";
   if (typeof own(body, "to") !== "string") return "to must name the AI that is asked";
   const first = firstAnswer(turns, also);
   return typeof first === "string" ? { gone: first } : { first };
@@ -206,7 +212,7 @@ export async function handleChat(deps: ChatDeps, body: unknown, res: ServerRespo
   const keys = bodyKeys(body);
   if (keys === null) return jsonError(res, 400, "send a JSON object");
   for (const key of keys) {
-    if (key !== "question" && key !== "conversationId" && key !== "projectId" && key !== "instead" && key !== "files" && key !== "to" && key !== "web" && key !== "also" && key !== "picked") return jsonError(res, 400, "unexpected field");
+    if (key !== "question" && key !== "conversationId" && key !== "projectId" && key !== "instead" && key !== "files" && key !== "to" && key !== "web" && key !== "code" && key !== "also" && key !== "picked") return jsonError(res, 400, "unexpected field");
   }
   const rawConversationId = own(body, "conversationId");
   const conversationId = typeof rawConversationId === "string" ? rawConversationId : "";
@@ -241,6 +247,8 @@ export async function handleChat(deps: ChatDeps, body: unknown, res: ServerRespo
   const chat = deps.chat;
   const web = first?.by.web ?? own(body, "web") ?? false;
   if (typeof web !== "boolean") return jsonError(res, 400, "web must be yes or no");
+  const code = first?.by.code ?? own(body, "code") ?? false;
+  if (typeof code !== "boolean") return jsonError(res, 400, "code must be yes or no");
   const to = own(body, "to");
   const rawPicked = own(body, "picked"), named = rawPicked === undefined ? null : readPicked(rawPicked);
   if (rawPicked !== undefined && named === null) return jsonError(res, 400, "picked must name one mail, one event or one recording");
@@ -248,13 +256,19 @@ export async function handleChat(deps: ChatDeps, body: unknown, res: ServerRespo
   const picked = first !== null ? first.picked : named ?? (rawInstead === undefined ? null : againTurn(keptFor(deps.chat, deps.store), conversationId, rawInstead, question)?.picked ?? null);
   if (picked !== null && web) return jsonError(res, 400, PICKED_OR_WEB);
   if (picked !== null && typeof to !== "string") return jsonError(res, 400, "to must name the AI that is told of it");
+  const instead = typeof rawInstead === "number" ? rawInstead : null;
+  if (code && (web || picked !== null || rawFiles !== undefined || (instead !== null && keptFor(chat, deps.store).turns(conversationId).some((t) => t.id === instead && t.files.length > 0)))) return jsonError(res, 400, ONLY_CODE);
+  if (code && typeof to !== "string") return jsonError(res, 400, "to must name the AI that is shown the code");
+  const its = !code || projectId === undefined ? null : chat.code?.(projectId) ?? null;
+  if (code && its === null) return changed(res, "This project has no code in AGNTI now. Nothing was sent.");
   // The app says which AI looks on the web, or is told of a mail, before it sends, and that one is asked, whoever answers in Chat by now.
   if (web && typeof to !== "string") return jsonError(res, 400, "to must name the AI that looks on the web");
-  const chosen = (web || picked !== null || first !== null) && chat.named !== undefined ? chat.named(to as string) : chosenFor(chat);
+  const chosen = (web || code || picked !== null || first !== null) && chat.named !== undefined ? chat.named(to as string) : chosenFor(chat);
   if (web && (!chosen.ok || chosen.answerer.web !== true || chosen.answerer.id !== to)) {
     return changed(res, `${chosen.ok ? chosen.answerer.name || "The local AI" : chosen.name || "This AI"} can't look on the web from here now. Nothing was sent.${chosen.ok ? "" : ` ${chosen.reason}`}`);
   }
-  if ((first !== null || picked !== null) && (!chosen.ok || chosen.answerer.id !== to)) return changed(res, `${chosen.ok ? "That AI" : called(chosen)} can't be asked now. Nothing was sent.${chosen.ok ? "" : ` ${chosen.reason}`}`);
+  if (code && chosen.ok && chosen.answerer.id === to && chosen.answerer.code !== true) return changed(res, `${called(chosen.answerer)} can't look around in code. Nothing was sent.`);
+  if ((first !== null || picked !== null || code) && (!chosen.ok || chosen.answerer.id !== to)) return changed(res, `${chosen.ok ? "That AI" : called(chosen)} can't be asked now. Nothing was sent.${chosen.ok ? "" : ` ${chosen.reason}`}`);
   const refuse = (kind: "off" | "busy", message: string, other?: string): void => {
     startNdjson(res);
     writeEvent(res, { type: "error", kind, message, ...(other === undefined ? {} : { other }) });
@@ -271,7 +285,6 @@ export async function handleChat(deps: ChatDeps, body: unknown, res: ServerRespo
   if (question.length > limit) {
     return jsonError(res, 400, `This is longer than the local AI can read. Keep it to ${limit.toLocaleString("en-GB")} characters, or choose another AI.`);
   }
-  const instead = typeof rawInstead === "number" ? rawInstead : null;
   if (web && (rawFiles !== undefined || (instead !== null && keptFor(chat, deps.store).turns(conversationId).some((t) => t.id === instead && t.files.length > 0)))) return jsonError(res, 400, FILES_OR_WEB);
   // A question tried again brings its files along, when the app no longer has them.
   const files = first !== null ? keptFor(chat, deps.store).filesOf(first.id) : given.length > 0 || instead === null ? given : againFiles(keptFor(chat, deps.store), conversationId, instead, question);
@@ -295,7 +308,7 @@ export async function handleChat(deps: ChatDeps, body: unknown, res: ServerRespo
   try {
     // Nothing is listened to on the connection: a write to an app that has gone is dropped, and the answer goes on.
     res.on("error", () => {});
-    const end = await answerTurn(chat, deps.store, by, { question, conversationId, place: projectId ?? null, instead, files, lane: "running", also: first?.id ?? null, picked, ...(web ? { web, told: told ?? LOOK_ON_THE_WEB } : told === undefined ? {} : { told }) }, (event) => { startNdjson(res); writeEvent(res, event); });
+    const end = await answerTurn(chat, deps.store, by, { question, conversationId, place: projectId ?? null, instead, files, lane: "running", also: first?.id ?? null, picked, ...(its === null ? {} : { code: its }), ...(web ? { web, told: told ?? LOOK_ON_THE_WEB } : told === undefined ? {} : { told }) }, (event) => { startNdjson(res); writeEvent(res, event); });
     if (end === "full") return jsonError(res, 409, FULL);
     if (!res.headersSent) jsonError(res, 500, "something went wrong");
     else if (!res.writableEnded) res.end();
@@ -315,6 +328,8 @@ export interface TurnAsk {
   told?: string;
   /** Look things up on the web. It is then given no notes, no files, and of its conversation only what it looked up before. */
   web?: boolean;
+  /** The code of the project, for the AI to look around in. */
+  code?: CodeToRead;
   /** The turn whose question this puts to another AI. */
   also?: number | null;
   /** The mail or the event it is asked from. */
@@ -339,15 +354,17 @@ export async function answerTurn(chat: ChatState, store: RecordStore, by: Answer
   const { question, conversationId, place, instead } = o;
   const also = o.also ?? null;
   // Notes or the web, never both. It is held here, whatever the one who asks says of the AI or sends along.
-  const web = o.web === true;
+  const web = o.web === true, code = web ? undefined : o.code;
+  // With code it is given tools to look around with. Then, as one that has tools of its own, it is not told of mail, where any stranger can write what it reads.
+  const loose = by.loose === true || code !== undefined;
   const now = new Date();
   // An AI that looks on the web, or that may not read notes, is told nothing of a calendar or of mail either.
   const calendar = by.notes && !web ? chat.calendar?.(by.outside, now) ?? null : null;
   // And one that could use tools of its own is not told of mail, where any stranger can write what it reads.
-  const mail = by.notes && !web && by.loose !== true ? chat.mail?.(by.outside, now) ?? null : null;
-  const who: TurnBy = { id: by.id, name: by.name, model: by.model, notes: by.notes && !web, calendars: [...calendar?.ids ?? [], ...mail?.ids ?? [], ...(by.notes && !web ? chat.recorded?.(by.loose === true) ?? [] : [])], ...(web ? { web } : {}) };
-  const files = web ? [] : o.files;
-  const picked = web ? null : o.picked ?? null;
+  const mail = by.notes && !web && !loose ? chat.mail?.(by.outside, now) ?? null : null;
+  const who: TurnBy = { id: by.id, name: by.name, model: by.model, notes: by.notes && !web, calendars: [...calendar?.ids ?? [], ...mail?.ids ?? [], ...(by.notes && !web ? chat.recorded?.(loose) ?? [] : [])], ...(web ? { web } : {}), ...(code === undefined ? {} : { code: true as const }) };
+  const files = web || code !== undefined ? [] : o.files;
+  const picked = web || code !== undefined ? null : o.picked ?? null;
   const most = wordsLimit(by.id);
   let turnId: number | null = null;
   let kept: Conversations | null = null;
@@ -381,14 +398,14 @@ export async function answerTurn(chat: ChatState, store: RecordStore, by: Answer
     const from = kept;
     const earlier = earlierFor(store, turns, who, place, local ? Math.max(0, LOCAL_ROOM - held) : OUTSIDE_ROOM, instead, {
       of: (id) => from.filesOf(id), words: Math.max(0, most - held), shared: local,
-      pictures: by.pictures ? Math.max(0, MAX_FILES - files.filter((f) => f.type !== "text").length) : 0,
+      pictures: by.pictures && code === undefined ? Math.max(0, MAX_FILES - files.filter((f) => f.type !== "text").length) : 0,
     });
     const messages = local ? buildMessages(question, pack, earlier.messages)
-      : buildMessages(question, pack, earlier.messages, outsidePrompt(who.notes, dayWords(new Date())));
+      : buildMessages(question, pack, earlier.messages, outsidePrompt(who.notes, dayWords(new Date()), code !== undefined));
     // An AI remembers nothing by itself: what an earlier question was asked from is given again, while this AI may still be told of it.
-    const about = asks ?? (web ? null : tell(turns.findLast((t) => t.picked !== null && earlier.turns.includes(t.id))?.picked ?? null));
+    const about = asks ?? (web || code !== undefined ? null : tell(turns.findLast((t) => t.picked !== null && earlier.turns.includes(t.id))?.picked ?? null));
     if (about !== null) messages.push({ role: "user", content: `${about.text}\n\n${messages.pop()!.content}` });
-    const told = [...(o.told === undefined ? [] : [o.told]), ...(asks === null ? [] : [asks.how]), ...(earlier.turns.some((id) => fromTheWeb(all).has(id)) ? [EARLIER_FROM_THE_WEB] : [])];
+    const told = [...(o.told === undefined ? [] : [o.told]), ...(code === undefined ? [] : [lookInTheCode(code.repo, code.branch)]), ...(asks === null ? [] : [asks.how]), ...(earlier.turns.some((id) => fromTheWeb(all).has(id)) ? [EARLIER_FROM_THE_WEB] : []), ...(earlier.turns.some((id) => lookedUp(all, ["code"]).has(id)) ? [EARLIER_FROM_THE_CODE] : [])];
     if (told.length > 0) messages[0] = { ...messages[0]!, content: [messages[0]!.content, ...told].join("\n\n") };
     // Beside the question, because a small AI that reads its last answer above gives it once more.
     if (last !== undefined) messages.push({ role: "user", content: `${messages.pop()!.content}\n\n${ASKED_AGAIN}` });
@@ -413,11 +430,13 @@ export async function answerTurn(chat: ChatState, store: RecordStore, by: Answer
     const asked = kept.turns(conversationId).find((t) => t.id === mine)!;
     const first = there.find((t) => t.id === also);
     emit({ type: "turn", id: turnId, unseen: notShown({ by: who, projectId: place, earlier: earlier.turns, calendars: [...(who.calendars ?? [])] }, lastAnswers(all.filter((turn) => turn.id !== instead))), told: daysAndMail(asked), ...(first === undefined ? {} : { less: lessThan(first, asked) }) });
-    if (by.id !== LOCAL_ID) emit({ type: "by", id: by.id, name: by.name, outside: by.outside, notes: who.notes, ...(web ? { web } : {}) });
+    if (by.id !== LOCAL_ID) emit({ type: "by", id: by.id, name: by.name, outside: by.outside, notes: who.notes, ...(web ? { web } : {}), ...(code === undefined ? {} : { code: true }) });
     emit({ type: "sources", sources });
 
     try {
-      for await (const piece of by.stream(messages, control.signal, web)) {
+      const packed = await code?.packed();
+      if (control.signal.aborted) throw new Error("stopped");
+      for await (const piece of by.stream(messages, control.signal, web, undefined, packed)) {
         if (control.signal.aborted) break;
         const whole = piece.length <= MAX_ANSWER - CUT_WORDS.length - answer.length;
         const fits = whole ? piece : piece.slice(0, MAX_ANSWER - CUT_WORDS.length - answer.length) + CUT_WORDS;
@@ -443,7 +462,7 @@ export async function answerTurn(chat: ChatState, store: RecordStore, by: Answer
       } else {
         const kind = e instanceof ModelError ? e.kind : by.words !== null ? "refused" : "bad-reply";
         const seen = hasPicture(files) && e instanceof ModelError && (e.status === 400 || e.status === 404 || e.status === 415 || e.status === 422 || e.status === 500);
-        const message = `${by.words !== null ? by.words(e) : e instanceof ModelError && e.why !== null ? UNFINISHED[e.why]("The local AI") : ERROR_WORDS[kind]}${seen ? " A picture was sent, and not every model can see one. Try without it, or choose another model." : ""}`;
+        const message = e instanceof NoCode ? e.message : `${by.words !== null ? by.words(e) : e instanceof ModelError && e.why !== null ? UNFINISHED[e.why]("The local AI") : ERROR_WORDS[kind]}${seen ? " A picture was sent, and not every model can see one. Try without it, or choose another model." : ""}`;
         // Never the question, the notes or the answer.
         console.error(by.words !== null ? "the chosen AI could not answer" : `the local AI could not answer: ${e instanceof ModelError ? e.kind : "not known why"}`);
         kept.end(turnId, "failed", written(), [], message);

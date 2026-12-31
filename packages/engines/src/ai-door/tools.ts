@@ -83,6 +83,8 @@ export interface ToolSpec {
     never: string[];
     /** What it keeps in the home folder, and must be able to change there. */
     keeps: string[];
+    /** The same for a question about the code, where it can be given less to work with. Without it, it is started as for a change: its copy is thrown away either way. */
+    reads?: { words: (o: { model: string | null; system: string }) => string[]; env: Record<string, string> };
   };
   /** Model names offered on the screen; any other may be typed. */
   models: string[];
@@ -120,11 +122,14 @@ export function unknownSwitch(tool: ToolSpec, said: string | undefined): string 
   const name = /unknown configuration field `features\.([a-z_]{1,60})`/.exec(said ?? "")?.[1];
   return name !== undefined && tool.mayLack?.includes(name) === true ? name : null;
 }
+/** A change and a question about the code are started with the same switches. */
+const asStarted = (b: NonNullable<ToolSpec["build"]>, as: (words: string[]) => string[]): NonNullable<ToolSpec["build"]> => (
+  { ...b, words: (o) => as(b.words(o)), ...(b.reads === undefined ? {} : { reads: { ...b.reads, words: (o) => as(b.reads!.words(o)) } }) });
 /** The same tool, started without these switches. */
 export function withoutSwitches(tool: ToolSpec, names: ReadonlySet<string>): ToolSpec {
   const gone = new Set([...names].map((n) => `features.${n}=false`));
   const out = (words: string[]): string[] => words.filter((w, i) => !(gone.has(w) && words[i - 1] === "-c") && !(w === "-c" && gone.has(words[i + 1] ?? "")));
-  return { ...tool, ask: (o) => out(tool.ask(o)), ...(tool.build === undefined ? {} : { build: { ...tool.build, words: (o) => out(tool.build!.words(o)) } }) };
+  return { ...tool, ask: (o) => out(tool.ask(o)), ...(tool.build === undefined ? {} : { build: asStarted(tool.build, out) }) };
 }
 
 /** The first number of a version, as a program says it of itself: "opencode v2.7.0", "1.18.0". */
@@ -134,7 +139,7 @@ export function onItsOwn(tool: ToolSpec): ToolSpec {
   const add = tool.ownServer?.with;
   if (add === undefined) return tool;
   return {
-    ...tool, ask: (o) => [...tool.ask(o), add], ...(tool.build === undefined ? {} : { build: { ...tool.build, words: (o) => [...tool.build!.words(o), add] } }),
+    ...tool, ask: (o) => [...tool.ask(o), add], ...(tool.build === undefined ? {} : { build: asStarted(tool.build, (words) => [...words, add]) }),
     ...(tool.status === null ? {} : { status: { ...tool.status, argv: [...tool.status.argv, add] } }), ...(tool.planOnly === undefined ? {} : { planOnly: { ...tool.planOnly, list: [...tool.planOnly.list, add] } }),
   };
 }
@@ -195,6 +200,13 @@ export const TOOLS: readonly ToolSpec[] = [
         "--permission-mode", "acceptEdits", ...(model === null ? [] : ["--model", model]), "--append-system-prompt", system, "--tools", "Read,Edit,Write,Glob,Grep",
       ],
       env: {}, wall: "ours", never: ["Bash"], keeps: [".claude", ".claude.json", ".local/share/claude", ".local/state/claude", ".cache/claude", "Library/Keychains"],
+      reads: {
+        words: ({ model, system }) => [
+          "-p", "--safe-mode", "--strict-mcp-config", "--disable-slash-commands", "--no-session-persistence", "--output-format", "stream-json", "--include-partial-messages", "--verbose",
+          ...(model === null ? [] : ["--model", model]), "--append-system-prompt", system, "--tools", "Read,Glob,Grep",
+        ],
+        env: {},
+      },
     },
     systemInArgs: true,
     // Without the first, this tool opens any file named after an @ in the question and sends it along.
@@ -259,6 +271,10 @@ export const TOOLS: readonly ToolSpec[] = [
         }),
       },
       wall: "ours", never: ["bash", "shell"], keeps: [".local/share/opencode", ".local/state/opencode", ".cache/opencode", ".config/opencode"],
+      reads: {
+        words: ({ model }) => ["run", "--format", "json", ...(model === null ? [] : ["--model", model])],
+        env: { OPENCODE_CONFIG_CONTENT: JSON.stringify({ permission: { "*": "deny", read: "allow", glob: "allow", grep: "allow", list: "allow", external_directory: "deny" }, share: "disabled", autoupdate: false }) },
+      },
     },
     pictures: null,
     input: "text",

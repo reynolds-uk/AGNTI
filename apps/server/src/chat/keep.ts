@@ -22,7 +22,7 @@ export function answerSource(store: RecordStore, kept: Conversations, from: unkn
   const name = turn.by.id === LOCAL_ID ? "Local AI" : turn.by.name;
   return {
     ok: true, closed: closedTurns(store, turns).has(turn.id),
-    source: { kind: "conversation", title: answerTitle(`${name}${turn.by.web ? ", from the web" : ""}`, kept.title(from.conversationId) ?? "a conversation"), locator: answerPlace(from.conversationId), sourceDate: turn.askedAt },
+    source: { kind: "conversation", title: answerTitle(`${name}${turn.by.web ? ", from the web" : turn.by.code ? ", from the code" : ""}`, kept.title(from.conversationId) ?? "a conversation"), locator: answerPlace(from.conversationId), sourceDate: turn.askedAt },
   };
 }
 
