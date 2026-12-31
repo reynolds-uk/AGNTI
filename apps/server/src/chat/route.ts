@@ -1,5 +1,5 @@
 // L3-15: the chat route, wired together. Settings are read once when the server starts;
-// one answer runs at a time, and nothing about a chat is logged.
+// a few answers are written side by side, each in a conversation of its own, and nothing about a chat is logged.
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { RecordStore } from "../record/record.ts";
 import { dbWords } from "../record/db-words.ts";
@@ -42,9 +42,12 @@ export interface ChatState {
   offReason: string;
   /** The conversations kept beside the record. Made from the record's file when first needed. */
   kept?: Conversations;
-  busy: boolean;
-  /** The answer being written now. It goes on when the app is closed, and ends when it is stopped. */
-  running?: Running;
+  /** The conversations with an answer on its way, and whether an AI on this computer writes it. */
+  busy: Map<string, { here: boolean }>;
+  /** The answers being written now, by their conversation. Each goes on when the app is closed, and ends when it is stopped. */
+  running: Map<string, Running>;
+  /** An answer is there that took a while, and nobody had it open. */
+  ready?: (chatId: string) => void;
   /** What a standing job is writing. It has a place of its own, so that it never keeps the owner waiting. */
   standing?: Running;
   /** Writes where each project stands. */
@@ -79,6 +82,8 @@ export function chosenFor(chat: ChatState): Chosen {
   return localAnswerer(chat);
 }
 
+const MANY_ANSWERS = "Three answers are being written already. Try again when one of them is done.";
+
 const FILES_OR_WEB = "Files don't go to the web: a search could hold what is in them. Take them away, or turn Web off.";
 
 const PICKED_OR_WEB = "A mail or an event doesn't go to the web: a search could hold what is in it. Take it away, or turn Web off.";
@@ -101,12 +106,18 @@ export function createChatState(env: Record<string, string | undefined> = proces
   return {
     settings,
     offReason,
-    busy: false,
+    busy: new Map(),
+    running: new Map(),
   };
 }
 
 /** What is being written in one conversation, by whichever of the two. */
-export const writingIn = (chat: ChatState, chatId: string): Running | undefined => [chat.running, chat.standing].find((r) => r?.chatId === chatId);
+export const writingIn = (chat: ChatState, chatId: string): Running | undefined => chat.running.get(chatId) ?? (chat.standing?.chatId === chatId ? chat.standing : undefined);
+
+/** The owner's own answers that are written side by side. Each is a program on this computer. */
+export const MOST_ANSWERS = 3;
+/** An answer that took this long is told of on the owner's devices, when nobody waited for it. */
+const LONG_MS = 45_000;
 
 export interface ChatDeps {
   req: IncomingMessage;
@@ -299,12 +310,17 @@ export async function handleChat(deps: ChatDeps, body: unknown, res: ServerRespo
     return jsonError(res, 400, `Your question and its files are longer than ${by.id === LOCAL_ID ? "the local AI" : by.name} can read here. Together they can hold ${most.toLocaleString("en-GB")} characters.`);
   }
   if (hasPicture(files) && !by.pictures) return jsonError(res, 400, `${by.name} can't be given pictures from here. Choose another AI, or take the picture away.`);
-  if (chat.busy || chat.standing?.chatId === conversationId) return refuse("busy", ERROR_WORDS.busy, chat.running?.chatId ?? conversationId);
+  if (chat.busy.has(conversationId) || chat.standing?.chatId === conversationId) return refuse("busy", ERROR_WORDS.busy, conversationId);
+  // A model on this computer has room for one question.
+  const here = by.outside ? undefined : [...chat.busy].find(([, b]) => b.here)?.[0];
+  if (here !== undefined) return refuse("busy", ERROR_WORDS.busy, here);
+  if (chat.busy.size >= MOST_ANSWERS) return refuse("busy", MANY_ANSWERS);
 
   if (first !== null && answeredBy(keptFor(chat, deps.store).turns(conversationId), first.id, by.id, instead)) return changed(res, `${called(by)} has answered this question already, on another device.`);
   const told = first === null ? undefined : chat.standingWords?.(conversationId, question);
 
-  chat.busy = true;
+  chat.busy.set(conversationId, { here: !by.outside });
+  const began = Date.now();
   try {
     // Nothing is listened to on the connection: a write to an app that has gone is dropped, and the answer goes on.
     res.on("error", () => {});
@@ -312,8 +328,9 @@ export async function handleChat(deps: ChatDeps, body: unknown, res: ServerRespo
     if (end === "full") return jsonError(res, 409, FULL);
     if (!res.headersSent) jsonError(res, 500, "something went wrong");
     else if (!res.writableEnded) res.end();
+    if (res.destroyed && end.state !== "stopped" && Date.now() - began >= LONG_MS) chat.ready?.(conversationId);
   } finally {
-    chat.busy = false;
+    chat.busy.delete(conversationId);
   }
 }
 
@@ -426,7 +443,7 @@ export async function answerTurn(chat: ChatState, store: RecordStore, by: Answer
       chatId: conversationId, turnId, text: "", stop: () => control.abort(),
       cut: () => { cut = true; kept!.end(mine, "failed", written(), [], CUT_BY_RESTART); control.abort(); },
     };
-    chat[o.lane] = running;
+    if (o.lane === "standing") chat.standing = running; else chat.running.set(conversationId, running);
     const asked = kept.turns(conversationId).find((t) => t.id === mine)!;
     const first = there.find((t) => t.id === also);
     emit({ type: "turn", id: turnId, unseen: notShown({ by: who, projectId: place, earlier: earlier.turns, calendars: [...(who.calendars ?? [])] }, lastAnswers(all.filter((turn) => turn.id !== instead))), told: daysAndMail(asked), ...(first === undefined ? {} : { less: lessThan(first, asked) }) });
@@ -484,6 +501,6 @@ export async function answerTurn(chat: ChatState, store: RecordStore, by: Answer
     if (turnId !== null) emit({ type: "error", kind: "bad-reply", message: problem });
     return { turnId, state: "failed", problem };
   } finally {
-    chat[o.lane] = undefined;
+    if (o.lane === "standing") chat.standing = undefined; else chat.running.delete(conversationId);
   }
 }

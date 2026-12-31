@@ -59,8 +59,7 @@ export function workList(d: WorkDeps): WorkItem[] {
   };
   const out: WorkItem[] = [];
 
-  const chat = d.chat.running;
-  if (chat !== undefined) {
+  for (const chat of d.chat.running.values()) {
     const turn = keptFor(d.chat, d.store).turns(chat.chatId).find((t) => t.id === chat.turnId);
     out.push({ key: `chat:${chat.chatId}`, kind: "chat", title: first(turn?.asked ?? "A question in Chat"), project: projectOf(turn?.projectId ?? null), state: "working", line: "Answering in Chat.", bad: false, by: null, seconds: since(turn?.askedAt ?? null), at: null, opens: `/chat/${chat.chatId}`, can: ["stop"] });
   }
@@ -210,7 +209,7 @@ export async function workRoute(d: WorkDeps, method: string, path: string, body:
     }
     case "standing": return what === "change" ? no("That is done on its own page.") : passed(d.standingDo(`/api/standing/${id}/${what === "now" ? "run" : what === "go" ? "resume" : what}`));
     case "compare": if (what === "stop") d.compares.stop(id); else d.line.away(key); return say(d);
-    case "chat": if (d.chat.running?.chatId === id) d.chat.running.stop(); return say(d);
+    case "chat": d.chat.running.get(id)?.stop(); return say(d);
     case "notes": d.keeper.halt(); return say(d);
     case "recording": if (what === "stop") d.recordings?.stopWriting(id); else d.recordings?.seen(id); return say(d);
     case "schedule": if (what === "end") d.schedules.end(Number(id)); else d.schedules.pause(Number(id), what === "pause"); return say(d);

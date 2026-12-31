@@ -99,7 +99,7 @@ test("a question that can't be kept is not asked, and an answer that can't be ke
   try {
     other.exec("BEGIN EXCLUSIVE");
     await assert.rejects(ask(() => {}), /locked/);
-    assert.deepEqual([asked, chat.running], [0, undefined]);
+    assert.deepEqual([asked, chat.running.size], [0, 0]);
     other.exec("ROLLBACK");
     const events: any[] = [];
     const end = await ask((e) => events.push(e));

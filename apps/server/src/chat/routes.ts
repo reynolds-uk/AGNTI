@@ -17,7 +17,7 @@ const no = (error: string): ChatReply => ({ status: 400, body: { error } });
 
 /** One turn for the screen, with each note as it stands today. */
 function turnBody(deps: ChatRouteDeps, turn: Turn, all: Turn[], closed: boolean): Record<string, unknown> {
-  const running = [deps.chat.running, deps.chat.standing].find((r) => r?.turnId === turn.id)?.text ?? null;
+  const running = [...deps.chat.running.values(), deps.chat.standing].find((r) => r?.turnId === turn.id)?.text ?? null;
   // Nobody is writing it: its end could not be saved. The app must not wait for it.
   const lost = turn.state === "writing" && running === null;
   const sources: Record<string, unknown>[] = [];
@@ -64,7 +64,8 @@ export async function chatRoute(deps: ChatRouteDeps, method: string, path: strin
     if (words.length > 200) return no("search with at most 200 characters");
     const before = query.get("before");
     if (before !== null && (before.length > 40 || Number.isNaN(Date.parse(before)))) return no("before must be a time");
-    return { status: 200, body: kept.list(words, before) };
+    const list = kept.list(words, before);
+    return { status: 200, body: { ...list, chats: list.chats.map((c) => (writingIn(chat, c.id) === undefined ? c : { ...c, writing: true })) } };
   }
 
   const file = /^\/api\/chats\/([A-Za-z0-9-]{1,64})\/files\/([1-9]\d{0,14})\/([1-9]\d?)$/.exec(path);

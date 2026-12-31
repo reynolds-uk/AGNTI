@@ -2,23 +2,28 @@
 // conversations, each one press away. What is being done now, and the way to System and the account, stand at its foot.
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { ReactNode } from "react";
-import { Plus, Search, SquarePen } from "lucide-react";
+import { LoaderCircle, Plus, Search, SquarePen } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { api } from "./api.ts";
 import type { AcrossView } from "./across-model.ts";
 import { chatsApi } from "./chats-api.ts";
 import type { ChatLine } from "./chats-api.ts";
 import { chatStore } from "./chat-store.ts";
-import { FIND_LABEL, sideChats, sideProjects } from "./desk-model.ts";
+import { answeredSince, FIND_LABEL, sideChats, sideProjects } from "./desk-model.ts";
+import { CHAT_ANSWERED, CHAT_WRITING } from "./chats-model.ts";
 import { RECORD_CHANGED } from "./record-changed.ts";
 import { cx } from "./ui.tsx";
 
-interface Lists { projects: { id: number; name: string; life: "work" | "personal" }[]; across: AcrossView | null; chats: ChatLine[] }
+interface Lists { projects: { id: number; name: string; life: "work" | "personal" }[]; across: AcrossView | null; chats: ChatLine[]; /** Those with an answer that nobody has seen here yet. */ fresh: ReadonlySet<string> }
 const LOOK_MS = 60_000;
+/** While something is being answered. */
+const SOON_MS = 4_000;
 
 /** Read when something changed in the record, when a conversation got something new, and now and then. */
-export function useSideLists(on: boolean): Lists {
-  const [lists, setLists] = useState<Lists>({ projects: [], across: null, chats: [] });
+export function useSideLists(on: boolean, chatOpen: boolean): Lists {
+  const onChat = useRef(chatOpen);
+  onChat.current = chatOpen;
+  const [lists, setLists] = useState<Lists>({ projects: [], across: null, chats: [], fresh: new Set() });
   const live = useRef(true);
   useEffect(() => { live.current = true; return () => { live.current = false; }; }, []);
   const put = (more: Partial<Lists>): void => { if (live.current) setLists((l) => ({ ...l, ...more })); };
@@ -26,9 +31,13 @@ export function useSideLists(on: boolean): Lists {
     void api.projects().then((r) => put({ projects: r.projects.map(({ id, name, life }) => ({ id, name, life })) })).catch(() => { /* what stands there stays */ });
     void api.across().then((across) => put({ across })).catch(() => { /* the same */ });
   }, []);
-  const chats = useCallback(() => { void chatsApi.list("").then((r) => put({ chats: r.chats })).catch(() => { /* the same */ }); }, []);
+  const chats = useCallback(() => { void chatsApi.list("").then((r) => {
+    if (!live.current) return;
+    const open = onChat.current ? chatStore.get().conversationId : null;
+    setLists((l) => ({ ...l, chats: r.chats, fresh: answeredSince(new Set(l.chats.filter((c) => c.writing === true).map((c) => c.id)), l.fresh, r.chats, open) }));
+  }).catch(() => { /* the same */ }); }, []);
   useEffect(() => {
-    if (!on) { setLists({ projects: [], across: null, chats: [] }); return; }
+    if (!on) { setLists({ projects: [], across: null, chats: [], fresh: new Set() }); return; }
     projects();
     const look = (): void => { if (!document.hidden) { projects(); chats(); } };
     window.addEventListener(RECORD_CHANGED, projects);
@@ -37,7 +46,13 @@ export function useSideLists(on: boolean): Lists {
     return () => { window.removeEventListener(RECORD_CHANGED, projects); document.removeEventListener("visibilitychange", look); clearInterval(timer); };
   }, [on]);
   const stamp = useSyncExternalStore(chatStore.subscribe, () => { const s = chatStore.get(); return `${s.conversationId} ${s.said.filter((x) => x.turnId !== undefined).length}`; });
-  useEffect(() => { if (on) chats(); }, [on, stamp]);
+  useEffect(() => { if (on) chats(); }, [on, stamp, chatOpen]);
+  const writing = lists.chats.some((c) => c.writing === true);
+  useEffect(() => {
+    if (!on || !writing) return;
+    const timer = setInterval(() => { if (!document.hidden) chats(); }, SOON_MS);
+    return () => clearInterval(timer);
+  }, [on, writing]);
   return lists;
 }
 
@@ -64,13 +79,15 @@ function Group({ title, add, onAdd, icon: Icon, children }: { title: string; add
     </section>
   );
 }
-function Row({ words, current, needs, onPress }: { words: string; current: boolean; needs?: boolean; onPress: () => void }) {
+function Row({ words, current, needs, news, writing, onPress }: { words: string; current: boolean; needs?: boolean; /** An answer came in it. */ news?: boolean; /** An answer is being written in it. */ writing?: boolean; onPress: () => void }) {
   return (
     <li>
       <button type="button" onClick={onPress} title={words} aria-current={current ? "page" : undefined}
         className={cx("flex h-11 w-full items-center gap-2 rounded-control px-3 text-left text-sm transition-colors duration-fast ease-out focus-visible:-outline-offset-2 pointer-fine:h-8",
           current ? "bg-surface-selected font-medium text-text" : "text-text-secondary hover:bg-surface-hover hover:text-text active:bg-surface-selected")}>
         <span className="min-w-0 flex-1 truncate">{words}</span>
+        {writing === true && <><LoaderCircle aria-hidden className="size-3.5 shrink-0 text-text-tertiary motion-safe:animate-spin" strokeWidth={2} /><span className="sr-only">, {CHAT_WRITING}</span></>}
+        {news === true && writing !== true && <><span aria-hidden className="size-2 shrink-0 rounded-pill bg-mark ring-1 ring-text" /><span className="sr-only">, {CHAT_ANSWERED}</span></>}
         {needs === true && <><span aria-hidden className="size-2 shrink-0 rounded-pill bg-mark ring-1 ring-text" /><span className="sr-only">, needs you</span></>}
       </button>
     </li>
@@ -90,7 +107,7 @@ export function SideLists({ lists, project, chat, onProject, onProjects, onAddPr
       </Group>
       {chats.length > 0 && (
         <Group title="Conversations" add="New conversation" onAdd={onNewChat} icon={SquarePen}>
-          {chats.map((c) => <Row key={c.id} words={c.title} current={c.id === chat} onPress={() => onChat(c.id)} />)}
+          {chats.map((c) => <Row key={c.id} words={c.title} current={c.id === chat} writing={c.writing === true} news={lists.fresh.has(c.id)} onPress={() => onChat(c.id)} />)}
         </Group>
       )}
     </div>

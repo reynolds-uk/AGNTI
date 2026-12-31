@@ -522,7 +522,7 @@ test("a client going away halfway is written to no more, and the answer goes on 
     res as unknown as ServerResponse,
   );
 
-  assert.equal(chat.busy, false);
+  assert.equal(chat.busy.size, 0);
   assert.equal(writesAfterGone, 0);
   assert.ok(writes.length >= 2);
   const types = writes.map((line) => {

@@ -11,7 +11,7 @@ import type { Picked } from "./picked-model.ts";
 import { signedOut } from "./signed-out.ts";
 import { NOT_REACHED, plainReason, statusReason } from "./went-wrong.ts";
 
-export interface ChatLine { id: string; title: string; lastAt: string; turns: number; found: string | null }
+export interface ChatLine { id: string; title: string; lastAt: string; turns: number; found: string | null; /** An answer is being written in it. */ writing?: true }
 export interface ChatList { chats: ChatLine[]; more: boolean }
 export interface KeptTurn {
   id: number; asked: string; answer: string; state: "writing" | "done" | "stopped" | "failed"; problem: string | null;
@@ -47,7 +47,7 @@ export function readChatList(v: unknown): ChatList | null {
   const chats: ChatLine[] = [];
   for (const c of v.chats) {
     if (!isObj(c) || typeof c.id !== "string" || !ID.test(c.id) || typeof c.title !== "string" || typeof c.lastAt !== "string") return null;
-    chats.push({ id: c.id, title: c.title, lastAt: c.lastAt, turns: whole(c.turns) ? c.turns : 0, found: orNull(c.found) });
+    chats.push({ id: c.id, title: c.title, lastAt: c.lastAt, turns: whole(c.turns) ? c.turns : 0, found: orNull(c.found), ...(c.writing === true ? { writing: true as const } : {}) });
   }
   return { chats, more: v.more === true };
 }

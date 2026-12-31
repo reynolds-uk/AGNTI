@@ -421,6 +421,7 @@ export function startServer(opts: ServerOptions): Promise<Running> {
   // What the owner asks in Chat is counted, and never held back.
   const asked = (c: ReturnType<typeof chooseAnswerer>): ReturnType<typeof chooseAnswerer> => (c.ok ? { ok: true, answerer: use.counted(c.answerer, "you") } : c);
   chat.named = (id) => asked(namedAi(id));
+  chat.ready = (chatId) => notify("job-finished", `/chat/${chatId}`);
   const compares = new CompareBook(dataDir, { proof, now: () => new Date(now()), named: (id, model) => asked(aiStore.damaged ? damagedAis : chooseAnswerer(aiStore, aiDeps.door, meter, chat.settings, chat.offReason, id, model)) });
   chat.pick = () => aiStore.damaged
     ? { ok: false, id: "", name: "", reason: "The list of your AIs cannot be read, so Chat does not know which one you chose. Look under Your AIs in System." }
@@ -2065,7 +2066,7 @@ export function startServer(opts: ServerOptions): Promise<Running> {
       briefTimer = setInterval(safely("The morning brief could not be looked at", briefTick), 60_000);
       keeperTimer = setInterval(() => { if (line.held === null) void keeper.daily().catch(() => { /* tried again in an hour */ }); }, 60 * 60_000);
       keeperTimer.unref();
-      const nightly = new NightlyBackup({ dataDir, now: () => new Date(now()), busy: () => chat.running !== undefined || chat.standing !== undefined });
+      const nightly = new NightlyBackup({ dataDir, now: () => new Date(now()), busy: () => chat.running.size > 0 || chat.standing !== undefined });
       nightlyTimer = setInterval(() => { void nightly.tick().catch((e: unknown) => { console.error(`The nightly copy of your notes was not made, and is tried again in an hour: ${dbWords(e)?.error ?? (e instanceof Error ? e.message : "not known why")}`); }); }, 60_000);
       nightlyTimer.unref();
       standingTimer = setInterval(safely("The standing jobs could not be looked at", () => { standing.tick(); builder.next(); }), opts.scheduleEveryMs ?? 60_000);
@@ -2108,7 +2109,7 @@ export function startServer(opts: ServerOptions): Promise<Running> {
             mailReader.stop();
             desk.stop();
             phones.stop();
-            chat.running?.cut();
+            for (const r of chat.running.values()) r.cut();
             chat.standing?.cut();
           } catch {
             // The start closes what could not be closed here.

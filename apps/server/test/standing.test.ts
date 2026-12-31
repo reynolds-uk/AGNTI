@@ -159,7 +159,7 @@ test("the owner can go on asking in Chat while a job is written, but not in the 
   k.box.hold = new Promise((ok) => { go = ok; });
   await k.make();
   while (k.chat.standing === undefined || k.chat.standing.text === "") await new Promise((ok) => setImmediate(ok));
-  assert.equal(k.chat.busy, false);
+  assert.equal(k.chat.busy.size, 0);
   const job = k.jobs.list()[0]!;
   k.chat.pick = () => ({ ok: true, id: "tool:strong", name: "Strong AI", answerer: { id: "tool:strong", name: "Strong AI", outside: true, notes: true, model: null, pictures: false, words: () => "no", async *stream() { yield "Yes."; } } }) as unknown as Chosen;
   const ask = async (conversationId: string): Promise<{ status: number; text: string }> => {

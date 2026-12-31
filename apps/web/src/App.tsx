@@ -234,7 +234,7 @@ function MainApp({ path, installHint, searchFirst }: { path: string; installHint
   const [besideKept, setBesideKept] = useState(() => readDeviceItem(BESIDE_KEY));
   /** A question that was put in its box from elsewhere: it is drawn anew with it. */
   const [besideTurn, setBesideTurn] = useState(0);
-  const lists = useSideLists(signedIn === true && desk);
+  const lists = useSideLists(signedIn === true && desk, tab === "chat" && !systemOpen);
   const conversation = useSyncExternalStore(chatStore.subscribe, () => chatStore.get().conversationId);
   const typing = useTyping() && !desk;
   const scrolled = useScrolled();

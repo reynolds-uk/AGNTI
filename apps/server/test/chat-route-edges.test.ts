@@ -681,7 +681,7 @@ test("a caller going away mid-answer is written to no more, and the answer goes 
     res as unknown as ServerResponse,
   );
 
-  assert.equal(chat.busy, false);
+  assert.equal(chat.busy.size, 0);
   assert.equal(writesAfterGone, 0);
   const types = writes.map((line) => {
     assert.equal(line.endsWith("\n"), true);
@@ -713,5 +713,5 @@ test("a record read failure gives a plain 500 and frees the chat", async (t) => 
   );
   assert.equal(out.status, 500);
   assert.deepEqual(JSON.parse(out.body), { error: "something went wrong" });
-  assert.equal(chat.busy, false);
+  assert.equal(chat.busy.size, 0);
 });

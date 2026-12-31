@@ -33,7 +33,8 @@ const MAX_BUILD_BODY = 90 * 1024 * 1024;
 const ALIVE_MS = 15_000;
 const MAX_PICTURES = 6;
 const PICTURES = new Set(["image/jpeg", "image/png", "image/webp"]);
-const MAX_ASKS = 2;
+/** Three that the owner asked, and one of a standing job. */
+const MAX_ASKS = 4;
 /** Changes that are made side by side, each in a folder and behind walls of its own. How many are asked for is for AGNTI to say. */
 const MAX_BUILDS = 3;
 const BUILD_ID = /^[A-Za-z0-9_-]{1,80}$/;
