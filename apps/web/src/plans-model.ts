@@ -47,8 +47,12 @@ export const ROUTES_AWAY = "The program that would ask Routes could not be reach
 export const silentWords = (why: string): string => `Routes gave no answer: ${why.replace(/[.\s]+$/, "")}. Until it does, AGNTI learns of a limit when it meets one.`;
 export const KEEP_TITLE = "What you keep for yourself";
 export const KEEP_WHAT = "Standing jobs and new summaries wait when less than this is left of a plan. What you ask is never held back.";
-export const TAKE_OVER_WHAT = "A standing job whose AI is at its limit is done by another one, so it is there when you need it. Only by one that may see the same as the first, that has passed the test for working by itself, and that adds to no bill. The answer says who wrote it.";
-export const TAKE_OVER_YES = "Another one takes over", TAKE_OVER_NO = "The job waits";
+export const TAKE_OVER_WHAT = [
+  "In Chat, your question then goes on to the next AI when the one you chose is at its limit. The local AI comes last, because it is the smallest. Files, a mail, the web and code go to nobody but the AI you were told of.",
+  "A standing job is done by another AI too, so it is there when you need it, if that one has passed the test for working by itself.",
+  "It is only an AI that you connected, that may see the same as the first, and that adds to no bill. The answer says who wrote it.",
+];
+export const TAKE_OVER_YES = "Another one takes over", TAKE_OVER_NO = "It waits for me";
 
 export const keepWords = (n: number): string => (n === 0 ? "Nothing. AGNTI may use it all" : `${n}% of each plan`);
 

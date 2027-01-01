@@ -78,6 +78,8 @@ export function chatLine(ais: Ais): string {
 
 /** Beside an answer another AI wrote. */
 export const notesHow = (notes: boolean): string => (notes ? "with your notes" : "without your notes");
+/** Beside who wrote an answer, when it was not the one that was asked. */
+export const overLine = (from: string): string => `${from} is at its limit`;
 export const writtenBy = (by: { name: string; notes: boolean }): string => `${by.name}, ${notesHow(by.notes)}`;
 /** On an empty Chat, when the AI that answers cannot see the notes. */
 export const blindLine = (name: string): string => `Ask ${name} anything. It can't see your notes; what you keep here still goes in your record.`;

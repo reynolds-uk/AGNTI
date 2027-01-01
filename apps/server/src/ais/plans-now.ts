@@ -123,6 +123,9 @@ export class PlansNow {
     return { ok: false, waitMs: wait(resets), words: `${ai.name} has ${Math.round(p.left * 100)}% left, and you keep ${this.kept.keep}% for yourself. ${resets === null ? "AGNTI looks again in an hour." : `This goes on ${at(resets, now)}.`}` };
   }
 
+  /** Whether its company, asked by Routes, says that its limit is reached. What the owner keeps of a plan is for the owner, so it does not count here. */
+  shut(id: string): boolean { const p = this.of(id); return p !== null && (p.says === "no" || this.ahead(p.until) !== null); }
+
   /** The AI that the owner's own rules in Routes put first, or null. */
   first(): string | null { const first = this.said()?.first ?? null; return Object.keys(STANDS).find((id) => STANDS[id]![0] === first) ?? null; }
 

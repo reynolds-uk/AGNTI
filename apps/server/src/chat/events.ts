@@ -7,6 +7,8 @@ export type ChatEvent =
   | { type: "turn"; id: number; unseen: boolean; /** What it was told of the owner's days and mail. */ told?: Told[]; /** For a second opinion: what the first AI was told of and this one was not. */ less?: Told[] }
   /** Who is answering, sent only when it is not the local AI. */
   | { type: "by"; id?: string; name: string; outside: boolean; notes: boolean; /** It looks on the web. */ web?: true; /** It looks around in the project's code. */ code?: true }
+  /** The AI that was asked is at its limit, and another one, which the owner allowed, answers in its place. A new turn follows. */
+  | { type: "over"; from: string; to: string }
   | { type: "sources"; sources: unknown[] }
   | { type: "delta"; text: string }
   | { type: "done"; used: number[] }
@@ -64,6 +66,10 @@ function cleanEvent(input: unknown): ChatEvent | null {
       const code = field(obj, "code");
       if (!name.ok || typeof name.value !== "string") return null;
       return { type: "by", ...(id.ok && typeof id.value === "string" ? { id: id.value } : {}), name: name.value, outside: outside.ok && outside.value === true, notes: notes.ok && notes.value === true, ...(web.ok && web.value === true ? { web: true } : {}), ...(code.ok && code.value === true ? { code: true } : {}) };
+    }
+    case "over": {
+      const from = field(obj, "from"), to = field(obj, "to");
+      return from.ok && typeof from.value === "string" && to.ok && typeof to.value === "string" ? { type: "over", from: from.value, to: to.value } : null;
     }
     case "sources": {
       const sources = field(obj, "sources");

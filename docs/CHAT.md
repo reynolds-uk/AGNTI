@@ -5,7 +5,7 @@ For work on the code. [Chat, in the guide](guide/chat.md) says how to use it, an
 ## The path of a question
 
 1. The app sends it to `POST /api/chat`. `handleChat` in `apps/server/src/chat/route.ts` checks it.
-2. `chooseAnswerer` in `apps/server/src/ais/answerer.ts` gives the AI the owner chose. If that one can't answer, Chat says why. It never turns to another by itself.
+2. `chooseAnswerer` in `apps/server/src/ais/answerer.ts` gives the AI the owner chose. If that one can't answer, Chat says why. At a limit, and only where the owner turned on **Let another AI take over**, `chat.next` names one that may see the same and adds to no bill, and it is asked in its place. Only a plain question goes on: files, a mail, the web and code go to the AI that was named.
 3. `wholePicture` in `apps/server/src/chat/whole-picture.ts` picks what goes with the question: where the projects stand, what happened lately, and the notes that bear on it, each with a number. Plain software picks, not an AI. An AI that may not read notes gets none, and the notes are not searched for it.
 4. What was said before in the conversation is added, as far as it fits and as far as this AI may see it (`earlierFor` in `conversations.ts`).
 5. The question is kept, then asked. The answer is written to its end and kept, even when the app that asked has been closed.

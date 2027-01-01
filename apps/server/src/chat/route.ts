@@ -68,6 +68,10 @@ export interface ChatState {
   picked?: TellPicked;
   /** Where the code of a project is, for a question about it. */
   code?: (projectId: number) => CodeToRead | null;
+  /** Whether this AI is known to be at its limit now. */
+  atLimit?: (id: string) => boolean;
+  /** Who may answer in place of one that is at its limit: the AI, or only its name where the owner has not allowed that another one takes over. */
+  next?: (than: Answerer, tried: ReadonlySet<string>, letters: number) => Promise<{ by: Answerer } | { offer: string } | null>;
 }
 
 /** The local AI, or the one the owner chose. */
@@ -212,6 +216,11 @@ function secondOf(body: unknown, keys: string[], turns: Turn[]): { first: Turn }
   return typeof first === "string" ? { gone: first } : { first };
 }
 
+/** One more is asked, and then another, and never all of them in turn. */
+const MOST_IN_PLACE = 2;
+const offerWords = (name: string): string => ` ${name} could answer. Turn on “Let another AI take over” under Your AIs, and that happens by itself.`;
+const nameFor = (ai: Answerer): string => (ai.id === LOCAL_ID ? "The local AI" : ai.name);
+
 const called = (ai: { id: string; name: string }): string => (ai.id === LOCAL_ID ? "The local AI" : ai.name || "That AI");
 
 /**
@@ -324,7 +333,38 @@ export async function handleChat(deps: ChatDeps, body: unknown, res: ServerRespo
   try {
     // Nothing is listened to on the connection: a write to an app that has gone is dropped, and the answer goes on.
     res.on("error", () => {});
-    const end = await answerTurn(chat, deps.store, by, { question, conversationId, place: projectId ?? null, instead, files, lane: "running", also: first?.id ?? null, picked, ...(its === null ? {} : { code: its }), ...(web ? { web, told: told ?? LOOK_ON_THE_WEB } : told === undefined ? {} : { told }) }, (event) => { startNdjson(res); writeEvent(res, event); });
+    const send = (event: Parameters<typeof encodeEvent>[0]): void => { startNdjson(res); writeEvent(res, event); };
+    const asks = (who: Answerer, replaces: number | null, emit: typeof send): ReturnType<typeof answerTurn> => answerTurn(chat, deps.store, who, { question, conversationId, place: projectId ?? null, instead: replaces, files, lane: "running", also: first?.id ?? null, picked, ...(its === null ? {} : { code: its }), ...(web ? { web, told: told ?? LOOK_ON_THE_WEB } : told === undefined ? {} : { told }) }, emit);
+    // Another AI may go on only with a plain question. Files, a mail, the web and code were said to go to the one that was named.
+    const plain = first === null && picked === null && !web && !code && files.length === 0;
+    const tried = new Set([by.id]);
+    let who = by, replaces = instead, end: Awaited<ReturnType<typeof answerTurn>>, halted = false;
+    const next = async (): Promise<{ by: Answerer } | { offer: string } | null> => {
+      if (!plain || tried.size > MOST_IN_PLACE || chat.next === undefined) return null;
+      // Stop is heard here too, between two of them.
+      const halt = (): void => { halted = true; };
+      chat.running.set(conversationId, { chatId: conversationId, turnId: replaces ?? 0, text: "", stop: halt, cut: halt });
+      try { const found = await chat.next(by, tried, question.length); return halted ? null : found; } catch { return null; } finally { chat.running.delete(conversationId); }
+    };
+    // Known to be at its limit: it is not asked first, only to hear that again.
+    const known = plain && chat.atLimit?.(by.id) === true ? await next() : null;
+    if (halted) { send({ type: "done", used: [] }); res.end(); return; }
+    for (let goes = known;;) {
+      if (goes !== null && "by" in goes) {
+        send({ type: "over", from: nameFor(who), to: nameFor(goes.by) });
+        who = goes.by;
+        tried.add(who.id);
+        chat.busy.set(conversationId, { here: !who.outside });
+      }
+      let wrong: Extract<Parameters<typeof send>[0], { type: "error" }> | null = null;
+      end = await asks(who, replaces, (event) => { if (event.type === "error") wrong = event; else send(event); });
+      const limited = end !== "full" && end.state === "failed" && chat.atLimit?.(who.id) === true;
+      if (end !== "full") replaces = end.turnId ?? replaces;
+      goes = limited ? await next() : null;
+      if (goes !== null && "by" in goes) continue;
+      if (wrong !== null) send({ ...(wrong as Extract<Parameters<typeof send>[0], { type: "error" }>), ...(goes !== null && "offer" in goes ? { message: `${(wrong as { message: string }).message}${offerWords(goes.offer)}` } : {}) });
+      break;
+    }
     if (end === "full") return jsonError(res, 409, FULL);
     if (!res.headersSent) jsonError(res, 500, "something went wrong");
     else if (!res.writableEnded) res.end();

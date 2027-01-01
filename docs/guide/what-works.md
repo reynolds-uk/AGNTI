@@ -38,7 +38,7 @@
 | [Something done once](standing-jobs.md), at a time you set | Being proved. One has run at its time with a real AI |
 | [Proof](proof.md): an AI passes a test before it works by itself | Being proved. ChatGPT has passed it with a real account |
 | [A share for each day](proof.md#use), so that a plan is never worn out without you knowing | Being proved. Tested with stand-ins |
-| [What is left of a plan, with Routes](proof.md#see-what-is-left-with-routes), and another AI taking over at a limit | Being proved. The real Routes was used, with stand-ins for the companies' programs |
+| [What is left of a plan, with Routes](proof.md#see-what-is-left-with-routes), and another AI taking over at a limit, in Chat and for standing jobs | Being proved. The real Routes was used, with stand-ins for the companies' programs. In Chat, Claude's real program met a limit and a model on the computer answered, both with stand-ins behind them |
 | [Comparing AIs](proof.md#compare) without seeing their names | Being proved. Used with ChatGPT and a model on the computer itself |
 | [Work](work.md) in one list: a line, pausing, going on, saying more, and pausing all | Being proved. Tested with stand-ins |
 | [Building software](building.md), on a Mac | Being proved. Two real AIs built this way in a test outside the app. On a clean Mac at GitHub the walls held, and the real programs of ChatGPT, Claude, OpenCode and Goose each changed a file behind them, with stand-ins for their companies. No real project has been changed with it yet |

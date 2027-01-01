@@ -421,6 +421,21 @@ export function startServer(opts: ServerOptions): Promise<Running> {
   // What the owner asks in Chat is counted, and never held back.
   const asked = (c: ReturnType<typeof chooseAnswerer>): ReturnType<typeof chooseAnswerer> => (c.ok ? { ok: true, answerer: use.counted(c.answerer, "you") } : c);
   chat.named = (id) => asked(namedAi(id));
+  chat.atLimit = (id) => use.rest(id) !== null || plans.shut(id);
+  // The one that the owner's rules put first is taken first, and the local one last: it is the smallest.
+  chat.next = async (than, tried, letters) => {
+    if (aiStore.damaged) return null;
+    const first = plans.first(), rank = (id: string): number => (id === first ? 0 : id === LOCAL_ID ? 2 : 1);
+    for (const a of connected(aiStore.get(), namedAi).sort((x, y) => rank(x.id) - rank(y.id))) {
+      if (tried.has(a.id) || (than.notes && !a.notes) || chat.atLimit!(a.id) || letters > questionLimit(a.id) || lastFailed(aiStore.get(), a.id)) continue;
+      // A model on this computer has room for one question.
+      if (!a.outside && [...chat.busy.values()].some((b) => b.here)) continue;
+      if (!(await costsNothingMore(aiDeps.door, a.id, aiStore).catch(() => false))) continue;
+      if (!plans.takeOver) return { offer: a.id === LOCAL_ID ? "The local AI" : a.name };
+      return { by: use.counted(than.notes ? a : { ...a, notes: false }, "you") };
+    }
+    return null;
+  };
   chat.ready = (chatId) => notify("job-finished", `/chat/${chatId}`);
   const compares = new CompareBook(dataDir, { proof, now: () => new Date(now()), named: (id, model) => asked(aiStore.damaged ? damagedAis : chooseAnswerer(aiStore, aiDeps.door, meter, chat.settings, chat.offReason, id, model)) });
   chat.pick = () => aiStore.damaged

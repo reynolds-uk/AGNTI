@@ -1,5 +1,6 @@
 // Who answers in Chat, and what it may be shown. One AI is chosen by the owner; when it cannot answer, Chat says so.
-// It never turns to another AI by itself, because another AI may be a company the owner did not choose for this question.
+// It turns to another AI by itself only at a limit, and only where the owner allowed that: another AI may be a company the owner did
+// not choose for this question.
 import type { ChatMessage, ModelSettings, Picture, Used } from "../model/client.ts";
 import { ModelError, streamChat } from "../model/client.ts";
 import type { ChatSettings } from "../chat/settings.ts";

@@ -74,7 +74,7 @@ export function PlansSection({ plans, lost, onChanged, first = null }: { plans: 
       </Sheet>
       <Sheet open={open === "take-over"} title={M.TAKE_OVER_TITLE} onClose={close}>
         <div className="flex flex-col gap-4">
-          <p className="text-md text-text-secondary">{M.TAKE_OVER_WHAT}</p>
+          {M.TAKE_OVER_WHAT.map((p) => <p key={p} className="text-md text-text-secondary">{p}</p>)}
           <Choices label={M.TAKE_OVER_TITLE}>
             <ChoiceRow on={!plans.takeOver} waiting={doing === "wait"} title={M.TAKE_OVER_NO} onPick={() => change("wait", { takeOver: false })} />
             <ChoiceRow on={plans.takeOver} waiting={doing === "over"} title={M.TAKE_OVER_YES} onPick={() => change("over", { takeOver: true })} />

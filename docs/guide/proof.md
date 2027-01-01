@@ -33,7 +33,10 @@ It counts in questions. One is about what an ordinary question to Chat takes. A 
 - **A share for each day.** Standing jobs and summaries stop for the day when they have taken 50 questions from one AI. Choose from 10 to 200 under **What AGNTI may use by itself**.
 - **A limit is respected.** When a company says that its limit is reached, AGNTI leaves that AI alone until the time it names, or for an hour, then two, then four. For a weekly or monthly limit it waits twelve hours each time. It never keeps asking, and **Your AIs** shows until when.
 - **What is left, before it runs out.** With [Routes](#see-what-is-left-with-routes) each plan shows it, and AGNTI stops while there is still something left for you.
-- **Another AI can take over.** Turn it on under **When a plan runs low**, on **Your AIs**. A standing job whose AI is at its limit is then done by another one. It has to be allowed to see the same, to have passed the test, and to add to no bill. One more is asked, and never all of them in turn. The answer says who wrote it.
+- **Another AI can take over.** Turn it on under **When a plan runs low**, on **Your AIs**. When an AI is at its limit, the next one you connected goes on.
+  - **In Chat** it answers your question. The local AI comes last, because it is the smallest. At most two more are asked. Files, a mail, the web and code go to nobody but the AI you were told of.
+  - **A standing job** is done by one more AI, if that one has passed the test.
+  - It has to be allowed to see the same as the first, and to add to no bill. The answer says who wrote it, and who was at its limit.
 - **Nothing is made for nobody.** A job whose last three answers were not read waits.
 - **A change to your software** is stopped when it has taken as much as 100 questions and is not done, where the company's program says so while it works.
 

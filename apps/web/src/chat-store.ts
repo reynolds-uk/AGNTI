@@ -31,6 +31,8 @@ export interface Reply {
   unseen?: boolean;
   /** The conversation whose answer was in the way, when this one was not taken. */
   waitsOn?: string;
+  /** The AI that was at its limit, in whose place this one answered. */
+  over?: string;
 }
 
 export interface Said {
@@ -141,7 +143,8 @@ function isReply(value: unknown): value is Reply {
     && (value.told === undefined || readTold(value.told).length > 0)
     && (value.less === undefined || readTold(value.less).length > 0)
     && (value.unseen === undefined || typeof value.unseen === "boolean")
-    && (value.waitsOn === undefined || typeof value.waitsOn === "string");
+    && (value.waitsOn === undefined || typeof value.waitsOn === "string")
+    && (value.over === undefined || typeof value.over === "string");
 }
 
 function isItem(value: unknown): value is Item {

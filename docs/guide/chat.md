@@ -61,7 +61,7 @@ Press the name at the top. You can change in the middle of a conversation. An AI
 
 **To go on with another AI where the last one stopped,** press **Keep as a note** under the answer that holds what you agreed. An AI that may read your notes finds it there. One that may not is told only what you type.
 
-If the AI you chose can't answer, Chat says why. It never asks another in its place by itself: you can press **Ask Claude instead**, or whichever other AI you have connected.
+If the AI you chose can't answer, Chat says why. You can press **Ask Claude instead**, or whichever other AI you have connected. AGNTI asks another one by itself only when the first is at its limit, and only if you turned on [Let another AI take over](proof.md#use).
 
 ## Ask a second AI
 

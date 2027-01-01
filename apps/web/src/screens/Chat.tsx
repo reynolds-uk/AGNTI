@@ -6,7 +6,7 @@ import { ChevronDown, ChevronRight, CloudOff, History, RotateCw, SquarePen, X, M
 import { BuildFromChat, CodeFromChat, ChatsSheet, ChooseAiSheet } from "../lazy.tsx";
 import { chatsApi, mergeSaid, NoSuchChat, STOPPED } from "../chats-api.ts";
 import { CHATS_TITLE } from "../chats-model.ts";
-import { LOCAL_AI_NAME, blindLine, notesHow, writtenBy } from "../ais-model.ts";
+import { LOCAL_AI_NAME, blindLine, notesHow, overLine, writtenBy } from "../ais-model.ts";
 import { api } from "../api.ts";
 import type { Kind } from "../api.ts";
 import type { CaptureAnswer } from "../capture-model.ts";
@@ -559,13 +559,16 @@ export function Chat({ open = null, onOpened, showSources = false, onStart, onWe
     const control = new AbortController();
     chatStore.controls.set(key, control);
     let kept = false;
-    updateAnswer(key, (a) => ({ ...a, text: "", sources: [], used: [], writing: true, error: null, by: turn?.also === undefined ? undefined : a.by, unseen: undefined, told: undefined, less: undefined, waitsOn: undefined }));
+    updateAnswer(key, (a) => ({ ...a, text: "", sources: [], used: [], writing: true, error: null, by: turn?.also === undefined ? undefined : a.by, unseen: undefined, told: undefined, less: undefined, waitsOn: undefined, over: undefined }));
     await from((e) => {
       if (chatStore.controls.get(key) !== control) return;
       if (e.type === "turn") {
         kept = true;
         patch(key, { turnId: e.id });
         patchAnswer(key, { ...(e.unseen ? { unseen: true } : {}), ...(e.told === undefined ? {} : { told: e.told }), ...(e.less === undefined ? {} : { less: e.less }) });
+      } else if (e.type === "over") {
+        // What the first one wrote before its limit goes, and the next one begins afresh.
+        updateAnswer(key, (a) => ({ ...a, text: "", sources: [], used: [], by: undefined, unseen: undefined, told: undefined, over: a.over ?? e.from }));
       } else if (e.type === "by") {
         patchAnswer(key, { by: { name: e.name, notes: e.notes, ...(e.id === undefined ? {} : { id: e.id }) } });
       } else if (e.type === "sources") {
@@ -823,9 +826,9 @@ export function Chat({ open = null, onOpened, showSources = false, onStart, onWe
         {all.length > 1 ? (
           <WhoWrote name={name(s)} line={s.web ? webHow(s.askedInProject === true) : s.code ? codeHow(!plain) : notesHow(!plain)}
             note={[lessLine(name(first), answer.less ?? []), unseen === null ? null : `${unseen}.`].filter((w) => w !== null).join(" ") || null} />
-        ) : (s.web || s.code || answer.by || unseen) && (
+        ) : (s.web || s.code || answer.by || unseen || answer.over !== undefined) && (
           <p className="mb-2 break-words text-sm text-text-tertiary">
-            {s.web ? webBy(s.web.name, s.askedInProject === true) : s.code ? codeBy(s.code.name, answer.by?.notes === true) : answer.by ? writtenBy(answer.by) : LOCAL_AI_NAME}{unseen !== null && `. ${unseen}`}
+            {s.web ? webBy(s.web.name, s.askedInProject === true) : s.code ? codeBy(s.code.name, answer.by?.notes === true) : answer.by ? writtenBy(answer.by) : LOCAL_AI_NAME}{unseen !== null && `. ${unseen}`}{answer.over !== undefined && `. ${overLine(answer.over)}`}
           </p>
         )}
         {answer.error !== null && !answer.writing && all.some((a) => a !== s && a.answer !== undefined && a.answer.error === null && a.answer.text.trim() !== "")

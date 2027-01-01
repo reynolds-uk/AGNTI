@@ -21,6 +21,8 @@ export interface ChatSource {
 export type ChatEvent =
   | { type: "turn"; id: number; unseen: boolean; told?: Told[]; less?: Told[] }
   | { type: "by"; id?: string; name: string; notes: boolean }
+  /** The first is at its limit, and the second answers in its place. */
+  | { type: "over"; from: string; to: string }
   | { type: "sources"; sources: ChatSource[] }
   | { type: "delta"; text: string }
   | { type: "done"; used: number[] }
@@ -46,6 +48,8 @@ function parseEvent(line: string): ChatEvent | null {
         ? { type: "turn", id: value.id, unseen: value.unseen === true, ...(readTold(value.told).length > 0 ? { told: readTold(value.told) } : {}), ...(readTold(value.less).length > 0 ? { less: readTold(value.less) } : {}) } : null;
     case "by":
       return typeof value.name === "string" ? { type: "by", ...(typeof value.id === "string" ? { id: value.id } : {}), name: value.name, notes: value.notes !== false } : null;
+    case "over":
+      return typeof value.from === "string" && typeof value.to === "string" ? { type: "over", from: value.from, to: value.to } : null;
     case "sources":
       return Array.isArray(value.sources)
         ? { type: "sources", sources: value.sources as ChatSource[] }
