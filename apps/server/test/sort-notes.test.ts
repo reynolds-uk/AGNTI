@@ -10,7 +10,7 @@ import { ModelError } from "../src/model/client.ts";
 import type { ChatMessage } from "../src/model/client.ts";
 import { RecordStore } from "../src/record/record.ts";
 import { bringInNotes, checkNotes } from "../src/packs/bring-in.ts";
-import { lookAtNotes, placeNotes, readPlaces, sortQuestion } from "../src/packs/sort-notes.ts";
+import { lookAtNotes, placeNotes, readPlaces, sortQuestion, subjects } from "../src/packs/sort-notes.ts";
 import type { Chosen } from "../src/ais/answerer.ts";
 
 function start(t: TestContext) {
@@ -138,4 +138,27 @@ test("a request that is not as agreed is refused", async () => {
   for (const more of [{ ai: 1 }, { projects: "Cafe" }, { projects: [1] }, { projects: Array(81).fill("a") }, { notes: [] }, { notes: [null] }, { notes: [{ text: 1, heading: null, file: "" }] }, { notes: Array(21).fill(notes("a")[0]) }]) {
     assert.equal((await go(fine, more)).status, 400, JSON.stringify(more).slice(0, 60));
   }
+});
+
+// Fault: a local AI gave clearing the gutters to a project for streaming offers, rather than say that it could not tell.
+test("a note goes to the project that speaks of the same things, and a local AI's guess counts only where something in the note bears it out", async (t) => {
+  const { store, look } = start(t);
+  const bring = (projectName: string, text: string, confidential = false) => bringInNotes(store, { files: [{ name: `${projectName}.md`, text }], projectName, life: "work", confidential });
+  bring("Cafe", "- Customers ask about the price of the breakfast before they order.\n- The oven is fitted in March.\n");
+  bring("Boat", "- The hull needs sanding.\n- Keep the boat in the harbour until spring.\n");
+  bring("Flat", "- The tenant leaves the lodger behind.\n", true);
+  const ids = new Map(store.listProjects().map((p) => [p.name, p.id]));
+  const about = (text: string) => look(`- ${text}\n`, "c.md").notes[0]!.about;
+  assert.equal(about("A customer wants breakfast prices on the window."), ids.get("Cafe"));
+  for (const open of ["The gutters need clearing before the spring.", "The hull is worth a look.", "The tenant told the lodger."]) assert.equal(about(open), null, open);
+  const asked = async (text: string, name: string, outside = false) => {
+    const r = await placeNotes(ai(async function* () { yield `1: ${name}`; }, { outside }), () => [], { ai: "local", projects: ["Cafe", "Boat", "Flat"], notes: notes(text) }, new AbortController().signal, subjects(store.db));
+    return (r.body as { places: (Place | null)[] }).places[0]?.name ?? null;
+  };
+  assert.equal(await asked("The gutters need clearing before the spring.", "Boat"), null);
+  assert.equal(await asked("Sand the hulls.", "Boat"), "Boat");
+  assert.equal(await asked("The gutters need clearing.", "Flat"), "Flat", "nothing open is known of it");
+  assert.equal(await asked("I like short answers.", "About me"), "About me");
+  assert.equal(await asked("船体を研磨する", "Boat"), "Boat", "words without spaces can't be told apart");
+  assert.equal(await asked("The gutters need clearing before the spring.", "Boat", true), "Boat", "a larger AI is taken at its word");
 });

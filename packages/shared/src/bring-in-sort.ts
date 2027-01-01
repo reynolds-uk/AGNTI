@@ -1,6 +1,6 @@
 // Which project each note of an import belongs to, as far as that can be told without an AI. The screen and the server read it alike.
-// What decides, the strongest first: where the note is already, the heading over it, a project that its own words name, and its
-// file's name. What is left is for an AI, and what an AI cannot tell is for the owner.
+// What decides, the strongest first: where the note is already, the heading over it, a project that its own words name, its
+// file's name, and a project that speaks of the same things. What is left is for an AI, and what an AI cannot tell is for the owner.
 
 export type SortLife = "work" | "personal";
 
@@ -11,6 +11,8 @@ export interface SortNote {
   at: number | null;
   /** A note that says the same, or nearly, and the project it is in. */
   like: { projectId: number; text: string; same: boolean } | null;
+  /** The project whose notes speak of the same things, when only one does. */
+  about?: number | null;
   /** The same words stand in the record as confidential. No AI is told of it, and it is kept as confidential again. */
   closed?: boolean;
 }
@@ -182,7 +184,7 @@ export function sortByRules(files: readonly SortFile[], notes: readonly SortNote
       ?? to(stack.reduceRight<string | null>((found, h) => found ?? namedIn(h.words, homes.values()), null), "heading")
       ?? to(namedIn(note.text, homes.values()), "words")
       // What says the same as a note that is there belongs beside it.
-      ?? to(note.like === null ? null : byId.get(note.like.projectId), "record") ?? to(fileName[note.file], "file") ?? { ...note, home: null, why: null };
+      ?? to(note.like === null ? null : byId.get(note.like.projectId), "record") ?? to(fileName[note.file], "file") ?? to(note.about == null ? null : byId.get(note.about), "words") ?? { ...note, home: null, why: null };
   });
   return { homes, notes: placed };
 }

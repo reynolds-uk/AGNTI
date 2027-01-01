@@ -54,10 +54,54 @@ export function likeness(db: DatabaseSync): (text: string) => SortNote["like"] {
   };
 }
 
+// Words that stand in the notes of any project, and say nothing of which one.
+const ANY = new Set(`and or but not no with for to from of in on at by as if so than then there here up out off over into about after before since until while when where who what which why how
+has have had do does did done will would can could should may might must was were been being get gets got go goes going went make makes made take takes keep keeps kept put puts let lets use uses used using need needs want wants like look looks
+i me you your he him his she her we us they them their one two three first last next new old more most much many some any all each every other another same own only also very still again yet now soon later today tomorrow
+day days week weeks month months year years time times thing things work working works way good better best right wrong know known think say says said ask asks asked tell tells told call send sent give given find found see show shows try work start started begin end ends stop run runs set
+project projects note notes person people idea ideas plan plans decided decision page list file files point part place name
+january february march april may june july august september october november december monday tuesday wednesday thursday friday saturday sunday spring summer autumn winter`.split(/\s+/));
+/** A word without its ending, so that "enquiry" and "enquiries" are one. */
+const stem = (w: string): string => (w.length < 5 ? w : w.replace(/['’]s?$/, "").replace(/(?:ies|y)$/, "i").replace(/(?:ing|ed|es|s|e)$/, ""));
+const stems = (text: string): Set<string> => new Set(telling(text).filter((w) => w.length > 2 && /\p{L}/u.test(w) && !ANY.has(w)).map(stem));
+
+// Written without spaces, so its words can't be told apart here.
+const UNSPACED = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}]/u;
+
+/** What the projects here are about, by their own notes. What is confidential takes no part in it. */
+export interface Subjects {
+  /** The one project whose notes speak of the same things, when two of its words or more say so and no other comes near. */
+  guess: (text: string) => number | null;
+  /** Whether a note has any word in common with that project. True for one that there is nothing known of. */
+  fits: (name: string, text: string) => boolean;
+}
+export function subjects(db: DatabaseSync): Subjects {
+  const all = (db.prepare("SELECT id, name FROM projects").all() as Row[]).map((p) => ({ id: Number(p.id), name: String(p.name), words: stems(String(p.name)), notes: 0 }));
+  const by = new Map(all.map((p) => [p.id, p]));
+  for (const r of db.prepare("SELECT text, project_id FROM records WHERE project_id IS NOT NULL AND retracted_at IS NULL AND superseded_by IS NULL AND confidential = 0 ORDER BY id").all() as Row[]) {
+    const p = by.get(Number(r.project_id));
+    if (p === undefined) continue;
+    p.notes++;
+    for (const w of stems(String(r.text))) p.words.add(w);
+  }
+  const mine = all.filter((p) => !isAboutMe(p.name)), times = new Map<string, number>();
+  for (const p of mine) for (const w of p.words) times.set(w, (times.get(w) ?? 0) + 1);
+  const named = (name: string) => all.find((p) => p.name === name);
+  return {
+    guess: (text) => {
+      const said = stems(text);
+      const scored = mine.map((p) => { const both = [...said].filter((w) => p.words.has(w)); return { id: p.id, n: both.length, score: both.reduce((n, w) => n + Math.log(1 + mine.length / times.get(w)!), 0) }; }).sort((a, b) => b.score - a.score);
+      const [one, two] = scored;
+      return one !== undefined && one.n >= 2 && one.score >= 1.6 * (two?.score ?? 0) ? one.id : null;
+    },
+    fits: (name, text) => { const p = named(name); return p === undefined || p.notes === 0 || isAboutMe(name) || UNSPACED.test(text) || [...stems(text)].some((w) => p.words.has(w)); },
+  };
+}
+
 /** Every note of these files, with where the record has it. */
 export function lookAtNotes(store: RecordStore, body: Record<string, unknown>): Reply {
   try {
-    const like = likeness(store.db), closed = closedWords(store.db);
+    const like = likeness(store.db), closed = closedWords(store.db), about = subjects(store.db);
     const notes: SortNote[] = [], leftOut: number[] = [];
     for (const [file, { name, text: raw }] of sentFiles(body.files).entries()) {
       const text = withoutNull(raw), label = fileLabel(name);
@@ -69,7 +113,7 @@ export function lookAtNotes(store: RecordStore, body: Record<string, unknown>): 
         const words = item.text.trim();
         if (words === "") continue;
         const at = [...others].find(([, there]) => has(there, words))?.[0] ?? null;
-        notes.push({ file, line: item.line, text: words.slice(0, SHOWN), heading: item.heading, at, like: at === null ? like(words) : null, ...(closed(words) ? { closed: true } : {}) });
+        notes.push({ file, line: item.line, text: words.slice(0, SHOWN), heading: item.heading, at, like: at === null ? like(words) : null, about: at === null ? about.guess(words) : null, ...(closed(words) ? { closed: true } : {}) });
         if (notes.length > BRING_IN_LIMITS.notes) throw new Refused(413, `Those files hold more than ${BRING_IN_LIMITS.notes.toLocaleString("en-GB")} notes, which is the most that comes in at a time. Choose fewer files.`);
       }
     }
@@ -134,7 +178,7 @@ const asName = (name: string): string => (/[\p{Lu}.]/u.test(name) ? name : name.
 const text = (v: unknown, most: number): v is string => typeof v === "string" && v.length <= most;
 
 /** One run of notes, asked of the AI that the owner was told of. `untold` names the projects that this AI is not told of, not even by name. */
-export async function placeNotes(named: (id: string) => Chosen, untold: (by: Answerer) => readonly string[], body: Record<string, unknown>, signal: AbortSignal): Promise<Reply> {
+export async function placeNotes(named: (id: string) => Chosen, untold: (by: Answerer) => readonly string[], body: Record<string, unknown>, signal: AbortSignal, about: Subjects | null = null): Promise<Reply> {
   const no = (status: number, error: string): Reply => ({ status, body: { error } });
   const { ai, projects, notes } = body;
   if (!text(ai, 200) || !Array.isArray(projects) || projects.length > MOST_NAMES || !projects.every((p) => text(p, 200))) return no(400, "Name the AI and the projects.");
@@ -154,5 +198,8 @@ export async function placeNotes(named: (id: string) => Chosen, untold: (by: Ans
     if (signal.aborted) return no(499, "Stopped.");
     return no(502, by.words !== null ? by.words(e) : e instanceof ModelError && e.why !== null ? UNFINISHED[e.why]("The local AI") : ERROR_WORDS[e instanceof ModelError ? e.kind : "bad-reply"]);
   }
-  return { status: 200, body: { places: readPlaces(written, told, list) } };
+  const places = readPlaces(written, told, list);
+  // A small model names a project sooner than it says that it can't tell. Where nothing in the note speaks for that project, it is left open.
+  const sure = by.outside || about === null ? places : places.map((p, i) => (p === null || about.fits(p.name, `${list[i]!.text} ${list[i]!.heading ?? ""} ${list[i]!.file}`) ? p : null));
+  return { status: 200, body: { places: sure } };
 }
