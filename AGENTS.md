@@ -82,8 +82,8 @@ npm run build:web
 
 ## Rules for this repository
 
-1. This is a public project. Never add personal names, email addresses, machine names, network addresses, home folders, secrets or keys. The checks refuse those they can recognise.
-2. Names of AI vendors and their products appear only in `packages/engines/`, `packages/isolation/`, folders named `adapters/`, `docs/guide/`, `docs/THIRD-PARTY.md`, `README.md` and `NOTICE`. The whole list is `VENDOR_ALLOWED` in `tools/checks/run.mjs`.
+1. This is a public project. Never add personal names, email addresses, machine names, network addresses, home folders, secrets or keys. The checks refuse those they can recognise. The owner's own name is allowed in three places, because he asked for it: the copyright line in `NOTICE`, the line in `README.md` that says who created AGNTI, and the author in `CITATION.cff`.
+2. Names of AI vendors and their products appear only in `packages/engines/`, `packages/isolation/`, folders named `adapters/`, `docs/guide/`, `docs/THIRD-PARTY.md`, `README.md`, `CITATION.cff` and `NOTICE`. The whole list is `VENDOR_ALLOWED` in `tools/checks/run.mjs`.
 3. Do not add a new package without pinning it to an exact version and listing it in `docs/THIRD-PARTY.md`. Prefer no new dependency: use Node's built-in modules first.
 4. TypeScript runs with Node's type stripping: no `enum`, no constructor parameter properties, `.ts` extensions in imports, `import type` for types.
 5. The web app uses the design system: tokens in `apps/web/src/tokens.css`, components in `apps/web/src/ui.tsx` and `apps/web/src/overlays.tsx`. No raw colours or sizes. Touch targets at least 44 px wide and tall. Every state: rest, hover, pressed, focus, disabled.

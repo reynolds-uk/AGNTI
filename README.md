@@ -13,6 +13,8 @@ It uses the AIs you already pay for, on your own computer. What they learn about
 
 [Website](https://agnti.ai) · [Documentation](docs/guide/README.md) · [Install](docs/guide/install.md) · [What works today](#what-works-today)
 
+Created by [David Reynolds](https://www.valuecreator.io).
+
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/projects-dark.webp">
   <img src="docs/images/projects-light.webp" alt="The Projects page. It says that one of five projects needs the owner and two are stuck. Each project has a line: what is going on now, what is stuck and what comes next.">
@@ -171,4 +173,4 @@ Questions, faults and ideas are welcome as [issues](https://github.com/reynolds-
 
 ## Licence and credits
 
-[Apache License 2.0](LICENSE). AGNTI is built on other people's open-source work, and the [third-party list](docs/THIRD-PARTY.md) names each project. It is independent, and not affiliated with or endorsed by any company or product it works with. Product names belong to their owners.
+[Apache License 2.0](LICENSE). AGNTI is built on other people's open-source work, and the [third-party list](docs/THIRD-PARTY.md) names each project. It is independent, and not affiliated with or endorsed by any company or product it works with. Product names belong to their owners. If you use AGNTI in your work, [CITATION.cff](CITATION.cff) says how to credit it.

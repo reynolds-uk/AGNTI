@@ -81,8 +81,13 @@ function loadDenylist() {
   return entries;
 }
 
-// The copyright line in NOTICE may carry the owner's name.
-const isCopyrightLine = (path, line) => path === "NOTICE" && /^Copyright \d{4}/.test(line);
+// Three lines may carry the owner's name: the copyright in NOTICE, "Created by" in the README, and the author in CITATION.cff.
+const CREDIT_LINES = {
+  NOTICE: /^Copyright \d{4}/,
+  "README.md": /^Created by \[[\p{L} ]+\]\(https:\/\/[^\s)]+\)\.$/u,
+  "CITATION.cff": /^ {2}[- ] (given-names|family-names|website): \S+$/,
+};
+const isCreditLine = (path, line) => Object.hasOwn(CREDIT_LINES, path) && CREDIT_LINES[path].test(line);
 
 // ---------- check 3: vendor names ----------
 const VENDOR_ALLOWED = [
@@ -94,6 +99,7 @@ const VENDOR_ALLOWED = [
   /^docs\/guide\//, // so do the pages the website shows
   /^README\.md$/, // the front page says which AIs a person can use, by name
   /^NOTICE$/,
+  /^CITATION\.cff$/, // how to credit AGNTI, with the address of its code
   /^tools\/checks\//,
   /^apps\/helper\/priv\/runtime-env\.ts$/, // the sandbox runtime's own variable names; agnti-priv is installed flat, so no adapters folder
   /^tools\/public-tree-exclusions\.txt$/,
@@ -145,7 +151,7 @@ for (const path of files) {
     for (const [what, re] of SECRET_PATTERNS) if (re.test(line)) problems.push(`secrets  ${at}  ${what}`);
     for (const m of line.matchAll(EMAIL)) if (!EMAIL_OK.test(m[0])) problems.push(`names    ${at}  email address`);
     for (const [what, re] of NAME_PATTERNS) if (re.test(line)) problems.push(`names    ${at}  ${what}`);
-    if (!isCopyrightLine(path, line)) {
+    if (!isCreditLine(path, line)) {
       denylist.forEach((re, n) => { if (re.test(line)) problems.push(`names    ${at}  private list entry #${n + 1}`); });
     }
     if (!vendorOk) for (const [w, re] of vendors) if (re.test(line)) problems.push(`vendors  ${at}  "${w}" outside an adapter`);

@@ -61,6 +61,19 @@ test("a planted private name fails, and the name is not printed", () => {
   assert.ok(!r.out.includes(INVENTED_NAME), "the private name must never be printed");
 });
 
+test("the private name is allowed where the README and CITATION.cff say who made it, and nowhere else in them", () => {
+  const readme = `# X\n\nCreated by [${INVENTED_NAME}](https://example.com).\n`;
+  const cff = `title: X\nauthors:\n  - given-names: ${INVENTED_NAME}\n    family-names: ${INVENTED_NAME}\n`;
+  const ok = run(repo({ "README.md": readme, "CITATION.cff": cff }), ["--all"]);
+  assert.equal(ok.code, 0, ok.out);
+  for (const files of [
+    { "README.md": `Ask ${INVENTED_NAME} about it.\n` },
+    { "README.md": `Created by [${INVENTED_NAME}](https://example.com). Call ${INVENTED_NAME}.\n` },
+    { "CITATION.cff": `abstract: by ${INVENTED_NAME}\n` },
+    { "docs/README.md": readme },
+  ]) assert.equal(run(repo(files), ["--all"]).code, 1, JSON.stringify(files));
+});
+
 test("the private name is allowed on the NOTICE copyright line only", () => {
   const ok = run(repo({ NOTICE: `X\nCopyright 2026 ${INVENTED_NAME}\n` }), ["--all"]);
   assert.equal(ok.code, 0, ok.out);

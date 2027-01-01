@@ -1,0 +1,20 @@
+cff-version: 1.2.0
+message: "If you use AGNTI in your work, please credit it like this."
+title: "AGNTI"
+type: software
+authors:
+  - given-names: David
+    family-names: Reynolds
+    website: https://www.valuecreator.io
+url: https://agnti.ai
+repository-code: https://github.com/reynolds-uk/AGNTI
+license: Apache-2.0
+abstract: >-
+  An app that one person runs on their own computer and opens from their phone.
+  It knows where each of their projects stands, says what needs them, and gets
+  work done with the AIs they already pay for.
+keywords:
+  - personal assistant
+  - self-hosted
+  - coding agents
+  - project tracking
