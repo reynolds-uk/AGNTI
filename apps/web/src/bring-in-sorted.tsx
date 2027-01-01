@@ -1,0 +1,82 @@
+// The part of the Bring in notes sheet that shows which project each note goes to, and lets the owner move them.
+// Design: what nobody could place stands first, because it is the one thing that waits for the owner. The rest can be left as it is.
+// Design: a project opens in its place in the list, so the owner never loses where they were.
+import { useEffect, useId, useRef, useState } from "react";
+import { ChevronDown, ChevronRight } from "lucide-react";
+import type { BringInFile } from "../../../packages/shared/src/bring-in.ts";
+import type { Sorting } from "../../../packages/shared/src/bring-in-sort.ts";
+import { Button, Field, ListGroup, ListRow, Segmented, cx, fieldBase } from "./ui.tsx";
+import * as S from "./bring-in-sort-model.ts";
+
+const LIFE = [{ value: "work" as const, label: "Work" }, { value: "personal" as const, label: "Personal" }];
+const FIRST_NOTES = 6;
+
+function ProjectSelect({ label, hidden, value, sorting, onChange, disabled }: {
+  label: string; hidden?: boolean; value: string; sorting: Sorting; onChange: (to: string) => void; disabled: boolean;
+}) {
+  const id = useId();
+  const homes = [...sorting.homes.values()].filter((h) => h.key !== S.TO_SORT.key && h.name.trim() !== "").sort((a, b) => a.name.localeCompare(b.name));
+  return (
+    <div className="flex flex-col">
+      <label htmlFor={id} className={hidden ? "sr-only" : "mb-2 block text-sm font-medium text-text"}>{label}</label>
+      <select id={id} value={value} disabled={disabled} onChange={(event) => onChange(event.target.value)}
+        className={cx(fieldBase, "h-tap border-border-control active:bg-surface-selected")}>
+        {homes.map((h) => <option key={h.key} value={h.key}>{h.id === null ? `${h.name} (new)` : h.name}</option>)}
+        <option value={S.TO_SORT.key}>{S.TO_SORT.name}</option>
+        <option value={S.OUT}>{S.SORT_LEAVE_OUT}</option>
+      </select>
+    </div>
+  );
+}
+
+export function SortedNotes({ sorting, groups, reports, onSorting, disabled }: {
+  sorting: Sorting; groups: readonly S.Group[];
+  /** What the record said of each project's notes, by its key. */
+  reports: ReadonlyMap<string, readonly BringInFile[]>;
+  onSorting: (to: Sorting) => void; disabled: boolean;
+}) {
+  const [openKey, setOpenKey] = useState<string | null>(null);
+  const [all, setAll] = useState(false);
+  const opened = useRef<HTMLLIElement>(null);
+  // Opened at the foot of the sheet, it would stand out of sight.
+  useEffect(() => { if (openKey !== null) opened.current?.previousElementSibling?.scrollIntoView({ block: "start" }); }, [openKey]);
+  return (
+    <ListGroup label="Projects">
+      {groups.map((g) => {
+        const { home } = g, isOpen = openKey === home.key, toSort = home.key === S.TO_SORT.key, count = S.comesIn(g, reports);
+        const shown = all ? g.notes : g.notes.slice(0, FIRST_NOTES);
+        return [
+          <ListRow key={home.key} title={home.name.trim() === "" ? "A new project" : home.name} line={S.groupLine(g, S.joins(sorting, home), reports.get(home.key) ?? [])}
+            onClick={() => { setOpenKey(isOpen ? null : home.key); setAll(false); }}
+            trailing={(
+              <>
+                <span className="font-mono tabular text-md text-text">{count.toLocaleString("en-GB")}<span className="sr-only">{`${count === 1 ? " note" : " notes"}, ${isOpen ? "open" : "closed"}`}</span></span>
+                {isOpen ? <ChevronDown aria-hidden className="size-4 text-text-tertiary" strokeWidth={1.75} /> : <ChevronRight aria-hidden className="size-4 text-text-tertiary" strokeWidth={1.75} />}
+              </>
+            )} />,
+          isOpen && (
+            <li ref={opened} key={`${home.key}-open`} className="list-row flex flex-col gap-4 bg-surface-selected p-4">
+              {home.id === null && !toSort && (
+                <>
+                  <Field label="Name of the project" value={home.name} disabled={disabled} autoComplete="off" onChange={(event) => onSorting(S.change(sorting, home.key, { name: event.target.value }))} />
+                  <Segmented label="Part of your life" value={home.life} options={LIFE} onChange={(life) => onSorting(S.change(sorting, home.key, { life }))} />
+                </>
+              )}
+              <ProjectSelect label={S.SORT_MOVE_ALL} value={home.key} sorting={sorting} disabled={disabled}
+                onChange={(to) => { onSorting(S.move(sorting, { from: home.key }, to)); setOpenKey(null); }} />
+              <ul className="flex flex-col gap-4">
+                {shown.map(({ at, note }) => (
+                  <li key={at} className="flex flex-col gap-2 border-t border-border pt-4">
+                    <span className="line-clamp-4 break-words text-md text-text">{note.text}</span>
+                    <ProjectSelect hidden label={S.SORT_MOVE_ONE} value={home.key} sorting={sorting} disabled={disabled} onChange={(to) => onSorting(S.move(sorting, { at }, to))} />
+                  </li>
+                ))}
+              </ul>
+              {shown.length < g.notes.length && <div className="flex justify-end"><Button look="quiet" onClick={() => setAll(true)}>{`Show all ${g.notes.length.toLocaleString("en-GB")} notes`}</Button></div>}
+            </li>
+          ),
+        ];
+      })}
+    </ListGroup>
+  );
+}

@@ -47,6 +47,8 @@ const ROUTES: { method: string; path: string; body?: unknown }[] = [
   { method: "POST", path: "/api/sample" },
   { method: "POST", path: "/api/sample/take-out" },
   { method: "POST", path: "/api/bring-in/check", body: { files: [{ name: "a.md", text: "- not read" }] } },
+  { method: "POST", path: "/api/bring-in/look", body: { files: [{ name: "a.md", text: "- not read" }] } },
+  { method: "POST", path: "/api/bring-in/place", body: { ai: "local", projects: [], notes: [{ text: "not read", heading: null, file: "a" }] } },
   { method: "POST", path: "/api/bring-in", body: { files: [{ name: "a.md", text: "- not saved" }], projectName: "A", life: "work", confidential: false } },
   { method: "GET", path: "/api/chat" },
   { method: "GET", path: "/api/chat/suggestions" },

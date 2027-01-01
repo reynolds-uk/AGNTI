@@ -74,7 +74,14 @@ The suggestions fit the computer's memory. You can leave while something is fetc
 
 Other model servers that offer the same kind of address work too. Their models are listed there, and are fetched with the server's own program.
 
-A small model answers simple questions about your notes. It is weaker than the companies' models.
+**What it is good for.** A small model is weaker than the companies' models, but it is free, and it can be given anything that isn't confidential. AGNTI uses it for this:
+
+- It [sorts the notes you bring in](bring-in.md#agnti-sorts-them) into your projects.
+- It writes where each project stands, when the AI that answers Chat may not read your notes.
+- It finds what was decided in [a recording](recordings.md), for the same reason.
+- It answers in Chat when your other AIs are at their limit, if you [let another one take over](proof.md#use).
+- It answers Chat all the time, if you choose it. It does well with simple questions about your notes.
+- With Goose, a larger one [builds software](#goose-for-building-with-a-model-of-your-own).
 
 ## Goose, for building with a model of your own
 

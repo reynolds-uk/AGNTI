@@ -2,13 +2,15 @@
 // be tested on their own. The words of a file stay in memory; nothing here writes to the browser's storage.
 import { BRING_IN_LIMITS, fileLabel, isNotesFile } from "../../../packages/shared/src/bring-in.ts";
 import type { BringInFile, BringInWhy } from "../../../packages/shared/src/bring-in.ts";
+import { ABOUT_ME, ASKED_FOR, headingIn, nameAndLife, nameLevel, sameName } from "../../../packages/shared/src/bring-in-sort.ts";
+import type { SortLife } from "../../../packages/shared/src/bring-in-sort.ts";
 import type { NotesFile, Project } from "./api.ts";
 import { countWords } from "./count-words.ts";
 import { dayMonth } from "./dates.ts";
 
 export { BRING_IN_TITLE } from "./start-words.ts";
 export const BRING_IN_LINE =
-  "Choose text or Markdown files. Each paragraph, bullet point and table row becomes a note that names its file and heading.";
+  "Choose text or Markdown files. AGNTI reads them, and sorts what is in them into your projects.";
 export const BRING_IN_NEXT_LINE = "You will see what comes in before anything is kept.";
 export const BRING_IN_DROP_LINE = "You can also drop files here.";
 export const BRING_IN_CHOOSE_LABEL = "Choose files";
@@ -123,13 +125,13 @@ export function withReports(chosen: Chosen, checked: readonly BringInFile[]): Ch
 export const notesIn = (reports: readonly BringInFile[]) => reports.reduce((sum, file) => sum + file.notes, 0);
 
 /** "23 notes from 3 files", counting only the files that give any. */
-export function summaryWords(reports: readonly BringInFile[], into: "files" | "projects" | "answer" = "files"): string {
+export function summaryWords(reports: readonly BringInFile[], into: "files" | "answer" = "files"): string {
   const notes = notesIn(reports);
   if (notes === 0) {
     return reports.some((file) => file.why === "same" || file.already > 0) ? BRING_IN_NOTHING_NEW_TITLE : BRING_IN_NOTHING_TITLE;
   }
   const files = reports.filter((file) => file.notes > 0).length;
-  return into === "answer" ? `${howMany(notes, "note", "notes")} in the answer` : into === "projects" ? `${howMany(notes, "note", "notes")} for ${howMany(files, "project", "projects")}` : `${howMany(notes, "note", "notes")} from ${howMany(files, "file", "files")}`;
+  return into === "answer" ? `${howMany(notes, "note", "notes")} in the answer` : `${howMany(notes, "note", "notes")} from ${howMany(files, "file", "files")}`;
 }
 
 const WHOLE: Record<BringInWhy, string> = {
@@ -237,8 +239,8 @@ export function projectNamed(projects: readonly Project[], name: string): Projec
   return projects.find((project) => project.name === wanted) ?? null;
 }
 
-/** The same for a name that another AI wrote, which may have other capitals. */
-export const projectCalled = (projects: readonly Project[], name: string): Project | null => projects.find((p) => p.name.toLowerCase() === name.toLowerCase()) ?? null;
+/** The same for a name that another AI wrote, which may have other capitals, or the end of a web address. */
+export const projectCalled = (projects: readonly Project[], name: string): Project | null => projects.find((p) => p.name === name) ?? projects.find((p) => sameName(p.name, name)) ?? null;
 
 /** Where the sheet starts: the project it was opened from, one with the suggested name, the one that has these files already, or a new one. */
 export function firstPlace(from: number | null, name: string, projects: readonly Project[], seen: number | null = null): Place {
@@ -262,7 +264,7 @@ export function lifeLine(life: Project["life"]): string {
 
 export const OTHER_AI_TAB = "Another AI";
 export const FILES_TAB = "Files";
-export const OTHER_AI_LINE = "The AI you use now remembers what you told it. Ask it for that, paste the answer here, and any AI can go on from it.";
+export const OTHER_AI_LINE = "The AI you use now remembers what you told it. Give it this question. If it makes a file, choose that under Files. If it writes an answer, paste it here.";
 export const OTHER_AI_COPY = "Copy the question";
 export const OTHER_AI_COPIED = "Copied. Paste it into the other AI.";
 export const OTHER_AI_COPY_FAILED = "It could not be copied. Select the question and copy it yourself.";
@@ -273,11 +275,20 @@ export const OTHER_AI_CHECK = "Each one says that it came from another AI. An AI
 export const OTHER_AI_AGAIN = "Paste another answer";
 const NO_NAME = "What another AI knows";
 
-/** What the owner gives to the other AI. About one project when the sheet was opened from it, and about everything when not. */
+/**
+ * What the owner gives to the other AI. About one project when the sheet was opened from it, and about everything when not. The
+ * shape it asks for is the one that the guide sets out for anybody who wants to write such a file (docs/guide/bring-in.md).
+ */
 export function questionFor(project: string | null): string {
-  const about = project === null ? "my work" : `my project "${project}"`;
+  const about = project === null ? "me and my work" : `my project "${project}"`;
   const parts = project === null
-    ? "Write one part for each project, venture or client. Start each part with its name as a heading, like this:\n\n# Name of the project\n\nIn each part use these headings, and leave out any that would be empty:"
+    ? `Write one part for each project, venture, client or other thing I look after. Start each part with its name as a heading, and say after the name whether it is work or personal. Then write a last part about me: how I work, what I like, and who matters to me. Like this:
+
+# Name of the project (work)
+# Name of another one (personal)
+# ${ABOUT_ME} (personal)
+
+Under each name use these headings, and leave out any that would be empty:`
     : "Use these headings, and leave out any that would be empty:";
   return `Write down what you know about ${about}, so that I can keep it in my own notes. Look in your memory and in our past chats. Use only what I told you or what we decided together. Do not guess, and leave out what you are not sure of.
 
@@ -289,7 +300,7 @@ ${parts}
 ## To do and promised (with the day it is due)
 ## Facts (people, amounts, names)
 
-Put one thing on each line as a bullet point, in a full sentence that makes sense on its own, as if I had written it ("I", not "you"). Write dates in full. Leave out passwords, keys and account numbers. Put everything in one Markdown code block, so that I can copy it.`;
+Put one thing on each line as a bullet point, in a full sentence that makes sense on its own and names what it is about, as if I had written it ("I", not "you"). Say each thing once, and where something changed, give only how it is now. Write dates in full, with the year. Leave out passwords, keys and account numbers. If you can make a file, make it a Markdown file called my-notes.md. If you can't, put everything in one Markdown code block, so that I can copy it.`;
 }
 
 /** A heading or a point of a list. */
@@ -329,24 +340,7 @@ function oneBlock(text: string): string {
   return between ? text : out.reverse().join("\n");
 }
 
-/** The headings that were asked for inside each project. */
-const ASKED_FOR = /^(?:what it is for|where it stands|decisions?|to do|promised|facts?)\b/i;
-const headingIn = (line: string): { level: number; words: string } | null => {
-  const m = /^(#{1,6})\s+(\S.*)$/.exec(line.slice(0, 1_000).trimEnd());
-  let end = m?.[2]!.length ?? 0;
-  while (end > 0 && m![2]![end - 1] === "#") end--;
-  const words = m?.[2]!.slice(0, end).replace(/[*_`]/g, "").replace(/^\d{1,3}[.)]\s+/, "").replace(/^(?:project|venture|client)\s*:\s*/i, "").trim() ?? "";
-  return m && words !== "" ? { level: m[1]!.length, words } : null;
-};
-
-/** How deep the names of the projects stand: just above the headings that were asked for, wherever the AI put those. */
-function nameLevel(lines: readonly string[]): number {
-  const all = lines.flatMap((l) => headingIn(l) ?? []);
-  const asked = all.reduce((least, h) => (ASKED_FOR.test(h.words) ? Math.min(least, h.level) : least), Infinity);
-  return asked === Infinity ? 1 : all.reduce((most, h) => (h.level < asked ? Math.max(most, h.level) : most), 1);
-}
-
-export interface Part { title: string; text: string }
+export interface Part { title: string; text: string; /** Which part of life it is, when its heading says so. */ life?: SortLife }
 
 /** The answer cut into projects at the headings that name them. One part, with no name, when it has fewer than two. */
 export function partsOf(answer: string): Part[] {
@@ -358,16 +352,16 @@ export function partsOf(answer: string): Part[] {
     const heading = headingIn(line);
     // A heading over all the projects, such as "What I know", names none of them.
     if (heading !== null && heading.level < level) continue;
-    const title = heading?.level === level && !ASKED_FOR.test(heading.words) ? heading.words : null;
+    const { name: title, life } = heading?.level === level && !ASKED_FOR.test(heading.words) ? nameAndLife(heading.words) : { name: null, life: null };
     if (title) {
       const same = parts.find((p) => p.title.toLowerCase() === title.toLowerCase());
       // The one being written to stands last.
-      if (same) { parts.splice(parts.indexOf(same), 1); parts.push(same); } else parts.push({ title: Array.from(title).slice(0, NAME_CHARACTERS).join(""), text: "" });
+      if (same) { parts.splice(parts.indexOf(same), 1); parts.push(same); } else parts.push({ title, text: "", ...(life === null ? {} : { life }) });
     } else if (parts.length === 0) before += `${line}\n`;
     else parts.at(-1)!.text += `${line}\n`;
   }
   const full = parts.map((p) => ({ ...p, text: p.text.trim() })).filter((p) => p.text !== "");
-  if (full.length < 2) return [{ title: full[0]?.title ?? "", text: [before.trim(), full[0]?.text ?? ""].filter((t) => t !== "").join("\n\n") }].filter((p) => p.text !== "");
+  if (full.length < 2) return [{ ...full[0], title: full[0]?.title ?? "", text: [before.trim(), full[0]?.text ?? ""].filter((t) => t !== "").join("\n\n") }].filter((p) => p.text !== "");
   return before.trim() === "" ? full : [{ ...full[0]!, text: `${before.trim()}\n\n${full[0]!.text}` }, ...full.slice(1)];
 }
 
@@ -379,4 +373,5 @@ export function asFiles(parts: readonly Part[]): PickedFile[] {
   });
 }
 
-export const severalLine = (n: number): string => `It wrote about ${n} projects. Each becomes a project here, and one you already have is added to.`;
+/** Part of life for a part that does not say: what is about the owner is their own. */
+export const lifeOf = (title: string): SortLife => (sameName(title, ABOUT_ME) ? "personal" : "work");

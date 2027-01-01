@@ -21,7 +21,7 @@ export const BRING_IN_NOT_SAVED = "The notes could not be saved, so nothing was 
 type Row = Record<string, unknown>;
 type Reply = { status: number; body: object };
 
-class Refused extends Error {
+export class Refused extends Error {
   readonly status: number;
   constructor(status: number, message: string) {
     super(message);
@@ -42,7 +42,9 @@ const isObject = (value: unknown): value is Record<string, unknown> =>
 
 const count = (n: number) => n.toLocaleString("en-GB");
 
-function sentFiles(value: unknown): { name: string; text: string }[] {
+/** `lines` are those of the notes that are meant, when a file's notes go to several projects. Without them, all of them are. */
+export interface SentFile { name: string; text: string; lines?: ReadonlySet<number> }
+export function sentFiles(value: unknown): SentFile[] {
   if (!Array.isArray(value) || value.length === 0) throw new Refused(400, "Choose at least one file.");
   if (value.length > BRING_IN_LIMITS.files) {
     throw new Refused(413, `Up to ${count(BRING_IN_LIMITS.files)} files come in at a time. Choose fewer and bring in the rest afterwards.`);
@@ -50,19 +52,23 @@ function sentFiles(value: unknown): { name: string; text: string }[] {
   let bytes = 0;
   return value.map((file) => {
     if (!isObject(file) || typeof file.name !== "string" || typeof file.text !== "string"
-      || Object.keys(file).length !== 2) {
+      || Object.keys(file).length !== (file.lines === undefined ? 2 : 3)) {
       throw new Refused(400, "Each file needs its name and its words, and nothing else.");
+    }
+    const { lines } = file;
+    if (lines !== undefined && (!Array.isArray(lines) || lines.length > BRING_IN_LIMITS.notes || !lines.every((n) => Number.isSafeInteger(n) && n > 0))) {
+      throw new Refused(400, "The lines of a file must be numbers.");
     }
     bytes += Buffer.byteLength(file.text);
     if (bytes > BRING_IN_LIMITS.bytes) throw new Refused(413, BRING_IN_TOO_LARGE);
-    return { name: file.name, text: file.text };
+    return { name: file.name, text: file.text, ...(lines === undefined ? {} : { lines: new Set(lines as number[]) }) };
   });
 }
 
-const sha = (text: string) => createHash("sha256").update(text).digest("hex");
+export const sha = (text: string) => createHash("sha256").update(text).digest("hex");
 
 /** What the record has from a file: the words in the project the notes go to, and those in the other projects. */
-interface Known { here: Set<string>; others: Map<number, Set<string>> }
+export interface Known { here: Set<string>; others: Map<number, Set<string>> }
 
 /**
  * The notes the record already has from files of this name or with exactly these words, taken-back ones
@@ -70,7 +76,7 @@ interface Known { here: Set<string>; others: Map<number, Set<string>> }
  * Two projects can hold the same words, so only what went to this one counts as there already. A note that was
  * moved to another project afterwards still belongs to the file, and the file to the project that has most of it.
  */
-function wordsFrom(db: DatabaseSync, label: string, hash: string, projectId: number | null): Known {
+export function wordsFrom(db: DatabaseSync, label: string, hash: string, projectId: number | null): Known {
   const known: Known = { here: new Set(), others: new Map() };
   const rows = db.prepare(
     // A task that was ticked and is open again is new: what took its place says otherwise. One that the owner corrected or moved here is known.
@@ -125,7 +131,7 @@ function taskBefore(tasks: Map<string, number[]>, label: string, text: string): 
 }
 
 /** Whether a line is there already. A task brought in by an earlier version was kept without the word that says whether it is done. */
-const has = (known: Set<string> | undefined, words: string): boolean => known !== undefined
+export const has = (known: Set<string> | undefined, words: string): boolean => known !== undefined
   && (known.has(words) || known.has(words.replace(TASK, "")) || (!words.startsWith("Done: ") && known.has(promised(words))));
 
 /** An open task whose day has gone by. It comes in as a note, unless the owner asks for it on Today. */
@@ -182,7 +188,7 @@ function readFiles(db: DatabaseSync, value: unknown, now: Date, projectId: numbe
   // What this request brings in already, under each file name and under each file's own words.
   const brought = new Map<string, string[]>();
   let total = 0;
-  return sentFiles(value).map(({ name, text: raw }) => {
+  return sentFiles(value).map(({ name, text: raw, lines }) => {
     const label = fileLabel(name);
     const text = withoutNull(raw);
     const report: BringInFile = { name: label, notes: 0, leftOut: 0, tooLong: 0, already: 0, why: null };
@@ -198,12 +204,13 @@ function readFiles(db: DatabaseSync, value: unknown, now: Date, projectId: numbe
     let also = 0;
     for (const key of keys) for (const words of brought.get(key) ?? []) before.add(words);
     const note = scanNote(text, "note", { paragraphs: true });
-    report.leftOut = note.leftOut;
+    // What is left out is said once, by whoever sorted the file.
+    report.leftOut = lines === undefined ? note.leftOut : 0;
     const notes: ReadFile["notes"] = [];
     const all = new Set(note.items.map((item) => promised(item.text.trim())));
     for (const item of note.items) {
       const words = item.text.trim();
-      if (words === "") continue;
+      if (words === "" || lines?.has(item.line) === false) continue;
       if (words.length > BRING_IN_LIMITS.noteCharacters) report.tooLong++;
       else if (has(before, words)) report.already++;
       else {

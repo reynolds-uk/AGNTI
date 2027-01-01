@@ -50,7 +50,17 @@ const saved = (notes: number, projectName: string): Reply =>
 
 const SURFACE = "Bring in notes";
 
-export const states: GalleryState[] = [
+/** What the server says of notes that are to be sorted, and who could do it. */
+const looked = (notes: object[], sorters: object[] = []): Reply => ({ status: 200, body: { notes, leftOut: [], sorters } });
+const LOCAL = { id: "local", name: "Local AI", outside: false }, COMPANY = { id: "tool:one", name: "Another AI", outside: true };
+const line = (text: string, n: number, more: object = {}) => ({ file: 0, line: n, text, heading: null, at: null, like: null, ...more });
+const MIXED = [
+  line("The Allotment shed needs a new roof before the winter", 1), line("Order onion sets for the Allotment", 2),
+  line("The Spring programme goes to the printer on the 12th of February", 3, { like: { projectId: 3, text: "The programme goes to the printer on the 12th of February" } }),
+  line("The Spring programme has nine talks in it", 4), line("Call Martin back", 5), line("Ask whether the hall is free in May", 6),
+];
+
+const plain: GalleryState[] = [
   {
     surface: SURFACE,
     state: "Nothing chosen",
@@ -199,4 +209,28 @@ export const states: GalleryState[] = [
     note: "Nothing can be brought in without the server, and the button says so.",
     replies: { "GET /api/projects": { fail: true } },
   },
+  {
+    surface: SURFACE,
+    state: "Being sorted",
+    note: "The AI on this computer says which project each note is about. It can be stopped, and what it did stays.",
+    files: named("Everything.md"),
+    replies: { "GET /api/projects": PROJECTS, "POST /api/bring-in/look": looked(Array.from({ length: 64 }, (_, i) => line(`Thing ${i}`, i + 1)), [LOCAL]), "POST /api/bring-in/place": { wait: true } },
+  },
+  {
+    surface: SURFACE,
+    state: "Sorted",
+    note: "Which project each note goes to, with what nobody could place first. A project opens to show its notes and to move them.",
+    files: named("Everything.md"),
+    replies: { "GET /api/projects": PROJECTS, "POST /api/bring-in/look": looked(MIXED, [COMPANY]), "POST /api/bring-in/check": checked([file("Everything.md", 2)]) },
+  },
+  {
+    surface: SURFACE,
+    state: "Could be sorted",
+    note: "With no AI on this computer, a company's AI that may read notes sorts them when it is asked to.",
+    files: named("Everything.md"),
+    replies: { "GET /api/projects": PROJECTS, "POST /api/bring-in/look": looked(Array.from({ length: 9 }, (_, i) => line(`Thing ${i}`, i + 1)), [COMPANY]), "POST /api/bring-in/check": checked([file("Everything.md", 9)]) },
+  },
 ];
+
+/** Notes with nothing to sort, for the states that are about something else. */
+export const states: GalleryState[] = plain.map((state) => ({ ...state, replies: { "POST /api/bring-in/look": looked([]), ...state.replies } }));

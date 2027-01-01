@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { asFiles, bareAnswer, partsOf, questionFor, readChosen, suggestedName, summaryWords } from "../src/bring-in-model.ts";
+import { asFiles, bareAnswer, lifeOf, partsOf, questionFor, readChosen, suggestedName } from "../src/bring-in-model.ts";
 import { scanNote } from "../../server/src/packs/from-folder.ts";
 
 const TWO = "# Harbour Cafe\n\n## Decisions\n- No delivery before April.\n\n# Field guide\n## Where it stands\n- It has 96 pages.\n";
@@ -9,6 +9,7 @@ test("the question asks about one project or about all of them, and never for se
   assert.match(questionFor(null), /one part for each project/);
   assert.match(questionFor("Harbour Cafe"), /my project "Harbour Cafe"/);
   assert.doesNotMatch(questionFor("Harbour Cafe"), /one part for each/);
+  assert.match(questionFor(null), /# Name of the project \(work\)\n# Name of another one \(personal\)\n# About me \(personal\)/);
   for (const q of [questionFor(null), questionFor("x")]) assert.match(q, /Leave out passwords, keys and account numbers/);
 });
 
@@ -36,7 +37,13 @@ test("the parts go the way of files, and their lines become notes with their hea
   const only = { notes: 1, leftOut: 0, tooLong: 0, already: 0, why: null };
   assert.equal(suggestedName([{ ...only, name: "Cafe, from another AI.md" }]), "Cafe", "the project is called what it is called");
   assert.equal(suggestedName([{ ...only, name: asFiles([{ title: "", text: "- a" }])[0]!.name }]), "My notes");
-  assert.equal(summaryWords([{ name: "a", notes: 2, leftOut: 0, tooLong: 0, already: 0, why: null }, { name: "b", notes: 1, leftOut: 0, tooLong: 0, already: 0, why: null }], "projects"), "3 notes for 2 projects");
+});
+
+test("the part of life after a name is read and is no part of the name", () => {
+  const two = partsOf("# Harbour Cafe (work)\n## Facts\n- a\n# Allotment (Personal)\n## Facts\n- b");
+  assert.deepEqual(two.map((p) => [p.title, p.life]), [["Harbour Cafe", "work"], ["Allotment", "personal"]]);
+  assert.deepEqual(partsOf("# Allotment (personal)\n- b"), [{ title: "Allotment", text: "- b", life: "personal" }]);
+  assert.deepEqual([lifeOf("About me"), lifeOf("Cafe")], ["personal", "work"]);
 });
 
 test("a short block that holds the answer is taken out of longer talk, and a small one in an answer is left where it is", () => {

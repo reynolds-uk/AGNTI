@@ -5,7 +5,10 @@
 // Design: the files' words live in this component alone and go when it closes; the browser's storage never has them.
 import { useEffect, useId, useRef, useState } from "react";
 import { api } from "./api.ts";
-import type { BringInReply, Project } from "./api.ts";
+import type { BringInReply, NotesFile, Project, Sorter } from "./api.ts";
+import { sortByRules } from "../../../packages/shared/src/bring-in-sort.ts";
+import type { Place as Told, Sorting } from "../../../packages/shared/src/bring-in-sort.ts";
+import type { BringInFile } from "../../../packages/shared/src/bring-in.ts";
 import { openAddress } from "./address.ts";
 import { projectPageAddress } from "./project-page-model.ts";
 import { ConfidentialSwitch } from "./capture.tsx";
@@ -18,11 +21,16 @@ import {
 } from "./ui.tsx";
 import * as M from "./bring-in-model.ts";
 import type { Chosen, PickedFile, Place } from "./bring-in-model.ts";
+import * as S from "./bring-in-sort-model.ts";
+import { SortedNotes } from "./bring-in-sorted.tsx";
 
 const LIFE = [
   { value: "work" as const, label: "Work" },
   { value: "personal" as const, label: "Personal" },
 ];
+
+/** Notes that go to several projects: what was sorted, by whom, and what the record says of each project's part. */
+interface SortedState { files: NotesFile[]; sorting: Sorting; by: Sorter | null; stopped: string | null; sorters: Sorter[]; leftOut: number; reports: ReadonlyMap<string, readonly BringInFile[]> }
 
 type Problem = { kind: "too-much" | "read" | "check" | "save"; reason: string };
 
@@ -38,7 +46,7 @@ export function BringInSheet({ open, onClose, projectId = null, onSaved, files }
   const online = useOnline();
   const desk = useDesk();
   const [chosen, setChosen] = useState<Chosen | null>(null);
-  const [busy, setBusy] = useState<"reading" | "checking" | "saving" | null>(null);
+  const [busy, setBusy] = useState<"reading" | "sorting" | "checking" | "saving" | null>(null);
   const [problem, setProblem] = useState<Problem | null>(null);
   const [saved, setSaved] = useState<(BringInReply & { confidential: boolean }) | null>(null);
   const [projects, setProjects] = useState<Project[]>([]);
@@ -53,8 +61,12 @@ export function BringInSheet({ open, onClose, projectId = null, onSaved, files }
   const [from, setFrom] = useState<"files" | "ai">("ai");
   const [answer, setAnswer] = useState("");
   const [copied, setCopied] = useState<string | null>(null);
-  /** The projects another AI wrote about, in the order of the files made from them, when there are several. */
-  const [parts, setParts] = useState<string[] | null>(null);
+  const [sorted, setSorted] = useState<SortedState | null>(null);
+  const [keepLike, setKeepLike] = useState(false);
+  const [progress, setProgress] = useState<{ done: number; all: number; by: Sorter } | null>(null);
+  /** An AI that could sort what stands in the plain list, when it is not done by itself. */
+  const [canSort, setCanSort] = useState<Sorter | null>(null);
+  const stop = useRef<AbortController | null>(null);
   const [mineName, setMineName] = useState<string | null>(null);
   const input = useRef<HTMLInputElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
@@ -65,6 +77,9 @@ export function BringInSheet({ open, onClose, projectId = null, onSaved, files }
   const ticket = useRef(0);
   /** What is in the record already of an answer about several projects, when a press got only part of the way. */
   const inNow = useRef({ notes: 0, projects: 0 });
+  /** The projects that the files were written about, when another AI said so. */
+  const names = useRef<readonly (Told | null)[]>([]);
+  const looked = useRef<Omit<SortedState, "by" | "stopped" | "reports"> | null>(null);
   const selectId = useId();
   const answerId = useId();
   const questionId = useId();
@@ -72,8 +87,14 @@ export function BringInSheet({ open, onClose, projectId = null, onSaved, files }
 
   const reset = () => {
     ticket.current += 1;
+    stop.current?.abort();
     inNow.current = { notes: 0, projects: 0 };
     picked.current = [];
+    looked.current = null;
+    setSorted(null);
+    setKeepLike(false);
+    setProgress(null);
+    setCanSort(null);
     setChosen(null);
     setBusy(null);
     setProblem(null);
@@ -83,14 +104,51 @@ export function BringInSheet({ open, onClose, projectId = null, onSaved, files }
     setOverdue(false);
     setAll(false);
     setOver(false);
-    setParts(null);
     setCopied(null);
   };
 
-  const read = async (list: readonly PickedFile[], several: string[] | null = null) => {
-    if (list.length === 0 || busy === "saving") return;
-    setParts(several);
+  /** What the record has of each project's part already. */
+  const countEach = async (sorting: Sorting, files: NotesFile[], keep: boolean): Promise<ReadonlyMap<string, readonly BringInFile[]>> => {
+    const reports = new Map<string, readonly BringInFile[]>();
+    for (const g of S.groupsOf(sorting, keep)) reports.set(g.home.key, (await api.checkNotes(S.filesOf(g, files), g.home.id ?? S.joins(sorting, g.home)?.id ?? null)).files);
+    return reports;
+  };
+  const show = async (to: Omit<SortedState, "reports">, keep = keepLike) => {
     const mine = ++ticket.current;
+    setBusy("checking");
+    setProblem(null);
+    setSorted((before) => ({ ...to, reports: before?.reports ?? new Map() }));
+    try {
+      const reports = await countEach(to.sorting, to.files, keep);
+      if (mine === ticket.current) setSorted({ ...to, reports });
+    } catch (error) {
+      if (mine === ticket.current) setProblem({ kind: "check", reason: error instanceof Error && error.message !== "" ? error.message : M.BRING_IN_FAILED_REASON });
+    } finally {
+      if (mine === ticket.current) setBusy(null);
+    }
+  };
+  /** Has an AI place what stands open. The owner can stop it, and what it did stays. */
+  const askAi = async (by: Sorter, from: Omit<SortedState, "by" | "stopped" | "reports">) => {
+    const mine = ++ticket.current, control = new AbortController();
+    stop.current = control;
+    setBusy("sorting");
+    setProblem(null);
+    setProgress({ done: 0, all: S.openNotes(from.sorting), by });
+    const done = await S.askThem(from.sorting, from.files, (projects, notes) => api.placeNotes(by.id, projects, notes, control.signal),
+      (n, all) => { if (mine === ticket.current) setProgress({ done: n, all, by }); }, () => control.signal.aborted);
+    if (mine !== ticket.current) return null;
+    setProgress(null);
+    return { ...from, sorting: done.sorting, by: done.placed > 0 || done.problem !== null ? by : null, stopped: done.problem };
+  };
+
+  const read = async (list: readonly PickedFile[], named: readonly (Told | null)[] = []) => {
+    if (list.length === 0 || busy === "saving") return;
+    names.current = named;
+    stop.current?.abort();
+    setSorted(null);
+    setCanSort(null);
+    looked.current = null;
+    let mine = ++ticket.current;
     inNow.current = { notes: 0, projects: 0 };
     picked.current = list;
     setSaved(null);
@@ -106,21 +164,41 @@ export function BringInSheet({ open, onClose, projectId = null, onSaved, files }
       const known = await api.projects().then((reply) => reply.projects).catch(() => projects);
       let first: Place = M.firstPlace(projectId, "", known);
       let checked = here;
-      if (several !== null) {
-        // Each goes to its own project, so each is looked at there.
-        const files: typeof here.reports = [];
-        for (const [i, file] of here.files.entries()) files.push(...(await api.checkNotes([file], M.projectCalled(known, several[i] ?? "")?.id ?? null)).files);
-        checked = M.withReports(here, files);
-      } else if (here.files.length > 0) {
-        const reply = await api.checkNotes(here.files, projectId ?? undefined);
+      // Opened from a project, all of it goes there.
+      let only: Place | null = null;
+      if (projectId === null && here.files.length > 0) {
+        const { notes, leftOut, sorters } = await api.lookAtNotes(here.files);
+        if (mine !== ticket.current) return;
+        setProjects(known);
+        const sorting = sortByRules(here.files, notes, known, named), from = { files: here.files, sorting, sorters, leftOut: leftOut.reduce((a, b) => a + b, 0) };
+        looked.current = from;
+        // The one on this computer costs nothing and sends nothing away, so it is not asked for. A company's is.
+        const mineOwn = sorters.find((s) => !s.outside) ?? null;
+        let result: Omit<SortedState, "reports"> | null = null;
+        if (S.worthSorting(sorting, mineOwn !== null)) {
+          result = mineOwn !== null && S.openNotes(sorting) > 0 ? await askAi(mineOwn, from) : { ...from, by: null, stopped: null };
+          if (result === null) return;
+          mine = ticket.current;
+          setBusy("reading");
+          const one = S.onlyHome(result.sorting);
+          if (one === null && result.sorting.notes.some((n) => n.home !== null)) { setChosen(null); setArrived((n) => n + 1); await show(result, false); return; }
+          only = one === null ? null : { projectId: one.id, name: one.name, life: one.life };
+        } else {
+          const one = S.onlyHome(sorting);
+          only = one === null ? null : { projectId: one.id, name: one.name, life: one.life };
+        }
+        if (only === null && S.openNotes(sorting) > 3) setCanSort(sorters.find((s) => s.outside) ?? null);
+      }
+      if (here.files.length > 0) {
+        const reply = await api.checkNotes(here.files, only !== null ? only.projectId : projectId ?? undefined);
         checked = M.withReports(here, reply.files);
         const seen = reply.projectId ?? null;
-        first = M.firstPlace(projectId, M.suggestedName(checked.reports, checked.files), known, seen);
+        first = only ?? M.firstPlace(projectId, M.suggestedName(checked.reports, checked.files), known, seen);
         if (first.projectId !== seen) checked = M.withReports(here, (await api.checkNotes(here.files, first.projectId)).files);
       }
       if (mine !== ticket.current) return;
       setProjects(known);
-      setPlace((before) => ({ ...first, life: before.life }));
+      setPlace((before) => ({ ...first, life: only?.life ?? before.life }));
       setChosen(checked);
       setArrived((n) => n + 1);
     } catch (error) {
@@ -197,27 +275,27 @@ export function BringInSheet({ open, onClose, projectId = null, onSaved, files }
 
   useEffect(() => { if (problem?.kind === "save" || problem?.kind === "check") refusal.current?.scrollIntoView({ block: "nearest" }); }, [problem]);
 
-  const notes = chosen === null ? 0 : M.notesIn(chosen.reports);
-  const moved = M.movedIn(chosen?.reports ?? []), late = M.overdueWords(chosen?.reports ?? []);
+  const groups = sorted === null ? [] : S.groupsOf(sorted.sorting, keepLike);
+  const reports = sorted !== null ? groups.flatMap((g) => sorted.reports.get(g.home.key) ?? []) : chosen?.reports ?? [];
+  const notes = M.notesIn(reports);
+  const moved = M.movedIn(reports), late = M.overdueWords(reports);
   const taken = place.projectId === null ? M.projectNamed(projects, place.name) : null;
-  const why = !online ? M.BRING_IN_OFFLINE_WHY : busy === "saving" ? M.BRING_IN_SAVING_WHY : busy === "checking" ? M.BRING_IN_CHECKING_WHY : problem?.kind === "check" ? problem.reason : parts !== null ? undefined : M.placeWhy(place) ?? undefined;
+  const why = !online ? M.BRING_IN_OFFLINE_WHY : busy === "saving" ? M.BRING_IN_SAVING_WHY : busy === "checking" ? M.BRING_IN_CHECKING_WHY : problem?.kind === "check" ? problem.reason : sorted !== null ? (S.nameless(groups) ? S.SORT_NAMELESS_WHY : undefined) : M.placeWhy(place) ?? undefined;
 
   const bringIn = async () => {
-    if (chosen === null || notes === 0 || why !== undefined) return;
+    if ((chosen === null && sorted === null) || notes === 0 || why !== undefined) return;
     setBusy("saving");
     setProblem(null);
-    const asked = { ...(M.movedCount(chosen.reports) > 0 ? { keepBoth } : {}), ...(late !== null ? { overdue } : {}) };
+    const asked = { ...(M.movedCount(reports) > 0 ? { keepBoth } : {}), ...(late !== null ? { overdue } : {}) };
     try {
-      if (parts !== null) {
+      if (sorted !== null) {
         // One after another. When one is refused, those before it are in, and trying again leaves them as they are.
-        for (const [i, title] of parts.entries()) {
-          const file = chosen.files[i];
-          if (file === undefined) continue;
-          // Another AI may write a name with other capitals.
-          const there = M.projectCalled(projects, title);
-          const reply = await api.bringIn({ files: [file], confidential, ...asked, ...(there === null ? { projectName: title, life: "work" as const } : { projectId: there.id }) });
+        for (const g of groups) {
+          const into = g.home.id ?? S.joins(sorted.sorting, g.home)?.id ?? null;
+          const reply = await api.bringIn({ files: S.filesOf(g, sorted.files), confidential, ...asked, ...(into === null ? { projectName: g.home.name.trim(), life: g.home.life } : { projectId: into }) });
           if (reply.notes > 0) { inNow.current.notes += reply.notes; inNow.current.projects += 1; }
         }
+        setSorted(null);
         picked.current = [];
         setChosen(null);
         setAnswer("");
@@ -226,6 +304,7 @@ export function BringInSheet({ open, onClose, projectId = null, onSaved, files }
         onSaved?.();
         return;
       }
+      if (chosen === null) return;
       const into = goesTo(place);
       const reply = await api.bringIn({
         files: chosen.files,
@@ -256,8 +335,8 @@ export function BringInSheet({ open, onClose, projectId = null, onSaved, files }
   const seeAnswer = () => {
     const found = M.partsOf(answer);
     // Opened from a project, all of it goes there.
-    if (projectId !== null || found.length < 2) void read(M.asFiles(found.length < 2 ? found : [{ title: "", text: M.bareAnswer(answer) }]));
-    else void read(M.asFiles(found), found.map((p) => p.title));
+    if (projectId !== null) void read(M.asFiles(found.length < 2 ? found : [{ title: "", text: M.bareAnswer(answer) }]));
+    else void read(M.asFiles(found), found.map((p) => (p.title === "" ? null : { name: p.title, life: p.life ?? M.lifeOf(p.title) })));
   };
   const see = () => {
     if (saved === null) return;
@@ -268,21 +347,26 @@ export function BringInSheet({ open, onClose, projectId = null, onSaved, files }
     else if (into !== null) openAddress(projectPageAddress(into));
   };
 
-  const ready = chosen !== null && notes > 0;
+  const alike = sorted === null ? [] : S.likeNotes(sorted.sorting);
+  // What the one on this computer could not tell, a larger one often can. It is asked only when the owner presses for it.
+  const stronger = sorted !== null && S.openNotes(sorted.sorting) > 0 ? sorted.sorters.find((s) => s.outside && s.id !== sorted.by?.id) ?? null : null;
+  const ready = (chosen !== null || sorted !== null) && notes > 0;
   // Nothing new for this project can be new for another one, so where it goes can still be chosen.
   const placeable = chosen !== null && M.knownIn(chosen.reports);
   const waitWhy = busy === "checking" ? M.BRING_IN_CHECKING_WHY : M.BRING_IN_SAVING_WHY;
-  const start = chosen === null && saved === null && busy !== "reading" && problem === null;
+  const start = chosen === null && sorted === null && saved === null && busy !== "reading" && busy !== "sorting" && problem === null;
   const chooseButton = (look: "primary" | "secondary", label: string) => (
     <Button look={look} wide={!desk} onClick={choose} disabled={!online || busy !== null}
-      why={!online ? M.BRING_IN_OFFLINE_WHY : busy === "saving" ? M.BRING_IN_SAVING_WHY : busy === "reading" ? M.BRING_IN_READING_LABEL : busy === "checking" ? waitWhy : undefined}>
+      why={!online ? M.BRING_IN_OFFLINE_WHY : busy === "saving" ? M.BRING_IN_SAVING_WHY : busy === "reading" || busy === "sorting" ? M.BRING_IN_READING_LABEL : busy === "checking" ? waitWhy : undefined}>
       {label}
     </Button>
   );
   const again = (label: string) => from === "ai"
     ? <Button look="secondary" wide={!desk} disabled={busy !== null} why={busy !== null ? waitWhy : undefined} onClick={reset}>{M.OTHER_AI_AGAIN}</Button>
     : chooseButton("secondary", label);
-  const footer = saved !== null ? (
+  const footer = busy === "sorting" ? (
+    <Button look="secondary" wide={!desk} onClick={() => stop.current?.abort()}>{S.SORT_STOP_LABEL}</Button>
+  ) : saved !== null ? (
     <>
       {saved.notes > 0
         ? <Button wide={!desk} onClick={see}>{saved.confidential ? M.BRING_IN_OPEN_FIRST_LABEL : M.BRING_IN_SEE_LABEL}</Button>
@@ -299,9 +383,8 @@ export function BringInSheet({ open, onClose, projectId = null, onSaved, files }
     </>
   ) : start && from === "ai" ? (
     <Button wide={!desk} onClick={seeAnswer} disabled={!online || answer.trim() === ""} why={!online ? M.BRING_IN_OFFLINE_WHY : answer.trim() === "" ? M.OTHER_AI_EMPTY : undefined}>{M.OTHER_AI_SEE}</Button>
-  ) : from === "ai" && !start && (busy === null || busy === "checking") ? again("") : chooseButton("primary", chosen === null && problem === null ? M.BRING_IN_CHOOSE_LABEL : M.BRING_IN_CHOOSE_AGAIN_LABEL);
+  ) : from === "ai" && !start && (busy === null || busy === "checking") ? again("") : chooseButton("primary", chosen === null && sorted === null && problem === null ? M.BRING_IN_CHOOSE_LABEL : M.BRING_IN_CHOOSE_AGAIN_LABEL);
 
-  const reports = chosen?.reports ?? [];
   const shown = all ? reports : reports.slice(0, M.BRING_IN_SHOWN);
   const leftOut = M.leftOutWords(reports);
 
@@ -315,9 +398,9 @@ export function BringInSheet({ open, onClose, projectId = null, onSaved, files }
           void read(list);
         }} />
       <p role="status" className="sr-only">
-        {busy === "reading" ? M.BRING_IN_READING_LABEL : busy === "checking" ? M.BRING_IN_CHECKING_WHY
+        {busy === "reading" ? M.BRING_IN_READING_LABEL : busy === "sorting" ? "Sorting your notes" : busy === "checking" ? M.BRING_IN_CHECKING_WHY
           : saved !== null ? `${M.savedWords(saved.notes, saved.projectName)} ${M.savedLine(saved.notes, saved.confidential)}`
-            : chosen !== null ? M.summaryWords(reports, parts !== null ? "projects" : from === "ai" ? "answer" : "files") : ""}
+            : sorted !== null ? S.sortedWords(groups, sorted.reports) : chosen !== null ? M.summaryWords(reports, from === "ai" ? "answer" : "files") : ""}
       </p>
       <div className="flex flex-col gap-4 pt-1">
         {!online && <p role="status" className="break-words text-md text-text-secondary">{M.BRING_IN_OFFLINE_LINE}</p>}
@@ -364,7 +447,7 @@ export function BringInSheet({ open, onClose, projectId = null, onSaved, files }
         )}
         {problem?.kind === "read" && (
           <ErrorState title={from === "ai" ? M.OTHER_AI_READ_FAILED_TITLE : M.BRING_IN_READ_FAILED_TITLE} reason={problem.reason}
-            onRetry={online ? () => { void read(picked.current, parts); } : undefined} />
+            onRetry={online ? () => { void read(picked.current, names.current); } : undefined} />
         )}
         {saved !== null && (
           <div className="flex flex-col gap-1">
@@ -372,14 +455,40 @@ export function BringInSheet({ open, onClose, projectId = null, onSaved, files }
             <p className="break-words text-md text-text-secondary">{from === "ai" && saved.notes > 0 && !saved.confidential ? M.OTHER_AI_CHECK : M.savedLine(saved.notes, saved.confidential)}</p>
           </div>
         )}
-        {chosen !== null && (
-          <section aria-label={M.summaryWords(reports, parts !== null ? "projects" : from === "ai" ? "answer" : "files")} className="flex flex-col gap-3">
-            <h3 ref={heading} tabIndex={-1} className="break-words text-lg focus-visible:-outline-offset-2">{M.summaryWords(reports, parts !== null ? "projects" : from === "ai" ? "answer" : "files")}</h3>
-            {parts !== null && <p className="break-words text-md text-text-secondary">{M.severalLine(parts.length)}</p>}
-            <ListGroup label={parts === null ? "Files" : "Projects"}>
+        {busy === "sorting" && progress !== null && (
+          <div className="flex flex-col gap-2">
+            <p className="text-lg text-text">{S.sortingWords(progress.done, progress.all)}</p>
+            <svg aria-hidden viewBox="0 0 100 1" preserveAspectRatio="none" className="h-1 w-full rounded-pill bg-surface-selected"><rect height={1} width={Math.max(2, (100 * progress.done) / Math.max(1, progress.all))} className="fill-text transition-all duration-slow ease-out" /></svg>
+            <p className="break-words text-md text-text-secondary">{S.sorterLine(progress.by)}</p>
+          </div>
+        )}
+        {sorted !== null && busy !== "sorting" && (
+          <section aria-label={S.sortedWords(groups, sorted.reports)} className="flex flex-col gap-3">
+            <h3 ref={heading} tabIndex={-1} className="break-words text-lg focus-visible:-outline-offset-2">{S.sortedWords(groups, sorted.reports)}</h3>
+            <p className="break-words text-md text-text-secondary">{S.howSorted(sorted.sorting, sorted.by)}</p>
+            {sorted.stopped !== null && sorted.by !== null && <p role="alert" className="break-words text-md text-danger">{S.stoppedWords(sorted.by, sorted.stopped)}</p>}
+            <SortedNotes sorting={sorted.sorting} groups={groups} reports={sorted.reports} disabled={busy === "saving"} onSorting={(sorting) => { void show({ ...sorted, sorting }); }} />
+            {M.promisesWords(reports) !== null && <p className="break-words text-md text-text-secondary">{M.promisesWords(reports)}</p>}
+            {stronger !== null && (
+              <div className="flex"><Button look="secondary" disabled={busy !== null || !online} why={busy !== null ? waitWhy : online ? undefined : M.BRING_IN_OFFLINE_WHY}
+                onClick={() => { void askAi(stronger, sorted).then((to) => { if (to !== null) void show(to); }); }}>{S.askAbout(stronger, S.openNotes(sorted.sorting))}</Button></div>
+            )}
+          </section>
+        )}
+        {canSort !== null && chosen !== null && looked.current !== null && (
+          <div className="flex flex-col items-start gap-2">
+            <Button look="secondary" disabled={busy !== null || !online} why={busy !== null ? waitWhy : online ? undefined : M.BRING_IN_OFFLINE_WHY}
+              onClick={() => { const from = looked.current; if (from !== null) void askAi(canSort, from).then((to) => { if (to !== null) { setCanSort(null); setChosen(null); void show(to); } }); }}>{S.SORT_AGAIN_LABEL}</Button>
+            <p className="text-sm text-text-secondary">{S.sorterLine(canSort)}</p>
+          </div>
+        )}
+        {chosen !== null && busy !== "sorting" && (
+          <section aria-label={M.summaryWords(reports, from === "ai" ? "answer" : "files")} className="flex flex-col gap-3">
+            <h3 ref={heading} tabIndex={-1} className="break-words text-lg focus-visible:-outline-offset-2">{M.summaryWords(reports, from === "ai" ? "answer" : "files")}</h3>
+            <ListGroup label="Files">
               {shown.map((file, index) => (
                 <ListRow key={`${index}:${file.name}`}
-                  title={<span className="block whitespace-normal break-words">{parts?.[index] ?? (from === "ai" ? M.titleIn(file.name) || M.OTHER_AI_TAB : file.name)}</span>}
+                  title={<span className="block whitespace-normal break-words">{from === "ai" ? M.titleIn(file.name) || M.OTHER_AI_TAB : file.name}</span>}
                   line={M.fileWords(file)}
                   trailing={(
                     <span className={cx("font-mono tabular text-md", file.notes > 0 ? "text-text" : "text-text-tertiary")}>
@@ -390,17 +499,17 @@ export function BringInSheet({ open, onClose, projectId = null, onSaved, files }
             </ListGroup>
             {shown.length < reports.length && (
               <div className="flex justify-end">
-                <Button look="quiet" onClick={() => setAll(true)}>{`Show all ${reports.length} ${parts === null ? "files" : "projects"}`}</Button>
+                <Button look="quiet" onClick={() => setAll(true)}>{`Show all ${reports.length} files`}</Button>
               </div>
             )}
             {M.promisesWords(reports) !== null && <p className="break-words text-md text-text-secondary">{M.promisesWords(reports)}</p>}
             {leftOut !== null && <p className="break-words text-sm text-text-secondary">{leftOut}</p>}
           </section>
         )}
-        {placeable && (
+        {(placeable || sorted !== null) && busy !== "sorting" && (
           <form className="flex flex-col gap-4 border-t border-border pt-4"
             onSubmit={(event) => { event.preventDefault(); void bringIn(); }}>
-            {parts === null && projects.length > 0 && (
+            {sorted === null && projects.length > 0 && (
               <div className="flex flex-col">
                 <label htmlFor={selectId} className="mb-2 block text-sm font-medium text-text">{M.BRING_IN_PROJECT_LABEL}</label>
                 <select id={selectId} value={place.projectId === null ? "" : String(place.projectId)}
@@ -418,18 +527,33 @@ export function BringInSheet({ open, onClose, projectId = null, onSaved, files }
                 ))}
               </div>
             )}
-            {parts === null && !ready && busy === null && <p className="text-md text-text-secondary">{M.BRING_IN_ELSEWHERE_LINE}</p>}
-            {parts === null && place.projectId === null && (
+            {sorted === null && !ready && busy === null && <p className="text-md text-text-secondary">{M.BRING_IN_ELSEWHERE_LINE}</p>}
+            {sorted === null && place.projectId === null && (
               <Field label={M.BRING_IN_NAME_LABEL} value={place.name} disabled={busy === "saving"} autoComplete="off"
                 hint={taken !== null ? M.BRING_IN_NAME_TAKEN_LINE : undefined}
                 error={place.name.trim() !== "" ? M.placeWhy(place) : null}
                 onChange={(event) => { moveTo({ ...place, name: event.target.value }); }} />
             )}
-            {parts === null && place.projectId === null && taken === null && (
+            {sorted === null && place.projectId === null && taken === null && (
               <div>
                 <p className="mb-2 text-sm font-medium text-text">{M.BRING_IN_LIFE_LABEL}</p>
                 <Segmented label={M.BRING_IN_LIFE_LABEL} value={place.life} options={LIFE}
                   onChange={(life) => { if (busy === null) setPlace((before) => ({ ...before, life })); }} />
+              </div>
+            )}
+            {sorted !== null && alike.length > 0 && (
+              <div className="flex flex-col gap-3">
+                <h4 className="text-md font-medium text-text">{S.likeTitle(alike.length)}</h4>
+                <ul className="flex flex-col gap-3">
+                  {alike.slice(0, 3).map((n, i) => (
+                    <li key={i} className="flex flex-col">
+                      <span className="line-clamp-2 break-words text-md text-text">{n.text}</span>
+                      <span className="line-clamp-2 break-words text-sm text-text-secondary">{`You have: ${n.like?.text ?? ""}`}</span>
+                    </li>
+                  ))}
+                </ul>
+                <Segmented label={S.SORT_LIKE_LABEL} value={keepLike ? "keep" : "out"} options={[{ value: "out", label: "Leave them out" }, { value: "keep", label: "Bring them in" }]}
+                  onChange={(v: "out" | "keep") => { if (busy !== "saving") { setKeepLike(v === "keep"); void show(sorted, v === "keep"); } }} />
               </div>
             )}
             {moved !== null && (
@@ -462,7 +586,7 @@ export function BringInSheet({ open, onClose, projectId = null, onSaved, files }
         {problem?.kind === "check" && (
           <div className="flex flex-col items-start gap-3">
             <p ref={refusal} role="alert" className="break-words text-md text-danger"><span className="block font-medium">{M.BRING_IN_CHECK_FAILED_TITLE}</span>{problem.reason}</p>
-            <Button look="secondary" disabled={!online} why={online ? undefined : M.BRING_IN_OFFLINE_WHY} onClick={() => { void look(goesTo(place)); }}>{M.BRING_IN_CHECK_AGAIN}</Button>
+            <Button look="secondary" disabled={!online} why={online ? undefined : M.BRING_IN_OFFLINE_WHY} onClick={() => { if (sorted !== null) void show(sorted); else void look(goesTo(place)); }}>{M.BRING_IN_CHECK_AGAIN}</Button>
           </div>
         )}
         {/* Beside the button that was pressed, not above a list that may be scrolled away. */}

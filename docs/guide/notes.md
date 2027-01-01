@@ -31,7 +31,7 @@ Nothing you keep is ever deleted by AGNTI.
 
 ## Confidential
 
-Turn on **Confidential** when you save a note with **+**, and it is left out of search, lists, Today and, unless you ask for it, what you [take out](export.md). No AI is ever shown it, not even the one on your own computer. It can't be switched on or off afterwards, and what you keep from the box in Chat is never confidential.
+Turn on **Confidential** when you save a note with **+**, and it is left out of search, lists, Today and, unless you ask for it, what you [take out](export.md). No AI is ever shown it, not even the one on your own computer. (Files that an AI [sorts for you](bring-in.md#agnti-sorts-them) are read before you can mark them.) It can't be switched on or off afterwards, and what you keep from the box in Chat is never confidential.
 
 ## Find it
 

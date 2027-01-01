@@ -81,7 +81,7 @@ The folder is made if it is not there, and must be outside every git repository.
 | `npm run build` | Builds nothing. It loads each package, checks the example job, and checks that Node's SQLite can search |
 | `node tools/check-all.mjs --only design-check` | One of the smaller checks. `--list` names them. `words-check` is not clean today |
 
-They run in CI on a push to `main`, all but the last. Nothing runs on a pull request, so run them before you open one.
+They run in CI on a push to `main` and to a branch that begins with `agnti/`, all but the last. Nothing runs on a pull request, so run them before you open one.
 
 `npm run check` looks for four things:
 
@@ -91,6 +91,17 @@ They run in CI on a push to `main`, all but the last. Nothing runs on a pull req
 | **names** | Email addresses, private network addresses and host names, home folders, and every name on your private list |
 | **vendors** | A name from `tools/checks/vendors.txt` outside the places that `tools/checks/run.mjs` allows |
 | **excluded** | A path on `tools/public-tree-exclusions.txt`, such as data files, keys and archives |
+
+### Work on AGNTI from AGNTI
+
+AGNTI can [change its own code](guide/building.md) like any other project. Its checks run without a network there, and about a quarter of the test files start a small server, so those can't run. Name these two checks, under **Work**, the three dots, **Your code and its key**:
+
+```
+npm run typecheck:web
+node tools/test-without-network.mjs
+```
+
+Then put the change **on a branch**. AGNTI's branches begin with `agnti/`, and CI runs every test on those too. When it has passed, press **Put it in**. Leave the files of CI and the walls themselves (`packages/engines/src/ai-door`) to a person: AGNTI can't change the first, and its checks say little about the second.
 
 ### Before each commit
 

@@ -21,6 +21,7 @@
 | Letting another AI app read your notes | Works. Off until you switch it on |
 | [A second opinion](chat.md#ask-a-second-ai) from another AI, and [an answer kept as a note](notes.md#keep-an-answer) | Being proved: tested with stand-ins |
 | Where each project stands, written by an AI you choose | Being proved. ChatGPT has written one in the app with a real account, and two real AIs wrote twelve from made-up projects in a test outside it |
+| [Notes sorted into your projects](bring-in.md#agnti-sorts-them) as they come in | Being proved. Tested in a browser with a stand-in for the AI. Apart from the app, a small model on a real Mac sorted 20 made-up notes in 25 seconds, and put 19 of them where ChatGPT did |
 | Bringing in what another AI knows about you | Being proved. Two real AIs' answers were read rightly, in the same test |
 | Standing jobs from your notes | Being proved. ChatGPT has done one in the app with a real account. Two real AIs answered three in a test outside it |
 | Looking something up on the web from Chat, through ChatGPT | Being proved. It answers from the web with a real account, and names the pages |

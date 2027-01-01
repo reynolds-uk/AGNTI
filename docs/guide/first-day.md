@@ -14,8 +14,8 @@ An AI from a company starts with no access to your notes. Open it under **Your A
 
 You don't have to start from nothing.
 
-- **From the AI you use now.** On **Projects**, press **Bring in notes you already have**, then **Another AI**. Copy the question, paste it into that AI, and paste its answer back. Each venture it writes about becomes a project.
-- **From files.** Under **Files**, choose text or Markdown files, for example from Obsidian.
+- **From the AI you use now.** On **Projects**, press **Bring in notes you already have**, then **Another AI**. Copy the question, paste it into that AI, and bring back the file or the answer it gives. Each venture it writes about becomes a project.
+- **From files.** Under **Files**, choose text or Markdown files, for example from Obsidian. They need no sorting first: AGNTI works out which project each note is about, and shows you before anything is kept.
 
 More in [Bring in what you have](bring-in.md).
 

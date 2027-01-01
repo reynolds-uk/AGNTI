@@ -7,7 +7,7 @@
 You run several things at once. AGNTI knows where each one stands, tells you what needs you, and gets work done while you are away.
 It uses the AIs you already pay for, on your own computer. What they learn about you is kept there, in one file.
 
-1. **You tell it what you run.** Bring in the notes you have, and connect your calendar and your mail.
+1. **You tell it what you run.** Bring in your notes, and what ChatGPT or Claude knows about you. AGNTI sorts them into your projects. Then connect your calendar and your mail.
 2. **It tells you what needs you.** What is stuck, what you promised, who is waiting, and where two of your own notes do not agree.
 3. **You hand over the work.** A question, a check every Monday, a change to one of your products. The result waits for your yes or no.
 
@@ -27,6 +27,7 @@ It uses the AIs you already pay for, on your own computer. What they learn about
 - **Have work done while you are away.** Set a standing job, such as "every Monday at seven, tell me what changed at these three competitors". What it writes waits for you on Today.
 - **Ask about your code.** How does the checkout work, and what would a change touch? An AI from your plan looks in the project and tells you in plain words.
 - **Build software.** Say what should change in one of your own products. An AI makes the change on a copy, your own checks run on it, and you put it in or throw it away.
+- **Bring in what you have, unsorted.** AGNTI works out which project each note is about, with a model on your own computer where there is one. You see the result first and move what is wrong.
 - **Say a thing once.** Keep a note, a decision or a promise, and it goes with every later question. A promise comes back on the day it is due.
 - **Decide who reads what.** Every outside AI starts with no access to your notes. You allow them one at a time.
 - **Work from a desk or from your phone.** On a computer your projects, your conversations and your AI stand beside every page. On a phone you open it with Face ID, over your own private network.
@@ -40,7 +41,7 @@ It uses the AIs you already pay for, on your own computer. What they learn about
 
 ## What it works with
 
-Already running agents? Keep them. Codex, OpenCode and Goose do the task in front of them. AGNTI knows what the task is for, hands it out, and brings the result back to you. You can change any of them and keep your notes.
+You can keep the agents you use now. Codex, OpenCode and Goose do the task in front of them. AGNTI knows what the task is for, hands it out, and brings the result back to you. You can change any of them and keep your notes.
 
 | | |
 |---|---|
@@ -82,7 +83,7 @@ The second line builds the app, makes a private folder for your notes and opens 
 Then, in the app:
 
 1. Open **System**, **Your AIs**, and choose who answers.
-2. Open **Projects** and press **Bring in notes you already have**. Under **Files**, choose text or Markdown files. **Another AI** in the same place brings over what ChatGPT or Claude knows about your work: you copy a question, and paste the answer.
+2. Open **Projects** and press **Bring in notes you already have**. Under **Files**, choose text or Markdown files. **Another AI** in the same place brings over what ChatGPT or Claude knows about your work: you copy a question, and bring back the answer. [The guide](docs/guide/bring-in.md) has the shape of a file that needs no sorting.
 3. Press **Read them all** to see where each project stands, or ask a question in **Chat**.
 
 | To | Run |

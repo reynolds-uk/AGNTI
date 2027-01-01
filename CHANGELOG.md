@@ -11,7 +11,7 @@ The first release.
 - **Set up in the app:** connect as many AIs as you like, choose the one that answers, and name what you run, from your phone if you like. AGNTI looks at what is on the computer first, and installs what is missing.
 - **Chat with any AI you connect:** a plan you pay for, an AI with a key, or one on your own computer. Answers show which words come from your notes. **Web** looks something up without sending your notes. Ask a second AI the same question, and keep an answer as a note that says who wrote it.
 - **Tell it something in Chat,** such as "The landlord said yes", and one press keeps it in the project it names.
-- **Notes, decisions and promises,** with search and every earlier version. Bring in files, or what another AI knows about you.
+- **Notes, decisions and promises,** with search and every earlier version. Bring in files, or what another AI knows about you, and AGNTI sorts them into your projects.
 - **What each plan gives and forbids,** from the companies' own pages by way of Routes, kept up to date.
 - **When a plan runs low:** Routes, a free program, comes with your first plan. You see what is left, and keep some of it for yourself. You can leave it out. If you allow it, another AI goes on when one is at its limit, in Chat and for standing jobs.
 - **Standing jobs:** set one in plain words, once or on repeat, or have a good answer asked again regularly, and what it writes waits for you.

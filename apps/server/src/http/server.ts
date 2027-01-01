@@ -44,7 +44,7 @@ import { MailReader } from "../mail/reader.ts";
 import { mailRoute } from "../mail/routes.ts";
 import { mailPicked, mailToldTo } from "../mail/told.ts";
 import { pickedRoute } from "../chat/picked.ts";
-import { dayOf } from "../chat/whole-picture.ts";
+import { closedProjects, dayOf } from "../chat/whole-picture.ts";
 import { LocalSpeech } from "../recordings/adapters/speech.ts";
 import type { SpeechPart } from "../recordings/adapters/speech.ts";
 import { Listener } from "../recordings/listener.ts";
@@ -86,6 +86,7 @@ import { MAX_SESSIONS, SessionFile } from "./sessions.ts";
 import { DeviceCode, PasskeySignIn, SESSION_MS, Tries, renewed } from "./sign-in.ts";
 import { RequestCounts } from "./request-counts.ts";
 import { BRING_IN_MAX_BODY, BRING_IN_TOO_LARGE, bringInNotes, checkNotes } from "../packs/bring-in.ts";
+import { lookAtNotes, placeNotes } from "../packs/sort-notes.ts";
 import { emptiedBySample, holdsSample, loadSample, packsInUse, takeOutSample } from "../packs/sample.ts";
 import { addressWay, noticeByAll, pushSettings } from "../notify/push.ts";
 import type { NoticeWay } from "../notify/push.ts";
@@ -1148,8 +1149,8 @@ export function startServer(opts: ServerOptions): Promise<Running> {
 
     // Notes brought in from the screen: first what would come in, then the same files to keep. The words
     // are in the body, and a file's name there is a label that is never opened.
-    if ((path === "/api/bring-in/check" || path === "/api/bring-in") && method === "POST") {
-      const check = path === "/api/bring-in/check";
+    if ((path === "/api/bring-in/check" || path === "/api/bring-in" || path === "/api/bring-in/look") && method === "POST") {
+      const check = path === "/api/bring-in/check", look = path === "/api/bring-in/look";
       let body: Record<string, unknown>;
       try {
         body = await readJson(req, BRING_IN_MAX_BODY);
@@ -1157,10 +1158,23 @@ export function startServer(opts: ServerOptions): Promise<Running> {
         if (e instanceof Error && e.message === "too large") return send(res, 413, { error: BRING_IN_TOO_LARGE });
         throw e;
       }
-      const keys = onlyKeys(body, check ? ["files", "projectId", "projectName"] : ["files", "projectId", "projectName", "life", "confidential", "overdue", "keepBoth"]);
+      const keys = onlyKeys(body, look ? ["files"] : check ? ["files", "projectId", "projectName"] : ["files", "projectId", "projectName", "life", "confidential", "overdue", "keepBoth"]);
       if (keys) return send(res, 400, { error: keys });
-      const result = check ? checkNotes(store, body) : bringInNotes(store, body);
-      return send(res, result.status, result.body);
+      // Who could sort what nobody can place by its words: the one on this computer, and the one that answers in Chat.
+      const sorters = (): object[] => [...new Map([namedAi(LOCAL_ID), chat.pick!()].flatMap((c) => (c.ok && c.answerer.notes ? [[c.answerer.id, { id: c.answerer.id, name: c.answerer.name === "" ? "Local AI" : c.answerer.name, outside: c.answerer.outside }] as const] : []))).values()];
+      const result = look ? lookAtNotes(store, body) : check ? checkNotes(store, body) : bringInNotes(store, body);
+      return send(res, result.status, look && result.status === 200 ? { ...result.body, sorters: sorters() } : result.body);
+    }
+
+    // A few of those notes at a time, for an AI to say which project each is about. It saves nothing.
+    if (path === "/api/bring-in/place" && method === "POST") {
+      const body = await readJson(req);
+      const keys = onlyKeys(body, ["ai", "projects", "notes"]);
+      if (keys) return send(res, 400, { error: keys });
+      const gone = new AbortController();
+      res.on("close", () => { if (!res.writableEnded) gone.abort(); });
+      const result = await placeNotes((id) => asked(namedAi(id)), (by) => { const all = store.listProjectSummaries(), shut = closedProjects(store, by, all); return all.filter((p) => shut.has(p.id)).map((p) => p.name); }, body, gone.signal);
+      return res.destroyed ? undefined : send(res, result.status, result.body);
     }
 
     // The one that answers in Chat, and the others that could be asked now.

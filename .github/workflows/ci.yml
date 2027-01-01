@@ -1,10 +1,11 @@
 name: ci
 
-# Lean by design: runs only on a push to main. Nothing scheduled, no pull requests,
-# a standard runner, a short time limit, and an older run is cancelled by a newer one.
+# Lean by design: runs on a push to main, and on the branches that AGNTI makes of its own changes (agnti/...), so that every test
+# has run before such a change goes in. Nothing scheduled, no pull requests, a standard runner, a short time limit, and an older run
+# is cancelled by a newer one.
 on:
   push:
-    branches: [main]
+    branches: [main, "agnti/**"]
 
 permissions:
   contents: read

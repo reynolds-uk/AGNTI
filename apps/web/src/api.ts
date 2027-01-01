@@ -34,6 +34,7 @@ import { recentSearchStore } from "./search-filters-model.ts";
 import { searchStore } from "./search-model.ts";
 import type { Filter, JobRow } from "./work-model.ts";
 import type { BringInFile } from "../../../packages/shared/src/bring-in.ts";
+import type { Place, SortNote } from "../../../packages/shared/src/bring-in-sort.ts";
 import { parseHolds } from "./record-out-model.ts";
 import type { TakenOut } from "./record-out-model.ts";
 import { recordChanged } from "./record-changed.ts";
@@ -64,7 +65,7 @@ export interface Hit { item: Item; match: "exact" | "words" }
 // The server also sends counts and total for a project; the screen ignores them.
 export interface Project { id: number; name: string; life: "work" | "personal" }
 
-export interface NotesFile { name: string; text: string }
+export interface NotesFile { name: string; text: string; /** The lines of the notes that are meant. All of them, when it is left out. */ lines?: number[] }
 export type BringInBody = { files: NotesFile[]; confidential: boolean; overdue?: boolean; keepBoth?: boolean }
   & ({ projectId: number } | { projectName: string; life: Project["life"] });
 export interface BringInReply {
@@ -263,6 +264,22 @@ function isCheckNotesReply(value: unknown): value is { files: BringInFile[]; not
     && own(value, "files") && Array.isArray(value.files) && value.files.every(isBringInFile);
 }
 
+/** Who could sort them, and whether the notes would leave this computer for it. */
+export interface Sorter { id: string; name: string; outside: boolean }
+export interface LookedAt { notes: SortNote[]; leftOut: number[]; sorters: Sorter[] }
+/** A model on a small computer may have to be fetched from its disk first. */
+export const PLACE_TIMEOUT_MS = 200_000;
+
+function isLookedAt(value: unknown): value is LookedAt & AnyRecord {
+  return isRecord(value) && Array.isArray(value.leftOut) && Array.isArray(value.sorters)
+    && value.sorters.every((s: unknown) => isRecord(s) && isText(s, "id") && isText(s, "name") && typeof s.outside === "boolean")
+    && Array.isArray(value.notes) && value.notes.every((n: unknown) => isRecord(n) && isFiniteNumber(n, "file") && isFiniteNumber(n, "line") && isText(n, "text")
+      && (n.at === null || isFiniteNumber(n, "at")) && (n.like === null || (isRecord(n.like) && isFiniteNumber(n.like, "projectId") && isText(n.like, "text"))));
+}
+function isPlaces(value: unknown): value is { places: (Place | null)[] } & AnyRecord {
+  return isRecord(value) && Array.isArray(value.places) && value.places.every((p: unknown) => p === null || (isRecord(p) && isText(p, "name") && (p.life === "work" || p.life === "personal")));
+}
+
 function isBringInReply(value: unknown): value is BringInReply {
   return isRecord(value) && isCheckNotesReply(value) && isText(value, "projectName")
     && (value.projectId === null || isFiniteNumber(value, "projectId"))
@@ -383,11 +400,13 @@ async function request<T>(
   check: (value: unknown) => value is T,
   timeoutMs: number,
   saveId?: string,
+  stop?: AbortSignal,
 ): Promise<T> {
   if (isOffline()) throw new Error(OFFLINE);
 
   const late = method === "GET" || saveId !== undefined ? TIMED_OUT : TIMED_OUT_CHANGE;
   const controller = new AbortController();
+  stop?.addEventListener("abort", () => controller.abort(), { once: true });
   let timedOut = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
   const timeout = new Promise<never>((_, reject) => {
@@ -651,6 +670,11 @@ export const api = {
   // Read for the project they go to, null for a new one. With none named, the reply says which project has them already.
   checkNotes: async (files: NotesFile[], projectId?: number | null) =>
     call<{ files: BringInFile[]; notes: number; projectId?: number | null }>("POST", "/api/bring-in/check", { files, ...(projectId === undefined ? {} : { projectId }) }, isCheckNotesReply, BRING_IN_TIMEOUT_MS),
+  /** Every note in the files, where the record has it, and the AIs that could sort the rest. */
+  lookAtNotes: async (files: NotesFile[]) => counted(() => request<LookedAt>("POST", "/api/bring-in/look", { files }, isLookedAt, BRING_IN_TIMEOUT_MS)),
+  /** Asks an AI which project each of a few notes is about. */
+  placeNotes: async (ai: string, projects: string[], notes: { text: string; heading: string | null; file: string }[], stop: AbortSignal) =>
+    (await counted(() => request<{ places: (Place | null)[] }>("POST", "/api/bring-in/place", { ai, projects, notes }, isPlaces, PLACE_TIMEOUT_MS, undefined, stop))).places,
   bringIn: async (body: BringInBody) => call<BringInReply>("POST", "/api/bring-in", body, isBringInReply, BRING_IN_TIMEOUT_MS),
   // The sample is always the one that ships with AGNTI, so neither call names anything.
   loadSample: async () => call<{ items: number; projectId: number | null }>("POST", "/api/sample", {}, isLoadSampleReply),

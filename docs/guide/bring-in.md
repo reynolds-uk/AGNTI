@@ -8,10 +8,9 @@ The AI you use now may know a lot about your work.
 
 1. Choose **Another AI** and press **Copy the question**.
 2. Paste it into that AI. The question asks it to write down what you told it, one part for each project, and to leave out guesses, passwords and account numbers.
-3. Paste its whole answer back, and press **See what comes in**.
-4. Press the button that says how many notes to bring in. Each project it wrote about becomes a project here. One you already have by that name is added to.
+3. If it makes a file, choose that under **Files**. If it writes an answer, paste all of it back and press **See what comes in**.
 
-What it lists as a decision comes in as a decision. What you promised comes in as a promise when it names a day that is still to come, so it is back on [Today](today.md) in time.
+Do the same with each AI that you use. What the second one says that you have already, in other words, is shown to you and stays out unless you want it.
 
 An AI can remember wrongly. Read the notes through and correct what is not right. AGNTI sends nothing to the other AI: you copy and paste both ways yourself.
 
@@ -27,6 +26,54 @@ Choose text or Markdown files, up to 200 and 5 MB at a time. Notes exported from
 - A task whose day has gone by comes in as a note. The sheet says how many there are, and you can put them on Today instead.
 
 Your files are not changed.
+
+## AGNTI sorts them
+
+You don't have to sort your notes first. AGNTI looks at each one and works out which project it is about:
+
+1. **By what is written.** The heading over it, a project that it names, or the name of its file.
+2. **By an AI, for the rest.** A [local AI](connect.md#an-ai-on-your-own-computer) does this by itself, free and on your own computer. It takes about a second for each note, and you can stop it. Without one, an AI that may read your notes does it when you press **Sort them into projects**.
+
+Then you see every project with the number of notes that go to it. Press one to read them, to move one or all of them, or to give a new project another name. What nobody could place stands first, under **To sort**.
+
+Nothing is kept until you press **Bring in**.
+
+**Is any of it confidential?** Then open its project first and bring it in from there. No AI reads it that way. An AI that sorts your notes has to read them, before you can mark them as confidential.
+
+Opened from a project's own page, the sheet puts everything in that project and sorts nothing.
+
+## A file that needs no sorting
+
+This is the shape the question asks for. Any AI, app or person can write such a file, and every note goes where its heading says:
+
+```markdown
+# Harbour Cafe (work)
+
+## What it is for
+- Harbour Cafe is the cafe I opened in 2024.
+
+## Where it stands
+- The new kitchen is in, and the council has passed it.
+
+## Decisions
+- We take no deliveries before April 2027, because the store room is too small.
+
+## To do and promised
+- [ ] Send the landlord the signed lease by the 5th of January 2027
+
+## Facts
+- The rent is £1,400 a month.
+
+# About me (personal)
+
+## Facts
+- I like short answers, with a table.
+```
+
+- Each project's name is a heading, with **(work)** or **(personal)** after it. The headings inside it are always these five, and any of them can be left out.
+- One thing stands on each line, in a full sentence that makes sense by itself.
+- A project that you have already is added to. AGNTI knows it by other capitals, and by its web address.
+- **About me** is for what is about you and no project.
 
 ## The same file again
 
