@@ -1,7 +1,7 @@
 // What the AIs were used for: AGNTI never wears a plan out by itself, and never asks again and again at a limit.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, statSync, writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { UNREAD_MOST, UseBook, waitIn } from "../src/ais/use.ts";
@@ -139,4 +139,24 @@ test("a weekly limit is not asked about again in an hour, and the last word stay
   k.box.say = "Back.";
   await k.ask(k.book.counted(k.ai, "you"));
   assert.equal(k.book.limited("tool:one"), null);
+});
+
+test("the moment itself, where a company told it, counts before the words about it, by whatever clock they are", () => {
+  const now = new Date("2026-12-31T22:09:50Z");
+  assert.equal(opensAt("You've hit your 5-hour limit · resets 7:09pm (America/New_York) (again at 2027-01-01T00:09:50.000Z)", now)?.toISOString(), "2027-01-01T00:09:50.000Z");
+  assert.equal(opensAt("limit (again at 2029-01-01T00:09:50.000Z)", now), null, "further off than any plan's window");
+  assert.equal(opensAt("limit (again at 2026-12-31T22:09:00.000Z)", now)?.toISOString(), "2026-12-31T22:10:50.000Z", "just gone by: in a minute");
+});
+
+test("an AI that rests by a guess is asked again when its company says that it opens, sooner or later", () => {
+  const dir = mkdtempSync(join(tmpdir(), "agnti-use-"));
+  try {
+    const at = new Date("2026-12-31T22:00:00Z"), book = new UseBook(dir, () => at), until = () => book.limited("tool:x")!.until;
+    book.limit("tool:x", "weekly limit reached");
+    const guess = until();
+    book.limit("tool:x", "weekly limit reached");
+    assert.equal(until(), guess, "said twice, it does not rest twice as long");
+    book.limit("tool:x", "limit (again at 2026-12-31T23:30:00.000Z)");
+    assert.equal(until(), "2026-12-31T23:30:00.000Z");
+  } finally { rmSync(dir, { recursive: true, force: true }); }
 });

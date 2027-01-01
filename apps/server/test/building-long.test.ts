@@ -155,3 +155,23 @@ test("the owner can leave it paused, and carry on later: it is still a big job t
     assert.deepEqual([k.given.length, k.builds.get(id)!.state], [3, "ready"]);
   } finally { k.close(); }
 });
+
+test("when the AI's company has trouble, what was done is kept, and a big job tries again in ten minutes", async () => {
+  const k = kit([cut("1\n", "trouble", "API Error: 529 Overloaded"), new DoorError("trouble", "Connection dropped"), done("2\n")]);
+  try {
+    const id = await k.ask(true), c = k.builds.get(id)!;
+    assert.deepEqual([c.state, c.files.length, c.problem], ["paused", 1, "One's company could not be reached, or is too busy just now. That is over soon, most times. It said: \"API Error: 529 Overloaded\" What it had done is kept. It goes on by itself at 18:10."]);
+    await k.later(5);
+    assert.equal(k.given.length, 1);
+    await k.later(6); // again, before it had done anything more
+    assert.deepEqual([k.given.length, k.builds.get(id)!.state, k.builds.get(id)!.files[0]!.text], [2, "paused", "1\n"]);
+    await k.later(11);
+    assert.deepEqual([k.builds.get(id)!.state, k.told], ["ready", ["ready: ready"]]);
+  } finally { k.close(); }
+  const plain = kit([cut("1\n", "trouble", "Overloaded")]);
+  try {
+    const id = await plain.ask(false);
+    await plain.later(60);
+    assert.deepEqual([plain.given.length, plain.builds.get(id)!.state, plain.builds.get(id)!.files.length], [1, "paused", 1], "an ordinary change keeps what it had, and waits for the owner");
+  } finally { plain.close(); }
+});

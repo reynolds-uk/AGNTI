@@ -423,7 +423,7 @@ export async function build(o: BuildAsk): Promise<BuildEnd> {
         build: { root: place, project: own, closer: o.closer, env: gate === null ? {} : o.tool.here!.env(join(place, "home"), gate.port), onTool: () => { words = ""; o.onTool(); } },
       });
       // The plan ended, or it took too long, before there was anything to look at. What is done is not thrown away for that.
-      const cut = !r.ok && done === null && !o.signal.aborted && ["limit", "timeout", "too-much"].includes(r.why);
+      const cut = !r.ok && done === null && !o.signal.aborted && ["limit", "timeout", "too-much", "trouble"].includes(r.why);
       if ((cut || (o.pause?.aborted === true && !o.signal.aborted)) && (r.ok || r.why !== "used-a-tool")) {
         // Halfway through its work: what it wrote is kept, where it may be part of a change at all.
         const back = lstatSync(own);

@@ -4,7 +4,7 @@ import { execFile, execFileSync, spawn, spawnSync } from "node:child_process";
 import type { ChildProcess } from "node:child_process";
 import { accessSync, constants, lstatSync, mkdtempSync, readdirSync, readlinkSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir, userInfo } from "node:os";
-import { delimiter, isAbsolute, join } from "node:path";
+import { basename, delimiter, dirname, isAbsolute, join } from "node:path";
 import { failureOf, lineReader, plain, readStatus, saidBy, toolName } from "./readers.ts";
 import type { AskFailure, SignedIn, Heard } from "./readers.ts";
 import type { ToolSpec } from "./tools.ts";
@@ -61,7 +61,22 @@ export function toolEnv(tool: ToolSpec, folders: string[], tmp: string, base: Re
   }
   out.HOME ??= homedir();
   out.USER ??= userInfo().username;
+  if (tool.tmpName !== undefined) out[tool.tmpName] = tmp;
   return { ...out, ...tool.env };
+}
+
+/**
+ * Where a program itself is, for a wall of its own that lets nothing be read but what is named: it starts itself again inside that
+ * wall. That is the folder called bin that is its own, or its package; anywhere else it is the one file, as anything can stand beside it.
+ */
+export function ownPlace(program: string, home = homedir()): string[] {
+  let real: string;
+  try { real = realpathSync(program); } catch { return []; }
+  // One that comes as a package has its parts in packages of the same maker beside it.
+  const pack = /^(.*\/node_modules\/(?:@[^/]+|[^/@][^/]*))\//.exec(real)?.[1];
+  if (pack !== undefined) return [pack];
+  const shared = [join(home, "bin"), join(home, ".local", "bin"), join(home, ".npm-global", "bin"), "/usr/local/bin", "/opt/homebrew/bin", "/usr/bin", "/bin"].flatMap((p) => { try { return [p, realpathSync(p)]; } catch { return [p]; } });
+  return [basename(dirname(real)) === "bin" && !shared.includes(dirname(real)) ? dirname(real) : real];
 }
 
 /** The programs in a list from `lsof -Fpn` that work in `folder` or below it. */
@@ -254,7 +269,7 @@ export function ask(o: AskOptions): Promise<AskResult> {
       if (o.tool.pictures === "files") named.forEach((path, i) => writeFileSync(path, Buffer.from(pictures[i]!.data, "base64"), { mode: 0o600 }));
       if (o.build !== undefined && o.tool.build === undefined) throw new Error("it does not build");
       const work = o.build?.reads === true ? o.tool.build!.reads ?? o.tool.build! : o.tool.build;
-      const words = o.build === undefined ? o.tool.ask({ model: o.model, system: o.system, pictures: named, web: o.web ?? false }) : work!.words({ model: o.model, system: o.system, closer: o.build.closer });
+      const words = o.build === undefined ? o.tool.ask({ model: o.model, system: o.system, pictures: named, web: o.web ?? false }) : work!.words({ model: o.model, system: o.system, closer: o.build.closer === undefined ? undefined : [...o.build.closer, ...ownPlace(o.program)] });
       const [program, ...argv] = [...(o.wall ?? []), o.program, ...words];
       child = spawn(program!, argv, {
         cwd: o.build?.project ?? folder, env: { ...toolEnv(o.tool, o.folders, folder, o.env), ...(o.build === undefined ? {} : { ...work!.env, ...o.build.env }) }, stdio: ["pipe", "pipe", "pipe"], detached: true,
@@ -271,6 +286,7 @@ export function ask(o: AskOptions): Promise<AskResult> {
     let chars = 0;
     let taken = 0;
     let errors = "";
+    let opens = 0;
     let buffer = "";
     let finished = false;
     const read = lineReader(o.tool.reader);
@@ -286,8 +302,11 @@ export function ask(o: AskOptions): Promise<AskResult> {
     };
     // What it gives as its reason is what counts. The rest it prints is noise, and a number in it can look like a reason.
     const failure = (words: string): AskResult => {
-      const said = saidBy(words) ?? saidBy(errors.trim().split("\n").at(-1) ?? "");
-      return { ok: false, why: failureOf(words.trim() === "" ? errors : words), ...(said === null ? {} : { said }) };
+      const said = saidBy(words) ?? saidBy(errors.trim().split("\n").at(-1) ?? ""), heardAs = failureOf(words.trim() === "" ? errors : words), why = heardAs === "failed" && opens > 0 ? "limit" : heardAs;
+      // The moment itself stands behind the words, where it is known: words name it by a clock that may be another one's.
+      const when = why === "limit" && opens > 0 && opens < 1e11 ? `(again at ${new Date(opens * 1000).toISOString()})` : null;
+      const all = [said, when].filter((x) => x !== null).join(" ");
+      return { ok: false, why, ...(all === "" ? {} : { said: all }) };
     };
     const onAbort = (): void => settle({ ok: false, why: "stopped" });
 
@@ -312,6 +331,9 @@ export function ask(o: AskOptions): Promise<AskResult> {
           if (o.build === undefined || (o.tool.build!.never.includes(h.tool) && h.refused !== true)) { settle({ ok: false, why: "used-a-tool", said: toolName(h.tool) }); return; }
           o.build.onTool(h.tool);
         }
+        else if (h.kind === "opens") opens = h.at;
+        // AGNTI promises that an AI from a plan costs nothing beside the plan.
+        else if (h.kind === "paid") { settle(failure("The usage limit of the plan is reached, and what comes now is charged beside it, so AGNTI stopped")); return; }
         else if (h.kind === "failed") { settle(failure(h.words)); return; }
         else if (h.kind === "done") { finished = true; settle(chars > 0 ? { ok: true } : { ok: false, why: "empty" }); return; }
       }

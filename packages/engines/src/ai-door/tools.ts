@@ -40,6 +40,8 @@ export interface ToolSpec {
   /** Whether the instructions go in the words above; otherwise they go at the top of what is written to the tool. */
   systemInArgs: boolean;
   env: Record<string, string>;
+  /** For one that keeps its temporary files in a place of its own choosing, outside its wall: the name under which it is told where they go. */
+  tmpName?: string;
   /** How it is handed a picture: files named in its words, or with the question on its input. Null when it takes none. */
   pictures: "files" | "input" | null;
   /** How the question is written to the program's input. It is never in the words of a command. */
@@ -209,6 +211,7 @@ export const TOOLS: readonly ToolSpec[] = [
       },
     },
     systemInArgs: true,
+    tmpName: "CLAUDE_CODE_TMPDIR",
     // Without the first, this tool opens any file named after an @ in the question and sends it along.
     env: { CLAUDE_CODE_DISABLE_ATTACHMENTS: "1", DISABLE_TELEMETRY: "1", DISABLE_ERROR_REPORTING: "1", DISABLE_AUTOUPDATER: "1" },
     pictures: "input",

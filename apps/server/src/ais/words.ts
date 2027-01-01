@@ -18,6 +18,7 @@ const DOOR: Record<string, (name: string) => string> = {
   "no-room": () => "There is not enough room on the disk for the project's code.",
   model: (n) => `${n} does not offer that model on your plan. Pick another under Your AIs.`,
   "needs-model": (n) => `Choose one of the models of your ${n} plan under Your AIs. Without one, its tool would use a free model, and those may keep what you type.`,
+  trouble: (n) => `${n}'s company could not be reached, or is too busy just now. That is over soon, most times.`,
   "used-a-tool": (n) => `${n} tried to do something on the computer instead of answering, so it was stopped.`,
   timeout: (n) => `${n} took too long to answer.`,
   empty: (n) => `${n} gave no answer.`,
@@ -47,7 +48,7 @@ export function failureWords(e: unknown, name: string, now = new Date()): string
     // Without its name nobody could say what has to change.
     if (e.why === "used-a-tool" && e.said !== null) return `${words} It reached for "${e.said.replace(/"/g, "'")}".`;
     if (e.why === "not-understood" || (e.why === "failed" && /unknown (configuration field|option|argument|flag)/i.test(e.said ?? ""))) return `${name}'s own program is of a version that this AGNTI does not fit yet, so it answers nothing. That is AGNTI's fault and not yours. Look for a newer AGNTI, and use another AI until then.${e.said === null ? "" : ` It said: "${e.said.replace(/"/g, "'")}"`}`;
-    return e.said !== null && (e.why === "limit" || e.why === "failed" || e.why === "model") ? `${words} It said: "${e.said.replace(/"/g, "'")}"` : words;
+    return e.said !== null && (e.why === "limit" || e.why === "failed" || e.why === "model" || e.why === "trouble") ? `${words} It said: "${e.said.replace(/"/g, "'")}"` : words;
   }
   if (e instanceof OverLimit) return e.words;
   if (e instanceof ModelError) {

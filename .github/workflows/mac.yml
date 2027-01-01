@@ -6,7 +6,7 @@ name: mac
 on:
   push:
     branches: [main]
-    paths: ["packages/engines/**", ".github/workflows/mac.yml"]
+    paths: ["packages/engines/**", "setup", "tools/setup.mjs", "tools/setup/**", ".github/workflows/mac.yml"]
   workflow_dispatch:
 
 permissions:
@@ -19,7 +19,7 @@ concurrency:
 jobs:
   walls:
     runs-on: macos-latest
-    timeout-minutes: 20
+    timeout-minutes: 25
     continue-on-error: true
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -44,4 +44,36 @@ jobs:
         shell: bash
         run: |
           sw_vers -productVersion | sed 's/^/    macOS /' >> "$GITHUB_STEP_SUMMARY"
-          grep -E "^ *(✔|✖|ℹ) " "$RUNNER_TEMP/mac.txt" | sed 's/^/    /' >> "$GITHUB_STEP_SUMMARY" || true
+          grep -E "^ *(✔|✖|ℹ) " "$RUNNER_TEMP/mac.txt" | awk '!seen[$0]++' | sed 's/^/    /' >> "$GITHUB_STEP_SUMMARY" || true
+          # What went wrong, whole, so that it can be mended from this page alone.
+          sed -n '/failing tests:/,$p' "$RUNNER_TEMP/mac.txt" | head -c 60000 | sed 's/^/    /' >> "$GITHUB_STEP_SUMMARY" || true
+
+  # The two lines of the website, on a Mac that never had AGNTI.
+  newcomer:
+    runs-on: macos-latest
+    timeout-minutes: 15
+    continue-on-error: true
+    steps:
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "26.13.1"
+      - name: Set it up, and use it
+        shell: bash
+        run: |
+          tell() { echo "    $1" | tee -a "$GITHUB_STEP_SUMMARY"; }
+          try() { local what="$1"; shift; local from=$SECONDS; if "$@" > "$RUNNER_TEMP/said.txt" 2>&1; then tell "yes  $what ($((SECONDS - from)) s)"; else tell "NO   $what"; BAD=1; tail -40 "$RUNNER_TEMP/said.txt" | sed 's/^/        /' | tee -a "$GITHUB_STEP_SUMMARY"; fi; }
+          BAD=0; AT=http://localhost:4317; JAR="$RUNNER_TEMP/jar"
+          api() { curl -sf -b "$JAR" -c "$JAR" -H "X-AGNTI: 1" -H "Origin: $AT" -H "Content-Type: application/json" "$@"; }
+          has() { grep -q -- "$1" "$2"; }
+          answer() { api "$AT$1" > "$RUNNER_TEMP/answer.json" && has "$2" "$RUNNER_TEMP/answer.json"; }
+          try "the code is fetched" git clone -q "https://github.com/$GITHUB_REPOSITORY" "$HOME/agnti"
+          try "setup ends well" "$HOME/agnti/setup" --no-open
+          try "AGNTI answers" curl -sf "$AT/api/health"
+          try "the walls hold, so projects can be built" has "projects can be built here" "$HOME/.agnti-ais/ais.log"
+          try "the sign-in code signs in" api -X POST "$AT/api/session" -d "{\"code\":\"$(tr -d '\n' < "$HOME/.agnti-data/sign-in-code.txt")\"}"
+          try "a project is made" api -X POST "$AT/api/projects" -d '{"name":"Shop","life":"work"}'
+          try "and is there" answer /api/projects Shop
+          try "the AIs are listed" answer /api/ais "tool:"
+          try "it can be run again" "$HOME/agnti/setup" --no-open
+          try "and the project is still there" answer /api/projects Shop
+          exit $BAD

@@ -35,7 +35,7 @@ Changes to different projects are made side by side: up to three on a computer w
 
 The AI gets 20 minutes for one go at a change, and as much use as 100 questions. When that is over, or the plan's limit is reached, the change waits for you. For something bigger, tick **Keep going by itself** in the sheet:
 
-- **It goes on from where it was cut off:** at once after it ran out of time, and after a limit when the plan has room again. What you keep of the plan [for yourself](proof.md#use) stays yours. The page says when it goes on.
+- **It goes on from where it was cut off:** at once after it ran out of time, after ten minutes when the AI's company has trouble, and after a limit when the plan has room again. What you keep of the plan [for yourself](proof.md#use) stays yours. The page says when it goes on.
 - **It stops for you** after nine goes, after about as much use as 300 questions, when a try got no further than the one before, or when the plan opens later than a day from now.
 - **Carry on now** and **Leave it paused** are on its page. **Pause all** holds it as well.
 - You are told once, when it is ready or needs you.
@@ -119,7 +119,7 @@ Where no check can run, the page says that nothing has tried the change out. A s
 ## What it can't do yet
 
 - Building works on a Mac only.
-- AGNTI builds behind walls, and tries them on your Mac first. If one doesn't hold, nothing is built, and the sheet says why. ChatGPT brings a wall of its own, which has not been tried on a real Mac yet.
+- AGNTI builds behind walls, and tries them on your Mac first. If one doesn't hold, nothing is built, and the sheet says why. ChatGPT brings a wall of its own. On a clean Mac it held, but it also kept out a part of ChatGPT's own program; that is mended, and has not been seen on a Mac again yet.
 - A project that fetches its packages with Bun alone, or with Yarn 2 or later, can't be built.
 - When the app is in a folder of its own and there is no `package.json` at the top, its packages are not fetched, so its checks can't run.
 - Your code must be on GitHub, and a change is text: no pictures and no renamed files.

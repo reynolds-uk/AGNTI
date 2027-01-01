@@ -58,6 +58,11 @@ test("what went wrong is told from the words, which stay behind", () => {
   assert.equal(failureOf("You've hit your usage limit"), "limit");
   assert.equal(failureOf("The model gpt-x does not exist"), "model");
   assert.equal(failureOf("boom"), "failed");
+  // As the companies' programs say it today, for each kind of window.
+  for (const w of ["You've hit your 5-hour limit · resets 12:09am (UTC)", "You've hit your weekly limit · resets Jan 4, 5pm (Europe/London)", "You've reached your Fable limit for this week.", "You're out of extra usage · resets 3pm"]) assert.equal(failureOf(w), "limit", w);
+  assert.equal(failureOf("The model hit the end of its reply limit"), "failed");
+  for (const w of ["API Error: 529 Overloaded. This is a server-side issue, usually temporary", "API Error: Connection dropped (ECONNRESET). Check your network", "unexpected status 503 Service Unavailable"]) assert.equal(failureOf(w), "trouble", w);
+  assert.equal(failureOf("the file has 512 lines and could not be read"), "failed");
   // Said by a program that has changed how it is started. Google's did, and it read the next switch as the question.
   assert.equal(failureOf("Attach the prompt to the flag (-p='your prompt') and move --sandbox elsewhere on the command line."), "not-understood");
   assert.equal(failureOf("flags provided but not defined: -bogus"), "not-understood");
@@ -595,4 +600,27 @@ test("a tool that works through a server it leaves running is given one of its o
       assert.ok(lines.some((l) => l.startsWith("run ")));
     } finally { await door.close(); rmSync(dir, { recursive: true, force: true }); }
   }
+});
+
+test("the moment a plan opens is taken from what its company told the program, and nothing goes on that is charged beside the plan", async () => {
+  const event = (info: object) => ({ type: "rate_limit_event", rate_limit_info: info });
+  assert.deepEqual(heard("claude", [event({ status: "allowed", resetsAt: 1798762190, isUsingOverage: false })]), [], "how a plan stands is no news");
+  assert.deepEqual(heard("claude", [event({ status: "rejected", resetsAt: 1798762190, isUsingOverage: false })]), [{ kind: "opens", at: 1798762190 }]);
+  assert.deepEqual(heard("claude", [event({ status: "allowed", resetsAt: 1798762190, isUsingOverage: true })]), [{ kind: "opens", at: 1798762190 }, { kind: "paid" }]);
+  const dir = here(), tool = TOOLS.find((t) => t.reader === "claude")!;
+  const says = async (lines: unknown[]): Promise<{ end: unknown; said: string }> => {
+    const program = join(dir, "tool");
+    writeFileSync(program, `#!${process.execPath}\nprocess.stdin.resume().on("end", () => { for (const l of ${JSON.stringify(lines)}) console.log(JSON.stringify(l)); });\n`, { mode: 0o755 });
+    let said = "";
+    const end = await ask({ tool, program, folders: ["/usr/bin", "/bin"], model: null, system: "s", prompt: "p", onPiece: (t) => { said += t; } });
+    return { end, said };
+  };
+  try {
+    const over = { type: "result", subtype: "success", is_error: true, result: "Something that names no limit" };
+    assert.deepEqual((await says([event({ status: "rejected", resetsAt: 1798762190 }), over])).end, { ok: false, why: "limit", said: "Something that names no limit (again at 2027-01-01T00:09:50.000Z)" });
+    const piece = { type: "stream_event", event: { type: "content_block_delta", delta: { type: "text_delta", text: "Hi" } } };
+    const paid = await says([event({ status: "allowed", resetsAt: 1798762190, isUsingOverage: true }), piece, { type: "result", subtype: "success", result: "Hi" }]);
+    assert.deepEqual([(paid.end as { why: string }).why, paid.said], ["limit", ""]);
+    assert.match((paid.end as { said: string }).said, /charged beside it, so AGNTI stopped \(again at 2027-01-01T00:09:50\.000Z\)$/);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
 });

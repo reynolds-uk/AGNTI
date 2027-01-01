@@ -17,6 +17,10 @@ export type Heard =
   /** It looked something up through its own company. */
   | { kind: "searched"; tool?: string }
   | { kind: "failed"; words: string }
+  /** When the plan opens again, in seconds, as the company told the program. It says so beside the words of the limit itself. */
+  | { kind: "opens"; at: number }
+  /** The plan is used up, and the company goes on for more money. */
+  | { kind: "paid" }
   | { kind: "reached"; tool: string; /** It was not allowed to. */ refused?: true };
 
 type Obj = Record<string, unknown>;
@@ -92,6 +96,10 @@ function claude(): LineReader {
     const e = parse(line);
     if (!e) return [];
     const type = str(e.type);
+    if (type === "rate_limit_event") {
+      const info = obj(e.rate_limit_info), at = num(info.resetsAt), over = info.isUsingOverage === true;
+      return [...(at > 0 && (over || str(info.status) === "rejected") ? [{ kind: "opens" as const, at }] : []), ...(over ? [{ kind: "paid" as const }] : [])];
+    }
     if (type === "stream_event") {
       const inner = obj(e.event);
       const block = obj(inner.content_block);
@@ -238,7 +246,7 @@ export function readStatus(name: StatusReader, output: string, ok: boolean): Sig
   return { signedIn: true, billed: plan !== "" ? "plan" : /key|console/i.test(str(e.authMethod)) ? "use" : null, plan: /^[a-z0-9_ -]{1,24}$/i.test(plan) ? plan : null };
 }
 
-export type AskFailure = "signed-out" | "free-used" | "limit" | "too-much" | "model" | "used-a-tool" | "timeout" | "failed" | "empty" | "not-installed" | "busy" | "needs-model" | "not-understood";
+export type AskFailure = "trouble" | "signed-out" | "free-used" | "limit" | "too-much" | "model" | "used-a-tool" | "timeout" | "failed" | "empty" | "not-installed" | "busy" | "needs-model" | "not-understood";
 
 /**
  * The tool's own words for what went wrong, fit to be shown to the owner: without an email address, the tail of a web
@@ -263,7 +271,9 @@ export function failureOf(words: string): AskFailure {
   // Not signed in, this company lends its tool a little for nothing. That says nothing about a plan the owner pays for.
   if (/free usage|free (tier|allowance|messages)|freeusagelimit/.test(w)) return "free-used";
   if (/not (logged|signed) in|log ?in|sign ?in|authentication|unauthori[sz]ed|\b401\b|expired|oauth/.test(w)) return "signed-out";
-  if (/usage limit|rate.?limit|\b429\b|quota|limit reached|hit your limit|too many requests|credit balance/.test(w)) return "limit";
+  if (/usage limit|rate.?limit|\b429\b|quota|limit reached|(?:hit|reached) your (?:[\w-]+ ){0,4}limit|out of (?:extra )?usage|too many requests|credit balance/.test(w)) return "limit";
   if (/model/.test(w) && /not (found|supported|available|exist)|unknown|invalid|does not exist|no access/.test(w)) return "model";
+  // Over by itself, most times in minutes: its company is too busy, or the way there was cut.
+  if (/overloaded|server-side issue|internal server error|service unavailable|bad gateway|(?:error|status|http)[^a-z0-9]{0,4}5\d\d\b|econnreset|etimedout|enotfound|connection (?:dropped|error|reset|closed)|stream disconnected|fetch failed/.test(w)) return "trouble";
   return "failed";
 }

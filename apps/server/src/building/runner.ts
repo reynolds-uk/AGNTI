@@ -27,6 +27,8 @@ const SOON_MS = 5_000;
 const LATER_MS = 60_000;
 /** One whose plan opens later than this waits for the owner. */
 const LONGEST_WAIT = 24 * 3_600_000;
+/** How long a big job waits when its AI's company has trouble. */
+const TROUBLE_MS = 10 * 60_000;
 
 const WORDS: Record<string, (said: string | null) => string> = {
   packages: (s) => `The packages this project needs could not be fetched, so nothing was changed. It may be the connection: ask again in a few minutes. If it says the same again, somebody who knows the project has to look at it.${s === null ? "" : ` This is what was said:\n\n${s}`}`,
@@ -142,13 +144,13 @@ export class BuildRunner {
 
   /** Whether a big job goes on by itself after it was cut off, and when; or in words why it waits for the owner. */
   private goesOn(c: Change, cut: DoorError, further: boolean): { at: number } | { words: string } | null {
-    if (c.long !== true || !["limit", "timeout", "too-much"].includes(cut.why)) return null;
+    if (c.long !== true || !["limit", "timeout", "too-much", "trouble"].includes(cut.why)) return null;
     const now = Date.parse(this.d.now());
     if ((c.turns ?? 0) >= LONG_TURNS || questions(c.spent ?? 0) >= LONG_MOST) return { words: `It has gone on by itself for as long as it may, and took about as much as ${questions(c.spent ?? 0)} questions in all. Look at what is there, and carry on if you want more.` };
     // Asked again and again for nothing, it would use up a plan.
-    if (cut.why !== "limit" && !further) return { words: "It got no further this time, so it does not go on by itself. Say more about what you want, or ask for a smaller part." };
+    if (cut.why !== "limit" && cut.why !== "trouble" && !further) return { words: "It got no further this time, so it does not go on by itself. Say more about what you want, or ask for a smaller part." };
     const plan = cut.why === "limit" ? null : this.d.use?.plan({ id: c.ai, name: c.aiName }) ?? null;
-    const at = cut.why === "limit" ? Date.parse(this.d.use?.rest(c.ai)?.until ?? "") || now + 3_600_000 : now + (plan === null || plan.ok ? 0 : plan.waitMs);
+    const at = cut.why === "trouble" ? now + TROUBLE_MS : cut.why === "limit" ? Date.parse(this.d.use?.rest(c.ai)?.until ?? "") || now + 3_600_000 : now + (plan === null || plan.ok ? 0 : plan.waitMs);
     return at - now > LONGEST_WAIT ? { words: "It goes on when you say so." } : { at };
   }
 
@@ -269,8 +271,8 @@ export class BuildRunner {
       if (!signal.aborted && e instanceof DoorError && c.did === 0 && took === 0 && (e.why === "busy" || e.why === "closed")) { if (mine.rest !== null) rest({}); else this.later(c, "Waits for the part of AGNTI that builds.", SOON_MS); return; }
       if (!signal.aborted && e instanceof DoorError && e.why === "lost" && (mine.rest !== null || c.lost !== true)) { if (mine.rest !== null) { rest({}); return; } c.lost = true; this.later(c, "Waits for the part of AGNTI that builds.", SOON_MS); return; }
       if (signal.aborted) { if (this.ending && mine.halted !== true) { mine.rest ??= "resume"; rest({}); } else end({ state: "stopped", problem: null }); return; }
-      // A big job whose plan was used up before it had changed anything goes on as well.
-      if (c.long === true && mine.rest === null && e instanceof DoorError && e.why === "limit") { cutOff(e, {}, true, null); return; }
+      // A big job whose plan was used up, or whose company had trouble, before it had changed anything goes on as well.
+      if (c.long === true && mine.rest === null && e instanceof DoorError && (e.why === "limit" || e.why === "trouble")) { cutOff(e, {}, true, null); return; }
       if (!(e instanceof HostError) && !(e instanceof DoorError)) console.error("a change to a project's code could not be made:", e instanceof Error ? e.name : "unknown");
       end({ state: "failed", problem: failed(e, c.aiName, c.repo) });
       this.d.tell("failed", c);

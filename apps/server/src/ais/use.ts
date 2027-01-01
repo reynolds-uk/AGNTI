@@ -108,9 +108,11 @@ export class UseBook {
   /** Its company says that it is used up for now. Without a time it is left alone for an hour, and each time after that for twice as long. */
   limit(ai: string, words: string): void {
     const now = this.now(), old = this.kept.rests[ai];
-    if (old !== undefined && Date.parse(old.until) > now.getTime()) return;
+    const opens = opensAt(words, now);
+    // Said again while it rests, it changes nothing, unless its company now names the time.
+    if (old !== undefined && Date.parse(old.until) > now.getTime() && opens === null) return;
     // A limit of a week or a month is not over in an hour.
-    const opens = opensAt(words, now), told = waitIn(words) ?? (opens === null ? null : Math.min(opens.getTime() - now.getTime(), 7 * 24 * HOUR)), hours = /\b(week|month)ly?\b/i.test(words) ? LONGEST_REST / HOUR : old === undefined ? 1 : Math.min(old.hours * 2 || 1, LONGEST_REST / HOUR);
+    const told = waitIn(words) ?? (opens === null ? null : Math.min(opens.getTime() - now.getTime(), 7 * 24 * HOUR)), hours = /\b(week|month)ly?\b/i.test(words) ? LONGEST_REST / HOUR : old === undefined ? 1 : Math.min(old.hours * 2 || 1, LONGEST_REST / HOUR);
     this.kept.rests[ai] = { since: now.toISOString(), until: new Date(now.getTime() + (told ?? hours * HOUR)).toISOString(), hours };
     this.write();
   }

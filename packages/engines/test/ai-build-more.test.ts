@@ -1,12 +1,13 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { build, ignoredBy, ownChecks, typesCheck } from "../src/ai-door/build.ts";
 import { forModel } from "../src/ai-door/model-gate.ts";
+import { ownPlace, toolEnv } from "../src/ai-door/run.ts";
 import { TOOLS } from "../src/ai-door/tools.ts";
 import type { ToolSpec } from "../src/ai-door/tools.ts";
 import { answering, closerPrograms, macWalls, tryCloser, wallWords } from "../src/ai-door/walls.ts";
@@ -240,4 +241,28 @@ test("the words of that wall let one port of this computer be reached, and nothi
   const words = wallWords({ root: "/w", keeps: [], home: "/h", closed: [], programs: [], network: false, port: 11434 });
   assert.match(words, /\(deny network\*\)\n\(allow network-outbound \(remote ip "localhost:11434"\)\)/);
   assert.doesNotMatch(wallWords({ root: "/w", keeps: [], home: "/h", closed: [], programs: [], network: false }), /allow network/);
+});
+
+test("a wall of a tool's own opens the place where the tool itself is, and nothing that stands beside it", () => {
+  const home = realpathSync(here());
+  const put = (path: string): string => { mkdirSync(dirname(join(home, path)), { recursive: true }); writeFileSync(join(home, path), "x"); return join(home, path); };
+  const link = (path: string, to: string): string => { mkdirSync(dirname(join(home, path)), { recursive: true }); symlinkSync(to, join(home, path)); return join(home, path); };
+  try {
+    const own = put(".tool/packages/1/bin/tool");
+    put(".tool/auth.json");
+    assert.deepEqual(ownPlace(link(".local/bin/tool", own), home), [dirname(own)], "the folder that is its own, wherever its name stands");
+    const alone = put(".local/bin/other");
+    assert.deepEqual(ownPlace(alone, home), [alone], "not a folder with the owner's other programs");
+    const beside = put(".tool/tool");
+    assert.deepEqual(ownPlace(beside, home), [beside], "nor one that holds its sign-in");
+    assert.deepEqual(ownPlace(put("lib/node_modules/@maker/tool/bin/tool.js"), home), [join(home, "lib/node_modules/@maker")]);
+    assert.deepEqual(ownPlace(put("lib/node_modules/tool/cli.js"), home), [join(home, "lib/node_modules/tool")]);
+    assert.deepEqual(ownPlace(join(home, "gone"), home), []);
+  } finally { rmSync(home, { recursive: true, force: true }); }
+});
+
+test("a tool that keeps temporary files in a place of its own choosing is told to keep them in the run's folder", () => {
+  const told = TOOLS.filter((t) => t.tmpName !== undefined);
+  assert.ok(told.length > 0);
+  for (const t of told) assert.equal(toolEnv(t, ["/bin"], "/the/run", { [t.tmpName!]: "/elsewhere" })[t.tmpName!], "/the/run");
 });

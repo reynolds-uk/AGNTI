@@ -7,7 +7,7 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { build } from "../src/ai-door/build.ts";
 import { readCode } from "../src/ai-door/read-code.ts";
-import { findProgram } from "../src/ai-door/run.ts";
+import { ask, findProgram } from "../src/ai-door/run.ts";
 import { TOOLS } from "../src/ai-door/tools.ts";
 import { SHOP, here, open, project } from "./ai-build-kit.ts";
 import { company, folderOf, sentTo } from "./real-kit.ts";
@@ -56,4 +56,13 @@ test("the real program changes a file as AGNTI asks it to, and the change comes 
     assert.ok(end.ok, JSON.stringify(end));
     assert.deepEqual([end.done.files.map((f) => [f.path, f.text]), end.done.words, end.done.checks.map((c) => c.passed)], [[["price.js", "module.exports = (n) => n * 2;\n"]], "Every price is doubled.", [true]]);
   } finally { them.close(); it.end(); rmSync(home, { recursive: true, force: true, maxRetries: 5 }); rmSync(dir, { recursive: true, force: true }); }
+});
+
+for (const refuses of ["limit", "sign-in"] as const) test(`the real program's words are understood: ${refuses}`, { skip }, async () => {
+  const them = await company(() => ({ say: "no" }), refuses), home = mkdtempSync(join(homedir(), ".agnti-real-")), it = sentTo(them.at, tool, program!, home, null);
+  try {
+    const end = await ask({ tool, program: it.program, folders: ["/usr/bin", "/bin"], model: it.model, system: "Answer.", prompt: "Hello?", onPiece: () => {}, env: { HOME: home, USER: "nobody" } });
+    assert.equal(end.ok ? "answered" : end.why, refuses === "limit" ? "limit" : "signed-out", JSON.stringify(end));
+    if (refuses === "limit") assert.match((end as { said: string }).said, /\(again at \d{4}-/, "and when it opens");
+  } finally { them.close(); it.end(); rmSync(home, { recursive: true, force: true, maxRetries: 5 }); }
 });

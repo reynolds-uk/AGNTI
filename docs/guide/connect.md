@@ -18,6 +18,8 @@ This costs nothing more. AGNTI runs the company's own program, unchanged, on you
 3. Press **Sign in**, and follow the steps.
 4. Press **Use it for Chat**.
 
+**Extra usage at Claude:** when your plan is used up and your account there goes on for more money, AGNTI stops instead. Its promise is that a plan costs nothing beside the plan.
+
 You can do all of it from your phone. Each page also has the line for Terminal, if you would rather do it there, and a way to **sign out**.
 
 An OpenCode Go plan also needs a model. Choose one from the plan's list. That plan is made for building software, and a lot of everyday chat on it may be seen as the wrong use. The programs of Google AI and OpenCode Go keep a history of their own on your computer.
