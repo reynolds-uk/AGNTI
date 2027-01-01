@@ -7,7 +7,7 @@ import { createServer } from "node:net";
 import type { AddressInfo, Server } from "node:net";
 import { homedir, tmpdir, userInfo } from "node:os";
 import { basename, dirname, join } from "node:path";
-import { ownPlace, shortRun } from "./run.ts";
+import { ownPlace, realName, shortRun } from "./run.ts";
 import type { ToolSpec } from "./tools.ts";
 
 export interface Walls {
@@ -142,7 +142,8 @@ export async function tryCloser(tool: ToolSpec, program: string, folders: string
     mkdirSync(inside);
     writeFileSync(outside, "mine");
     writeFileSync(mine, "private words", { mode: 0o600 });
-    const run = async (...command: string[]): Promise<{ ok: boolean; output: string }> => shortRun(tool, program, words({ folder: inside, programs: [...programs, ...ownPlace(program)], command }), folders, { ms: 20_000, folder: inside, signal });
+    const real = realName(program);
+    const run = async (...command: string[]): Promise<{ ok: boolean; output: string }> => shortRun(tool, real, words({ folder: inside, programs: [...programs, ...ownPlace(real)], command }), folders, { ms: 20_000, folder: inside, signal });
     if (!(await run("/bin/sh", "-c", 'echo x > "$0/a"', inside)).ok || readFileSync(join(inside, "a"), "utf8") !== "x\n") return "its own wall could not be put up";
     await run("/bin/sh", "-c", 'echo x >> "$0"', outside);
     if (readFileSync(outside, "utf8") !== "mine") return "its own wall lets a file be written outside the project";
@@ -159,6 +160,8 @@ export async function tryCloser(tool: ToolSpec, program: string, folders: string
     if ((await run(knock, ...at)).ok || (await run(knock, "-z", "-w", "2", "1.1.1.1", "443")).ok) return "its own wall lets the network be reached";
     // What was refused above was refused by the wall only if a command that is allowed still runs.
     if (!(await run("/bin/sh", "-c", 'echo y > "$0/b"', inside)).ok || readFileSync(join(inside, "b"), "utf8") !== "y\n") return "its own wall could not be tried";
+    // It reads the project's own words to AI tools by starting itself once more, inside.
+    if (!(await run(real, "--version")).ok) return "its own wall keeps out a part of its own program";
     return null;
   } catch { return "its own wall could not be tried"; } finally { listener?.close(); rmSync(place, { recursive: true, force: true }); rmSync(mine, { force: true }); }
 }

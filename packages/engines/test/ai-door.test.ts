@@ -624,3 +624,20 @@ test("the moment a plan opens is taken from what its company told the program, a
     assert.match((paid.end as { said: string }).said, /charged beside it, so AGNTI stopped \(again at 2027-01-01T00:09:50\.000Z\)$/);
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
+
+test("one that runs commands by the names it also looks things up with may do so on a project, and nowhere else", async () => {
+  const dir = here(), tool = TOOLS.find((t) => t.reader === "codex")!, used: string[] = [];
+  const program = join(dir, "tool"), step = (name: string) => ({ type: "item.started", item: { type: "tool_call", tool: name } });
+  const go = async (lines: unknown[], build: boolean, totalMs?: number, stays = false) => {
+    writeFileSync(program, `#!${process.execPath}\nprocess.stdin.resume().on("end", () => { for (const l of ${JSON.stringify(lines)}) console.log(JSON.stringify(l)); ${stays ? "setInterval(() => {}, 1000);" : ""} });\n`, { mode: 0o755 });
+    return ask({ tool, program, folders: ["/usr/bin", "/bin"], model: null, system: "s", prompt: "p", onPiece: () => {}, ...(totalMs === undefined ? {} : { totalMs }), ...(build ? { build: { root: dir, project: dir, closer: [], onTool: (t: string) => { used.push(t); } } } : {}) } as Parameters<typeof ask>[0]);
+  };
+  const end = [{ type: "item.completed", item: { type: "agent_message", text: "Done." } }, { type: "turn.completed", usage: {} }];
+  try {
+    assert.deepEqual([await go([step("exec"), step("wait"), ...end], true), used], [{ ok: true }, ["exec", "wait"]]);
+    for (const [name, build] of [["exec", false], ["web.run", true], ["web_search", true]] as const) assert.equal((await go([step(name), ...end], build) as { why: string }).why, "used-a-tool", name);
+    const tried = (words: string) => go([{ type: "error", message: words }], false, 700, true);
+    assert.equal((await tried("Reconnecting... 2/5 (unexpected status 401 Unauthorized)") as { why: string }).why, "signed-out", "it says why it never got there");
+    assert.equal((await tried("Reconnecting... 2/5 (something)") as { why: string }).why, "timeout");
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});

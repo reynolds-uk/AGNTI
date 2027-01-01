@@ -17,6 +17,8 @@ export type Heard =
   /** It looked something up through its own company. */
   | { kind: "searched"; tool?: string }
   | { kind: "failed"; words: string }
+  /** It went wrong and the tool tries again by itself. Said only if it never gets there. */
+  | { kind: "again"; words: string }
   /** When the plan opens again, in seconds, as the company told the program. It says so beside the words of the limit itself. */
   | { kind: "opens"; at: number }
   /** The plan is used up, and the company goes on for more money. */
@@ -73,6 +75,7 @@ function codex(): LineReader {
     }
     if (type === "turn.failed") return [{ kind: "failed", words: str(obj(e.error).message) }];
     // A lone error line may be a retry that goes on to succeed; the end of the turn says which.
+    if (type === "error" && str(e.message) !== "") return [{ kind: "again", words: str(e.message) }];
     if (!type.startsWith("item.")) return [];
     const item = obj(e.item);
     const what = str(item.type);
@@ -270,7 +273,7 @@ export function failureOf(words: string): AskFailure {
   if (/on the command line|flags? provided but not defined|(?:unknown|unrecognized|unexpected|invalid) (?:option|flag|argument|switch)|unexpected argument/.test(w)) return "not-understood";
   // Not signed in, this company lends its tool a little for nothing. That says nothing about a plan the owner pays for.
   if (/free usage|free (tier|allowance|messages)|freeusagelimit/.test(w)) return "free-used";
-  if (/not (logged|signed) in|log ?in|sign ?in|authentication|unauthori[sz]ed|\b401\b|expired|oauth/.test(w)) return "signed-out";
+  if (/not (logged|signed) in|log ?in|sign ?in|authentication|unauthori[sz]ed|(?:incorrect|invalid) api key|\b401\b|expired|oauth/.test(w)) return "signed-out";
   if (/usage limit|rate.?limit|\b429\b|quota|limit reached|(?:hit|reached) your (?:[\w-]+ ){0,4}limit|out of (?:extra )?usage|too many requests|credit balance/.test(w)) return "limit";
   if (/model/.test(w) && /not (found|supported|available|exist)|unknown|invalid|does not exist|no access/.test(w)) return "model";
   // Over by itself, most times in minutes: its company is too busy, or the way there was cut.

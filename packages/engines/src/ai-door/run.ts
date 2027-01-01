@@ -65,6 +65,9 @@ export function toolEnv(tool: ToolSpec, folders: string[], tmp: string, base: Re
   return { ...out, ...tool.env };
 }
 
+/** Its name without links, as a wall sees it. */
+export const realName = (program: string): string => { try { return realpathSync(program); } catch { return program; } };
+
 /**
  * Where a program itself is, for a wall of its own that lets nothing be read but what is named: it starts itself again inside that
  * wall. That is the folder called bin that is its own, or its package; anywhere else it is the one file, as anything can stand beside it.
@@ -270,7 +273,8 @@ export function ask(o: AskOptions): Promise<AskResult> {
       if (o.build !== undefined && o.tool.build === undefined) throw new Error("it does not build");
       const work = o.build?.reads === true ? o.tool.build!.reads ?? o.tool.build! : o.tool.build;
       const words = o.build === undefined ? o.tool.ask({ model: o.model, system: o.system, pictures: named, web: o.web ?? false }) : work!.words({ model: o.model, system: o.system, closer: o.build.closer === undefined ? undefined : [...o.build.closer, ...ownPlace(o.program)] });
-      const [program, ...argv] = [...(o.wall ?? []), o.program, ...words];
+      // Behind a wall of its own it starts itself again by the name it was started with, so that is its real one.
+      const [program, ...argv] = [...(o.wall ?? []), o.build?.closer === undefined ? o.program : realName(o.program), ...words];
       child = spawn(program!, argv, {
         cwd: o.build?.project ?? folder, env: { ...toolEnv(o.tool, o.folders, folder, o.env), ...(o.build === undefined ? {} : { ...work!.env, ...o.build.env }) }, stdio: ["pipe", "pipe", "pipe"], detached: true,
       });
@@ -287,6 +291,9 @@ export function ask(o: AskOptions): Promise<AskResult> {
     let taken = 0;
     let errors = "";
     let opens = 0;
+    let again = "";
+    // One that was still trying when its time was over says why, where that is plain.
+    const late = (): AskResult => { const why = again === "" ? "failed" : failureOf(again); return why === "failed" ? { ok: false, why: "timeout" } : failure(again); };
     let buffer = "";
     let finished = false;
     const read = lineReader(o.tool.reader);
@@ -294,11 +301,11 @@ export function ask(o: AskOptions): Promise<AskResult> {
 
     // Once it is settled nothing more is waited for: not the program's end, and not a pipe that something still holds.
     const settle = (result: AskResult): void => { if (over !== null) return; over = result; end(null); };
-    const total = setTimeout(() => settle({ ok: false, why: "timeout" }), o.totalMs ?? (o.web === true ? WEB_TOTAL_MS : TOTAL_MS));
+    const total = setTimeout(() => settle(late()), o.totalMs ?? (o.web === true ? WEB_TOTAL_MS : TOTAL_MS));
     let quiet: ReturnType<typeof setTimeout>;
     const heard = (): void => {
       clearTimeout(quiet);
-      quiet = setTimeout(() => settle({ ok: false, why: "timeout" }), o.quietMs ?? (o.web === true ? WEB_QUIET_MS : QUIET_MS));
+      quiet = setTimeout(() => settle(late()), o.quietMs ?? (o.web === true ? WEB_QUIET_MS : QUIET_MS));
     };
     // What it gives as its reason is what counts. The rest it prints is noise, and a number in it can look like a reason.
     const failure = (words: string): AskResult => {
@@ -325,12 +332,15 @@ export function ask(o: AskOptions): Promise<AskResult> {
           // Some say it only with the end. What is finished has been paid for, and is kept.
           if (!ends && taken > (o.most ?? Infinity)) { settle({ ok: false, why: "too-much" }); return; }
         } else if (h.kind === "searched") {
+          // With the work on a project, the same names are how it runs a command behind its wall.
+          if (o.build !== undefined && (h.tool === "exec" || h.tool === "wait")) { o.build.onTool(h.tool); continue; }
           // It was told not to. What it looked for may hold what it was given.
           if (o.web !== true) { settle({ ok: false, why: "used-a-tool", said: toolName(h.tool ?? "web_search") }); return; }
         } else if (h.kind === "reached") {
           if (o.build === undefined || (o.tool.build!.never.includes(h.tool) && h.refused !== true)) { settle({ ok: false, why: "used-a-tool", said: toolName(h.tool) }); return; }
           o.build.onTool(h.tool);
         }
+        else if (h.kind === "again") again = h.words;
         else if (h.kind === "opens") opens = h.at;
         // AGNTI promises that an AI from a plan costs nothing beside the plan.
         else if (h.kind === "paid") { settle(failure("The usage limit of the plan is reached, and what comes now is charged beside it, so AGNTI stopped")); return; }

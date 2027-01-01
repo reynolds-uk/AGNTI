@@ -154,6 +154,7 @@ const fs = require("node:fs"), a = process.argv.slice(2), at = a.indexOf("--"), 
 if (hole === "old" || !a.includes("--permissions-profile")) { console.error("unexpected argument"); process.exit(2); }
 const folder0 = a[a.indexOf("-C") + 1]; const c = a.slice(at + 1), last = c.at(-1), folder = a[a.indexOf("-C") + 1];
 if (hole === "falls over" && fs.existsSync(folder0 + "/a")) process.exit(3);
+if (last === "--version") process.exit(hole === "itself" ? 71 : 0);
 if (c[0] === "/bin/sh") { if (last === folder || (hole === "write" && last.endsWith("/out"))) process.exit(require("node:child_process").spawnSync(c[0], c.slice(1)).status); }
 if (hole === "read" || (hole === "sign-in" && last.endsWith("opencode/auth.json"))) process.exit(0);
 if (!c[0].endsWith("/knock")) process.exit(1);
@@ -171,6 +172,7 @@ process.exit(hole === "net" ? 0 : 1);
   assert.match((await say("sign-in"))!, /your files be read/, "also a sign-in of another tool, deep in a folder that holds programs");
   assert.match((await say("falls over"))!, /could not be tried/, "a tool that stops working is not a wall");
   assert.match((await say("net"))!, /network be reached/);
+  assert.match((await say("itself"))!, /a part of its own program/, "it starts itself once more inside, to read the project's own words to it");
   assert.deepEqual(readdirSync(home), [".local"], "nothing is left in the home folder");
   const words = codex.build!.words({ model: null, system: "", closer: ["/opt/x y"] });
   assert.equal(words.includes("--sandbox"), false, "the older setting would put the closer wall aside");
