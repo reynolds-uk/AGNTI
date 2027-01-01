@@ -119,7 +119,7 @@ Where no check can run, the page says that nothing has tried the change out. A s
 ## What it can't do yet
 
 - Building works on a Mac only.
-- AGNTI builds behind walls, and tries them on your Mac first. If one doesn't hold, nothing is built, and the sheet says why. ChatGPT brings a wall of its own. On a clean Mac it held, but work on code with ChatGPT's newest program did not get through yet. That is mended, and has not been seen on a Mac again.
+- AGNTI builds behind walls, and tries them on your Mac first. If one doesn't hold, nothing is built, and the sheet says why. ChatGPT brings a wall of its own, and that one is tried too.
 - A project that fetches its packages with Bun alone, or with Yarn 2 or later, can't be built.
 - When the app is in a folder of its own and there is no `package.json` at the top, its packages are not fetched, so its checks can't run.
 - Your code must be on GitHub, and a change is text: no pictures and no renamed files.

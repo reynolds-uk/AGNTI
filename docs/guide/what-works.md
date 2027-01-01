@@ -33,7 +33,7 @@
 | [Plans with a key](connect.md#a-plan-that-comes-with-a-key): what each gives and allows | Being proved. Their rules were read on their own pages. None has been used with a real account yet |
 | [Setting AGNTI up](first-day.md) in the app: choosing an AI, installing its program, signing in, naming your ventures | Being proved. Tested with stand-ins for the companies' programs, not yet with a real sign-in, except ChatGPT's |
 | [Fetching a model](connect.md#an-ai-on-your-own-computer) for the computer itself | Being proved. Tested with a stand-in |
-| [Goose](connect.md#goose-for-building-with-a-model-of-your-own), building with a model on the computer | Being proved. Tested with a stand-in; its wall has not been tried on a real Mac yet |
+| [Goose](connect.md#goose-for-building-with-a-model-of-your-own), building with a model on the computer | Being proved. On a clean Mac at GitHub its real program changed a file behind its wall, with a stand-in for the model |
 | [Facts about each plan](connect.md#a-plan-you-already-pay-for), kept up to date from Routes | Being proved |
 | [Something done once](standing-jobs.md), at a time you set | Being proved. One has run at its time with a real AI |
 | [Proof](proof.md): an AI passes a test before it works by itself | Being proved. ChatGPT has passed it with a real account |
@@ -41,8 +41,8 @@
 | [What is left of a plan, with Routes](proof.md#see-what-is-left-with-routes), and another AI taking over at a limit | Being proved. The real Routes was used, with stand-ins for the companies' programs |
 | [Comparing AIs](proof.md#compare) without seeing their names | Being proved. Used with ChatGPT and a model on the computer itself |
 | [Work](work.md) in one list: a line, pausing, going on, saying more, and pausing all | Being proved. Tested with stand-ins |
-| [Building software](building.md), on a Mac | Being proved. Two real AIs built this way in a test outside the app. On a clean Mac at GitHub the walls held, and the real programs of Claude, OpenCode and Goose each changed a file behind them, with stand-ins for their companies. ChatGPT's did not get that far; that is mended and not seen again yet. No real project has been changed with it yet |
-| [Asking about your code](chat.md#ask-about-your-code) in Chat, on a Mac | Being proved. The real programs of Claude and OpenCode did it on a clean Mac and stayed inside the project, with stand-ins for their companies. ChatGPT's is not seen doing it yet |
+| [Building software](building.md), on a Mac | Being proved. Two real AIs built this way in a test outside the app. On a clean Mac at GitHub the walls held, and the real programs of ChatGPT, Claude, OpenCode and Goose each changed a file behind them, with stand-ins for their companies. No real project has been changed with it yet |
+| [Asking about your code](chat.md#ask-about-your-code) in Chat, on a Mac | Being proved. The real programs of ChatGPT, Claude and OpenCode did it on a clean Mac and stayed inside the project, with stand-ins for their companies |
 | Several answers at once, and [a big job that goes on by itself](building.md#a-big-job) | Being proved. Claude's real program was stopped halfway by a limit, went on by itself when the plan opened, and finished, with a stand-in for its company |
 | `setup` on a Mac | Being proved. It has run on its maker's Mac, and on a clean one at GitHub, where it is tried again whenever it changes. Both had git and Node already |
 
