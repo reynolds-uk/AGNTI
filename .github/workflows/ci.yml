@@ -40,9 +40,32 @@ jobs:
         run: npm test
       - name: Tests of setup and the other tools
         run: node --test --test-timeout=300000 "tools/*.test.mjs"
+      - name: The design system, plain words, labels for screen readers, and the links in the docs
+        run: |
+          node tools/design-check.mjs --strict
+          node tools/words-check.mjs
+          node tools/a11y-check.mjs --strict
+          node tools/docs-links.mjs --strict
       - name: Build
         run: npm run build
       - name: Type-check the web app
         run: npm run typecheck:web
       - name: Build the web app
         run: npm run build:web
+
+  # On its own, so that the packages the app is built from stay exactly those of the lockfile.
+  types:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "26.13.1"
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Node's own types, for this check alone
+        run: npm install --no-save --ignore-scripts --no-audit --no-fund @types/node@26.6.3
+      - name: Type-check the server
+        run: node tools/typecheck-server.mjs

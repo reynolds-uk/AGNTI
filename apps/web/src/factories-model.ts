@@ -101,7 +101,7 @@ export function parseFactoriesReply(value: unknown): FactoriesReply | null {
   const factories: FactoryListEntry[] = [];
   for (const item of value.factories) {
     const entry = parseEntry(item);
-    if (entry === null) return null;
+    if (entry === null || factories.some((f) => f.name === entry.name)) return null;
     factories.push(entry);
   }
   return { factories, more: value.more, problem: value.problem };
@@ -138,10 +138,6 @@ export function rememberChosenFactory(name: string, store?: DeviceStore | null):
   if (!FACTORY_NAME.test(name)) return;
   writeDeviceItem(FACTORY_CHOICE_KEY, name, store);
 }
-
-export const readFactoryChoice = readChosenFactory;
-export const rememberFactoryChoice = rememberChosenFactory;
-export const chooseFactory = rememberChosenFactory;
 
 function isDeviceStore(value: unknown): value is DeviceStore {
   return isRecord(value) && typeof value.getItem === "function" && typeof value.setItem === "function";
@@ -194,6 +190,3 @@ export function factoriesView(
   };
 }
 
-export const factoriesPicker = factoriesView;
-export const factoryPicker = factoriesView;
-export const factoriesForPicker = factoriesView;

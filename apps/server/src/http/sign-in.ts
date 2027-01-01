@@ -1,7 +1,7 @@
 // Signing in: how long a device stays signed in, a short code for one more device, and the device's own sign-in
 // (Face ID, Touch ID). The long code in the data folder always works too.
 import { createHash, createHmac, randomBytes, randomInt, timingSafeEqual } from "node:crypto";
-import type { JsonWebKey } from "node:crypto";
+import type { webcrypto } from "node:crypto";
 import { CREDENTIAL_ID, checkAssertion } from "../auth/passkey.ts";
 import type { PasskeyStore } from "../auth/passkeys.ts";
 
@@ -138,7 +138,7 @@ export class PasskeySignIn {
     try {
       const { signCount } = checkAssertion(
         { clientDataJSON, authenticatorData, signature },
-        { publicKeyJwk: JSON.parse(passkey.publicKeyJwk) as JsonWebKey, signCount: passkey.signCount },
+        { publicKeyJwk: JSON.parse(passkey.publicKeyJwk) as webcrypto.JsonWebKey, signCount: passkey.signCount },
         { challenge, origins: this.d.origins, rpId: this.d.rpId },
       );
       this.d.passkeys.used(passkey.credentialId, signCount);

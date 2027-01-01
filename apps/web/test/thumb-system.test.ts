@@ -96,7 +96,6 @@ function lineAt(text: string, index: number): number {
   return line;
 }
 
-// Flagged: ui.tsx Segmented puts its option buttons side by side with no gap (0 px, not 8 px); ui.tsx is read-only here.
 test("raw controls on System carry a 44 px tap size class", () => {
   const findings: string[] = [];
   let checked = 0;

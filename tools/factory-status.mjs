@@ -5,7 +5,7 @@
 //   node tools/factory-status.mjs --ledger <file> --tasks <folder> --out <file> [--loop running|paused|stopped] [--usage <file>]
 //   [--patches <folder> --chain <file>]
 
-import { readFileSync, readdirSync, renameSync, statSync, unlinkSync, writeFileSync } from "node:fs";
+import { lstatSync, readFileSync, readdirSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -58,8 +58,7 @@ export function taskId(name) {
     .replace(/^HOLD-/, "")
     .replace(/\.md$/i, "");
   const match = /^([A-Z0-9]+(?:-[A-Z0-9]+)*)/.exec(base);
-  if (match) return match[1];
-  return base.split("-")[0];
+  return (match ? match[1] : base.split("-")[0]).slice(0, MAX_ID);
 }
 
 function clip(text, max) {
@@ -663,7 +662,7 @@ function fail(message) {
 
 function isFile(path) {
   try {
-    return statSync(path).isFile();
+    return lstatSync(path).isFile();
   } catch {
     return false;
   }
@@ -671,14 +670,17 @@ function isFile(path) {
 
 function isFolder(path) {
   try {
-    return statSync(path).isDirectory();
+    return lstatSync(path).isDirectory();
   } catch {
     return false;
   }
 }
 
+const OPTIONS = new Set(["ledger", "tasks", "out", "loop", "usage", "patches", "chain"]);
+
 function main(argv) {
   const args = parseArgs(argv);
+  if (Object.keys(args).some((key) => !OPTIONS.has(key))) return fail("factory-status: one of the options is not known");
   if (!args.ledger) return fail("factory-status: --ledger is required");
   if (!args.tasks) return fail("factory-status: --tasks is required");
   if (!args.out) return fail("factory-status: --out is required");

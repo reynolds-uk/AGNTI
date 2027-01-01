@@ -76,10 +76,11 @@ The folder is made if it is not there, and must be outside every git repository.
 |---|---|
 | `npm test` | Every test but those in `tools/`. Run it as an ordinary user: some tests of file permissions fail for root |
 | `npm run check` | Looks for secrets, personal details, vendor names in the wrong place, and files that must not be in the repository |
-| `npm run typecheck:web` | Type-checks the web app. The server has no type check yet |
+| `npm run typecheck:web` | Type-checks the web app |
+| `node tools/typecheck-server.mjs` | Type-checks the server and the AI door. It wants Node's own types first: `npm install --no-save --ignore-scripts @types/node@26.6.3` |
 | `npm run build:web` | Builds the web app into `apps/web/dist` |
 | `npm run build` | Builds nothing. It loads each package, checks the example job, and checks that Node's SQLite can search |
-| `node tools/check-all.mjs --only design-check` | One of the smaller checks. `--list` names them. `words-check` is not clean today |
+| `node tools/check-all.mjs --only design-check` | One of the smaller checks. `--list` names them. |
 
 They run in CI on a push to `main` and to a branch that begins with `agnti/`, all but the last. Nothing runs on a pull request, so run them before you open one.
 

@@ -1,5 +1,5 @@
 import { createHash, createPublicKey, timingSafeEqual, verify } from "node:crypto";
-import type { JsonWebKey } from "node:crypto";
+import type { webcrypto } from "node:crypto";
 import { decodeCbor, decodeFirst } from "./cbor.ts";
 
 const FLAG_USER_PRESENT = 0x01;
@@ -96,7 +96,7 @@ function encodeBase64url(bytes: Uint8Array): string {
 export function readRegistration(
   r: { clientDataJSON: Uint8Array; attestationObject: Uint8Array },
   expect: Expect,
-): { credentialId: string; publicKeyJwk: JsonWebKey; signCount: number } {
+): { credentialId: string; publicKeyJwk: webcrypto.JsonWebKey; signCount: number } {
   checkClientData(r.clientDataJSON, "webauthn.create", expect);
 
   const attestation = decodeCbor(r.attestationObject);
@@ -129,7 +129,7 @@ export function readRegistration(
   if (!(x instanceof Uint8Array) || x.length !== 32) throw new Error("invalid credential key");
   if (!(y instanceof Uint8Array) || y.length !== 32) throw new Error("invalid credential key");
 
-  const publicKeyJwk: JsonWebKey = {
+  const publicKeyJwk: webcrypto.JsonWebKey = {
     kty: "EC",
     crv: "P-256",
     x: encodeBase64url(x),
@@ -140,7 +140,7 @@ export function readRegistration(
 
 export function checkAssertion(
   a: { clientDataJSON: Uint8Array; authenticatorData: Uint8Array; signature: Uint8Array },
-  key: { publicKeyJwk: JsonWebKey; signCount: number },
+  key: { publicKeyJwk: webcrypto.JsonWebKey; signCount: number },
   expect: Expect,
 ): { signCount: number } {
   checkClientData(a.clientDataJSON, "webauthn.get", expect);

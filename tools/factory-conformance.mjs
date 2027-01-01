@@ -26,6 +26,7 @@ import {
   MAX_MARKS,
   MAX_MARKS_BYTES,
   MAX_NOTE,
+  keptNote,
 } from "../apps/server/src/factory/marks.ts";
 import { readFactoryStatus } from "../apps/server/src/factory/status.ts";
 import { FACTORY_NAME, MAX_FACTORIES } from "../apps/server/src/factory/places.ts";
@@ -339,7 +340,7 @@ function readMarksFile(file) {
       if (n <= 0) break;
       got += n;
     }
-    return { text: new TextDecoder("utf-8").decode(bytes.subarray(0, got)) };
+    return { text: new TextDecoder("utf-8", { fatal: true }).decode(bytes.subarray(0, got)) };
   } catch {
     return { problem: "could not be read" };
   } finally {
@@ -406,15 +407,15 @@ function checkMarksText(root, rel, text) {
       ok = false;
     }
     const goodNote = typeof value.note === "string" &&
-      value.note.length <= MAX_NOTE && !MARKS_CONTROL.test(value.note);
+      value.note.length <= MAX_NOTE && !MARKS_CONTROL.test(value.note) && value.note === keptNote(value.note);
     if (!goodNote) {
-      problems.push(`${rel}: mark ${name}: note must be text of at most ${MAX_NOTE} characters`);
+      problems.push(`${rel}: mark ${name}: note must be text of at most ${MAX_NOTE} characters, with no space around it`);
       ok = false;
     }
     const goodAt = typeof value.at === "string" &&
-      value.at.length <= 40 && !Number.isNaN(Date.parse(value.at));
+      !Number.isNaN(Date.parse(value.at)) && new Date(value.at).toISOString() === value.at;
     if (!goodAt) {
-      problems.push(`${rel}: mark ${name}: at must be a time`);
+      problems.push(`${rel}: mark ${name}: at must be a time such as 2026-12-26T21:30:00.000Z`);
       ok = false;
     }
     if (ok && value.mark === null && value.note === "") {
@@ -549,13 +550,16 @@ function resultPayload(result) {
   };
 }
 
+/** A file can have any name, also one that would give orders to the terminal it is shown in. */
+const shown = (text) => text.replace(/[\u0000-\u0009\u000b-\u001f\u007f-\u009f]/g, "?");
+
 function writePlainResult(result) {
   for (const item of result.rules) {
     const detail = item.problems.length === 0 ? "ok" : item.problems.join("; ");
-    process.stdout.write(`${item.rule}: ${detail}\n`);
+    process.stdout.write(shown(`${item.rule}: ${detail}\n`));
   }
-  for (const note of result.notes) process.stdout.write(`note: ${note}\n`);
-  process.stdout.write(`${summaryFor(result.failed)}\n`);
+  for (const note of result.notes) process.stdout.write(shown(`note: ${note}\n`));
+  process.stdout.write(shown(`${summaryFor(result.failed)}\n`));
 }
 
 function runAll(folder, json) {
@@ -563,22 +567,22 @@ function runAll(folder, json) {
   try {
     info = lstatSync(folder);
   } catch {
-    process.stderr.write(`factory-conformance: the folder could not be read: ${folder}\n`);
+    process.stderr.write(shown(`factory-conformance: the folder could not be read: ${folder}\n`));
     return 2;
   }
   if (info.isSymbolicLink()) {
-    process.stderr.write(`factory-conformance: the folder is a link: ${folder}\n`);
+    process.stderr.write(shown(`factory-conformance: the folder is a link: ${folder}\n`));
     return 2;
   }
   if (!info.isDirectory()) {
-    process.stderr.write(`factory-conformance: not a folder: ${folder}\n`);
+    process.stderr.write(shown(`factory-conformance: not a folder: ${folder}\n`));
     return 2;
   }
   let entries;
   try {
     entries = readdirSync(folder, { withFileTypes: true });
   } catch {
-    process.stderr.write(`factory-conformance: the folder could not be read: ${folder}\n`);
+    process.stderr.write(shown(`factory-conformance: the folder could not be read: ${folder}\n`));
     return 2;
   }
   entries.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
@@ -633,14 +637,14 @@ function runAll(folder, json) {
       faults,
       summary,
     };
-    process.stdout.write(`${JSON.stringify(payload, null, 2)}\n`);
+    process.stdout.write(shown(`${JSON.stringify(payload, null, 2)}\n`));
   } else {
-    for (const note of notes) process.stdout.write(`note: ${note}\n`);
+    for (const note of notes) process.stdout.write(shown(`note: ${note}\n`));
     for (const item of results) {
-      process.stdout.write(`== ${item.name} ==\n`);
+      process.stdout.write(shown(`== ${item.name} ==\n`));
       writePlainResult(item);
     }
-    process.stdout.write(`${summary}\n`);
+    process.stdout.write(shown(`${summary}\n`));
   }
   return faults === 0 ? 0 : 1;
 }
@@ -654,13 +658,13 @@ function main(argv) {
   if (args.all !== null) return runAll(args.all, args.json);
   let info;
   try {
-    info = statSync(args.dir);
+    info = lstatSync(args.dir);
   } catch {
-    process.stderr.write(`factory-conformance: the folder could not be read: ${args.dir}\n`);
+    process.stderr.write(shown(`factory-conformance: the folder could not be read: ${args.dir}\n`));
     return 2;
   }
   if (!info.isDirectory()) {
-    process.stderr.write(`factory-conformance: not a folder: ${args.dir}\n`);
+    process.stderr.write(shown(`factory-conformance: not a folder: ${args.dir}\n`));
     return 2;
   }
 
@@ -672,7 +676,7 @@ function main(argv) {
       contract: 1,
       ...resultPayload(result),
     };
-    process.stdout.write(`${JSON.stringify(payload, null, 2)}\n`);
+    process.stdout.write(shown(`${JSON.stringify(payload, null, 2)}\n`));
   } else {
     writePlainResult(result);
   }

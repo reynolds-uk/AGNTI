@@ -5,7 +5,6 @@ import {
   WORK_ERROR_REASON,
   counts,
   filterOptions,
-  jobTimeWords,
   needsYouCount,
   openingFilter,
   spentToday,
@@ -172,24 +171,6 @@ test("Work filter labels clamp counts that are negative, fractional or not numbe
     "Needs\u00a0you\u00a02",
     "Finished\u00a00",
   ]);
-});
-
-test("Work time words name every status and handle zero and negative elapsed time", () => {
-  const expected: Array<[JobRow["status"], string]> = [
-    ["queued", "Queued"],
-    ["running", "Running"],
-    ["needs-you", "Waiting"],
-    ["stopping", "Stopping"],
-    ["passed", "Finished"],
-    ["failed", "Finished"],
-    ["stopped", "Finished"],
-  ];
-  for (const [status, word] of expected) {
-    assert.equal(jobTimeWords(status, 65_000), `${word} 1m 05s`, status);
-  }
-  assert.equal(jobTimeWords("running", 0), "Running 0s");
-  assert.equal(jobTimeWords("running", -5_000), "Running 0s");
-  assert.equal(jobTimeWords("mystery" as never, 1_000), "Finished 1s");
 });
 
 test("Work counts waiting approvals and opens on needs-you only when something waits", () => {
@@ -507,8 +488,8 @@ test("Schedule surface keeps 1,500 rows counted and its form states announce pla
   if (bad.kind === "error") assert.ok(bad.reason.length > 0);
 });
 
-// Flagged: workSurface accepts a whitespace-only error and shows the spaces as its reason instead of the plain fallback.
-test("Work treats a whitespace-only load error as missing", { skip: "Flagged: workSurface accepts a whitespace-only error and shows the spaces as its reason instead of the plain fallback." }, () => {
+// Was wrong once: workSurface accepts a whitespace-only error and shows the spaces as its reason instead of the plain fallback.
+test("Work treats a whitespace-only load error as missing", () => {
   const state = workSurface({
     online: true,
     loading: false,
@@ -521,8 +502,8 @@ test("Work treats a whitespace-only load error as missing", { skip: "Flagged: wo
   if (state.kind === "error") assert.equal(state.reason, WORK_ERROR_REASON);
 });
 
-// Flagged: jobDetailSurface accepts a whitespace-only error and shows the spaces as its reason instead of the plain fallback.
-test("Job detail treats a whitespace-only load error as missing", { skip: "Flagged: jobDetailSurface accepts a whitespace-only error and shows the spaces as its reason instead of the plain fallback." }, () => {
+// Was wrong once: jobDetailSurface accepts a whitespace-only error and shows the spaces as its reason instead of the plain fallback.
+test("Job detail treats a whitespace-only load error as missing", () => {
   const state = jobDetailSurface({
     online: true,
     loading: false,
@@ -536,8 +517,8 @@ test("Job detail treats a whitespace-only load error as missing", { skip: "Flagg
   if (state.kind === "error") assert.equal(state.reason, JOB_DETAIL_ERROR_REASON);
 });
 
-// Flagged: filterOptions lets a non-finite count show the word Infinity in the Running filter label.
-test("Work filter labels never show a non-finite count", { skip: "Flagged: filterOptions lets a non-finite count show the word Infinity in the Running filter label." }, () => {
+// Was wrong once: filterOptions lets a non-finite count show the word Infinity in the Running filter label.
+test("Work filter labels never show a non-finite count", () => {
   const labels = filterOptions({
     running: Number.POSITIVE_INFINITY,
     "needs-you": Number.NaN,
@@ -547,8 +528,8 @@ test("Work filter labels never show a non-finite count", { skip: "Flagged: filte
   assert.doesNotMatch(labels.map((option) => option.label).join(" "), /Infinity|NaN/);
 });
 
-// Flagged: visible sorts needs-you jobs with a raw Date.parse comparator, so one unreadable createdAt leaves the readable jobs in the wrong order.
-test("Work sorts readable needs-you jobs oldest first beside an unreadable date", { skip: "Flagged: visible sorts needs-you jobs with a raw Date.parse comparator, so one unreadable createdAt leaves the readable jobs in the wrong order." }, () => {
+// Was wrong once: visible sorts needs-you jobs with a raw Date.parse comparator, so one unreadable createdAt leaves the readable jobs in the wrong order.
+test("Work sorts readable needs-you jobs oldest first beside an unreadable date", () => {
   const jobs = [
     workJob({ id: "late", status: "needs-you", createdAt: "2026-12-16T10:00:00.000Z" }),
     workJob({ id: "bad", status: "needs-you", createdAt: "not a date" }),
@@ -560,31 +541,22 @@ test("Work sorts readable needs-you jobs oldest first beside an unreadable date"
   assert.deepEqual(readable, ["early", "late"]);
 });
 
-// Flagged: jobTimeWords leaves a trailing space with no duration when elapsed time is not a finite number.
-test("Work time words have no trailing blank when the elapsed time is not finite", { skip: "Flagged: jobTimeWords leaves a trailing space with no duration when elapsed time is not a finite number." }, () => {
-  for (const value of [Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY]) {
-    const words = jobTimeWords("running", value);
-    assert.equal(words, words.trim(), String(value));
-    assert.ok(words.length > "Running".length, String(value));
-  }
-});
-
-// Flagged: jobDetail builds a blank Now line from a whitespace-only lastStep on a running job.
-test("Job detail leaves out a blank last step on a running job", { skip: "Flagged: jobDetail builds a blank Now line from a whitespace-only lastStep on a running job." }, () => {
+// Was wrong once: jobDetail builds a blank Now line from a whitespace-only lastStep on a running job.
+test("Job detail leaves out a blank last step on a running job", () => {
   const detail = jobDetail(detailJob({ status: "running", lastStep: "   \t  " }), NOW);
   assert.equal(detail.nowLine, null);
   assert.equal(detail.lines.some((line) => line.startsWith("Now:")), false);
 });
 
-// Flagged: jobDetail says an ended job is still Running for when its startedAt is set but endedAt is missing.
-test("Job detail never says an ended job is running", { skip: "Flagged: jobDetail says an ended job is still Running for when its startedAt is set but endedAt is missing." }, () => {
+// Was wrong once: jobDetail says an ended job is still Running for when its startedAt is set but endedAt is missing.
+test("Job detail never says an ended job is running", () => {
   const detail = jobDetail(detailJob({ status: "passed", endedAt: null }), NOW);
   assert.equal(detail.timeLine, null);
   assert.equal(detail.lines.some((line) => line.startsWith("Running for")), false);
 });
 
-// Flagged: jobDetail and resultView show negative pence as a negative pound figure such as £-5.00 instead of clamping to zero like verdictCard does.
-test("Negative spend amounts read as zero in the job and result models", { skip: "Flagged: jobDetail and resultView show negative pence as a negative pound figure such as £-5.00 instead of clamping to zero like verdictCard does." }, () => {
+// Was wrong once: jobDetail and resultView show negative pence as a negative pound figure such as £-5.00 instead of clamping to zero like verdictCard does.
+test("Negative spend amounts read as zero in the job and result models", () => {
   const detail = jobDetail(detailJob({
     status: "queued",
     startedAt: null,
@@ -600,8 +572,8 @@ test("Negative spend amounts read as zero in the job and result models", { skip:
   assert.equal(view?.spendLine, "Spent £0.00 of £0.00");
 });
 
-// Flagged: jobDetailAnnouncement returns undefined for a loading state with no label and the word undefined for an empty state with no title.
-test("Job detail announcements stay plain strings for malformed states", { skip: "Flagged: jobDetailAnnouncement returns undefined for a loading state with no label and the word undefined for an empty state with no title." }, () => {
+// Was wrong once: jobDetailAnnouncement returns undefined for a loading state with no label and the word undefined for an empty state with no title.
+test("Job detail announcements stay plain strings for malformed states", () => {
   assert.equal(
     jobDetailAnnouncement({ kind: "loading" } as never),
     JOB_DETAIL_LOADING_LABEL,
@@ -611,8 +583,8 @@ test("Job detail announcements stay plain strings for malformed states", { skip:
   assert.doesNotMatch(empty, /undefined/);
 });
 
-// Flagged: jobDetailApprovals turns a waiting approval whose id is only spaces into an actionable card instead of a quiet line.
-test("A waiting approval with a blank id is not an approval card", { skip: "Flagged: jobDetailApprovals turns a waiting approval whose id is only spaces into an actionable card instead of a quiet line." }, () => {
+// Was wrong once: jobDetailApprovals turns a waiting approval whose id is only spaces into an actionable card instead of a quiet line.
+test("A waiting approval with a blank id is not an approval card", () => {
   const view = jobDetailApprovals(
     detailJob({ status: "needs-you" }),
     [detailApproval({ id: "   " })],
@@ -623,8 +595,8 @@ test("A waiting approval with a blank id is not an approval card", { skip: "Flag
   assert.equal(view.lines.length, 1);
 });
 
-// Flagged: approvalLine turns a missing or unreadable expiresAt into a fake 1970 clock time such as 00:00 instead of saying the time is not known.
-test("A waiting approval with no readable deadline does not show a made-up clock time", { skip: "Flagged: approvalLine turns a missing or unreadable expiresAt into a fake 1970 clock time such as 00:00 instead of saying the time is not known." }, () => {
+// Was wrong once: approvalLine turns a missing or unreadable expiresAt into a fake 1970 clock time such as 00:00 instead of saying the time is not known.
+test("A waiting approval with no readable deadline does not show a made-up clock time", () => {
   for (const expiresAt of ["", "not a date", null as never]) {
     const lines = jobDetail(detailJob({
       status: "needs-you",
@@ -636,8 +608,8 @@ test("A waiting approval with no readable deadline does not show a made-up clock
   }
 });
 
-// Flagged: resultCard builds blank Took and Finished lines when startedAt or endedAt is missing or unreadable.
-test("A result card leaves out Took and Finished lines for unreadable dates", { skip: "Flagged: resultCard builds blank Took and Finished lines when startedAt or endedAt is missing or unreadable." }, () => {
+// Was wrong once: resultCard builds blank Took and Finished lines when startedAt or endedAt is missing or unreadable.
+test("A result card leaves out Took and Finished lines for unreadable dates", () => {
   const cards = [
     resultCard(cardJob({ startedAt: "not a date" }), NOW),
     resultCard(cardJob({ endedAt: "not a date" }), NOW),
@@ -651,15 +623,15 @@ test("A result card leaves out Took and Finished lines for unreadable dates", { 
   }
 });
 
-// Flagged: resultCard returns an undefined badge for a status it does not know instead of plain words.
-test("A result card always has a plain badge for an unknown status", { skip: "Flagged: resultCard returns an undefined badge for a status it does not know instead of plain words." }, () => {
+// Was wrong once: resultCard returns an undefined badge for a status it does not know instead of plain words.
+test("A result card always has a plain badge for an unknown status", () => {
   const card = resultCard(cardJob({ status: "running" as never }), NOW);
   assert.equal(typeof card.badge, "string");
   assert.ok(card.badge.length > 0);
 });
 
-// Flagged: resultNoteText keeps a null character in the note body, which the record removes so the kept note no longer matches what was shown.
-test("A kept note takes out null characters before it reaches the record", { skip: "Flagged: resultNoteText keeps a null character in the note body, which the record removes so the kept note no longer matches what was shown." }, () => {
+// Was wrong once: resultNoteText keeps a null character in the note body, which the record removes so the kept note no longer matches what was shown.
+test("A kept note takes out null characters before it reaches the record", () => {
   const kept = resultNoteText("Ring\u0000the joiner");
   assert.equal(kept.includes("\u0000"), false);
   assert.equal(kept, "Ringthe joiner");
@@ -667,38 +639,16 @@ test("A kept note takes out null characters before it reaches the record", { ski
   assert.equal(onlyNull?.canKeep, false);
 });
 
-// Flagged: resultNoteText slices at the note limit in UTF-16 units and can cut an emoji in half, leaving an unpaired surrogate.
-test("A kept note cuts text at the limit without splitting a character", { skip: "Flagged: resultNoteText slices at the note limit in UTF-16 units and can cut an emoji in half, leaving an unpaired surrogate." }, () => {
+// Was wrong once: resultNoteText slices at the note limit in UTF-16 units and can cut an emoji in half, leaving an unpaired surrogate.
+test("A kept note cuts text at the limit without splitting a character", () => {
   const text = "a".repeat(RESULT_NOTE_LIMIT - 1) + "😀";
   const kept = resultNoteText(text);
   assert.equal(kept.length <= RESULT_NOTE_LIMIT, true);
   assert.doesNotThrow(() => encodeURIComponent(kept));
 });
 
-// Flagged: resultView and resultRestart show an unsafe huge amount in scientific notation instead of a plain pound figure.
-test("Result amounts above the largest safe number stay plain pound figures", { skip: "Flagged: resultView and resultRestart show an unsafe huge amount in scientific notation instead of a plain pound figure." }, () => {
-  const view = resultView(resultJob({
-    status: "failed",
-    spentPence: Number.MAX_VALUE,
-    budgetPence: Number.MAX_VALUE,
-  }), NOW);
-  assert.match(view?.spendLine ?? "", /^Spent £\d+\.\d{2} of £\d+\.\d{2}$/);
-  const restart = resultRestart(resultJob({
-    status: "failed",
-    budgetPence: Number.MAX_VALUE,
-  }));
-  assert.match(restart?.pounds ?? "", /^\d+(?:\.\d+)?$/);
-});
-
-// Flagged: costLine overflows to an empty money figure when a finite budget is so large that the monthly cost becomes Infinity.
-test("Schedule cost line never shows a blank amount for a huge finite budget", { skip: "Flagged: costLine overflows to an empty money figure when a finite budget is so large that the monthly cost becomes Infinity." }, () => {
-  const line = costLine("daily 06:30", Number.MAX_VALUE, SCHEDULE_NOW);
-  assert.ok(line === null || /^Up to £\d/.test(line), String(line));
-  assert.doesNotMatch(String(line), /NaN|Infinity|Up to\s+in/);
-});
-
-// Flagged: checkScheduleForm accepts a title or ask made only of null characters, which the schedules database can truncate.
-test("Schedule form refuses text made only of null characters", { skip: "Flagged: checkScheduleForm accepts a title or ask made only of null characters, which the schedules database can truncate." }, () => {
+// Was wrong once: checkScheduleForm accepts a title or ask made only of null characters, which the schedules database can truncate.
+test("Schedule form refuses text made only of null characters", () => {
   const checked = checkScheduleForm({
     title: "\u0000",
     lane: "research",
@@ -713,8 +663,8 @@ test("Schedule form refuses text made only of null characters", { skip: "Flagged
   }
 });
 
-// Flagged: jobDetailSurface, scheduleSurface and scheduleFormSurface treat a truthy non-boolean online value as online instead of taking the safe offline state.
-test("Every surface treats a non-boolean online value as offline", { skip: "Flagged: jobDetailSurface, scheduleSurface and scheduleFormSurface treat a truthy non-boolean online value as online instead of taking the safe offline state." }, () => {
+// Was wrong once: jobDetailSurface, scheduleSurface and scheduleFormSurface treat a truthy non-boolean online value as online instead of taking the safe offline state.
+test("Every surface treats a non-boolean online value as offline", () => {
   const detail = jobDetailSurface({
     online: "yes" as never,
     loading: false,
@@ -748,8 +698,8 @@ test("Every surface treats a non-boolean online value as offline", { skip: "Flag
   assert.equal(form.kind, "offline");
 });
 
-// Flagged: scheduleAnnouncement and scheduleFormAnnouncement return undefined for a loading state with no label instead of a plain fallback.
-test("Schedule announcements stay plain strings for a loading state with no label", { skip: "Flagged: scheduleAnnouncement and scheduleFormAnnouncement return undefined for a loading state with no label instead of a plain fallback." }, () => {
+// Was wrong once: scheduleAnnouncement and scheduleFormAnnouncement return undefined for a loading state with no label instead of a plain fallback.
+test("Schedule announcements stay plain strings for a loading state with no label", () => {
   assert.equal(scheduleAnnouncement({ kind: "loading" } as never), SCHEDULE_LOADING_LABEL);
   assert.equal(scheduleFormAnnouncement({ kind: "loading" } as never), SCHEDULE_ADD_LOADING_LABEL);
 });

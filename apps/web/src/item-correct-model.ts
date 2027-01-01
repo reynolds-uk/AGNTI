@@ -291,7 +291,7 @@ export type CorrectCheck =
 /** Whether Save is allowed, the reason when not, and the body sent when it is. */
 export function checkCorrection(draft: unknown): CorrectCheck {
   const safe = normalizeCorrectDraft(draft);
-  const text = safe.text.trim();
+  const text = safe.text.replaceAll("\u0000", "").trim();
   if (text === "") {
     return { ok: false, reason: ITEM_CORRECT_TEXT_EMPTY, field: "text" };
   }

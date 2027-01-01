@@ -99,10 +99,8 @@ function replyOf(settings: Setting[] = [], overrides: Partial<SystemReply> = {})
   return { status: status(), settings, parts: [], ...overrides };
 }
 
-// Flagged: settingUnitWords uses a plain object lookup, so units named like Object properties (constructor, toString) return inherited functions and settingRangeWords throws on them.
-test("a unit word that matches an object property is shown as text and never breaks a range", {
-  skip: "Flagged: settingUnitWords uses a plain object lookup, so units named like Object properties (constructor, toString) return inherited functions and settingRangeWords throws on them",
-}, () => {
+// Was wrong once: settingUnitWords uses a plain object lookup, so units named like Object properties (constructor, toString) return inherited functions and settingRangeWords throws on them.
+test("a unit word that matches an object property is shown as text and never breaks a range", () => {
   for (const unit of ["constructor", "toString", "__proto__", "hasOwnProperty"]) {
     assert.equal(settingUnitWords(unit), unit);
   }
@@ -147,10 +145,8 @@ test("a secret setting never shows its value in row words, file help or an edit 
   assert.equal(settingFileHelp(secretUnset).line, "AGNTI_MODEL_KEY_PATH=");
 });
 
-// Flagged: settingEditInitialValue reads setting.value before checking setting.secret, so a secret setting carrying a non-null value puts it in the edit field.
-test("a secret setting that carries a value still starts the edit field empty", {
-  skip: "Flagged: settingEditInitialValue reads setting.value before checking setting.secret, so a secret setting carrying a non-null value puts it in the edit field",
-}, () => {
+// Was wrong once: settingEditInitialValue reads setting.value before checking setting.secret, so a secret setting carrying a non-null value puts it in the edit field.
+test("a secret setting that carries a value still starts the edit field empty", () => {
   const hidden = "agk_" + "x".repeat(32);
   const leaked = setting({
     name: "AGNTI_MODEL_KEY_PATH",
@@ -177,10 +173,8 @@ test("a setting marked secret with a value is refused, while a hidden value is a
   assert.equal(isSetting(setting({ secret: true, value: null, isSet: false })), true);
 });
 
-// Flagged: checkSettingValue accepts a null character in text, so it can be sent to the record's settings table where some database builds cut the text there.
-test("a null character is refused or taken out of a text setting value", {
-  skip: "Flagged: checkSettingValue accepts a null character in text, so it can be sent to the record's settings table where some database builds cut the text there",
-}, () => {
+// Was wrong once: checkSettingValue accepts a null character in text, so it can be sent to the record's settings table where some database builds cut the text there.
+test("a null character is refused or taken out of a text setting value", () => {
   const item = setting({
     type: "text",
     min: null,
@@ -313,20 +307,16 @@ test("a setting reply must have every field of the right type and never hide a s
   assert.equal(isSetting(hostile), false);
 });
 
-// Flagged: checkSetting accepts a setting with an empty or whitespace-only name or description, so a malformed server reply passes isSetting with no usable title or sentence.
-test("a setting name and description must hold words", {
-  skip: "Flagged: checkSetting accepts a setting with an empty or whitespace-only name or description, so a malformed server reply passes isSetting with no usable title or sentence",
-}, () => {
+// Was wrong once: checkSetting accepts a setting with an empty or whitespace-only name or description, so a malformed server reply passes isSetting with no usable title or sentence.
+test("a setting name and description must hold words", () => {
   for (const bad of ["", "   ", "\t\n"]) {
     assert.equal(isSetting(setting({ name: bad })), false, JSON.stringify(bad));
     assert.equal(isSetting(setting({ what: bad })), false, JSON.stringify(bad));
   }
 });
 
-// Flagged: isEditState only checks that kind is a string and setting is an object, so malformed edit states with an unknown kind or a non-setting pass as valid.
-test("only a known edit state with a real setting is an edit state", {
-  skip: "Flagged: isEditState only checks that kind is a string and setting is an object, so malformed edit states with an unknown kind or a non-setting pass as valid",
-}, () => {
+// Was wrong once: isEditState only checks that kind is a string and setting is an object, so malformed edit states with an unknown kind or a non-setting pass as valid.
+test("only a known edit state with a real setting is an edit state", () => {
   assert.equal(isEditState(restingSettingEdit(setting())), true);
   for (const bad of [
     null,
@@ -399,10 +389,8 @@ test("back to default is not offered when already at default, whatever the spell
   assert.equal(settingEditReducer(atDefault, { type: "reset" }), atDefault);
 });
 
-// Flagged: canSaveSettingEdit and settingResetStart check only setting.editable, so a file setting marked editable true can be saved or reset even though settingCanChangeHere says it cannot be changed in the app.
-test("a file setting is never saved or reset from the app model", {
-  skip: "Flagged: canSaveSettingEdit and settingResetStart check only setting.editable, so a file setting marked editable true can be saved or reset even though settingCanChangeHere says it cannot be changed in the app",
-}, () => {
+// Was wrong once: canSaveSettingEdit and settingResetStart check only setting.editable, so a file setting marked editable true can be saved or reset even though settingCanChangeHere says it cannot be changed in the app.
+test("a file setting is never saved or reset from the app model", () => {
   const fileEditable = setting({
     livesIn: "file",
     editable: true,
@@ -583,10 +571,8 @@ test("status counts read plainly for zero and one, and a 1,500-row summary stays
   );
 });
 
-// Flagged: systemView passes a negative workshop running count straight into the row as "on, -2 running" instead of treating it as no running jobs, unlike the phone device count.
-test("a negative workshop count never reaches the screen as a negative number", {
-  skip: "Flagged: systemView passes a negative workshop running count straight into the row as \"on, -2 running\" instead of treating it as no running jobs, unlike the phone device count",
-}, () => {
+// Was wrong once: systemView passes a negative workshop running count straight into the row as "on, -2 running" instead of treating it as no running jobs, unlike the phone device count.
+test("a negative workshop count never reaches the screen as a negative number", () => {
   const view = systemView(replyOf([], {
     status: status({
       workshop: { configured: true, reachable: true, running: -2 },

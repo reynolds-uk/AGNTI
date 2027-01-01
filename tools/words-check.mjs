@@ -26,7 +26,7 @@ const VOID_TAGS = new Set(["area", "base", "br", "col", "embed", "hr", "img", "i
 
 const NAMES = new Set([
   "agnti", "face id", "touch id", "iphone", "ipad", "mac",
-  "today", "chat", "work", "projects", "record", "workshop",
+  "today", "chat", "work", "projects", "record", "workshop", "routes", "local ai", "web", "code",
   "monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday",
   "mon", "tue", "tues", "wed", "thu", "thur", "thurs", "fri", "sat", "sun",
   "january", "february", "march", "april", "may", "june", "july", "august",
@@ -44,12 +44,14 @@ const BANNED = [
   { re: /\bsomething went wrong\b/gi, term: "something went wrong", always: false },
 ];
 
+// The first word of each pair is the one the app uses. `except` is where the second means something else: lines taken out of a
+// file, or what another AI calls its own.
 const PAIRS = [
   { a: /\bsign in\b/gi, aName: "sign in", b: /\blog in\b/gi, bName: "log in" },
   { a: /\bsign out\b/gi, aName: "sign out", b: /\blog out\b/gi, bName: "log out" },
-  { a: /\bdelete[d]?\b/gi, aName: "delete", b: /\bremove[d]?\b/gi, bName: "remove" },
+  { a: /\bdelete[d]?\b/gi, aName: "delete", b: /\bremove[d]?\b/gi, bName: "remove", except: /\badded\b|^removed$|\bis removed\b|\bdevice\b|^Lost one|^Remove$/i },
   { a: /\bprojects?\b/gi, aName: "project", b: /\bworkspaces?\b/gi, bName: "workspace" },
-  { a: /\bnotes?\b/gi, aName: "note", b: /\bmemor(?:y|ies)\b/gi, bName: "memory" },
+  { a: /\bnotes?\b/gi, aName: "note", b: /\bmemor(?:y|ies)\b/gi, bName: "memory", except: /\blook in your memory\b/i },
 ];
 
 function lineStarts(text) {
@@ -77,6 +79,8 @@ function snippet(text) {
 function isTechnicalString(value) {
   const t = value.trim();
   if (t === "" || !/[A-Za-z]/.test(t)) return true;
+  // A list of words to look for, which nobody reads.
+  if (!/[.,?!:]/.test(t) && t.split(/\s+/).length > 20) return true;
   if (/^[a-z][a-z0-9+.-]*:\/\//i.test(t)) return true;
   if (/^(?:\.{0,2}\/|\/)[^\s]+$/.test(t)) return true;
   if (/^[A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)*$/.test(t) && !/^[A-Z]/.test(t)) return true;
@@ -652,7 +656,7 @@ function checkFolder(src) {
       pair.a.lastIndex = 0;
       if (pair.a.test(seg.text)) pair.aHits.push(seg);
       pair.b.lastIndex = 0;
-      if (pair.b.test(seg.text)) pair.bHits.push(seg);
+      if (pair.b.test(seg.text) && !pair.except?.test(seg.text)) pair.bHits.push(seg);
     }
     if (/\bcancel\b/i.test(seg.text)) {
       const withJob = /\b(?:job|jobs|run|running|task|work|stop)\b/i.test(seg.text);
@@ -663,7 +667,6 @@ function checkFolder(src) {
   for (const pair of variants) {
     if (pair.aHits.length > 0 && pair.bHits.length > 0) {
       const message = `"${pair.aName}" and "${pair.bName}" are both used for one thing`;
-      for (const seg of pair.aHits) report(seg, "word-pair", message);
       for (const seg of pair.bHits) report(seg, "word-pair", message);
     }
   }

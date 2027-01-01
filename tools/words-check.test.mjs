@@ -164,8 +164,8 @@ test("mixing sign in and log in is reported", () => {
   });
   assert.equal(run.status, 1);
   assert.match(run.stdout, /"sign in" and "log in" are both used for one thing/);
-  assert.match(run.stdout, /SignIn\.tsx:4:/);
   assert.match(run.stdout, /SignIn\.tsx:5:/);
+  assert.doesNotMatch(run.stdout, /SignIn\.tsx:4:/, "only the word the app does not use");
 });
 
 test("mixing sign out and log out is reported", () => {

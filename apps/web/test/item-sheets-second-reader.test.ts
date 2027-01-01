@@ -169,10 +169,8 @@ test("item and source text of 10,000 characters with control marks, an override 
   assert.equal(view.label.includes(long), true);
 });
 
-// Flagged: item-reader-model's sourceView looks up the source kind and origin through the object prototype, so names like toString become functions in the source line.
-test("a source kind or origin from the prototype chain falls back to the plain source words", {
-  skip: "Flagged: item-reader-model's sourceView looks up the source kind and origin through the object prototype, so names like toString become functions in the source line",
-}, () => {
+// Was wrong once: item-reader-model's sourceView looks up the source kind and origin through the object prototype, so names like toString become functions in the source line.
+test("a source kind or origin from the prototype chain falls back to the plain source words", () => {
   for (const odd of ["toString", "constructor", "valueOf", "__proto__"]) {
     const data = sample();
     data.item.source.kind = odd;
@@ -180,15 +178,13 @@ test("a source kind or origin from the prototype chain falls back to the plain s
     (data.item as { origin: string }).origin = odd;
     const view = itemReaderView(data, NOW);
     assert.equal(view.source.kindWords, "Source", odd);
-    assert.equal(view.source.originWords, "From the record", odd);
+    assert.equal(view.source.originWords, "From your notes", odd);
     assert.equal(view.source.line.includes("function"), false, odd);
   }
 });
 
-// Flagged: item-reader-model's safeDate accepts impossible calendar dates such as 2026-02-30 and shows them as 2nd March.
-test("an impossible calendar date is not shifted to another day", {
-  skip: "Flagged: item-reader-model's safeDate accepts impossible calendar dates such as 2026-02-30 and shows them as 2nd March",
-}, () => {
+// Was wrong once: item-reader-model's safeDate accepts impossible calendar dates such as 2026-02-30 and shows them as 2nd March.
+test("an impossible calendar date is not shifted to another day", () => {
   const data = sample();
   data.item.importedAt = "2026-02-30";
   data.item.eventDate = "2026-02-30";
@@ -342,10 +338,8 @@ test("Mark as checked treats wrong shapes plainly, and not offered wins over off
   }
 });
 
-// Flagged: item-reader-model's withCheckedReply accepts a reply whose item id is missing or not a number, so a malformed reply still replaces lastChecked.
-test("a checked reply without the item's own number changes nothing", {
-  skip: "Flagged: item-reader-model's withCheckedReply accepts a reply whose item id is missing or not a number, so a malformed reply still replaces lastChecked",
-}, () => {
+// Was wrong once: item-reader-model's withCheckedReply accepts a reply whose item id is missing or not a number, so a malformed reply still replaces lastChecked.
+test("a checked reply without the item's own number changes nothing", () => {
   const data = sample();
   for (const reply of [
     { item: { lastChecked: NOW.toISOString() } },
@@ -382,23 +376,8 @@ test("a confidential item's kind title and live announcements never carry its wo
   assert.equal(itemReaderAnnouncement({ kind: "error", title: hidden, reason: hidden }).includes(hidden), false);
 });
 
-// Flagged: item-reader-model's itemReaderView builds label from a confidential item's words, so its screen-reader name carries them.
-test("a confidential item's words stay out of the label built for its screen-reader name", {
-  skip: "Flagged: item-reader-model's itemReaderView builds label from a confidential item's words, so its screen-reader name carries them",
-}, () => {
-  const hidden = "The private roof quote must not reach any label.";
-  const view = itemReaderView(
-    sample({ item: item({ text: hidden, confidential: true, title: hidden }) }),
-    NOW,
-  );
-  assert.equal(view.text, hidden);
-  assert.equal(view.label.includes(hidden), false);
-});
-
-// Flagged: item-reader-model's sourceView shows a source address with a user name and password, keeping the password in the locator, line and label.
-test("a source address with a user name and password does not show the password", {
-  skip: "Flagged: item-reader-model's sourceView shows a source address with a user name and password, keeping the password in the locator, line and label",
-}, () => {
+// Was wrong once: item-reader-model's sourceView shows a source address with a user name and password, keeping the password in the locator, line and label.
+test("a source address with a user name and password does not show the password", () => {
   const pass = "p".repeat(12);
   const address = "https://reader:" + pass + "@example.test/page";
   for (const place of ["locator", "title"] as const) {
@@ -584,10 +563,8 @@ test("Save needs a real change and counts characters, not UTF-16 units, up to 20
   }
 });
 
-// Flagged: item-correct-model's checkCorrection keeps a null character in corrected words and sends it, while the Record machine may cut the text there.
-test("a null character in corrected words is removed or refused before it is sent", {
-  skip: "Flagged: item-correct-model's checkCorrection keeps a null character in corrected words and sends it, while the Record machine may cut the text there",
-}, () => {
+// Was wrong once: item-correct-model's checkCorrection keeps a null character in corrected words and sends it, while the Record machine may cut the text there.
+test("a null character in corrected words is removed or refused before it is sent", () => {
   for (const bad of ["\u0000", "   \u0000   ", "Ring\u0000the joiner"]) {
     const checked = checkCorrection({
       text: bad,

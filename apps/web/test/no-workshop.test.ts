@@ -51,7 +51,7 @@ test("no other state of a job changes its words when no workshop is set up", () 
   }
 });
 
-test("the sheet draws the line before the starters and the form, and the cards read System's status", () => {
+test("the sheet draws the line before the starters and the form, and a job's page reads System's status", () => {
   const sheet = source("new-job.tsx");
   const line = sheet.indexOf("{workshopLine}");
   assert.ok(line > 0);
@@ -61,7 +61,6 @@ test("the sheet draws the line before the starters and the form, and the cards r
 
   const work = source("screens/Work.tsx");
   assert.match(work, /const workshopSetUp = useWorkshopSetUp\(canAct\);/);
-  assert.match(source("work.tsx"), /job\.status === "queued" && waitingLine && !compact/);
   assert.match(source("job-detail.tsx"), /useWorkshopSetUp\(open && online && job\?\.status === "queued"\)/);
   assert.match(source("workshop-hook.ts"), /reply\.status\.workshop\.configured/);
 });

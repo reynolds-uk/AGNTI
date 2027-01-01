@@ -178,7 +178,7 @@ export class JobStore {
 
   spend(id: string, pence: number): Job {
     if (!Number.isInteger(pence) || pence < 0) throw new Error("spend cannot be negative");
-    this.require(id);
+    if (!Number.isSafeInteger(this.require(id).spentPence + pence)) throw new Error("spend is too large");
     this.db.prepare("UPDATE jobs SET spent_pence = spent_pence + ? WHERE id = ?").run(pence, id);
     return this.get(id)!;
   }

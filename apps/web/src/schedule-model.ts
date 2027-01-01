@@ -87,9 +87,9 @@ function penceFromPounds(text: string): number | null {
 
 export function checkScheduleForm(f: ScheduleForm): { ok: true; body: ScheduleBody } | { ok: false; errors: ScheduleErrors } {
   const errors: ScheduleErrors = {};
-  const title = f.title.trim();
+  const title = f.title.replaceAll("\u0000", "").trim();
   const lane = f.lane.trim();
-  const ask = f.ask.trim();
+  const ask = f.ask.replaceAll("\u0000", "").trim();
   const rule = f.rule.trim();
 
   if (title.length === 0) errors.title = "Give it a short title.";
@@ -173,8 +173,6 @@ export const SCHEDULE_SHEET_RULE_LABEL = "Rule";
 export const SCHEDULE_SHEET_NEXT_LABEL = "Next start";
 export const SCHEDULE_END_QUESTION = "End this schedule?";
 export const SCHEDULE_END_BODY = "It will not run again. It stays in the list of what ran.";
-export const SCHEDULE_END_ACTION = "End";
-export const SCHEDULE_END_CANCEL = "Keep";
 
 export interface ScheduleRowView {
   title: string;
@@ -300,7 +298,7 @@ export function scheduleSurface(input: ScheduleSurfaceInput): ScheduleSurfaceSta
   if (!isRecord(value)) {
     return { kind: "error", title: SCHEDULE_ERROR_TITLE, reason: SCHEDULE_ERROR_REASON };
   }
-  if (!value.online) {
+  if (value.online !== true) {
     return {
       kind: "offline",
       title: SCHEDULE_OFFLINE_TITLE,
@@ -362,7 +360,7 @@ export function scheduleAnnouncement(state: ScheduleSurfaceState): string {
   if (!state || typeof state !== "object") return "";
   switch (state.kind) {
     case "loading":
-      return state.label;
+      return state.label ?? SCHEDULE_LOADING_LABEL;
     case "offline":
       return "You're offline.";
     case "empty":
@@ -410,7 +408,7 @@ export function scheduleFormSurface(input: ScheduleFormSurfaceInput): ScheduleFo
   if (!isRecord(value)) {
     return { kind: "error", title: SCHEDULE_ADD_ERROR_TITLE, reason: SCHEDULE_ADD_ERROR_REASON };
   }
-  if (!value.online) {
+  if (value.online !== true) {
     return {
       kind: "offline",
       title: SCHEDULE_ADD_OFFLINE_TITLE,
@@ -438,7 +436,7 @@ export function scheduleFormAnnouncement(state: ScheduleFormSurfaceState): strin
   if (!state || typeof state !== "object") return "";
   switch (state.kind) {
     case "loading":
-      return state.label;
+      return state.label ?? SCHEDULE_ADD_LOADING_LABEL;
     case "offline":
       return "You're offline.";
     case "error":

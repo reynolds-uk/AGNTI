@@ -29,10 +29,7 @@ export function parseStanding(v: unknown): StandingView | null {
   return { jobs, ais, chat: text(v.chat) ?? "", canWeb: Array.isArray(v.canWeb) ? v.canWeb.filter((n): n is string => text(n) !== null) : [], made: whole(v.made), started: v.started === true, had: v.had === true };
 }
 
-export const STANDING_TITLE = "Standing jobs";
 export const STANDING_NEW = "Something for later";
-export const STANDING_OFFER = "You ask for something once, and AGNTI does it again at the time you set. What it writes waits for you on Today.";
-export const STANDING_OFFLINE = "They go on without this device, and show here when you are back online.";
 /** Said before it is made. Only one runs at a time, and one that never worked does not run by itself. */
 export const onceWords = (jobs: readonly StandingJob[]): string => `${jobs.some((j) => j.running) ? "Another one is running, so it runs once when that is done, and you can see what it gives." : "It runs once now, so you can see what it gives."} When it has worked once, it runs by itself.`;
 export const STANDING_END_BODY = "It will not run again. What it wrote stays in Chat.";

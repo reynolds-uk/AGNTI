@@ -144,7 +144,7 @@ function readStore(setting: string | null): Store {
       if (n <= 0) break;
       got += n;
     }
-    const marks = parseMarks(new TextDecoder("utf-8").decode(bytes.subarray(0, got)));
+    const marks = parseMarks(new TextDecoder("utf-8", { fatal: true }).decode(bytes.subarray(0, got)));
     if (marks === null) return { ok: false, why: "unreadable" };
     return { ok: true, dir: inbox.dir, marks };
   } catch {

@@ -233,7 +233,7 @@ function safeJobs(value: unknown): ProjectPageJobs {
 /** Reads one project page reply, or null when it cannot be understood. */
 export function parseProjectPageReply(value: unknown): ProjectPageReply | null {
   if (!isRecord(value)) return null;
-  const topChanged = textOf(value.lastChanged);
+  const topChanged = Number.isNaN(Date.parse(textOf(value.lastChanged))) ? "" : textOf(value.lastChanged);
   const project = safeProject(value.project, topChanged);
   if (project === null) return null;
   const dueInput = value.due ?? value.promisesDue;
@@ -458,7 +458,7 @@ export function projectPageSurface(input: ProjectPageSurfaceInput): ProjectPageS
   const header = projectPageHeader(project, now);
   const groups = projectPageGroups(reply, now, expanded);
   const jobsCount = reply.jobs.running.length + reply.jobs.waiting.length;
-  const contentCount = Math.max(project.total, reply.due.length + (reply.undated?.length ?? 0) + jobsCount);
+  const contentCount = Math.max(project.total, reply.recent.length, reply.due.length + (reply.undated?.length ?? 0) + jobsCount);
   if (contentCount === 0) {
     return {
       kind: "empty",
@@ -531,8 +531,6 @@ export function projectPageRowAction(projectId: number, line: ProjectPageLine): 
 export function projectPageAddress(id: number): string {
   return `/projects/${Math.max(1, Math.trunc(id))}`;
 }
-
-export const projectAddress = projectPageAddress;
 
 export function readProjectPageId(pathname: string): number | null {
   if (typeof pathname !== "string") return null;

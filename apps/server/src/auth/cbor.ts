@@ -1,6 +1,6 @@
 const MAX_DEPTH = 16;
 const MAX_ITEMS = 10_000;
-const utf8 = new TextDecoder("utf-8", { fatal: true });
+const utf8 = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
 
 interface Reader {
   bytes: Uint8Array;

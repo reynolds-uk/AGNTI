@@ -99,6 +99,7 @@ export function checkStart(x: unknown): { ok: true; input: StartInput } | { ok: 
     return { ok: false, error: "title must be between 1 and 120 characters" };
   }
   if (/[\r\n]/.test(title)) return { ok: false, error: "title must be one line" };
+  if (title.trim() === "") return { ok: false, error: "title must have words in it" };
   if (lane !== "research" && lane !== "build") {
     return { ok: false, error: "lane must be research or build" };
   }
@@ -106,6 +107,7 @@ export function checkStart(x: unknown): { ok: true; input: StartInput } | { ok: 
   if (ask.length < 1 || ask.length > 4000) {
     return { ok: false, error: "ask must be between 1 and 4000 characters" };
   }
+  if (ask.trim() === "") return { ok: false, error: "ask must have words in it" };
   if (typeof budgetPence !== "number" || !Number.isInteger(budgetPence)) {
     return { ok: false, error: "budget must be a whole number of pence" };
   }

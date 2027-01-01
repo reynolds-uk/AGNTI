@@ -130,10 +130,10 @@ function textOf(value: unknown): string {
 function safeDate(value: unknown): Date | null {
   if (typeof value !== "string" || value.trim() === "") return null;
   const trimmed = value.trim();
-  const ms = /^\d{4}-\d{2}-\d{2}$/.test(trimmed)
-    ? new Date(`${trimmed}T00:00:00`).getTime()
-    : Date.parse(trimmed);
-  return Number.isFinite(ms) ? new Date(ms) : null;
+  const day = /^\d{4}-\d{2}-(\d{2})$/.exec(trimmed);
+  const date = new Date(day ? `${trimmed}T00:00:00` : trimmed);
+  // A day that is not in the calendar would otherwise be shown as another one.
+  return Number.isNaN(date.getTime()) || (day !== null && date.getDate() !== Number(day[1])) ? null : date;
 }
 
 function kindOf(value: unknown): Kind {
@@ -269,21 +269,24 @@ function refView(value: unknown, now: Date): ItemRefView | null {
   };
 }
 
+/** A web address can carry a user name and a password in front of the site. They are not shown. */
+const withoutSignIn = (address: string): string => address.replace(/^([a-z][a-z0-9+.-]*:\/\/)[^/?#@\s]*@/i, "$1");
+
 function sourceView(item: ItemData, topSource: unknown, now: Date): ItemSourceView {
   const raw = isRecord(topSource) ? topSource : isRecord(item.source) ? item.source : {};
-  const title = textOf(raw.title).trim();
+  const title = withoutSignIn(textOf(raw.title).trim());
   const kind = textOf(raw.kind) || "conversation";
-  const kindWordsForSource = SOURCE_KIND_WORDS[kind] ?? "Source";
+  const kindWordsForSource = (Object.hasOwn(SOURCE_KIND_WORDS, kind) ? SOURCE_KIND_WORDS[kind] : undefined) ?? "Source";
   const locatorRaw = raw.locator;
   const written = typeof locatorRaw === "string" && locatorRaw.trim() !== "" ? locatorRaw.trim() : null;
   // What was kept from an answer or a recording says where it stood with an address of AGNTI's own, which is for pressing and not for reading.
   const chat = isAnswerPlace(written) || isRecordingPlace(written) ? written : null;
   // "app" is how the record says that it was typed here, which the title says already.
-  const locator = chat === null && written !== "app" ? written : null;
+  const locator = chat === null && written !== null && written !== "app" ? withoutSignIn(written) : null;
   const passageRaw = item.passage;
   const passage = typeof passageRaw === "string" && passageRaw.trim() !== "" ? passageRaw : null;
   const origin = textOf(item.origin);
-  const originWords = chat !== null && origin === "inferred" ? "An AI wrote it" : ORIGIN_WORDS[origin] ?? "From your notes";
+  const originWords = chat !== null && origin === "inferred" ? "An AI wrote it" : (Object.hasOwn(ORIGIN_WORDS, origin) ? ORIGIN_WORDS[origin] : undefined) ?? "From your notes";
   const sourceDate = safeDate(raw.sourceDate);
   const dateLine = sourceDate ? `Source dated ${dayMonth(sourceDate)}` : null;
   const line = [title || "Source not named", kindWordsForSource, locator].filter(Boolean).join(" · ");
@@ -439,7 +442,7 @@ export function withCheckedReply(data: ReadItemData, reply: unknown): ReadItemDa
   if (!isRecord(data) || !isRecord(data.item)) return data;
   if (!isRecord(reply) || !isRecord(reply.item)) return data;
   const item = reply.item;
-  if (typeof item.id === "number" && item.id !== data.item.id) return data;
+  if (item.id !== data.item.id) return data;
   const lastChecked = item.lastChecked;
   if (typeof lastChecked !== "string" || safeDate(lastChecked) === null) return data;
   return { ...data, item: { ...data.item, lastChecked } };
@@ -530,16 +533,4 @@ export function itemReaderAnnouncement(state: ItemReaderSurfaceState): string {
 
 // Clear aliases for callers that name the reader by the item it shows.
 export const itemView = itemReaderView;
-export const readItemView = itemReaderView;
 export const itemSurface = itemReaderSurface;
-export const readerSurface = itemReaderSurface;
-export const itemAnnouncement = itemReaderAnnouncement;
-export const readerAnnouncement = itemReaderAnnouncement;
-export const ITEM_LOADING_LABEL = ITEM_READER_LOADING_LABEL;
-export const ITEM_ERROR_TITLE = ITEM_READER_ERROR_TITLE;
-export const ITEM_ERROR_REASON = ITEM_READER_ERROR_REASON;
-export const ITEM_NOT_FOUND_TITLE = ITEM_READER_NOT_FOUND_TITLE;
-export const ITEM_NOT_FOUND_BODY = ITEM_READER_NOT_FOUND_BODY;
-export const ITEM_OFFLINE_TITLE = ITEM_READER_OFFLINE_TITLE;
-export const ITEM_OFFLINE_BODY = ITEM_READER_OFFLINE_BODY;
-export const ITEM_OFFLINE_WHY = ITEM_READER_OFFLINE_WHY;

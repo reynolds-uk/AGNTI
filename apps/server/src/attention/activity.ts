@@ -23,7 +23,6 @@ export const ACTIVITY_LIMIT = 30;
 const DAY_MS = 24 * 60 * 60 * 1000;
 const CONFIDENTIAL_TITLE = "A confidential item";
 const ISO_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})$/;
-const IMPORT_SOURCE_KINDS = new Set(["pack", "file", "web"]);
 
 type Row = Record<string, unknown>;
 

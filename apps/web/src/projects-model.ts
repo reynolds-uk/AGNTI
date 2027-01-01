@@ -331,13 +331,13 @@ export function projectsAnnouncement(state: ProjectsSurfaceState): string {
   if (!isRecord(value)) return "";
   switch (value.kind) {
     case "loading":
-      return typeof value.label === "string" && value.label.length > 0
+      return typeof value.label === "string" && value.label.trim() !== ""
         ? value.label
         : PROJECTS_LOADING_LABEL;
     case "offline":
       return "You're offline.";
     case "empty":
-      return typeof value.title === "string" && value.title.length > 0
+      return typeof value.title === "string" && value.title.trim() !== ""
         ? `${value.title}.`
         : "";
     case "one":
@@ -432,13 +432,13 @@ export function projectDetailAnnouncement(state: ProjectDetailSurfaceState): str
   if (!isRecord(value)) return "";
   switch (value.kind) {
     case "loading":
-      return typeof value.label === "string" && value.label.length > 0
+      return typeof value.label === "string" && value.label.trim() !== ""
         ? value.label
         : PROJECT_DETAIL_LOADING_LABEL;
     case "offline":
       return "You're offline.";
     case "empty":
-      return typeof value.title === "string" && value.title.length > 0
+      return typeof value.title === "string" && value.title.trim() !== ""
         ? `${value.title}.`
         : "";
     case "one":

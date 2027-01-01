@@ -169,8 +169,9 @@ export const SETTINGS: readonly SettingDefinition[] = [
     name: "AGNTI_MODEL_HEADERS",
     label: "Extra chat model headers",
     group: "chat",
-    what: "Extra header lines sent to the chat model as Name: value pairs separated by semicolons.",
+    what: "Extra header lines sent to the chat model as Name: value pairs separated by semicolons. They may hold a key, so what is set is never shown.",
     type: "list",
+    secret: true,
   }),
   entry({
     name: "AGNTI_AI_DOOR_URL",

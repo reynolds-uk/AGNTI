@@ -394,7 +394,7 @@ test("a damaged record check leaves status and diagnostics answering in plain wo
     assert.equal(system.status.record, "problem");
     assert.equal(system.status.schema, server.store.schemaVersion());
     assert.equal(system.parts.find((part) => part.role === "Record")?.state, "off");
-    assert.ok(replies[1].text.includes("Record: has a problem"));
+    assert.ok(replies[1].text.includes("Your notes: has a problem"));
   } finally {
     if (server) await server.close();
     restoreEnv();
@@ -474,8 +474,8 @@ test("HEAD and POST on each route refuse without leaking or changing state", asy
   }
 });
 
-// Flagged: the five GET-only routes in apps/server/src/http/server.ts fall through to 404 "no such address" on HEAD and POST instead of 405 for a known route.
-test("HEAD and POST on the five known routes answer 405", { skip: "Flagged: the five GET-only routes in apps/server/src/http/server.ts fall through to 404 \"no such address\" on HEAD and POST instead of 405 for a known route." }, async () => {
+// Was wrong once: the five GET-only routes in apps/server/src/http/server.ts fall through to 404 "no such address" on HEAD and POST instead of 405 for a known route.
+test("HEAD and POST on the five known routes answer 405", async () => {
   clearReachabilityCache();
   const restoreEnv = withEnv();
   const t = tmp("method-405");
@@ -499,8 +499,8 @@ test("HEAD and POST on the five known routes answer 405", { skip: "Flagged: the 
   }
 });
 
-// Flagged: GET /api/system in apps/server/src/http/server.ts returns AGNTI_MODEL_HEADERS verbatim, so a bearer key in that non-secret setting appears in the reply while /api/system/diagnostics redacts it.
-test("a bearer key in the extra model headers is kept out of every reply", { skip: "Flagged: GET /api/system in apps/server/src/http/server.ts returns AGNTI_MODEL_HEADERS verbatim, so a bearer key in that non-secret setting appears in the reply while /api/system/diagnostics redacts it." }, async () => {
+// Was wrong once: GET /api/system in apps/server/src/http/server.ts returns AGNTI_MODEL_HEADERS verbatim, so a bearer key in that non-secret setting appears in the reply while /api/system/diagnostics redacts it.
+test("a bearer key in the extra model headers is kept out of every reply", async () => {
   clearReachabilityCache();
   const marker = "needle" + "q".repeat(24);
   const restoreEnv = withEnv({ AGNTI_MODEL_HEADERS: `Authorization: Bearer ${marker}` });

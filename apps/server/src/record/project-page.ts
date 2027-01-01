@@ -172,5 +172,3 @@ export function projectPage(store: RecordStore, projectId: number, _now: Date = 
   };
 }
 
-/** Another name for the same read, when a caller is not a screen. */
-export const buildProjectPage = projectPage;

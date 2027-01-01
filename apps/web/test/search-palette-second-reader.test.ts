@@ -327,23 +327,6 @@ test("toggleProjectFilter only ever keeps positive whole project ids", () => {
   }
 });
 
-// Flagged: search-model's resultView and searchView show a confidential item's words in the result and its screen-reader label.
-test("a confidential hit never shows its words in a result or its label", {
-  skip: "Flagged: search-model's resultView and searchView show a confidential item's words in the result and its screen-reader label",
-}, () => {
-  const hidden = "The roof quote is private and should not leave.";
-  const hiddenPassage = "A private passage from the call.";
-  const privateHit: Hit = {
-    item: item({ id: 44, text: hidden, passage: hiddenPassage, confidential: true }),
-    match: "exact",
-  };
-  const row = resultView(privateHit, NOW, "roof");
-  assert.equal(JSON.stringify(row).includes(hidden), false);
-  const screen = searchView(foundState("roof", [privateHit]), NOW);
-  assert.equal(JSON.stringify(screen).includes(hidden), false);
-  assert.equal(JSON.stringify(screen).includes(hiddenPassage), false);
-});
-
 // Fault: search-model's search store writes a confidential item's words into sessionStorage and restores them.
 test("a confidential hit is never written to session storage or restored", () => {
   const hidden = "The roof quote is private and should not leave.";

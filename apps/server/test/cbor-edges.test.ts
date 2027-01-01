@@ -304,10 +304,9 @@ test("the same bytes decode the same way repeatedly and a refusal leaves no stat
   assert.deepEqual(decodeCbor(input), [1, new Map([["a", 2]])]);
 });
 
-// Flagged: apps/server/src/auth/cbor.ts drops a leading U+FEFF from CBOR text because its TextDecoder uses the default BOM stripping, so text values that start with that character silently decode as different strings.
+// Was wrong once: apps/server/src/auth/cbor.ts drops a leading U+FEFF from CBOR text because its TextDecoder uses the default BOM stripping, so text values that start with that character silently decode as different strings.
 test(
   "a CBOR text string keeps a leading U+FEFF character",
-  { skip: true },
   () => {
     assert.equal(decodeCbor(hex("63 ef bb bf")), "\uFEFF");
     assert.equal(decodeCbor(hex("64 ef bb bf 61")), "\uFEFFa");

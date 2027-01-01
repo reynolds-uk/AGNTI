@@ -28,7 +28,6 @@ export const SYSTEM_SECTION_TITLES: Record<SystemSection, string> = {
 export function systemSectionTitle(section: SystemSection): string {
   return SYSTEM_SECTION_TITLES[section] ?? SYSTEM_SECTION_TITLES.overview;
 }
-export const systemPageTitle = systemSectionTitle;
 
 export const SYSTEM_NEEDS_TITLE = "Needs a look";
 export const SYSTEM_DOORS_TITLE = "Everything else";
@@ -110,7 +109,6 @@ export function settingFromAddress(search: unknown): string | null {
 }
 
 export const settingName = settingFromAddress;
-export const readSettingName = settingFromAddress;
 
 /** The address of the Settings page on one setting. */
 export function settingHref(name: string): string {

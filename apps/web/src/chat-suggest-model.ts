@@ -192,5 +192,3 @@ export function chatSuggestionsSurface(
     : { kind: "many", line: CHAT_SUGGESTIONS_LINE, suggestions };
 }
 
-/** Another name for the same surface reader. */
-export const suggestionsSurface = chatSuggestionsSurface;

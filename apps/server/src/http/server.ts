@@ -16,7 +16,7 @@ import type { Kind } from "../record/record.ts";
 import { firstDayFacts } from "./first-day.ts";
 import { CORRECT_KIND_WORDS, CORRECT_NO_UNDO, correctItem, replacesAnother } from "../record/correct-item.ts";
 import { buildContext } from "../record/context.ts";
-import { handleChat, createChatState, chosenFor, keptFor, localAnswerer } from "../chat/route.ts";
+import { handleChat, createChatState, keptFor, localAnswerer } from "../chat/route.ts";
 import { across } from "../brief/across.ts";
 import { BriefKeeper } from "../brief/keeper.ts";
 import { StandingStore } from "../standing/store.ts";
@@ -253,6 +253,10 @@ export interface Running {
 }
 
 const SESSION_COOKIE = "agnti_session";
+/** What System and Today read. Asked for in another way, they say so. */
+const ONLY_READ = new Set(["/api/system", "/api/system/diagnostics", "/api/system/requests", "/api/about", "/api/activity"]);
+/** The whole value and nothing after it: a cookie that only begins like ours is not ours. */
+const SESSION_IN_COOKIE = new RegExp(`(?:^|;\\s*)${SESSION_COOKIE}=([A-Za-z0-9_-]{20,})(?=\\s*(?:;|$))`);
 const NOT_SAVED = "Signed out for now, but it could not be written down, so it may come back after a restart. Check the data folder.";
 const MAX_BODY = 64 * 1024;
 // A question, the words of its files in any language, and six pictures.
@@ -672,7 +676,7 @@ export function startServer(opts: ServerOptions): Promise<Running> {
 
   const sessionIdOf = (req: IncomingMessage): string | null => {
     const cookie = req.headers.cookie ?? "";
-    const m = cookie.match(new RegExp(`(?:^|;\\s*)${SESSION_COOKIE}=([A-Za-z0-9_-]{20,})`));
+    const m = cookie.match(SESSION_IN_COOKIE);
     if (!m) return null;
     const key = sha(m[1]).toString("hex");
     const exp = sessions.get(key);
@@ -707,7 +711,7 @@ export function startServer(opts: ServerOptions): Promise<Running> {
     if (key === null || next === null) return;
     sessions.set(key, next);
     sessionFile.save(sessions);
-    const m = (req.headers.cookie ?? "").match(new RegExp(`(?:^|;\\s*)${SESSION_COOKIE}=([A-Za-z0-9_-]{20,})`));
+    const m = (req.headers.cookie ?? "").match(SESSION_IN_COOKIE);
     if (m) res.setHeader("Set-Cookie", sessionCookie(m[1]!));
   };
 
@@ -718,7 +722,7 @@ export function startServer(opts: ServerOptions): Promise<Running> {
   // Where no address was set, AGNTI is opened on this computer itself, and Touch ID works there by the name localhost. A browser
   // takes no address of numbers for it. The port is known once it listens, so this one is added there.
   const passkeyOrigins = [...origins];
-  const passkeyDeps: PasskeyDeps = { challenges, passkeys, approvals, jobs, rpId, origins: passkeyOrigins };
+  const passkeyDeps: PasskeyDeps = { challenges, passkeys, approvals, jobs, rpId, origins: passkeyOrigins, now: nowMillis };
   const passkeySignIn = new PasskeySignIn({ passkeys, rpId, origins: passkeyOrigins });
 
   // A request that changes something must come from this app: same origin, and the app's own header.
@@ -942,11 +946,12 @@ export function startServer(opts: ServerOptions): Promise<Running> {
     const path = url.pathname;
 
     if (path === "/api/health" && method === "GET") {
-      return send(res, 200, {
-        ok: true,
-        schema: store.schemaVersion(),
-        record: checkRecord(store.db).ok ? "ok" : "problem",
-      });
+      // Anyone may ask this, so it says no more than these three, also when the record cannot be read just now.
+      try {
+        return send(res, 200, { ok: true, schema: store.schemaVersion(), record: checkRecord(store.db).ok ? "ok" : "problem" });
+      } catch {
+        return send(res, 200, { ok: true, schema: -1, record: "problem" });
+      }
     }
 
     if (path === "/api/session") {
@@ -1854,7 +1859,7 @@ export function startServer(opts: ServerOptions): Promise<Running> {
         if (typeof body.projectId !== "string" && typeof body.projectId !== "number") {
           return send(res, 400, { error: "project must be a project number" });
         }
-        const project = projectFilter(String(body.projectId));
+        const project = body.projectId === "" ? { ok: false as const, error: "project must be a project number" } : projectFilter(String(body.projectId));
         if (!project.ok) return send(res, 400, { error: project.error });
         projectId = project.value;
       }
@@ -1960,6 +1965,10 @@ export function startServer(opts: ServerOptions): Promise<Running> {
       if (one[2] === "/history" && method === "GET") return send(res, 200, { history: store.history(id) });
     }
 
+    if (ONLY_READ.has(path)) {
+      res.setHeader("Allow", "GET");
+      return send(res, 405, { error: "this address can only be read" });
+    }
     return send(res, 404, { error: "no such address" });
   };
 

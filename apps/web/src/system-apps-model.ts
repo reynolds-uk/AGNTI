@@ -10,7 +10,6 @@ export const SYSTEM_APPS_STATE_TITLE = "State";
 export const SYSTEM_APPS_OFFERS_TITLE = "What is offered";
 export const SYSTEM_APPS_ADDRESS_TITLE = "Address for the app";
 export const SYSTEM_APPS_READS_TITLE = "Reads today";
-export const SYSTEM_APPS_LAST_READ_TITLE = "Last read";
 export const SYSTEM_APPS_CONFIG_LINE =
   "This is switched on and off in the settings file on the computer AGNTI runs on.";
 export const SYSTEM_APPS_DOCS_HREF = guide("other-apps");
@@ -159,15 +158,11 @@ export function mcpStatusView(value: unknown, now: Date = new Date()): SystemApp
   };
 }
 
-export const systemAppsView = mcpStatusView;
-
 /** The words on the overview door: the state line, or that it cannot be read. */
 export function mcpDoorLine(value: unknown, now: Date = new Date()): string {
   const view = mcpStatusView(value, now);
   return view === null ? SYSTEM_APPS_UNREADABLE : view.doorLine;
 }
-
-export const systemAppsDoorLine = mcpDoorLine;
 
 /** The address to give another app: this page's origin and the server's path. */
 export function mcpAddress(origin: string, path: string): string {
@@ -178,4 +173,3 @@ export function mcpAddress(origin: string, path: string): string {
   return `${base}${tail}`;
 }
 
-export const systemAppsAddress = mcpAddress;

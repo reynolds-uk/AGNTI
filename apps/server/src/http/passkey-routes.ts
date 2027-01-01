@@ -1,4 +1,4 @@
-import type { JsonWebKey } from "node:crypto";
+import type { webcrypto } from "node:crypto";
 import { Challenges } from "../auth/challenges.ts";
 import { PasskeyStore } from "../auth/passkeys.ts";
 import { CREDENTIAL_ID, checkAssertion, readRegistration } from "../auth/passkey.ts";
@@ -12,6 +12,8 @@ export interface PasskeyDeps {
   jobs: JobStore;
   rpId: string;
   origins: string[];
+  /** The server's own clock, in milliseconds. */
+  now?: () => number;
 }
 
 type Response = { status: number; body: object };
@@ -104,7 +106,7 @@ export function register(d: PasskeyDeps, body: unknown): Response {
 export function approvalOptions(d: PasskeyDeps, approvalId: string): Response {
   const approval = d.approvals.get(approvalId);
   if (!approval) return fail(404, "Approval not found");
-  if (approval.state !== "waiting" || Date.parse(approval.expiresAt) <= Date.now()) {
+  if (approval.state !== "waiting" || Date.parse(approval.expiresAt) <= (d.now ?? Date.now)()) {
     return fail(409, "This approval is not waiting");
   }
   if (d.jobs.get(approval.jobId)?.status !== "needs-you") return fail(409, JOB_NOT_WAITING);
@@ -157,7 +159,7 @@ export function answerWithPasskey(
 
   let signCount: number;
   try {
-    const publicKeyJwk = JSON.parse(passkey.publicKeyJwk) as JsonWebKey;
+    const publicKeyJwk = JSON.parse(passkey.publicKeyJwk) as webcrypto.JsonWebKey;
     const checked = checkAssertion(
       { clientDataJSON, authenticatorData, signature },
       { publicKeyJwk, signCount: passkey.signCount },

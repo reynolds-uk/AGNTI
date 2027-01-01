@@ -135,6 +135,3 @@ export function todayFactoryRow(reply: FactoryReply | FactoriesReply | null): To
   };
 }
 
-export const factoryTodayRow = todayFactoryRow;
-export const todayFactoryListRow = todayFactoriesRow;
-export const factoriesTodayRow = todayFactoriesRow;

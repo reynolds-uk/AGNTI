@@ -79,7 +79,7 @@ function text(value: unknown): string {
 }
 
 function pence(value: unknown): number {
-  return typeof value === "number" && Number.isFinite(value) ? value : 0;
+  return typeof value === "number" && Number.isFinite(value) ? Math.max(0, value) : 0;
 }
 
 function asRecord(value: unknown): Record<string, unknown> | null {
@@ -102,9 +102,10 @@ function parseTimeOrNull(value: unknown): number | null {
 
 function waitingUntil(expiresAt: unknown, now: Date): string {
   const expires = parseTimeOrNull(expiresAt);
-  const at = clock(new Date(expires ?? 0));
+  if (expires === null) return "waiting for your answer";
+  const at = clock(new Date(expires));
   const nowValid = now instanceof Date && Number.isFinite(now.getTime());
-  if (expires === null || !nowValid) return `waiting until ${at}`;
+  if (!nowValid) return `waiting until ${at}`;
   const deadline = new Date(expires);
   const day = (d: Date) => Date.UTC(d.getFullYear(), d.getMonth(), d.getDate());
   const days = Math.round((day(deadline) - day(now)) / 86_400_000);
@@ -149,8 +150,7 @@ export function jobDetail(j: JobDetailInput, now: Date, options: JobDetailOption
 
   if (status === "running") {
     const lastStep = text(j.lastStep);
-    const stepAtTop = options.verdictShown !== false && lastStep.trim().length > 0;
-    if (lastStep.length > 0 && !stepAtTop) nowLine = `Now: ${lastStep}`;
+    if (lastStep.trim().length > 0 && options.verdictShown === false) nowLine = `Now: ${lastStep}`;
   }
 
   const started = parseTimeOrNull(j.startedAt);
@@ -158,7 +158,7 @@ export function jobDetail(j: JobDetailInput, now: Date, options: JobDetailOption
     const ended = parseTimeOrNull(j.endedAt);
     if (ended !== null) {
       timeLine = `Took ${durationWords(ended - started)}`;
-    } else {
+    } else if (!["passed", "failed", "stopped"].includes(status)) {
       const nowMs = now instanceof Date && Number.isFinite(now.getTime()) ? now.getTime() : started;
       timeLine = `Running for ${durationWords(nowMs - started)}`;
     }
@@ -233,7 +233,7 @@ export function jobDetailApprovals(
   const spentPence = typeof job === "object" && job !== null ? pence(job.spentPence) : 0;
   for (const { a } of ordered) {
     const rec = asRecord(a);
-    if (canAnswer && rec && rec.state === "waiting" && typeof rec.id === "string" && rec.id.length > 0) {
+    if (canAnswer && rec && rec.state === "waiting" && typeof rec.id === "string" && rec.id.trim().length > 0) {
       cards.push({
         id: rec.id,
         jobTitle,
@@ -396,15 +396,8 @@ export function verdictCard(j: JobDetailInput, now: Date, workshopSetUp: boolean
   };
 }
 
-export const jobVerdict = verdictCard;
-
 /** The plain line Work shows for a job that is waiting for an answer. */
 export const JOB_NEEDS_YOU_LINE = "It asks for an answer before it goes on.";
-export const JOB_NEEDS_YOU_SENTENCE = JOB_NEEDS_YOU_LINE;
-export const JOB_NEEDS_YOU_WORDS = JOB_NEEDS_YOU_LINE;
-export function jobNeedsYouLine(): string {
-  return JOB_NEEDS_YOU_LINE;
-}
 
 export const JOB_DETAIL_TITLE = "Job";
 export const JOB_DETAIL_LOADING_LABEL = "Loading steps";
@@ -443,7 +436,7 @@ export type JobDetailSurfaceState =
 /** Which designed state a job's detail sheet is in for any input. Offline wins over all else. */
 export function jobDetailSurface(input: JobDetailSurfaceInput): JobDetailSurfaceState {
   const base = jobDetail(input.job, input.now);
-  if (!input.online) {
+  if (input.online !== true) {
     return {
       kind: "offline",
       title: JOB_DETAIL_OFFLINE_TITLE,
@@ -453,7 +446,7 @@ export function jobDetailSurface(input: JobDetailSurfaceInput): JobDetailSurface
     };
   }
   if (input.error != null) {
-    const reason = typeof input.error === "string" && input.error.length > 0
+    const reason = typeof input.error === "string" && input.error.trim().length > 0
       ? input.error
       : JOB_DETAIL_ERROR_REASON;
     return {
@@ -509,11 +502,11 @@ export function jobDetailAnnouncement(state: JobDetailSurfaceState): string {
   if (!state || typeof state !== "object") return "";
   switch (state.kind) {
     case "loading":
-      return state.label;
+      return state.label ?? JOB_DETAIL_LOADING_LABEL;
     case "offline":
       return "You're offline.";
     case "empty":
-      return `${state.title}.`;
+      return state.title === undefined ? "" : `${state.title}.`;
     case "one":
     case "many":
       return "Steps loaded.";

@@ -72,10 +72,10 @@ function projectLineFor(
 function safeDate(value: unknown): Date | null {
   if (typeof value !== "string" || value.trim() === "") return null;
   const trimmed = value.trim();
-  const ms = /^\d{4}-\d{2}-\d{2}$/.test(trimmed)
-    ? new Date(`${trimmed}T00:00:00`).getTime()
-    : Date.parse(trimmed);
-  return Number.isFinite(ms) ? new Date(ms) : null;
+  const day = /^\d{4}-\d{2}-(\d{2})$/.exec(trimmed);
+  const date = new Date(day ? `${trimmed}T00:00:00` : trimmed);
+  // A day that is not in the calendar would otherwise be shown as another one.
+  return Number.isNaN(date.getTime()) || (day !== null && date.getDate() !== Number(day[1])) ? null : date;
 }
 
 function anchorDate(value: unknown): Date {
@@ -129,8 +129,6 @@ export function itemHasHistory(value: unknown): boolean {
   if (item.replacedBy !== null && item.replacedBy !== undefined) return true;
   return false;
 }
-
-export const itemHasVersions = itemHasHistory;
 
 export interface ItemHistoryRow {
   id: number;

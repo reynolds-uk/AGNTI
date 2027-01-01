@@ -34,5 +34,3 @@ export async function getFirstDay(fetchFn: FetchLike = fetch): Promise<FirstDayF
   }
 }
 
-export const getFirstDayFacts = getFirstDay;
-export const fetchFirstDay = getFirstDay;

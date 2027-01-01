@@ -211,10 +211,8 @@ test("a rules file that is a symbolic link is refused and its target is not read
   });
 });
 
-// Flagged: loadProfiles in apps/server/src/jobs/profiles.ts follows a profiles folder that is itself a symbolic link instead of refusing it.
-test("a profiles folder that is itself a symbolic link is refused", {
-  skip: "Flagged: loadProfiles in apps/server/src/jobs/profiles.ts follows a profiles folder that is itself a symbolic link instead of refusing it.",
-}, (t) => {
+// Was wrong once: loadProfiles in apps/server/src/jobs/profiles.ts follows a profiles folder that is itself a symbolic link instead of refusing it.
+test("a profiles folder that is itself a symbolic link is refused", (t) => {
   const root = temp(t, "profiles-link-folder");
   const real = join(root, "real");
   mkdirSync(real);

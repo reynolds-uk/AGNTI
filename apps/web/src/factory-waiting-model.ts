@@ -193,8 +193,6 @@ export function waitingMarksWords(total: number, looksRight: number, setAside: n
   return `${changes} waiting: ${lookWords}, ${formatCount(safeSet)} set aside, ${formatCount(notRead)} not read`;
 }
 
-export const waitingCountWords = waitingMarksWords;
-
 function marksByTask(marks: readonly FactoryWaitingMark[] | null | undefined): Map<string, FactoryWaitingMark> | null {
   if (marks === null || marks === undefined) return null;
   const byTask = new Map<string, FactoryWaitingMark>();
@@ -224,7 +222,7 @@ export function formatCount(value: number): string {
 export function waitingWords(total: number, files: number): string {
   const changes = countWords(total, "change", "changes", undefined, formatCount);
   const touched = countWords(files, "file", "files", undefined, formatCount);
-  const verb = total === 1 ? "is" : "are";
+  const verb = Math.floor(total) === 1 ? "is" : "are";
   return `${changes} touching ${touched} ${verb} waiting to be applied.`;
 }
 
@@ -232,7 +230,7 @@ export function waitingWords(total: number, files: number): string {
 export function changeCounts(files: number, added: number, removed: number): string {
   const fileWords = countWords(files, "file", "files", undefined, formatCount);
   const lineWords = countWords(added, "line", "lines", undefined, formatCount);
-  return `${fileWords}, ${lineWords} added, ${formatCount(removed)} removed`;
+  return `${fileWords}, ${lineWords} added, ${formatCount(Math.max(0, removed))} removed`;
 }
 
 function timeKey(at: string): number | null {

@@ -1,37 +1,9 @@
 // What agents are doing, and what waits on the owner's yes (DS1 B18, B19).
-import { useEffect, useState } from "react";
-import { Card, Button, StatusPill, cx } from "./ui.tsx";
-import type { Status } from "./ui.tsx";
+import { useState } from "react";
+import { Button, cx } from "./ui.tsx";
 import { money } from "./dates.ts";
 import { approvalQuestion, approvalReason } from "./approval-model.ts";
 import type { ApprovalTone, ApprovalTopRow } from "./approval-model.ts";
-import { jobTimeWords } from "./work-model.ts";
-
-export interface Job {
-  id: string;
-  title: string;
-  lane: string;
-  status: Extract<Status, "running" | "queued" | "passed" | "failed" | "stopped" | "stopping" | "needs-you">;
-  startedAt: Date;
-  endedAt?: Date;
-  /** Whole pence. */
-  spent: number;
-  budget: number;
-  model: string;
-  lastStep?: string;
-  verdict?: string;
-}
-
-/** Re-renders once a second while on. */
-function useTick(on: boolean): number {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    if (!on) return;
-    const t = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(t);
-  }, [on]);
-  return now;
-}
 
 const BUDGET_WIDTHS = [
   "w-0", "w-1/12", "w-2/12", "w-3/12", "w-4/12", "w-5/12", "w-6/12",
@@ -70,63 +42,6 @@ export function BudgetBar({ spent, budget, model }: { spent: number; budget: num
         {model && <span className="min-w-0 truncate text-xs text-text-tertiary">{model}</span>}
       </div>
     </div>
-  );
-}
-
-export function JobCard({ job, waitingLine, onOpen, onStop, onRedirect, current, compact }: {
-  job: Job;
-  /** Why a queued job is not starting, when there is more to say than Queued. */
-  waitingLine?: string | null; onOpen?: () => void; onStop?: () => void; onRedirect?: () => void; current?: boolean; compact?: boolean;
-}) {
-  const live = job.status === "running" || job.status === "stopping";
-  const now = useTick(live);
-  const done = job.status === "passed" || job.status === "failed" || job.status === "stopped";
-  const elapsed = (job.endedAt?.getTime() ?? now) - job.startedAt.getTime();
-  const actions = live && !compact && Boolean(onStop || onRedirect);
-  return (
-    <article className="relative">
-      <Card current={current} label={job.title}
-        className="relative">
-        <div className="flex items-center gap-2">
-          <StatusPill status={job.status} />
-          <span className="min-w-0 truncate text-xs text-text-tertiary">{job.lane}</span>
-          {!done && (
-            <span className="text-sm ml-auto shrink-0 font-mono tabular whitespace-nowrap text-text-secondary">
-              {jobTimeWords(job.status, elapsed)}
-            </span>
-          )}
-        </div>
-        {onOpen ? (
-          <button type="button" onClick={onOpen}
-            className="mt-2 min-h-tap w-full min-w-0 line-clamp-2 break-words text-left text-lg text-text decoration-2 underline-offset-4 hover:underline active:text-text-secondary after:absolute after:inset-0 after:content-['']">
-            {job.title}
-          </button>
-        ) : (
-          <p className="mt-2 line-clamp-2 break-words text-lg text-text">{job.title}</p>
-        )}
-        {!done && !compact && <div className="mt-3"><BudgetBar spent={job.spent} budget={job.budget} model={job.model} /></div>}
-        {job.status === "queued" && waitingLine && !compact && (
-          <p className="mt-2 break-words text-md text-text-secondary">{waitingLine}</p>
-        )}
-        {job.status === "running" && job.lastStep && !compact && (
-          <p className="text-md mt-2 truncate text-text-secondary">{job.lastStep}</p>
-        )}
-        {done && (
-          <div className="mt-2 flex items-start gap-3">
-            {job.verdict && <p className="text-md min-w-0 flex-1 break-words text-text-secondary">{job.verdict}</p>}
-            <span className="text-md ml-auto shrink-0 font-mono tabular text-text-secondary">{money(job.spent)}</span>
-          </div>
-        )}
-      </Card>
-      {/* Actions sit outside the pressable card, so a button is never inside a button. */}
-      {actions && (
-        <div className="relative z-10 grid grid-cols-2 gap-2 pb-4 pt-3 lg:flex">
-          {onRedirect && <Button look="secondary" onClick={onRedirect} disabled={job.status === "stopping"}
-            why={job.status === "stopping" ? "The job is stopping" : undefined}>Redirect</Button>}
-          {onStop && <Button look="danger-quiet" onClick={onStop} waiting={job.status === "stopping"}>Stop job</Button>}
-        </div>
-      )}
-    </article>
   );
 }
 

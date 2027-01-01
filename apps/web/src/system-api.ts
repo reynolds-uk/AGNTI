@@ -234,15 +234,5 @@ export async function deleteSetting(
 
 export const updateSetting = putSetting;
 export const saveSetting = putSetting;
-export const setSetting = putSetting;
-export const changeSetting = putSetting;
-export const setSystemSetting = putSetting;
-export const changeSystemSetting = putSetting;
-export const updateSystemSetting = putSetting;
-export const putSystemSetting = putSetting;
-export const saveSystemSetting = putSetting;
 export const resetSetting = deleteSetting;
-export const resetSystemSetting = deleteSetting;
-export const deleteSystemSetting = deleteSetting;
 export const clearSetting = deleteSetting;
-export const restoreSetting = deleteSetting;

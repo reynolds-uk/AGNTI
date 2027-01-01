@@ -102,7 +102,6 @@ export const CAPTURE_OFFLINE_TITLE = "You're offline";
 export const CAPTURE_OFFLINE_BODY =
   "A note can't be saved until you're back online. What you type stays here.";
 export const CAPTURE_OFFLINE_WHY = "You're offline";
-export const CAPTURE_RETRY_LABEL = "Try again";
 export const CAPTURE_DRAFT_HINT = "Drafts stay on this device until you save.";
 /** Under the words of a reminder that was made from a mail. */
 export const CAPTURE_REMIND_HINT = "Any AI that may read your notes can read this, unless you make it confidential.";

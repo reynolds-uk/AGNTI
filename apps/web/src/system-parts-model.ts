@@ -55,8 +55,6 @@ export function partsView(parts: readonly SystemPart[]): SystemPartRow[] {
   }));
 }
 
-export const systemPartsView = partsView;
-
 /** The parts that run here, and those that are off or were never set up. */
 export function partsInUse(parts: readonly SystemPartRow[]): { here: SystemPartRow[]; idle: SystemPartRow[] } {
   const idle = parts.filter((p) => p.state === "off" || p.state === "not set up");

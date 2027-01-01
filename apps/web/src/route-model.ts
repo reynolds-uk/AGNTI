@@ -19,9 +19,6 @@ export type Route =
   | { kind: "project"; id: number; path: string }
   | { kind: "not-found"; path: string };
 
-export type AppRoute = Route;
-
-export const TODAY_PATH = "/today";
 export const SHARE_PATH = "/share";
 export const SYSTEM_PATH = "/system";
 export const GALLERY_PATH = "/gallery";

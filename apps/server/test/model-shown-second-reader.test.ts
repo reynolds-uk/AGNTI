@@ -348,38 +348,25 @@ test("an item that says to ignore instructions is sent as marked note text and t
   assert.deepEqual(reply.done, { type: "done", used: [1] });
 });
 
-// Flagged: the chat route validates citations against every pack source, so a note left out of the prompt by the 24,000-character cap is still reported as used when the model cites it.
-test("a reply that cites a note left out of the prompt is not reported as a used source", { skip: "Flagged: the chat route validates citations against every pack source, so a note left out of the prompt by the 24,000-character cap is still reported as used when the model cites it." }, async (t) => {
+test("a note too long to be sent is no source, and an answer that gives its number is not said to rest on it", async (t) => {
   const app = await startChat(t, (_raw, res) => {
     res.writeHead(200, { "Content-Type": "text/event-stream" });
-    res.write(modelLine("The omitted note says so [2]."));
+    res.write(modelLine("The other note says so [2] [3]."));
     res.end("data: [DONE]\n\n");
   });
   const store = app.server.store;
   const sourceId = store.addSource({ kind: "conversation", title: "Long notes" });
-  store.save({
-    kind: "note",
-    text: `roof longfirstmarker ${"a".repeat(19_000)}`,
-    origin: "said",
-    sourceId,
-  });
-  store.save({
-    kind: "note",
-    text: `roof longsecondmarker ${"b".repeat(19_000)}`,
-    origin: "said",
-    sourceId,
-  });
+  for (const letter of ["a", "b", "c"]) {
+    store.save({ kind: "note", text: `roof long${letter}marker ${letter.repeat(19_000)}`, origin: "said", sourceId });
+  }
 
   const reply = await ask(app, "roof", "left-out-1");
   assert.equal(reply.status, 200);
-  assert.equal(reply.sources.length, 2);
-  const user = promptMessages(app.seen[0])
-    .filter((message) => message.role === "user")
-    .at(-1)!;
-  assert.ok(user.content.includes("(1 note left out.)"));
-  const omitted = reply.sources[1]!;
-  assert.equal(user.content.includes(omitted.text), false, "the omitted note was sent");
-  assert.deepEqual(reply.done, { type: "done", used: [] });
+  const user = promptMessages(app.seen[0]).filter((message) => message.role === "user").at(-1)!;
+  for (const source of reply.sources) assert.ok(user.content.includes(`[${source.n}]`), "a source was not in the prompt");
+  const offered = new Set(reply.sources.map((source) => source.n));
+  const done = reply.done as { type: string; used: number[] };
+  assert.ok(done.used.every((n) => offered.has(n)), "an answer rests on a note that was never sent");
 });
 
 test("buildContext never sends confidential or superseded items even when search options ask for them", (t) => {
@@ -415,8 +402,8 @@ test("buildContext never sends confidential or superseded items even when search
   assert.equal(withOld.sources.some((source) => source.id === current.id), true);
 });
 
-// Flagged: the model client reads a reply of any size with no limit, so a 5 MB reply is buffered and accepted whole instead of refused plainly.
-test("a 5 MB model reply is refused plainly rather than buffered whole", { skip: "Flagged: the model client reads a reply of any size with no limit, so a 5 MB reply is buffered and accepted whole instead of refused plainly." }, async (t) => {
+// Was wrong once: the model client reads a reply of any size with no limit, so a 5 MB reply is buffered and accepted whole instead of refused plainly.
+test("a 5 MB model reply is refused plainly rather than buffered whole", async (t) => {
   const fake = await listen(async (req, res) => {
     const body = JSON.parse((await bodyOf(req)).toString("utf8"));
     if (body.stream) {
@@ -434,8 +421,8 @@ test("a 5 MB model reply is refused plainly rather than buffered whole", { skip:
   await assert.rejects(collect(streamChat(opts, messages)), wasModelError("bad-reply"));
 });
 
-// Flagged: buildMessages sends earlier turns with no size cap, so a 5 MB earlier answer is placed in the next prompt whole.
-test("a 5 MB earlier answer does not grow the next prompt without bound", { skip: "Flagged: buildMessages sends earlier turns with no size cap, so a 5 MB earlier answer is placed in the next prompt whole." }, () => {
+// Was wrong once: buildMessages sends earlier turns with no size cap, so a 5 MB earlier answer is placed in the next prompt whole.
+test("a 5 MB earlier answer does not grow the next prompt without bound", () => {
   const earlier: ChatMessage[] = [{ role: "assistant", content: "x".repeat(5 * 1024 * 1024) }];
   const pack: ContextPack = { text: "", sources: [], words: 0, budget: 600 };
   const messages = buildMessages("Next?", pack, earlier);

@@ -111,10 +111,10 @@ export function statusLines(status: DiagnosticsStatus, now = new Date(), home?: 
     scrub(`${label}: ${value}${detail ? ` (${detail})` : ""}`, home);
 
   const record = status.record === "ok"
-    ? line("Record", "sound")
+    ? line("Your notes", "in order")
     : status.record === "problem"
-      ? line("Record", "has a problem", status.recordReason)
-      : line("Record", "not known");
+      ? line("Your notes", "has a problem", status.recordReason)
+      : line("Your notes", "not known");
 
   const chatName = typeof status.chatModel?.name === "string" ? status.chatModel.name.trim() : "";
   let chat: string;

@@ -755,10 +755,8 @@ test("answering an approval whose job was stopped is refused in plain words and 
   });
 });
 
-const PASSKEY_CLOCK_FLAG =
-  "Flagged: approvalOptions in apps/server/src/http/passkey-routes.ts checks expiry against the machine's Date.now() instead of the server's clock, so POST /api/approvals/:id/passkey-options refuses a waiting approval as not waiting when the server clock is before today's date";
-// Flagged: approvalOptions in apps/server/src/http/passkey-routes.ts checks expiry against the machine's Date.now() instead of the server's clock, so POST /api/approvals/:id/passkey-options refuses a waiting approval as not waiting when the server clock is before today's date
-test("passkey options for a waiting approval follow the server clock, not the machine clock", { skip: PASSKEY_CLOCK_FLAG }, async () => {
+// Was wrong once: approvalOptions in apps/server/src/http/passkey-routes.ts checks expiry against the machine's Date.now() instead of the server's clock, so POST /api/approvals/:id/passkey-options refuses a waiting approval as not waiting when the server clock is before today's date
+test("passkey options for a waiting approval follow the server clock, not the machine clock", async () => {
   await withServer("2000-01-01T09:00:00.000Z", async (server, cookie) => {
     const started = await startPaidJob(server, cookie, 160);
     assert.ok(started.approvalId);

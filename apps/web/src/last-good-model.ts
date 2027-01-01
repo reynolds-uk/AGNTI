@@ -144,9 +144,6 @@ export function staleWords(savedAt: unknown): string {
   return time === "" ? why() : `As of ${time}. ${why()}`;
 }
 
-export const lastGoodLine = staleWords;
-export const staleLine = staleWords;
-
 const OFFLINE_FAILURES = [
   /^you're offline/i,
   /^you are offline/i,

@@ -5,7 +5,6 @@ import type { DeviceStore } from "./device-store.ts";
 import type { Kind } from "./api.ts";
 
 export const KEEP_SAID_LABEL = "Keep what you said";
-export const KEPT_SAID_LABEL = "Kept";
 
 const MOST_CHARACTERS = 600;
 const FEWEST_WORDS = 4;

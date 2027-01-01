@@ -9,6 +9,7 @@ import {
 } from "./passkey.ts";
 import { signedOut } from "./signed-out.ts";
 import { recordChanged } from "./record-changed.ts";
+import { lostLine, statusReason } from "./went-wrong.ts";
 
 export type PasskeyDeps = {
   fetchFn: typeof fetch;
@@ -27,7 +28,7 @@ async function post<T>(
     method: "POST",
     headers: { "Content-Type": "application/json", "X-AGNTI": "1" },
     body: JSON.stringify(body),
-  });
+  }).catch((cause: unknown) => { throw lostLine(cause); });
   let data: unknown = null;
   try {
     data = await response.json();
@@ -42,11 +43,16 @@ async function post<T>(
       "error" in data &&
       typeof (data as { error: unknown }).error === "string"
         ? (data as { error: string }).error
-        : `request failed (${response.status})`;
+        : statusReason(response.status);
     throw new Error(words);
   }
   recordChanged();
   return data as T;
+}
+
+/** A browser that answers in another shape than it should is no fault of the owner's, and its own words say nothing to them. */
+function read<T>(from: () => T, words: string): T {
+  try { return from(); } catch { throw new Error(words); }
 }
 
 async function prompt<T>(run: () => Promise<T | null>): Promise<T> {
@@ -88,7 +94,7 @@ export async function addPasskey(
       }),
     ),
   );
-  const registration = registrationJson(credential as PublicKeyCredential);
+  const registration = read(() => registrationJson(credential as PublicKeyCredential), "Could not add this Face ID");
   const created = await post<{ credentialId: string }>(
     deps.fetchFn,
     "/api/passkeys",
@@ -137,7 +143,7 @@ export async function approveWithPasskey(
       }),
     ),
   );
-  const assertion = assertionJson(credential as PublicKeyCredential);
+  const assertion = read(() => assertionJson(credential as PublicKeyCredential), "Face ID gave no answer that AGNTI can read");
   await post<unknown>(deps.fetchFn, `/api/approvals/${id}/passkey`, {
     answer,
     credentialId: assertion.id,

@@ -78,7 +78,7 @@ npm run typecheck:web
 npm run build:web
 ```
 
-`npm test` leaves out the tests in `tools/`, which `node --test --test-timeout=300000 "tools/*.test.mjs"` runs. While you work, run those of a tool you change, such as `node --test tools/settings.test.mjs`. For the web app, also run `node tools/design-check.mjs --strict` and `node tools/a11y-check.mjs --strict`. There is no type check for the server yet.
+`npm test` leaves out the tests in `tools/`, which `node --test --test-timeout=300000 "tools/*.test.mjs"` runs. While you work, run those of a tool you change, such as `node --test tools/settings.test.mjs`. For the web app, also run `node tools/design-check.mjs --strict` and `node tools/a11y-check.mjs --strict`. After a change to the server, run `node tools/typecheck-server.mjs`; its first lines say what it wants.
 
 ## Rules for this repository
 

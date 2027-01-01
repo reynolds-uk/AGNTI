@@ -157,8 +157,8 @@ function todayBriefState(input: AnyRecord): TodayBriefState {
     return { kind: "loading", label: TODAY_BRIEF_LOADING_LABEL };
   }
   const brief = own(input, "brief");
-  if (brief !== null && brief !== undefined) {
-    return { kind: "ready", brief: brief as Brief };
+  if (isRecord(brief)) {
+    return { kind: "ready", brief: brief as unknown as Brief };
   }
   return { kind: "none" };
 }

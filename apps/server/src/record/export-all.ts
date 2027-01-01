@@ -536,7 +536,7 @@ function renderRecordings(all: ExportedRecording[]): string {
 }
 
 interface ExportedFile { name: string; words?: string; picture?: string }
-interface ExportedTurn { at: string; asked: string; files?: ExportedFile[]; answer: string; answeredBy: string; fromTheWeb?: true; /** The question before it, put to another AI. */ secondOpinion?: true; ended: string }
+interface ExportedTurn { at: string; asked: string; files?: ExportedFile[]; answer: string; answeredBy: string; fromTheWeb?: true; fromTheCode?: true; /** The question before it, put to another AI. */ secondOpinion?: true; ended: string }
 interface ExportedChat { id: string; title: string; startedAt: string; turns: ExportedTurn[] }
 
 /** The conversations in Chat. A turn that rests on an item that is confidential now is left out, as the item is, with those that read it. */

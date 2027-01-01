@@ -578,7 +578,7 @@ test("the offline replies fail both readers and reach the offline states", async
       fetchFn: standIn(state.replies) as typeof fetch,
       credentials: credentialsFor("ok").credentials,
     }),
-    (error: unknown) => error instanceof TypeError,
+    (error: unknown) => error instanceof Error && error.message.startsWith("Can't reach AGNTI."),
   );
 
   const driven = await drive(state);

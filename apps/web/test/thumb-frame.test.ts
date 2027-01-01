@@ -96,10 +96,6 @@ function lineAt(text: string, index: number): number {
   return line;
 }
 
-// Flagged: ui.tsx Segmented puts its option buttons side by side with no gap (0 px, not 8 px); ui.tsx is read-only here.
-// Flagged: ui.tsx ListRow's line span has no break-words, so long line text can scroll sideways at 320 px; ui.tsx is read-only here.
-// Flagged: ui.tsx ErrorState renders its reason in a paragraph with no break-words, so a long error word can scroll sideways at 320 px; ui.tsx is read-only here.
-// Flagged: overlays.tsx Sheet's body has only pb-4 and no env(safe-area-inset-bottom), so a sheet's bottom content can sit under the home bar; overlays.tsx is read-only here.
 test("raw controls in the app's frame carry a 44 px tap size class", () => {
   const findings: string[] = [];
   const raw: string[] = [];

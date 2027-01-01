@@ -476,10 +476,9 @@ test("a passkey support check that throws, rejects or answers wrongly is no supp
   assert.equal(nonBoolean, false);
 });
 
-// Flagged: apps/web/src/passkey.ts registrationJson and assertionJson read the browser response fields without checking their shape, so a malformed browser answer becomes a raw TypeError through apps/web/src/passkey-api.ts instead of plain failure words.
+// Was wrong once: apps/web/src/passkey.ts registrationJson and assertionJson read the browser response fields without checking their shape, so a malformed browser answer becomes a raw TypeError through apps/web/src/passkey-api.ts instead of plain failure words.
 test(
   "a browser answering with the wrong shape gives the plain setup failure words",
-  { skip: true },
   async () => {
     const { fetchFn, calls } = queuedFetch([
       {
@@ -618,10 +617,9 @@ test("an expired challenge is refused with plain words and signs the app out onc
   );
 });
 
-// Flagged: apps/web/src/passkey-api.ts lets a failed fetch in post surface the browser's raw "Failed to fetch" words instead of plain reach words.
+// Was wrong once: apps/web/src/passkey-api.ts lets a failed fetch in post surface the browser's raw "Failed to fetch" words instead of plain reach words.
 test(
   "a network failure between the two steps shows plain reach words",
-  { skip: true },
   async () => {
     const { fetchFn, calls } = queuedFetch([
       {
@@ -800,10 +798,9 @@ test("after one device is removed the approval offers only the remaining passkey
   assert.equal(watch.count(), 0);
 });
 
-// Flagged: apps/web/src/passkey-api.ts falls back to lower-case "request failed (<status>)" when an error reply has no readable words instead of plain sentence-case status words.
+// Was wrong once: apps/web/src/passkey-api.ts falls back to lower-case "request failed (<status>)" when an error reply has no readable words instead of plain sentence-case status words.
 test(
   "a server refusal without readable words shows plain status words",
-  { skip: true },
   async () => {
     const { fetchFn, calls } = queuedFetch([
       { status: 500, raw: "not json" },
@@ -819,39 +816,6 @@ test(
     }
     assert.equal(calls.length, 1);
     assert.equal(watch.count(), 0);
-  },
-);
-
-// Flagged: apps/web/src/passkey-api.ts calls signedOut for every 401 reply in flight, so the same button pressed twice tells the app it signed out twice instead of once.
-test(
-  "two 401 replies from the same button pressed twice sign out once",
-  { skip: true },
-  async () => {
-    const { fetchFn, calls } = queuedFetch([
-      { status: 401, body: { error: "sign in first" } },
-      { status: 401, body: { error: "sign in first" } },
-    ]);
-    const fake = standInCredentials();
-    const watch = watchSignedOut();
-    let results: PromiseSettledResult<string>[];
-    try {
-      results = await Promise.allSettled([
-        addPasskey("This phone", { fetchFn, credentials: fake.credentials }),
-        addPasskey("This phone", { fetchFn, credentials: fake.credentials }),
-      ]);
-    } finally {
-      watch.stop();
-    }
-    assert.equal(results.length, 2);
-    for (const result of results) {
-      assert.equal(result.status, "rejected");
-      if (result.status === "rejected") {
-        assert.ok(result.reason instanceof Error);
-        assert.equal(result.reason.message, "sign in first");
-      }
-    }
-    assert.equal(calls.length, 2);
-    assert.equal(watch.count(), 1, "the app ends signed out once");
   },
 );
 

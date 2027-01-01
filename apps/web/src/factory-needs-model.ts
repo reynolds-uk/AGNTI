@@ -118,7 +118,6 @@ export function parseNeedsYou(value: unknown): FactoryNeed[] | null {
   return kept;
 }
 
-export const checkIdleSince = parseIdleSince;
 export const checkNeedsYou = parseNeedsYou;
 
 export function needReasonWords(reason: FactoryNeedReason): string {
@@ -172,8 +171,6 @@ export function idleSinceDetail(idleSince: string): string {
 
 export const FACTORY_OUT_OF_WORK_WORDS = "The factory has run out of work";
 
-export const idleWords = idleSinceWords;
-
 /** The lead sentence and rows for the status's optional fields, or null when absent. */
 export function needsView(status: FactoryStatus): FactoryNeedsView | null {
   if (!isRecord(status)) return null;
@@ -199,4 +196,3 @@ export function needsFromReply(reply: FactoryReply | null): FactoryNeedsView | n
   return needsView(reply.status);
 }
 
-export const needsYouFromReply = needsFromReply;

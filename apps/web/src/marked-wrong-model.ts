@@ -4,7 +4,6 @@ import { when } from "./dates.ts";
 
 export const MARKED_WRONG_TITLE = "Marked wrong";
 export const MARKED_WRONG_TO_SETTLE_TITLE = "To settle";
-export const MARKED_WRONG_ROW_LINE = "What you said was wrong, until it is settled.";
 export const MARKED_WRONG_LOADING_LABEL = "Loading what you marked wrong";
 export const MARKED_WRONG_ERROR_TITLE = "Couldn't load what you marked wrong";
 export const MARKED_WRONG_ERROR_REASON = "What you marked wrong could not be loaded.";

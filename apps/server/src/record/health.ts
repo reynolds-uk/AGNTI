@@ -116,7 +116,8 @@ export function recordHealth(db: DatabaseSync): RecordHealth {
     try {
       const checked = checkRecord(db);
       ok = checked.ok;
-      for (const problem of checked.problems) addProblem(problems, problem);
+      // What the database says of itself can hold a path or words from the record. It is not repeated.
+      for (const problem of checked.problems) addProblem(problems, problem.startsWith("integrity check failed") ? "the record is damaged" : problem);
     } catch (error) {
       addProblem(problems, readProblem(error));
     }

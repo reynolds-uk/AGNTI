@@ -487,10 +487,8 @@ test("zero and every bad spend leave the month total unchanged, finite and whole
   }
 });
 
-const SPEND_TOO_LARGE_FLAG =
-  "Flagged: spend accepts pence above the largest safe integer, writes them to the record, then fails to read the job back and leaves the month total unreadable instead of refusing the spend";
-// Flagged: spend accepts pence above the largest safe integer, writes them to the record, then fails to read the job back and leaves the month total unreadable instead of refusing the spend
-test("a spend above the largest safe integer is refused and the total stays readable", { skip: SPEND_TOO_LARGE_FLAG }, () => {
+// Was wrong once: spend accepts pence above the largest safe integer, writes them to the record, then fails to read the job back and leaves the month total unreadable instead of refusing the spend
+test("a spend above the largest safe integer is refused and the total stays readable", () => {
   const env = open();
   try {
     env.setNow("2026-12-15T09:00:00.000Z");

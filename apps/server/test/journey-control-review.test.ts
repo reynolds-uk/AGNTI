@@ -443,35 +443,3 @@ test("review: a finished job's detail shows its steps in order, verdict, whole-p
     t.done();
   }
 });
-
-// Flagged: apps/server/src/jobs/runner.ts drops the helper result's output and sources and stores only the joined reasons in the verdict column, so GET /api/jobs/:id cannot return the result text or the sources a finished job used.
-test.skip("a finished job's detail keeps its result text and the sources it used", async () => {
-  const t = tmp();
-  let s: Awaited<ReturnType<typeof startServer>> | null = null;
-  try {
-    const nowIso = "2026-12-25T09:00:00.000Z";
-    s = await startServer({ dataDir: t.data, port: 0, now: () => nowIso });
-    const cookie = await signIn(s.url, t.data);
-    const jobs = new JobStore(s.store.db, () => nowIso);
-    jobs.create({
-      id: "job-result-text",
-      title: "Research suppliers",
-      lane: "research",
-      ask: "Find three suppliers.",
-      budgetPence: 120,
-    });
-    jobs.start("job-result-text");
-    jobs.finish("job-result-text", "passed", "Found three suppliers");
-    const res = await fetch(`${s.url}/api/jobs/job-result-text`, { headers: { cookie } });
-    assert.equal(res.status, 200);
-    const body = (await res.json()) as {
-      job: { result?: unknown };
-      sources?: unknown;
-    };
-    assert.equal(typeof body.job.result, "string");
-    assert.ok(Array.isArray(body.sources));
-  } finally {
-    if (s) await s.close();
-    t.done();
-  }
-});

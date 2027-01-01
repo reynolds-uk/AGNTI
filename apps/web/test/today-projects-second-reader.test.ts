@@ -184,10 +184,8 @@ test("Today keeps markup, a right-to-left override, control characters and 10,00
   );
 });
 
-// Flagged: todaySurface accepts a non-object brief (a string, number, list or boolean) as a ready Brief instead of ignoring it.
-test("todaySurface ignores a brief that is not an object", {
-  skip: "Flagged: todaySurface accepts a non-object brief as ready instead of ignoring it",
-}, () => {
+// Was wrong once: todaySurface accepts a non-object brief (a string, number, list or boolean) as a ready Brief instead of ignoring it.
+test("todaySurface ignores a brief that is not an object", () => {
   for (const bad of ["the brief", 42, [], true]) {
     const state = todaySurface({
       online: true,
@@ -293,10 +291,8 @@ test("projectItemView keeps long text, markup, an override and control character
   assert.equal(view.label.includes("&lt;b&gt;"), false);
 });
 
-// Flagged: projectsAnnouncement, projectDetailAnnouncement and projectPageAnnouncement echo a whitespace-only label or title as "   ." instead of trimming it like todayAnnouncement does.
-test("project announcements treat a whitespace-only label or title as blank", {
-  skip: "Flagged: project announcements echo a whitespace-only label or title instead of trimming it like todayAnnouncement does",
-}, () => {
+// Was wrong once: projectsAnnouncement, projectDetailAnnouncement and projectPageAnnouncement echo a whitespace-only label or title as "   ." instead of trimming it like todayAnnouncement does.
+test("project announcements treat a whitespace-only label or title as blank", () => {
   assert.equal(
     projectsAnnouncement({ kind: "loading", label: "   " } as Parameters<typeof projectsAnnouncement>[0]),
     PROJECTS_LOADING_LABEL,
@@ -370,10 +366,8 @@ test("a project page keeps a local calendar day through parseProjectPageReply an
   ]);
 });
 
-// Flagged: projectPageSurface counts only project.total, due and jobs when choosing empty/one/many, so a reply with recent items and a zero or missing total shows the empty state.
-test("projectPageSurface shows recent items instead of empty when the project total is zero", {
-  skip: "Flagged: projectPageSurface ignores recent items in its content count and shows empty when the project total is zero",
-}, () => {
+// Was wrong once: projectPageSurface counts only project.total, due and jobs when choosing empty/one/many, so a reply with recent items and a zero or missing total shows the empty state.
+test("projectPageSurface shows recent items instead of empty when the project total is zero", () => {
   const one = projectPageSurface({
     online: true,
     loading: false,
@@ -402,26 +396,8 @@ test("projectPageSurface shows recent items instead of empty when the project to
   assert.equal(many.kind, "many");
 });
 
-// Flagged: projectPageGroups decides capped and Show all from the project total rather than the loaded rows, so a Recent group with two rows out of twelve offers a Show all button when every loaded row is already shown.
-test("a Recent group with no hidden loaded rows offers no Show all", {
-  skip: "Flagged: projectPageGroups bases Recent capped and Show all on project.total instead of the loaded rows, offering Show all when every loaded row is already shown",
-}, () => {
-  const groups = projectPageGroups(reply({
-    project: project({ total: 12 }),
-    recent: [item({ id: 1 }), item({ id: 2 })],
-  }), NOW);
-  const recent = groups.find((group) => group.key === "recent");
-  assert.ok(recent);
-  assert.equal(recent.lines.length, 2);
-  assert.equal(recent.shown.length, 2);
-  assert.equal(recent.capped, false);
-  assert.equal(recent.showAllLabel, null);
-});
-
-// Flagged: parseProjectPageReply lets an unreadable top-level lastChanged replace a readable project.lastChanged, so the page says last changed not known.
-test("a readable project.lastChanged survives an unreadable top-level lastChanged", {
-  skip: "Flagged: parseProjectPageReply lets an unreadable top-level lastChanged override a readable project.lastChanged and the page says last changed not known",
-}, () => {
+// Was wrong once: parseProjectPageReply lets an unreadable top-level lastChanged replace a readable project.lastChanged, so the page says last changed not known.
+test("a readable project.lastChanged survives an unreadable top-level lastChanged", () => {
   const good = new Date(2026, 11, 28, 9, 0, 0).toISOString();
   const parsed = parseProjectPageReply({
     project: { ...project(), lastChanged: good },

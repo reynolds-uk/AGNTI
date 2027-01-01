@@ -11,7 +11,6 @@ import { opensAt } from "./opens.ts";
 import { usedUp } from "./words.ts";
 import { ModelError } from "../model/client.ts";
 import { QUESTION, worth } from "../../../../packages/shared/src/ai-use.ts";
-import type { Took } from "../../../../packages/shared/src/ai-use.ts";
 
 /** Who wanted it: the owner; a job that runs by itself; a summary that AGNTI writes again by itself; a change to a project. */
 export type Purpose = "you" | "jobs" | "summaries" | "building";

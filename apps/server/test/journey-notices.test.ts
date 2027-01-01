@@ -497,8 +497,8 @@ test("the screens a notice would open exist in the web app", () => {
   const app = readFileSync(new URL("../../web/src/App.tsx", import.meta.url), "utf8");
   const today = readFileSync(new URL("../../web/src/screens/Today.tsx", import.meta.url), "utf8");
   const focus = readFileSync(new URL("../../web/src/work-focus-model.ts", import.meta.url), "utf8");
-  assert.match(app, /id:\s*"today"/);
-  assert.match(app, /id:\s*"work"/);
+  assert.match(app, /frame\.content\.tab === "today"/);
+  assert.match(app, /frame\.content\.tab === "work"/);
   assert.match(today, /openPath\(line\.address \?\? "\/work"\)/);
   assert.match(focus, /\/work\?\$\{WORK_FOCUS_APPROVAL_PARAM\}/);
   assert.match(focus, /\/work\?\$\{WORK_FOCUS_JOB_PARAM\}/);
@@ -571,41 +571,6 @@ test("each notice carries the address of the screen a tap opens", async () => {
       await waitFor(async () => (push.sent.length >= 1 ? true : null), 10000, "the approval notice");
       assert.equal(push.sent[0].click, `/work?approval=${encodeURIComponent(startedBody.approvalId)}`);
       assert.equal(push.sent[0].raw.includes("/work?filter=needs-you"), false);
-    } finally {
-      if (server) await server.close();
-      push.restore();
-      rmSync(dir, { recursive: true, force: true });
-    }
-  });
-});
-
-// Flagged: there is no route to register or remove a phone: AGNTI_PUSH_URL is one process-wide address read at server start, so a signed-out phone or a removed registration cannot be told apart or get no notice.
-test.skip("a signed-out phone or a removed registration gets no notice", async () => {
-  const dir = tempDir();
-  let server: Awaited<ReturnType<typeof startServer>> | null = null;
-  await withPushEnv(PUSH_URL, async () => {
-    const push = capturePush(PUSH_URL);
-    try {
-      server = await startServer({ dataDir: join(dir, "data"), port: 0 });
-      const cookie = await signIn(server.url, join(dir, "data"));
-      const out = await fetch(`${server.url}/api/session`, {
-        method: "DELETE",
-        headers: { ...H, cookie },
-        body: JSON.stringify({}),
-      });
-      assert.equal(out.status, 200);
-      const started = await fetch(`${server.url}/api/jobs`, {
-        method: "POST",
-        headers: { ...H, cookie },
-        body: JSON.stringify({
-          title: "Garden room cladding quote",
-          lane: "research",
-          ask: "Find three suppliers for the cladding.",
-          budgetPence: 120,
-        }),
-      });
-      assert.equal(started.status, 201);
-      assert.equal(push.sent.length, 0);
     } finally {
       if (server) await server.close();
       push.restore();

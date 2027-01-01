@@ -60,11 +60,13 @@ export function stringList(value: unknown): value is string[] {
 
 export function checkSetting(value: unknown): value is Setting {
   if (!isRecord(value)) return false;
-  if (typeof field(value, "name") !== "string") return false;
+  const named = field(value, "name");
+  if (typeof named !== "string" || named.trim() === "") return false;
   if (has(value, "label") && !nullableText(field(value, "label"))) return false;
   const group = field(value, "group");
   if (typeof group !== "string" || !GROUP_KEYS.has(group)) return false;
-  if (typeof field(value, "what") !== "string") return false;
+  const what = field(value, "what");
+  if (typeof what !== "string" || what.trim() === "") return false;
   const type = field(value, "type");
   if (typeof type !== "string" || !SETTING_TYPES.has(type)) return false;
   const choices = field(value, "choices");
@@ -135,7 +137,8 @@ export function settingUnitWords(unit: string | null): string {
   if (unit === null) return "";
   const text = unit.trim();
   if (text === "") return "";
-  return SETTING_UNIT_WORDS[text] ?? SETTING_UNIT_WORDS[text.toLowerCase()] ?? text;
+  const known = [text, text.toLowerCase()].find((word) => Object.hasOwn(SETTING_UNIT_WORDS, word));
+  return known === undefined ? text : SETTING_UNIT_WORDS[known]!;
 }
 
 /** Digits with thousands commas for plain reading, leaving other text as it is. */
@@ -231,6 +234,7 @@ export function checkSettingValue(setting: Setting, raw: unknown): SettingCheck 
     return { ok: true, value: text };
   }
   if (text === "") return failedCheck("Enter a value.");
+  if (text.includes("\u0000")) return failedCheck("It holds a character that cannot be kept. Type it again.");
   if (text.length > 4000) return failedCheck("Keep it under 4000 characters.");
   return { ok: true, value: text };
 }
@@ -241,8 +245,8 @@ export const checkSettingDraft = checkSettingValue;
 /** What the edit field starts with: the kept value, else the default, else empty. */
 export function settingEditInitialValue(setting: Setting): string {
   let value: string | null = null;
+  if (setting.secret && setting.isSet) return "";
   if (setting.isSet && setting.value !== null) value = setting.value;
-  else if (setting.secret && setting.isSet) return "";
   else if (setting.default !== null) value = setting.default;
   if (value === null) return "";
   if (setting.type === "boolean") return booleanCanonical(value) ?? value;
@@ -351,8 +355,11 @@ export const updateSettingEdit = changeSettingEdit;
 export const editSettingValue = changeSettingEdit;
 
 /** True only when the draft is ready to send and the setting is editable. What was refused can be sent again: the line may be back. */
+/** One that lives in the settings file is changed there, whatever else is said of it. */
+const changesHere = (setting: Setting): boolean => setting.editable && setting.livesIn === "app";
+
 export function canSaveSettingEdit(state: SettingEditState): boolean {
-  return (state.kind === "editing" || state.kind === "refused") && state.setting.editable &&
+  return (state.kind === "editing" || state.kind === "refused") && changesHere(state.setting) &&
     checkSettingValue(state.setting, state.value).ok;
 }
 
@@ -376,7 +383,7 @@ export const savingSettingEdit = settingSaveStart;
 /** The saving state for putting the setting back to its default, or null when it is already there. */
 export function settingResetStart(state: SettingEditState): SettingEditState | null {
   if (state.kind === "saving") return null;
-  if (!state.setting.editable) return null;
+  if (!changesHere(state.setting)) return null;
   if (!settingDiffersFromDefault(state.setting)) return null;
   return {
     kind: "saving",
@@ -424,8 +431,10 @@ export const failSettingSave = refusedSettingEdit;
 export const settingRefused = refusedSettingEdit;
 export const saveRefused = refusedSettingEdit;
 
+const EDIT_KINDS = new Set(["resting", "editing", "checking", "saving", "saved", "refused"]);
+
 export function isEditState(value: unknown): value is SettingEditState {
-  return isRecord(value) && typeof value.kind === "string" && isRecord(value.setting);
+  return isRecord(value) && typeof value.kind === "string" && EDIT_KINDS.has(value.kind) && checkSetting(value.setting);
 }
 
 export function cancelSettingEdit(state: SettingEditState | Setting): SettingEditState {

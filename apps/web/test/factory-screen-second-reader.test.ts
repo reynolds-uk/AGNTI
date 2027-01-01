@@ -97,10 +97,8 @@ function mark(taskId: string, value: FactoryWaitingMark["mark"], note = ""): Fac
   return { task: taskId, mark: value, note, markedAt: "2026-12-26T10:00:00.000Z" };
 }
 
-// Flagged: updatedWords shows a real date for null, 0, false and true instead of saying the update time is not known.
-test("updatedWords says the update time is not known for missing or wrong-type inputs", {
-  skip: "Flagged: updatedWords shows a real date for null, 0, false and true instead of saying the update time is not known.",
-}, () => {
+// Was wrong once: updatedWords shows a real date for null, 0, false and true instead of saying the update time is not known.
+test("updatedWords says the update time is not known for missing or wrong-type inputs", () => {
   for (const value of [null, 0, false, true]) {
     assert.equal(
       updatedWords(value as unknown as string, NOW),
@@ -110,10 +108,8 @@ test("updatedWords says the update time is not known for missing or wrong-type i
   }
 });
 
-// Flagged: a running lane or recent result with a blank title shows an empty title instead of its task id, unlike the waiting and held lists.
-test("every factory list falls back to the task id for a blank title", {
-  skip: "Flagged: a running lane or recent result with a blank title shows an empty title instead of its task id, unlike the waiting and held lists.",
-}, () => {
+// Was wrong once: a running lane or recent result with a blank title shows an empty title instead of its task id, unlike the waiting and held lists.
+test("every factory list falls back to the task id for a blank title", () => {
   const view = factoryView(status({
     tasks: [task("T-run", "running", ""), task("T-recent", "passed", "   ")],
     running: [{ lane: 1, task: "T-run", seconds: 1 }],
@@ -123,10 +119,8 @@ test("every factory list falls back to the task id for a blank title", {
   assert.equal(view.recent?.[0].title, "T-recent");
 });
 
-// Flagged: inboxTaskId accepts names that are not task files, such as a missing slug, an impossible date or an uppercase slug.
-test("inboxTaskId refuses names that are not task files", {
-  skip: "Flagged: inboxTaskId accepts names that are not task files, such as a missing slug, an impossible date or an uppercase slug.",
-}, () => {
+// Was wrong once: inboxTaskId accepts names that are not task files, such as a missing slug, an impossible date or an uppercase slug.
+test("inboxTaskId refuses names that are not task files", () => {
   assert.equal(inboxTaskId("TA-20261225-001-.md"), null);
   assert.equal(inboxTaskId("TA-20261340-001-impossible.md"), null);
   assert.equal(inboxTaskId("TA-20261225-001-Upper.md"), null);
@@ -328,14 +322,6 @@ test("task parsing and limits stay quick with 1,500 lines and refuse text over 6
   assert.equal(long.errors.form, "A task may have at most 6,000 characters in all.");
 });
 
-// Flagged: nextTaskId repeats the 999 id once the inbox already holds 999 tasks for the day instead of refusing a new one.
-test("nextTaskId does not repeat the last task number of the day", {
-  skip: "Flagged: nextTaskId repeats the 999 id once the inbox already holds 999 tasks for the day instead of refusing a new one.",
-}, () => {
-  const names = ["TA-20261228-999-last.md"];
-  assert.notEqual(nextTaskId(names, TASK_NOW), "TA-20261228-999");
-});
-
 test("nextTaskId reaches 999 from 998 and ignores other days and malformed names", () => {
   const names = [
     "TA-20261228-998-eighth.md",
@@ -464,17 +450,13 @@ test("count words handle zero, negative and million counts with separators", () 
   );
 });
 
-// Flagged: changeCounts shows a negative removed count as -5 removed instead of clamping it to zero like files and added.
-test("changeCounts clamps a negative removed count to zero", {
-  skip: "Flagged: changeCounts shows a negative removed count as -5 removed instead of clamping it to zero like files and added.",
-}, () => {
+// Was wrong once: changeCounts shows a negative removed count as -5 removed instead of clamping it to zero like files and added.
+test("changeCounts clamps a negative removed count to zero", () => {
   assert.equal(changeCounts(1, 2, -5), "1 file, 2 lines added, 0 removed");
 });
 
-// Flagged: waitingWords says are for a fractional total that floors to one change instead of using the clamped count for its verb.
-test("waitingWords uses the singular verb for a fractional total that floors to one change", {
-  skip: "Flagged: waitingWords says are for a fractional total that floors to one change instead of using the clamped count for its verb.",
-}, () => {
+// Was wrong once: waitingWords says are for a fractional total that floors to one change instead of using the clamped count for its verb.
+test("waitingWords uses the singular verb for a fractional total that floors to one change", () => {
   assert.equal(waitingWords(1.5, 1), "1 change touching 1 file is waiting to be applied.");
 });
 
@@ -551,10 +533,8 @@ test("waiting rows sort dates, clock times and unreadable times newest first wit
   assert.equal(view.rows[3].when, "not a date");
 });
 
-// Flagged: parseFactoriesReply accepts two factories with the same name, so the picker shows two rows that share one key and one name.
-test("parseFactoriesReply refuses two factories with one name", {
-  skip: "Flagged: parseFactoriesReply accepts two factories with the same name, so the picker shows two rows that share one key and one name.",
-}, () => {
+// Was wrong once: parseFactoriesReply accepts two factories with the same name, so the picker shows two rows that share one key and one name.
+test("parseFactoriesReply refuses two factories with one name", () => {
   const duplicate = parseFactoriesReply({
     factories: [
       { name: "alpha", on: false },

@@ -248,6 +248,3 @@ export function chatSuggestions(
   return out.slice(0, CHAT_SUGGESTIONS_LIMIT);
 }
 
-/** Another name for the same plain rule builder. */
-export const suggestionsFromRecord = chatSuggestions;
-export const buildChatSuggestions = chatSuggestions;

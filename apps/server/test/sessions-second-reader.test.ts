@@ -185,7 +185,7 @@ test("another session's id with one character changed is refused and leaves both
   });
 });
 
-test("a session cookie with control characters or extra punctuation after the id is refused", { skip: "Flagged: sessionIdOf in apps/server/src/http/server.ts matches a session cookie value without checking where the value ends, so a real id followed by control characters or extra punctuation still signs in." }, async () => {
+test("a session cookie with control characters or extra punctuation after the id is refused", async () => {
   await withServer("cookie-suffix", {}, async (ctx) => {
     const real = await signIn(ctx.url, ctx.data);
     for (const [label, suffix] of [
@@ -519,8 +519,8 @@ test("the session id never appears in a reply body, a Location header, a log lin
   });
 });
 
-// Flagged: the sign-out route in apps/server/src/http/server.ts finds agnti_session= anywhere in the cookie header without a name boundary, so a wrongly named cookie xagnti_session deletes the real session.
-test("signing out with a wrongly named cookie leaves the real session alone", { skip: "Flagged: the sign-out route in apps/server/src/http/server.ts finds agnti_session= anywhere in the cookie header without a name boundary, so a wrongly named cookie xagnti_session deletes the real session." }, async () => {
+// Was wrong once: the sign-out route in apps/server/src/http/server.ts finds agnti_session= anywhere in the cookie header without a name boundary, so a wrongly named cookie xagnti_session deletes the real session.
+test("signing out with a wrongly named cookie leaves the real session alone", async () => {
   await withServer("signout-wrong-name", {}, async (ctx) => {
     const real = await signIn(ctx.url, ctx.data);
     const out = await fetch(`${ctx.url}/api/session`, {

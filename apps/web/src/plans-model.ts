@@ -26,7 +26,6 @@ export function readPlans(v: unknown): Plans | null {
 export const PLANS_TITLE = "When a plan runs low";
 export const LEFT_TITLE = "See what is left";
 export const TAKE_OVER_TITLE = "Let another AI take over";
-export const ROUTES_TITLE = "Routes";
 export const ROUTES_PAGE = "https://routes.sh";
 export const ROUTES_WHAT = "Routes is a free, open program of its own. It asks the programs of the plans you are signed in to how much is left, and uses up none of a plan.";
 /** "Today it can tell for A and B." */

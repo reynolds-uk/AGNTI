@@ -9,7 +9,6 @@ import {
   WORK_GROUP_JOBS,
   counts,
   filterOptions,
-  jobTimeWords,
   needsYouCount,
   openingFilter,
   workSurface,
@@ -123,15 +122,6 @@ test("the three filter labels use non-breaking spaces so they never wrap at 320 
     filterOptions(null).map((option) => option.label),
     ["Running", "Needs\u00a0you", "Finished"],
   );
-});
-
-test("a running job card says what its time is", () => {
-  assert.equal(jobTimeWords("running", 175 * 60 * 1000), "Running 2h 55m");
-  assert.equal(jobTimeWords("stopping", 65 * 1000), "Stopping 1m 05s");
-  assert.equal(jobTimeWords("queued", 5 * 1000), "Queued 5s");
-  assert.equal(jobTimeWords("needs-you", 42 * 60 * 1000), "Waiting 42m 00s");
-  const source = sourceOf("../src/work.tsx");
-  assert.match(source, /jobTimeWords\(job\.status, elapsed\)/);
 });
 
 test("the empty schedules row says No schedules yet and offers a quiet Add", () => {

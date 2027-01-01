@@ -82,10 +82,8 @@ export const pageName = (path: string): string => (/^(?:public\/|site\/|docs\/)?
 
 export const readBuildLink = (address: string): string | null => /^\/build\/([0-9a-f-]{36})$/.exec(address)?.[1] ?? null;
 
-export const BUILDING_TITLE = "Building";
 export const BUILDING_NEW = "New change";
 export const BUILDING_CODE = "Your code";
-export const BUILDING_OFFER = "Say what should change in one of your own products. An AI makes the change on a copy, your own checks run on it, and nothing is put in until you say so.";
 
 export { stepWords };
 

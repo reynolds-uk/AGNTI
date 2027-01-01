@@ -61,9 +61,7 @@ export const FRAME_COUNTS_REFRESH_MS = 60_000;
 
 export const FRAME_SEARCH_NAV_LABEL = "Search";
 export const FRAME_SYSTEM_LABEL = "System";
-export const FRAME_SYSTEM_HREF = "/system";
 export const FRAME_FACTORY_LABEL = "Factory";
-export const FRAME_FACTORY_HREF = "/factory";
 export const FRAME_GALLERY_LABEL = "Gallery";
 export const FRAME_NOT_FOUND_LABEL = "Not found";
 export const FRAME_SHARE_LABEL = "Share";

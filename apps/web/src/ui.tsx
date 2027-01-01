@@ -2,7 +2,7 @@
 // Hover styles apply only on devices that can hover (Tailwind's hover: does this).
 import { useEffect, useLayoutEffect, useRef, useState, useId } from "react";
 import type { JSX, KeyboardEvent, ReactNode, InputHTMLAttributes } from "react";
-import { CircleAlert, CloudOff, LoaderCircle } from "lucide-react";
+import { CircleAlert, LoaderCircle } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 
 const cx = (...parts: (string | false | null | undefined)[]) => parts.filter(Boolean).join(" ");
@@ -162,8 +162,6 @@ export const fieldBase = cx(
   "focus:border-accent focus:outline-2 focus:outline-offset-0 focus:outline-accent",
   "disabled:bg-canvas disabled:text-text-disabled disabled:border-border disabled:hover:border-border",
 );
-/** Kept for screens not yet moved over. */
-export const fieldClass = cx(fieldBase, "h-tap border-border-control");
 
 export function Field({ label, hint, error, code, ...input }: {
   label: string; hint?: ReactNode; error?: string | null; code?: boolean;
@@ -179,7 +177,7 @@ export function Field({ label, hint, error, code, ...input }: {
           code && "text-center font-mono text-lg tracking-[0.1em]")} />
       {error ? (
         <p id={below} className="text-sm mt-1 flex items-center gap-1 text-danger">
-          <CircleAlert aria-hidden className="size-4 shrink-0" strokeWidth={1.75} />{error}
+          <CircleAlert aria-hidden className="size-4 shrink-0" strokeWidth={1.75} /><span className="min-w-0">{error}</span>
         </p>
       ) : hint ? <p id={below} className="text-sm mt-1 text-text-secondary">{hint}</p> : null}
     </div>
@@ -355,16 +353,6 @@ export function SkeletonRows({ rows = 3, label = "Loading" }: { rows?: number; l
   );
 }
 
-export function SkeletonCard() {
-  return (
-    <div aria-hidden className="border-t-2 border-border pb-2 pt-3">
-      <span className="skeleton mb-3 block h-5 w-24 rounded-pill" />
-      <span className="skeleton mb-2 block h-3 w-3/4 rounded-inner" />
-      <span className="skeleton block h-3 w-1/2 rounded-inner" />
-    </div>
-  );
-}
-
 // ---------------------------------------------------------------- B16 empty, error, offline
 
 export function Empty({ icon: Icon, title, children, action }: {
@@ -406,15 +394,6 @@ export function useOnline(): boolean {
     return () => { window.removeEventListener("online", up); window.removeEventListener("offline", down); };
   }, []);
   return on;
-}
-
-export function OfflineBanner({ since }: { since: string }) {
-  return (
-    <div role="status" className="text-sm flex items-center gap-2 border-b border-border bg-surface-selected px-gutter py-2 text-text-secondary">
-      <CloudOff aria-hidden className="size-4 shrink-0" strokeWidth={1.75} />
-      Offline. Showing what was here at <span className="font-mono tabular">{since}</span>. Changes will send when you're back.
-    </div>
-  );
 }
 
 export { cx };

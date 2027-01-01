@@ -33,13 +33,14 @@ export function resultCard(
 ): { title: string; badge: "Passed" | "Failed" | "Stopped" | "Needs you"; lines: string[]; reasons: string[]; needsYou: boolean } {
   const lines: string[] = [];
   lines.push(job.lane === "research" ? "Research" : "Build");
-  if (job.startedAt !== null && job.endedAt !== null) {
-    lines.push(`Took ${duration(Date.parse(job.endedAt) - Date.parse(job.startedAt))}`);
+  const took = Date.parse(job.endedAt ?? "") - Date.parse(job.startedAt ?? "");
+  if (Number.isFinite(took)) {
+    lines.push(`Took ${duration(took)}`);
   }
   // What a job cost is worth a place when it cost something, or could have.
   if (job.spentPence !== 0 || job.budgetPence !== 0) lines.push(`Cost ${money(job.spentPence)} of ${money(job.budgetPence)}`);
-  if (job.endedAt !== null) {
-    const ended = new Date(job.endedAt);
+  const ended = new Date(job.endedAt ?? "");
+  if (!Number.isNaN(ended.getTime())) {
     lines.push(recentDay(ended, now) === "today" ? `Finished at ${clock(ended)}` : `Finished ${shortDay(ended, now)}`);
   }
 
@@ -52,7 +53,7 @@ export function resultCard(
 
   return {
     title: job.title,
-    badge: BADGES[job.status],
+    badge: BADGES[job.status] ?? "Stopped",
     lines,
     reasons,
     needsYou,
@@ -188,7 +189,6 @@ export const RESULT_NO_ANSWER = "No answer was kept.";
 export const RESULT_KEEP_LABEL = "Keep in my notes";
 export const RESULT_KEEPING_LABEL = "Keeping it in your notes";
 export const RESULT_KEEPING_WHY = "Keeping the result in your notes. Wait for it to finish.";
-export const RESULT_KEEP_ERROR_TITLE = "Couldn't keep it in your notes";
 export const RESULT_KEEP_ERROR_REASON = "The result could not be saved. Try again.";
 export const RESULT_KEEP_RETRY_LABEL = "Try again";
 export const RESULT_KEPT_WORD = "Kept in your notes";
@@ -353,9 +353,10 @@ export function resultMeasure(text: unknown): string | null {
 
 /** The note body to keep: the result's words, under the record's note limit. */
 export function resultNoteText(text: unknown): string {
-  const words = typeof text === "string" ? text.trim() : "";
+  const words = typeof text === "string" ? text.replaceAll("\u0000", "").trim() : "";
   if (words.length <= RESULT_NOTE_LIMIT) return words;
-  return words.slice(0, RESULT_NOTE_LIMIT).trimEnd();
+  // Never half of a character that takes two places, such as an emoji.
+  return words.slice(0, RESULT_NOTE_LIMIT).replace(/[\uD800-\uDBFF]$/, "").trimEnd();
 }
 
 export function resultTone(status: ResultStatus): ResultTone {
@@ -427,8 +428,8 @@ export function resultView(job: ResultViewJob, now: Date = new Date()): ResultVi
   const measure = resultMeasure(body);
   const sources = resultSources(fromWeb !== null ? pageSources(fromWeb.pages) : given === null ? job.sources : quotedSources(answer.quotes, given), now);
   const keepText = resultNoteText(body !== "" ? body : verdict);
-  const spent = typeof job.spentPence === "number" && Number.isFinite(job.spentPence) ? job.spentPence : 0;
-  const budget = typeof job.budgetPence === "number" && Number.isFinite(job.budgetPence) ? job.budgetPence : 0;
+  const spent = typeof job.spentPence === "number" && Number.isFinite(job.spentPence) ? Math.max(0, job.spentPence) : 0;
+  const budget = typeof job.budgetPence === "number" && Number.isFinite(job.budgetPence) ? Math.max(0, job.budgetPence) : 0;
   return {
     title: typeof job.title === "string" ? job.title : "",
     status,

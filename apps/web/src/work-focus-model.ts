@@ -154,8 +154,6 @@ export function workFocus(input: WorkFocusInput): WorkFocusState {
   return { kind: "none", focus: null, filter: null, card: null, line: null };
 }
 
-export const workFocusModel = workFocus;
-
 /** Reads an address and picks its Work segment and card in one step. */
 export function workFocusFromAddress(
   address: unknown,

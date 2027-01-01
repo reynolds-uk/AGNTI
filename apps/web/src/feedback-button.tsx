@@ -24,7 +24,12 @@ export function WrongButton({ kind, about, onLeave }: {
   const online = useOnline();
   const [open, setOpen] = useState(onLeave !== undefined);
   const host = useRef<HTMLDivElement>(null);
-  useEffect(() => { if (onLeave !== undefined) host.current?.querySelector("input")?.focus(); }, []);
+  useEffect(() => {
+    if (!open) return;
+    host.current?.querySelector("input")?.focus({ preventScroll: true });
+    // It opens at the end of what is read, where the ask box lies over its buttons.
+    host.current?.scrollIntoView({ block: "center" });
+  }, [open]);
   const [note, setNote] = useState("");
   const [waiting, setWaiting] = useState(false);
   const [sent, setSent] = useState(false);

@@ -96,8 +96,6 @@ function lineAt(text: string, index: number): number {
   return line;
 }
 
-// Flagged: ui.tsx Segmented puts its option buttons side by side with no gap (0 px, not 8 px); ui.tsx is read-only here.
-// Flagged: ui.tsx Page draws the title in an h1 with no break-words or truncate, so a long project name can scroll sideways at 320 px; ui.tsx is read-only here.
 test("raw controls on Projects and a project's page carry a 44 px tap size class", () => {
   const findings: string[] = [];
   let checked = 0;

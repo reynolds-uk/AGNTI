@@ -1,5 +1,4 @@
 import type { Approval } from "./work-api.ts";
-import { duration } from "./dates.ts";
 
 export interface JobRow {
   id: string;
@@ -33,7 +32,7 @@ export function filterOptions(total: Record<Filter, number> | null): { value: Fi
     const words = WORK_FILTER_LABELS[value].replace(/ /g, "\u00a0");
     return {
       value,
-      label: total === null ? words : `${words}\u00a0${Math.max(0, Math.floor(total[value] || 0))}`,
+      label: total === null ? words : `${words}\u00a0${Number.isFinite(total[value]) ? Math.max(0, Math.floor(total[value])) : 0}`,
     };
   });
 }
@@ -170,7 +169,7 @@ export function workSurface(input: WorkSurfaceInput): WorkSurfaceState {
     };
   }
   if (value.error !== null && value.error !== undefined) {
-    const reason = typeof value.error === "string" && value.error.length > 0
+    const reason = typeof value.error === "string" && value.error.trim() !== ""
       ? value.error
       : WORK_ERROR_REASON;
     return { kind: "error", title: WORK_ERROR_TITLE, reason };
@@ -268,7 +267,7 @@ export function visible(jobs: JobRow[], f: Filter): JobRow[] {
   if (f === "needs-you") {
     return rows.sort(
       (a, b) =>
-        Date.parse(a.createdAt) - Date.parse(b.createdAt),
+        timeOf(a.createdAt, null) - timeOf(b.createdAt, null),
     );
   }
   if (f === "finished") {
@@ -296,8 +295,6 @@ export function watchWork(read: () => Promise<void>, hidden: () => boolean): () 
   return () => clearInterval(timer);
 }
 
-export const WORK_OTHER_TITLE = "Jobs on another computer";
-export const WORK_JUST_FINISHED = "Just finished";
 const JUST_FINISHED_MS = 30 * 60_000;
 
 /** What ended in the last half hour, newest first and three at most: a job being watched must not vanish as it ends. */
@@ -342,16 +339,6 @@ export function needsYouCount(jobs: JobRow[], approvals: Approval[] = []): numbe
 export function openingFilter(jobs: JobRow[] | null, approvals: Approval[] | null): Filter {
   if (jobs === null || approvals === null) return "running";
   return needsYouCount(jobs, approvals) > 0 ? "needs-you" : "running";
-}
-
-/** A running card's time says what the time is. */
-export function jobTimeWords(status: JobRow["status"], elapsedMs: number): string {
-  const word = status === "running" ? "Running"
-    : status === "stopping" ? "Stopping"
-      : status === "queued" ? "Queued"
-        : status === "needs-you" ? "Waiting"
-          : "Finished";
-  return `${word} ${duration(elapsedMs)}`;
 }
 
 /** Pence spent today (jobs whose startedAt is today in local time). */

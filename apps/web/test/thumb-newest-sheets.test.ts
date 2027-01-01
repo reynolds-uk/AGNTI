@@ -97,9 +97,6 @@ function lineAt(text: string, index: number): number {
   return line;
 }
 
-// Flagged: ui.tsx Segmented puts its option buttons side by side with no gap (0 px, not 8 px); ui.tsx is read-only here.
-// Flagged: ui.tsx ListRow's line span has no break-words, so long line text can scroll sideways at 320 px; ui.tsx is read-only here.
-// Flagged: ui.tsx ErrorState renders its reason in a paragraph with no break-words, so a long error word can scroll sideways at 320 px; ui.tsx is read-only here.
 // Fault: change-open.tsx had no sheet-foot spacer, so on a phone the bottom line could sit under the home bar.
 // Fault: account-sheet.tsx passed ListRow lines without break-words, so a long line could scroll sideways at 320 px.
 test("raw controls on the newest sheets carry a 44 px tap size class", () => {

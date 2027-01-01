@@ -855,4 +855,3 @@ export function packFromFolder(folder: string, options: FromFolderOptions): Pack
   return { manifest, skipped, bytes };
 }
 
-export const fromFolder = packFromFolder;

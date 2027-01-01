@@ -380,8 +380,8 @@ test("every POST and DELETE route refuses bad input plainly and saves nothing", 
   }
 });
 
-// Fault found, not fixed here: checkStart in apps/server/src/jobs/start.ts accepts a job title or ask made only of spaces.
-test.skip("POST /api/jobs refuses a title or ask of only spaces", async () => {
+// Was wrong once: checkStart in apps/server/src/jobs/start.ts accepts a job title or ask made only of spaces.
+test("POST /api/jobs refuses a title or ask of only spaces", async () => {
   const dir = tmp("jobs-spaces");
   const s = await startServer({ dataDir: dir.data, port: 0 });
   try {
@@ -402,8 +402,8 @@ test.skip("POST /api/jobs refuses a title or ask of only spaces", async () => {
   }
 });
 
-// Fault found, not fixed here: addSchedule in apps/server/src/http/schedule-routes.ts accepts a title or ask made only of spaces.
-test.skip("POST /api/schedules refuses a title or ask of only spaces", async () => {
+// Was wrong once: addSchedule in apps/server/src/http/schedule-routes.ts accepts a title or ask made only of spaces.
+test("POST /api/schedules refuses a title or ask of only spaces", async () => {
   const dir = tmp("schedules-spaces");
   const s = await startServer({ dataDir: dir.data, port: 0 });
   try {

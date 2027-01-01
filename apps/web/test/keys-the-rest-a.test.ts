@@ -14,7 +14,6 @@ const FILES = [
   "result-view.tsx",
   "palette.tsx",
   "feedback-button.tsx",
-  "job-steps.tsx",
 ];
 
 function source(name: string): string {

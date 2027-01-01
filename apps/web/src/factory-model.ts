@@ -112,7 +112,8 @@ export function isOverADayOld(updatedAt: string, now: Date): boolean {
 
 export function updatedWords(updatedAt: string, now: Date): string {
   const date = new Date(updatedAt);
-  const stamp = Number.isNaN(date.getTime()) ? "not known" : when(date);
+  if (typeof updatedAt !== "string" || Number.isNaN(date.getTime())) return "Last updated not known";
+  const stamp = when(date);
   const line = `Last updated ${stamp}`;
   return isOverADayOld(updatedAt, now) ? `${line} · over a day old` : line;
 }
@@ -320,7 +321,7 @@ export function factoryParts(view: FactoryView, sentWaiting = 0, sentHeld = 0): 
 export function factoryView(status: FactoryStatus, now: Date): FactoryView {
   const fresh = freshness(status.updatedAt, now);
   const headline = `${headlineWords(status)} · ${fresh.words}`;
-  const titles = new Map(status.tasks.map((task) => [task.id, task.title]));
+  const titles = new Map(status.tasks.filter((task) => task.title.trim() !== "").map((task) => [task.id, task.title]));
   const running = status.running === undefined
     ? null
     : status.running.map((lane) => ({
@@ -481,9 +482,11 @@ export function surfaceAnnouncement(state: FactorySurfaceState): string {
 
 /** The TA id a task file name carries, or null when the name is not a task file. */
 export function inboxTaskId(name: string): string | null {
-  const match = /^TA-(\d{8})-(\d{3})-.*\.md$/.exec(name);
+  const match = /^TA-(\d{4})(\d{2})(\d{2})-(\d{3})-[a-z0-9][a-z0-9-]*\.md$/.exec(name);
   if (match === null) return null;
-  return `TA-${match[1]}-${match[2]}`;
+  const day = new Date(`${match[1]}-${match[2]}-${match[3]}T00:00:00Z`);
+  if (Number.isNaN(day.getTime()) || day.getUTCDate() !== Number(match[3])) return null;
+  return `TA-${match[1]}${match[2]}${match[3]}-${match[4]}`;
 }
 
 function knownTaskIds(status: FactoryStatus): Set<string> {

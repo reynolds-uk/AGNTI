@@ -54,6 +54,9 @@ export const LOCAL_MAX_QUESTION = 8_000;
 /** At most this many earlier messages are shown; the oldest are dropped first. How much of them fits is decided before this. */
 export const MAX_EARLIER = 100;
 
+/** And at most this many characters of them, whoever answers. */
+const MAX_EARLIER_CHARS = 100_000;
+
 /** At most this many notes are shown to the model. How many words of them is decided before this. */
 export const MAX_NOTES = 600;
 
@@ -105,7 +108,15 @@ function cleanEarlier(value: unknown): ChatMessage[] {
     const pictures = own(entry, "pictures");
     out.push({ role: role as ChatMessage["role"], content, ...(Array.isArray(pictures) ? { pictures: pictures as Picture[] } : {}) });
   }
-  return out.slice(-MAX_EARLIER);
+  // The newest that fit. The route decides this by the AI that answers; here is the most for any of them.
+  let room = MAX_EARLIER_CHARS;
+  const fit: ChatMessage[] = [];
+  for (const message of out.slice(-MAX_EARLIER).reverse()) {
+    room -= message.content.length;
+    if (room < 0) break;
+    fit.push(message);
+  }
+  return fit.reverse();
 }
 
 interface NoteSource {

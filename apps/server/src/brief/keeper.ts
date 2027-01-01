@@ -15,7 +15,6 @@ import { closedNotes } from "../chat/keep.ts";
 import { LOCAL_ID } from "../ais/store.ts";
 import { closedProjects, dayOf, openItems, writtenBy } from "../chat/whole-picture.ts";
 import { NOT_FROM_THE_WEB, briefFor, newSince, readBrief, readLines, material, saveBrief } from "./project-brief.ts";
-import type { ProjectBrief } from "./project-brief.ts";
 
 export const OUTSIDE_READS = 20_000;
 export const LOCAL_READS = 1_800;

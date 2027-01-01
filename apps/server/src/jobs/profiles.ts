@@ -11,6 +11,7 @@ export function loadProfiles(
 ): { profiles: WorkerProfile[]; errors: string[] } {
   let names: string[];
   try {
+    if (!lstatSync(dir).isDirectory()) return { profiles: [], errors: ["the profiles folder cannot be read"] };
     names = readdirSync(dir)
       .filter((name) => name.endsWith(".json"))
       .sort();

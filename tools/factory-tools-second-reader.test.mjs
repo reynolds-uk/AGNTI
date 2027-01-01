@@ -142,7 +142,7 @@ test("factory-status refuses missing, bad and valueless options without writing"
   }
 });
 
-test("factory-status refuses an unknown option instead of silently ignoring it", { skip: "Flagged: factory-status ignores an unknown or misspelled option and exits 0 as if it were not given" }, () => {
+test("factory-status refuses an unknown option instead of silently ignoring it", () => {
   const temp = makeTemp("agnti-second-status-unknown-");
   try {
     const { ledger, tasks, out } = statusInputs(temp, { taskName: "T1-a.md" });
@@ -175,7 +175,7 @@ test("factory-status accepts paths starting with a dash and leaves no temporary 
   }
 });
 
-test("factory-status refuses a linked ledger or tasks folder", { skip: "Flagged: factory-status follows a linked ledger file or a linked tasks folder instead of refusing it" }, () => {
+test("factory-status refuses a linked ledger or tasks folder", () => {
   const temp = makeTemp("agnti-second-status-link-");
   try {
     const realTasks = join(temp, "real-tasks");
@@ -202,7 +202,7 @@ test("factory-status refuses a linked ledger or tasks folder", { skip: "Flagged:
   }
 });
 
-test("factory-status cuts a long task id to the status file cap", { skip: "Flagged: factory-status writes a task id longer than the 160 character cap, so the Record server refuses the whole status file" }, () => {
+test("factory-status cuts a long task id to the status file cap", () => {
   const temp = makeTemp("agnti-second-status-longid-");
   try {
     const longName = `T${"A".repeat(180)}.md`;
@@ -315,7 +315,7 @@ test("factory-marks refuses linked shared, changes and tasks folders", () => {
   }
 });
 
-test("factory-marks refuses an invalid UTF-8 marks file", { skip: "Flagged: factory-marks accepts invalid UTF-8 inside a marks note by replacing the bytes with a replacement character" }, () => {
+test("factory-marks refuses an invalid UTF-8 marks file", () => {
   const temp = makeTemp("agnti-second-marks-utf8-");
   try {
     const prefix = Buffer.from('{"version":1,"marks":{"T1-a":{"mark":"looks-right","note":"', "utf8");
@@ -409,7 +409,7 @@ test("factory-conformance refuses missing, unknown and conflicting arguments wit
   }
 });
 
-test("factory-conformance refuses a linked --dir folder", { skip: "Flagged: factory-conformance --dir follows a linked folder instead of refusing it, while --all refuses a linked folder" }, () => {
+test("factory-conformance refuses a linked --dir folder", () => {
   const temp = makeTemp("agnti-second-conformance-link-");
   try {
     const dir = join(temp, "factory");
@@ -424,7 +424,7 @@ test("factory-conformance refuses a linked --dir folder", { skip: "Flagged: fact
   }
 });
 
-test("factory-conformance never prints a terminal control code from a file name", { skip: "Flagged: factory-conformance prints a file or folder name containing a terminal control code raw to stdout" }, () => {
+test("factory-conformance never prints a terminal control code from a file name", () => {
   const temp = makeTemp("agnti-second-conformance-control-");
   try {
     const dir = join(temp, "factory");
@@ -444,7 +444,7 @@ test("factory-conformance never prints a terminal control code from a file name"
   }
 });
 
-test("factory-conformance refuses invalid UTF-8 in the marks file", { skip: "Flagged: factory-conformance accepts a marks file that is not valid UTF-8 because it decodes with replacement characters" }, () => {
+test("factory-conformance refuses invalid UTF-8 in the marks file", () => {
   const temp = makeTemp("agnti-second-conformance-utf8-");
   try {
     const dir = join(temp, "factory");
@@ -464,7 +464,7 @@ test("factory-conformance refuses invalid UTF-8 in the marks file", { skip: "Fla
   }
 });
 
-test("factory-conformance requires the marks note and time in the exact shape the server writes", { skip: "Flagged: factory-conformance accepts a padded note and a time without milliseconds that the server's marks parser refuses" }, () => {
+test("factory-conformance requires the marks note and time in the exact shape the server writes", () => {
   const cases = [
     marksJson("T53-01-conforms", " padded "),
     marksJson("T53-01-conforms", "", "2026-12-26T21:30:00Z"),

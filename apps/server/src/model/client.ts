@@ -316,6 +316,10 @@ async function firstWords(res: Response): Promise<string> {
   return out.slice(0, 4_000);
 }
 
+/** A reply larger than this, in characters, is no answer, and is not held in memory. */
+const MAX_REPLY = 4 * 1024 * 1024;
+const tooLong = (): ModelError => new ModelError("bad-reply", "model sent a reply that is too long");
+
 /** Local model servers that refuse to be told not to think first. */
 const SLOW_ONLY = new Set<string>();
 
@@ -416,6 +420,7 @@ export async function* streamChat(
         break;
       }
       buffer += decoder.decode(chunk.value, { stream: true });
+      if (buffer.length > MAX_REPLY) throw tooLong();
       let nl: number;
       while (!finished && (nl = buffer.indexOf("\n")) >= 0) {
         const line = buffer.slice(0, nl);
@@ -482,6 +487,7 @@ export async function chatOnce(
               break;
             }
             out += decoder.decode(chunk.value, { stream: true });
+            if (out.length > MAX_REPLY) throw tooLong();
           }
           text = out;
         } finally {

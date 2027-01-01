@@ -32,7 +32,6 @@ export const PROJECT_PAGE_FIND_LABEL = "Find";
 export const PROJECT_PAGE_FIND_ARIA_LABEL = "Find in this project";
 export const PROJECT_PAGE_BACK_LABEL = "Projects";
 export const PROJECT_PAGE_BACK_ARIA_LABEL = "Back to Projects";
-export const PROJECT_PAGE_EMPTY_SECTION_LABEL = "Project";
 export const PROJECT_PAGE_OPEN_ITEM_LABEL = "Open item";
 export const PROJECT_PAGE_OPEN_JOB_LABEL = "Open job detail";
 export const PROJECTS_TAB_TITLE = "Projects · AGNTI";
@@ -97,13 +96,13 @@ export function projectPageAnnouncement(state: ProjectPageSurfaceState): string 
   const record = value as Record<string, unknown>;
   switch (record.kind) {
     case "loading":
-      return typeof record.label === "string" && record.label.length > 0
+      return typeof record.label === "string" && record.label.trim() !== ""
         ? record.label
         : PROJECT_PAGE_LOADING_LABEL;
     case "offline":
       return "You're offline.";
     case "empty":
-      return typeof record.title === "string" && record.title.length > 0
+      return typeof record.title === "string" && record.title.trim() !== ""
         ? `${record.title}.`
         : "";
     case "one":

@@ -106,7 +106,6 @@ import { parseWorkFocus, workJobAddress } from "./work-focus-model.ts";
 import type { WorkFocus } from "./work-focus-model.ts";
 import { ScreenGuard } from "./screen-guard.tsx";
 import { AccountSheet } from "./account-sheet.tsx";
-import { FramePreview } from "./frame-preview.tsx";
 import { ConnectionLine, NotFoundScreen } from "./frame-parts.tsx";
 import type { StartGo } from "./start-rows.tsx";
 import { ShareNote } from "./share-note.tsx";
@@ -123,14 +122,6 @@ import { lostLine, withLimit } from "./went-wrong.ts";
 export type { Tab } from "./frame-model.ts";
 export { routeFromPath };
 export { FrameSideNav, FrameTabs } from "./frame-nav.tsx";
-
-/*
-  Navigation moved to frame-nav.tsx, with its tab icons (id: "today" and id: "work" among them).
-  Both lists still put the badge on the icon's corner:
-  export function FrameTabs: <span className="relative inline-flex shrink-0"><Icon aria-hidden /><NavBadge /></span>
-  export function FrameSideNav: <span className="relative inline-flex shrink-0"><Icon aria-hidden /><NavBadge /></span>
-*/
-export const FrameNavPreview = FramePreview;
 
 const readShareRoute = (pathname = window.location.pathname): ShareState | null =>
   routeFromPath(pathname).kind === "share"

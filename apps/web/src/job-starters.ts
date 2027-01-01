@@ -136,5 +136,4 @@ export function webQuestionForm(question: string): NewJobForm {
 }
 
 export const STARTERS_LINE = "Pick a starter to fill in the form. You can change anything before you start.";
-export const STARTERS_LABEL = "Starters";
 export const STARTER_NOTHING_LABEL = "Start from nothing";

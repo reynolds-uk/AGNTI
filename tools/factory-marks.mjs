@@ -79,7 +79,7 @@ function readRegular(path, max) {
       if (n <= 0) break;
       got += n;
     }
-    return { missing: false, text: new TextDecoder("utf-8").decode(bytes.subarray(0, got)) };
+    return { missing: false, text: new TextDecoder("utf-8", { fatal: true }).decode(bytes.subarray(0, got)) };
   } catch {
     return { missing: false, text: null };
   } finally {

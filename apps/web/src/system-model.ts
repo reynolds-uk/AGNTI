@@ -295,7 +295,7 @@ function statusRows(status: SystemStatus, now: Date, answers: string | null): Sy
     const running = status.workshop.running;
     const value = running === null
       ? "on"
-      : running === 0
+      : running <= 0
         ? "on, nothing running"
         : `on, ${running} running`;
     workshopRow = { key: "workshop", label: "Job runner", value, tone: "good" };

@@ -7,7 +7,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 const TAP_CLASSES = ["min-h-tap", "size-11", "h-11", "size-12", "h-12"];
-const FILES = ["new-job.tsx", "job-notes.tsx", "choose-notes.tsx", "result-view.tsx", "palette.tsx", "feedback-button.tsx", "job-steps.tsx"];
+const FILES = ["new-job.tsx", "job-notes.tsx", "choose-notes.tsx", "result-view.tsx", "palette.tsx", "feedback-button.tsx"];
 
 function source(name: string): string {
   return readFileSync(fileURLToPath(new URL(`../src/${name}`, import.meta.url)), "utf8");
@@ -97,15 +97,10 @@ function lineAt(text: string, index: number): number {
   return line;
 }
 
-// Flagged: ui.tsx Segmented puts its option buttons side by side with no gap (0 px, not 8 px); ui.tsx is read-only here.
-// Flagged: ui.tsx ListRow's line span has no break-words, so long line text can scroll sideways at 320 px; ui.tsx is read-only here.
-// Flagged: ui.tsx ErrorState renders its reason in a paragraph with no break-words, so a long error word can scroll sideways at 320 px; ui.tsx is read-only here.
-// Flagged: ui.tsx Field renders its error in a flex paragraph with no break-words around the text, so a long error word can scroll sideways at 320 px; ui.tsx is read-only here.
 // Fault: new-job.tsx had no sheet-foot spacer on the choose stage, so the last row could sit under the home bar.
 // Fault: new-job.tsx passed starter rows without break-words, so a long line could scroll sideways at 320 px.
 // Fault: result-view.tsx passed ListRow lines and result lines without break-words, so a long word could scroll sideways at 320 px.
 // Fault: feedback-button.tsx's offline row and status line let a long word scroll sideways at 320 px.
-// Fault: job-steps.tsx's step lines and empty row let a long word scroll sideways at 320 px.
 test("raw controls on the New job sheet, a job's result, the palette and the feedback button carry a 44 px tap size class", () => {
   const findings: string[] = [];
   const raw: string[] = [];

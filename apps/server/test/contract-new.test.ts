@@ -321,7 +321,7 @@ test("empty record: system, activity, suggestions, diagnostics and a test notice
     assert.equal(system.parts.length, 7);
     assert.ok(system.settings.length > 0);
     const view = systemView(system, new Date(NOW));
-    assert.ok(view.rows.some((row) => row.key === "record" && row.value === "sound"));
+    assert.ok(view.rows.some((row) => row.key === "record" && row.value === "in order"));
     const context = system.settings.find((setting) => setting.name === "AGNTI_CONTEXT_WORDS");
     assert.ok(context);
     assert.equal(context.editable, true);
@@ -427,7 +427,7 @@ test("filled record: system, activity, suggestions, one item, a project page and
     assert.equal(system.status.record, "ok");
     assert.equal(system.status.version, "2026.12.25");
     const view = systemView(system, new Date(NOW));
-    assert.ok(view.rows.some((row) => row.key === "record" && row.value === "sound"));
+    assert.ok(view.rows.some((row) => row.key === "record" && row.value === "in order"));
     assert.ok(view.groups.some((group) => group.settings.some((setting) => setting.name === "AGNTI_CONTEXT_WORDS")));
 
     const beforeChange = await readDiagnostics();
@@ -643,6 +643,3 @@ test("filled record: promise done and later and a test notice agree with the ser
     t.done();
   }
 });
-
-// No /api/models route or models list reader exists in the app today.
-test.skip("models list agrees with the server", () => {});

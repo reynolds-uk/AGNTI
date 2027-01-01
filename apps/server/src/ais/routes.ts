@@ -11,7 +11,7 @@ import { isHere, readAddress, siteOf } from "./address.ts";
 import type { Chosen } from "./answerer.ts";
 import { TESTS } from "./proof.ts";
 import type { ProofBook } from "./proof.ts";
-import { LOCAL_NAME, OUTSIDE_TIMEOUT_MS, TOOL_PREFIX, askKeyed, chooseAnswerer, streamKeyed } from "./answerer.ts";
+import { LOCAL_NAME, OUTSIDE_TIMEOUT_MS, TOOL_PREFIX, askKeyed, chooseAnswerer } from "./answerer.ts";
 import { OverLimit } from "./meter.ts";
 import type { Meter } from "./meter.ts";
 import type { DoorClient, DoorState, DoorTool } from "./door-client.ts";

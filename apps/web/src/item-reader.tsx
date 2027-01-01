@@ -441,7 +441,6 @@ function LoadedItem({ view, promise, stale, online, now, onCorrected, onReplaced
   );
 }
 
-export const ItemReaderSheet = ItemReader;
 export function ItemReader({ open, id, itemId, onClose, now }: {
   open: boolean;
   id?: number | null;

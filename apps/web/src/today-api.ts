@@ -154,8 +154,6 @@ export async function getTodayFactory(fetchFn: FetchLike = fetch): Promise<Today
   }
 }
 
-export const getTodayFactories = getTodayFactory;
-
 export async function getBrief(fetchFn: FetchLike = fetch): Promise<Brief> {
   const res = await send(fetchFn, '/api/brief', 'GET');
   const data = await readReply(res);

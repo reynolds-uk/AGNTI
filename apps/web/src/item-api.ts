@@ -168,9 +168,6 @@ export async function getItemHistory(
   return parseItemHistoryReply(data);
 }
 
-export const getRecordHistory = getItemHistory;
-export const fetchItemHistory = getItemHistory;
-
 export interface CheckItemResult {
   item: ItemData;
 }
@@ -266,6 +263,4 @@ export async function replaceItem(
   return data;
 }
 
-export const getRecord = getItem;
-export const fetchItem = getItem;
 export const readRecord = getItem;

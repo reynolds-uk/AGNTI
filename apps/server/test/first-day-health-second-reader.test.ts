@@ -173,10 +173,8 @@ test("health reports a missing table as the same fixed problem words", async () 
   });
 });
 
-// Flagged: the /api/health route in apps/server/src/http/server.ts calls schemaVersion and checkRecord with no error handling, so a locked record answers 500 instead of the fixed health reply.
-test("health answers the fixed health reply when the record is locked", {
-  skip: "Flagged: the /api/health route in apps/server/src/http/server.ts calls schemaVersion and checkRecord with no error handling, so a locked record answers 500 instead of the fixed health reply.",
-}, async () => {
+// Was wrong once: the /api/health route in apps/server/src/http/server.ts calls schemaVersion and checkRecord with no error handling, so a locked record answers 500 instead of the fixed health reply.
+test("health answers the fixed health reply when the record is locked", async () => {
   await withServer(async ({ server, data }) => {
     server.store.db.exec("PRAGMA journal_mode = DELETE; PRAGMA busy_timeout = 0");
     const locked = new DatabaseSync(join(data, "record.sqlite"));
@@ -244,10 +242,8 @@ test("a signed-in POST to the health address is not served as a health check and
   });
 });
 
-// Flagged: recordHealth in apps/server/src/record/health.ts copies checkRecord's raw problem text into its answer, so a path held in that text is echoed instead of fixed words.
-test("recordHealth does not echo a path held in the record's problem text", {
-  skip: "Flagged: recordHealth in apps/server/src/record/health.ts copies checkRecord's raw problem text into its answer, so a path held in that text is echoed instead of fixed words.",
-}, () => {
+// Was wrong once: recordHealth in apps/server/src/record/health.ts copies checkRecord's raw problem text into its answer, so a path held in that text is echoed instead of fixed words.
+test("recordHealth does not echo a path held in the record's problem text", () => {
   const hiddenPath = join(tmpdir(), "agnti-hidden-record-problem.sqlite");
   const fake = fixedHealthFake(`wrong # of entries in index at ${hiddenPath}`);
   const health = recordHealth(fake as unknown as DatabaseSync);

@@ -229,7 +229,7 @@ test("diagnostics prints the bug-report summary from the environment without sec
   assert.match(result.stdout, /Schema: not known/);
   assert.match(result.stdout, new RegExp(`Node version: ${process.version.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`));
   assert.match(result.stdout, new RegExp(`Platform: ${process.platform}`));
-  assert.match(result.stdout, /Record: not known/);
+  assert.match(result.stdout, /Your notes: not known/);
   assert.match(result.stdout, /AGNTI_DATA_DIR=~\/agnti-data/);
   assert.match(result.stdout, /AGNTI_HELPER_TOKEN_PATH=\(set\)/);
   assert.match(result.stdout, /AGNTI_MODEL_HEADERS=\(set\)/);

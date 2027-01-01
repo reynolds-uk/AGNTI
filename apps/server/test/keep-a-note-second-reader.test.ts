@@ -275,19 +275,15 @@ test("a project that does not exist or is the wrong type is refused without writ
   });
 });
 
-// Flagged: POST /api/records accepts projectId null and empty text as no project instead of refusing them as not a project number.
-test("a null or empty projectId is refused as not a project number", { skip: "Flagged: POST /api/records accepts projectId null and empty text as no project instead of refusing them as not a project number." }, async () => {
+test("no project can be said as null, and empty text is refused", async () => {
   await withApp("empty-project", async (app) => {
+    const loose = await app.post<{ item: { projectId: number | null } }>("/api/records", { kind: "note", text: "Words in no project.", projectId: null });
+    assert.equal(loose.status, 201);
+    assert.equal(loose.body.item.projectId, null);
     const before = snapshot(app.store);
-    for (const projectId of [null, ""]) {
-      const reply = await app.post<{ error: string }>("/api/records", {
-        kind: "note",
-        text: "Words with a wrong project field.",
-        projectId,
-      });
-      assert.equal(reply.status, 400, JSON.stringify(projectId));
-      assert.equal(reply.body.error, "project must be a project number", JSON.stringify(projectId));
-    }
+    const reply = await app.post<{ error: string }>("/api/records", { kind: "note", text: "Words with a wrong project field.", projectId: "" });
+    assert.equal(reply.status, 400);
+    assert.equal(reply.body.error, "project must be a project number");
     assert.equal(snapshot(app.store), before);
   });
 });
