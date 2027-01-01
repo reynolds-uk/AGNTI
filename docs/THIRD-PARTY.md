@@ -22,8 +22,6 @@ The server has **no dependencies**: Node and its built-in SQLite. The web app (`
 | sandbox-runtime (`@anthropic-ai/sandbox-runtime`) | **0.0.83 exactly**, npm integrity `sha512-yEusORnVJrNseF/9fvjVYyk6tr79/aFbIB3T/X8p2puLZdaaiGNeYN50v0CE+1DT70v7XuzKOAnTivh1f5cksA==` | Apache-2.0 | https://github.com/anthropics/sandbox-runtime | The sandbox round a job on a second computer, on macOS. Not switched on. **Not a dependency of this repository:** whoever sets that computer up installs it there. The helper refuses any other version, and a program whose sha256 differs from the one recorded at install | `packages/isolation`, `apps/helper` |
 | Geist (font) | 1.10.0, variable woff2, SHA-256 `67bf41ef…b6b7c2ef` | SIL OFL 1.1 (`apps/web/public/fonts/OFL.txt`) | https://github.com/vercel/geist-font | The app's typeface, served by the app | `apps/web/public/fonts` |
 | Geist Mono (font) | 1.10.0, variable woff2, SHA-256 `a3046bc7…b6f84c6e` | SIL OFL 1.1 | https://github.com/vercel/geist-font | Numbers, money, times and code | `apps/web/public/fonts` |
-| Astro | 7.5.2 | MIT | https://astro.build | Built the old documents area into static pages | `docs/site` only, with a lockfile of its own |
-| Starlight (`@astrojs/starlight`) | 0.43.3 | MIT | https://starlight.astro.build | The old documents area's layout and search | `docs/site` only |
 | Facts about AI plans | Routes, the copy of the 30th of December 2026; newer ones are fetched once a day | CC BY 4.0; some of its second-hand prices came from projects under MIT, each named beside the price | https://routes.sh | Prices, allowances and rules of the plans, and which models end when. A part of the registry, not changed | `apps/server/src/ais/adapters/plan-facts.json` |
 | React | 19.3.1 | MIT | https://react.dev | The app's screens | `apps/web` |
 | React DOM | 19.3.1 | MIT | https://react.dev | Puts the screens in the page | `apps/web` |
@@ -35,6 +33,7 @@ The server has **no dependencies**: Node and its built-in SQLite. The web app (`
 | TypeScript | 7.0.2 | Apache-2.0 | https://www.typescriptlang.org | Type check | `apps/web`, check only |
 | `@types/react` | 19.3.3 | MIT | https://github.com/DefinitelyTyped/DefinitelyTyped | React types | `apps/web`, check only |
 | `@types/react-dom` | 19.3.0 | MIT | https://github.com/DefinitelyTyped/DefinitelyTyped | React DOM types | `apps/web`, check only |
+| `@types/node` | 26.6.3 | MIT | https://github.com/DefinitelyTyped/DefinitelyTyped | Node's types, to check those of the server | `.github/workflows/ci.yml`, check only. Not kept in `package.json` |
 
 ## Programs that AGNTI works with and does not include
 

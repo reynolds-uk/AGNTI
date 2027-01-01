@@ -1065,6 +1065,7 @@ export function Chat({ open = null, onOpened, showSources = false, onStart, onWe
         setKind={setKind}
         kinds={KINDS}
         desk={desk}
+        near={desk && beside === undefined && surface.kind === "empty"}
         surface={surface}
         toast={toast ?? notice}
         onToastGone={toastGone}

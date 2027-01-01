@@ -47,7 +47,10 @@ export function ChatComposer({
   web,
   code,
   onBuild,
+  near = false,
 }: {
+  /** With nothing said yet on a wide page the box stands right under the questions that are offered, and goes to the foot with the first answer. */
+  near?: boolean;
   box: RefObject<HTMLTextAreaElement | null>;
   children: ReactNode;
   text: string;
@@ -151,8 +154,8 @@ export function ChatComposer({
         setFocused(false);
         setKindMenuOpen(false);
       });
-    }} className={cx("composer sticky z-20 mt-auto rounded-sheet bg-field has-[textarea:focus-visible]:outline-2 has-[textarea:focus-visible]:outline-text",
-      files.over && "bg-surface-selected outline-2 outline-text", composerIsOpen ? "p-2.5" : "p-1.5")}>
+    }} className={cx("composer sticky z-20 rounded-sheet bg-field has-[textarea:focus-visible]:outline-2 has-[textarea:focus-visible]:outline-text",
+      near ? "mt-2" : "mt-auto", files.over && "bg-surface-selected outline-2 outline-text", composerIsOpen ? "p-2.5" : "p-1.5")}>
       {children}
       {surface.kind === "offline" && surface.said.length > 0 && <p className="mb-2 text-md break-words text-text-secondary">{surface.body}</p>}
       {/* The send button keeps its place as the box opens and grows, so a thumb on its way to it does not miss. */}

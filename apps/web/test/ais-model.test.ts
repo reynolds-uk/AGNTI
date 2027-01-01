@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readAis } from "../src/ais-api.ts";
-import { aiState, aiUsable, aloneWords, chatLine, costSentence, endsWords, factLines, matchModels, notesSentence, offersSignIn, triedWords } from "../src/ais-model.ts";
+import { markLetters, aiState, aiUsable, aloneWords, chatLine, costSentence, endsWords, factLines, matchModels, notesSentence, offersSignIn, triedWords } from "../src/ais-model.ts";
 import { FIRST_DAY, LOCAL, MANY, states } from "../src/gallery/ais-data.ts";
 import { fetchChatStatus } from "../src/chat-status.ts";
 import { takeEvents } from "../src/chat-stream.ts";
@@ -81,4 +81,8 @@ test("an AI at its limit is not called ready, and says when it is tried again", 
   assert.deepEqual(aiState(until(new Date(2026, 11, 30, 19, 45)), now), { words: "At its limit. Next try 19:45", tone: "attention" });
   assert.equal(aiState(until(new Date(2027, 0, 4, 0, 5)), now).words, "At its limit. Next try 4th January");
   assert.equal(aiState(until(new Date(2026, 11, 30, 18, 0)), now).words, "Was at its limit");
+});
+
+test("two AIs whose names begin alike have different letters in the lists", () => {
+  for (const [name, letters] of [["MoonTalk", "MT"], ["Marble", "Ma"], ["River AI", "RA"], ["my own", "My"], ["+", "+"], ["", ""]] as const) assert.equal(markLetters(name), letters, name);
 });

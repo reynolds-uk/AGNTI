@@ -28,14 +28,14 @@ test("t alone gives nothing", () => {
   assert.deepEqual(nextTab(null, "t", 100, 0), { tab: null, pending: null });
 });
 
-test("modifier K opens the command palette and the shortcut is listed", () => {
+test("modifier K opens the find box and the shortcut is listed", () => {
   assert.deepEqual(matchShortcut(null, { key: "k", mod: true }, 100, 0), { id: "search", pending: null });
   assert.deepEqual(matchShortcut(null, { key: "K", mod: true }, 100, 0), { id: "search", pending: null });
   assert.deepEqual(actionFor("search"), { type: "search" });
   const listed = SHORTCUTS.find((shortcut) => shortcut.id === "search");
   assert.ok(listed);
   assert.equal(shortcutKeys(listed), "⌘K or Ctrl+K");
-  assert.equal(listed.description, "Open the command palette");
+  assert.equal(listed.description, "Find or do anything");
   assert.equal(listed.deskOnly, undefined);
   assert.deepEqual(
     matchShortcut(null, { key: "k", mod: true }, 100, 0, { typing: true }),

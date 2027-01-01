@@ -6,7 +6,7 @@ import { dirname, join } from 'node:path';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 const plistPath = join(root, 'deploy', 'record', 'agnti-backup.plist.example');
-const docsPath = join(root, 'docs', 'site', 'src', 'content', 'docs', 'run', 'nightly-backup.md');
+const docsPath = join(root, 'docs', 'guide', 'backups.md');
 
 test('backup plist example exists and has its keys', () => {
   const plist = readFileSync(plistPath, 'utf8');

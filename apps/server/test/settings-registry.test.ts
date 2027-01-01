@@ -10,7 +10,7 @@ import {
 } from "../src/settings/registry.ts";
 
 const ROOT = fileURLToPath(new URL("../../../", import.meta.url));
-const CONFIG_PAGE = join(ROOT, "docs/site/src/content/docs/run/configuration.md");
+const CONFIG_PAGE = join(ROOT, "docs/SETTINGS.md");
 const REGISTRY_FILE = fileURLToPath(new URL("../src/settings/registry.ts", import.meta.url));
 
 const DEFINITION_KEYS = [
@@ -192,13 +192,13 @@ test("the configuration page lists every registry setting and no other AGNTI nam
   assert.deepEqual(
     missing,
     [],
-    `in the registry but missing from configuration.md (${missing.join(", ")})`,
+    `in the registry but missing from the page (${missing.join(", ")})`,
   );
   const extra = [...inPage].filter((name) => !inRegistry.has(name)).sort();
   assert.deepEqual(
     extra,
     [],
-    `named in configuration.md but not in the registry (${extra.join(", ")})`,
+    `named in the page but not in the registry (${extra.join(", ")})`,
   );
 });
 
@@ -238,7 +238,7 @@ test("the four notice settings are editable, on by default and choose quiet hour
   assert.equal(quiet.livesIn, "app");
   assert.equal(quiet.needsRestart, false);
   assert.deepEqual(quiet.choices, ["none", "22:00-07:00", "20:00-08:00"]);
-  assert.match(quiet.what, /record's own time/);
+  assert.match(quiet.what, /time of the computer AGNTI runs on/);
 });
 
 test("the chat model key path is a secret path and the headers setting is listed", () => {
@@ -262,7 +262,7 @@ test("the chat model key path is a secret path and the headers setting is listed
   const headers = settingByName("AGNTI_MODEL_HEADERS");
   assert.ok(headers);
   assert.equal(headers.group, "chat");
-  assert.equal(headers.secret, false);
+  assert.equal(headers.secret, true, "a header can hold a key");
   assert.equal(headers.editable, false);
 });
 

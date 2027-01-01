@@ -56,7 +56,7 @@ For either, add the name to `tools/checks/vendors.txt`, and to `docs/guide/conne
 3. Add it to the list in `apps/server/test/api-signin-all.test.ts`. The test there fails when one is forgotten.
 4. Call it from `apps/web/src/api.ts`, and add the call to `apps/web/test/api-second-reader.test.ts`. A route that no screen uses needs its reason in `routes-have-a-screen.test.ts`, in the same folder.
 
-**A setting.** Add it to `apps/server/src/settings/registry.ts` and to `deploy/record/record.env.example`. Tests also want a row for it in `docs/site/src/content/docs/run/configuration.md`, the one old page that still has to be changed.
+**A setting.** Add it to `apps/server/src/settings/registry.ts` and to `deploy/record/record.env.example`. Then run `node tools/settings.mjs page > docs/SETTINGS.md`, which makes the page of settings anew.
 
 **A page of the guide.** Add `docs/guide/<name>.md`, and list it under Contents in `docs/guide/README.md`. If the app links to it, add the name to `apps/web/src/guide.ts`.
 
@@ -90,7 +90,7 @@ npm run build:web
 6. Dates on screen go through `apps/web/src/dates.ts` (e.g. "the 5th of January").
 7. Agents do not commit, push or open pull requests. A person reviews and pushes.
 8. Safety code (`apps/helper`, `apps/gateway`, `packages/isolation`) is read by a reviewer before it is switched on. Do not loosen a check to make a test pass.
-9. The docs that are kept are `docs/guide/`, published at [agnti.ai/docs](https://agnti.ai/docs). A change that alters what a person sees or does updates its page there in the same commit. A page says only what is so, and `docs/guide/what-works.md` says how far each part has been proved.
+9. The guide is `docs/guide/`, published at [agnti.ai/docs](https://agnti.ai/docs). A change that alters what a person sees or does updates its page there in the same commit. A page says only what is so, and `docs/guide/what-works.md` says how far each part has been proved.
 
 ## Where to read more
 
@@ -98,5 +98,7 @@ npm run build:web
 - [How a question is answered](docs/CHAT.md)
 - [How AGNTI runs an agent](docs/ENGINES.md) and [the gateway](docs/GATEWAY.md)
 - [Project Packs](docs/PACKS.md), the format for notes in files
+- [The factory contract](docs/FACTORY.md), the files between AGNTI and a program that builds software from a list of tasks
+- [Every setting](docs/SETTINGS.md)
 - [Security policy](docs/SECURITY.md)
 - [Third-party software](docs/THIRD-PARTY.md)

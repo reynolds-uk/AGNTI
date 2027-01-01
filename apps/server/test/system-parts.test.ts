@@ -83,7 +83,7 @@ async function signIn(url: string, data: string): Promise<string> {
   return cookie;
 }
 
-test("the seven parts are listed in order with plain sentences that agree with how-it-fits.md", () => {
+test("the seven parts are listed in order with plain sentences", () => {
   assert.deepEqual(PARTS.map((part) => part.role), [
     "Record", "Chat model", "Workshop", "Spend gateway", "Private link", "Backups", "Phone notices",
   ]);
@@ -96,27 +96,6 @@ test("the seven parts are listed in order with plain sentences that agree with h
     assert.match(part.builtOn, /[.!]$/, part.role);
     assert.match(part.adds, /[.!]$/, part.role);
   }
-
-  const howItFits = readFileSync(
-    fileURLToPath(new URL("../../../docs/site/src/content/docs/start/how-it-fits.md", import.meta.url)),
-    "utf8",
-  );
-  const part = (role: string) => {
-    const found = PARTS.find((entry) => entry.role === role);
-    if (!found) throw new Error(`missing part: ${role}`);
-    return found;
-  };
-  for (const role of ["Record", "Chat model", "Workshop"]) {
-    assert.equal(howItFits.includes(part(role).does), true, `${role} does`);
-  }
-  assert.equal(howItFits.includes("one gateway key per job with a budget"), true);
-  assert.equal(part("Spend gateway").adds.toLowerCase().includes("one gateway key per job with a budget"), true);
-  assert.equal(part("Spend gateway").builtOn.includes("hosted model provider"), true);
-  assert.equal(part("Private link").builtOn.includes("AGNTI does not set up a VPN or private network for you"), true);
-  assert.equal(part("Private link").adds.includes("one-way helper link with its own token file"), true);
-  assert.equal(howItFits.includes("one-way helper link with its own token file"), true);
-  assert.equal(howItFits.includes("backup command"), true);
-  assert.equal(part("Backups").adds.includes("backup command"), true);
 });
 
 test("each part reads on, off, not set up or not known from the status and settings", () => {

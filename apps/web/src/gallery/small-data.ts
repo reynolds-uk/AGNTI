@@ -1,12 +1,10 @@
-// Shortcuts, the "This was wrong" note and the account sheet in every state, with made-up data.
+// The "This was wrong" note and the account sheet in every state, with made-up data.
 //
 // The account sheet from account-sheet.tsx is drawn by small-entries.tsx for its own states:
 // Account, everything set up and Account, factory not set up. Account, passkey not set up and
 // Account, a new version waiting are left out because the account sheet's model has no passkey
 // status or waiting-version state, so it cannot truly be in them.
 
-import { SHORTCUTS } from "../keys.ts";
-import type { Shortcut } from "../keys.ts";
 import type { AccountRowId } from "../frame-model.ts";
 import type { FactoryReply } from "../factory-model.ts";
 import type { ThemeChoice } from "../theme.ts";
@@ -39,34 +37,11 @@ interface GalleryState {
 const RELEASE = "2026.12.20";
 const LONG_RELEASE = "2026.12.20.workshop-build-20261220-rc1";
 
-const LONG_SHORTCUTS: readonly Shortcut[] = [
-  {
-    id: "search",
-    steps: [{ key: "k", mod: true }],
-    description: "Open the command palette to search every note, decision and promise in the record",
-  },
-  {
-    id: "today",
-    steps: [{ key: "g" }, { key: "t" }],
-    description: "Go to today and see what needs your yes, what is stuck and what is due next",
-  },
-  {
-    id: "chat",
-    steps: [{ key: "g" }, { key: "c" }],
-    description: "Go to chat and ask a question about the family week plan or any other project",
-  },
-];
-
-const SHORTCUTS_KEY = "GET /api/shortcuts";
 const FEEDBACK_KEY = "POST /api/feedback";
 const ABOUT_KEY = "GET /api/about";
 
 function errorReply(status: number, message: string): Reply {
   return { status, body: { error: message } };
-}
-
-function shortcutsReply(shortcuts: readonly Shortcut[]): Reply {
-  return { status: 200, body: { shortcuts } };
 }
 
 function feedbackSentReply(id: number): Reply {
@@ -85,63 +60,6 @@ export const longFeedbackNote =
   "The note says the boiler visit is on Wednesday morning, but the letter from the builder says Thursday afternoon. The family week plan also still has the school run on both days and a dentist visit that was moved last week. Move the boiler visit to Thursday and add the school run to both days so the week is right.";
 
 export const states: GalleryState[] = [
-  {
-    surface: "Shortcuts",
-    state: "Loading",
-    note: "The shortcuts sheet while its list is on its way.",
-    replies: {
-      [SHORTCUTS_KEY]: { wait: true },
-    },
-  },
-  {
-    surface: "Shortcuts",
-    state: "Empty",
-    note: "No shortcuts are set up, with the Close action ready.",
-    replies: {
-      [SHORTCUTS_KEY]: shortcutsReply([]),
-    },
-  },
-  {
-    surface: "Shortcuts",
-    state: "One",
-    note: "One shortcut listed, for finding a note in the record.",
-    replies: {
-      [SHORTCUTS_KEY]: shortcutsReply(SHORTCUTS.slice(0, 1)),
-    },
-  },
-  {
-    surface: "Shortcuts",
-    state: "Many",
-    lead: true,
-    note: "The full list of shortcuts a small building firm uses on a desk.",
-    replies: {
-      [SHORTCUTS_KEY]: shortcutsReply(SHORTCUTS),
-    },
-  },
-  {
-    surface: "Shortcuts",
-    state: "Long descriptions",
-    note: "Three shortcuts with long descriptions that wrap to two lines on a phone.",
-    replies: {
-      [SHORTCUTS_KEY]: shortcutsReply(LONG_SHORTCUTS),
-    },
-  },
-  {
-    surface: "Shortcuts",
-    state: "Error",
-    note: "The shortcuts could not be loaded, with Try again ready.",
-    replies: {
-      [SHORTCUTS_KEY]: errorReply(500, "The shortcuts could not be loaded."),
-    },
-  },
-  {
-    surface: "Shortcuts",
-    state: "Offline",
-    note: "The shortcuts sheet with no connection.",
-    replies: {
-      [SHORTCUTS_KEY]: { fail: true },
-    },
-  },
   {
     surface: "This was wrong",
     state: "Closed",

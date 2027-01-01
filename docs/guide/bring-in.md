@@ -1,6 +1,6 @@
 # Bring in what you have
 
-Open **Projects** and press **Bring in notes**, under the list. Before you have a project, it says **Bring in notes you already have**. You see what comes in before anything is kept.
+Open **Projects** and press **Bring in notes**, under the list. You see what comes in before anything is kept.
 
 ## From another AI
 

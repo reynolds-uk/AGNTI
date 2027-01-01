@@ -1,6 +1,0 @@
-node_modules/
-dist/
-.astro/
-# Made by scripts/sync.mjs at build time, from ../*.md and the app's fonts
-src/content/docs/reference/
-public/fonts/

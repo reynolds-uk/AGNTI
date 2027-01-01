@@ -6,12 +6,14 @@
 //   node tools/settings.mjs explain <NAME>
 //   node tools/settings.mjs check [--file <path>]
 //   node tools/settings.mjs diagnostics
+//   node tools/settings.mjs page > docs/SETTINGS.md
 //
 // list prints every setting in its group with its plain label, name, type,
 // default and one line on what it does. explain prints one setting in full,
 // starting with its plain label, with an example line for the configuration file. check reads the settings file (or the environment's
 // AGNTI_ names) and exits 1 when anything is wrong. diagnostics prints the
-// plain-text bug-report summary from the environment. A secret's value is never
+// plain-text bug-report summary from the environment. page prints the page with
+// every setting, which a test holds against the list. A secret's value is never
 // printed; only whether it is set.
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
@@ -25,10 +27,10 @@ const { diagnosticsSummary } = await import("../apps/server/src/settings/diagnos
 
 // The same group titles and order the System screen uses.
 const GROUPS = [
-  { group: "record", title: "Record" },
+  { group: "record", title: "Notes" },
   { group: "chat", title: "Chat" },
   { group: "jobs", title: "Jobs" },
-  { group: "workshop", title: "Workshop" },
+  { group: "workshop", title: "Job runner" },
   { group: "notices", title: "Phone notices" },
   { group: "sign-in", title: "Sign-in" },
   { group: "limits", title: "Limits" },
@@ -158,6 +160,42 @@ export function explainSetting(name) {
     "  example:",
     `${setting.name}=${exampleValue(setting)}`,
   ];
+  return `${lines.join("\n")}\n`;
+}
+
+const cell = (text) => String(text).replaceAll("|", "\\|").replaceAll("\n", " ");
+
+/** The page docs/SETTINGS.md, whole. It is made from the list and never written by hand. */
+export function settingsPage() {
+  const lines = [
+    "# Every setting",
+    "",
+    "AGNTI reads these when it starts. The set-up step writes the ones it needs into the file that starts AGNTI, so most people never open this page.",
+    "",
+    "| Where it is changed | How |",
+    "|---|---|",
+    "| **In the app** | Under **System**, **Settings**. It counts at once |",
+    "| **Where AGNTI is started** | In the settings file or the environment, as `NAME=value`. Then start AGNTI again |",
+    "",
+    "What is set in the app goes before what is set where AGNTI is started. From a terminal, in the folder of AGNTI:",
+    "",
+    "```",
+    "node tools/settings.mjs list",
+    "node tools/settings.mjs explain AGNTI_DATA_DIR",
+    "node tools/settings.mjs check --file deploy/record/record.env.example",
+    "```",
+    "",
+    "The value of a setting marked **private** is never shown: not in the app, not in a log and not in the summary you can send with a question.",
+  ];
+  for (const entry of groupedSettings()) {
+    lines.push("", `## ${entry.title}`, "", "| Setting | What it is for | Values | Changed |", "|---|---|---|---|");
+    for (const s of entry.settings) {
+      const limits = s.name === "AGNTI_MODEL" ? "a model that your model server has" : s.name === "AGNTI_MODEL_HEADERS" ? "pairs, with a semicolon between them" : s.type === "text" ? "text" : s.type === "address" ? "an address" : s.type === "path" ? "a path on this computer" : limitsWords(s);
+      const needed = requiredWords(s.name);
+      const values = [limits, s.default === null || s.default === "" ? "" : `\`${s.default}\` when it is not set`, needed === "yes" ? "**needed**" : needed === "no" ? "" : "needed when `AGNTI_HELPER_URL` is set", s.secret ? "**private**" : ""].filter((part) => part !== "").join("; ");
+      lines.push(`| \`${s.name}\` | **${cell(s.label)}.** ${cell(s.what)} | ${cell(values)} | ${s.editable ? "In the app" : "Where AGNTI is started"} |`);
+    }
+  }
   return `${lines.join("\n")}\n`;
 }
 
@@ -384,6 +422,7 @@ export function parseArgs(argv) {
     }
     return { command: "check", file };
   }
+  if (command === "page") return rest.length > 0 ? null : { command };
   if (command === "diagnostics") {
     if (rest.length !== 0) return null;
     return { command: "diagnostics" };
@@ -397,6 +436,7 @@ const USAGE = [
   "       node tools/settings.mjs explain <NAME>",
   "       node tools/settings.mjs check [--file <path>]",
   "       node tools/settings.mjs diagnostics",
+  "       node tools/settings.mjs page",
 ].join("\n");
 
 /** The diagnostics summary built from the environment, with no record or secret values. */
@@ -438,6 +478,10 @@ export function runCli(argv, options = {}) {
       return 1;
     }
     write(text);
+    return 0;
+  }
+  if (parsed.command === "page") {
+    write(settingsPage());
     return 0;
   }
   if (parsed.command === "diagnostics") {

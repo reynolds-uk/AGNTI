@@ -87,7 +87,7 @@ function liveChoices(): string[] {
 export const SETTINGS: readonly SettingDefinition[] = [
   entry({
     name: "AGNTI_DATA_DIR",
-    label: "Record folder",
+    label: "Folder of your notes",
     group: "record",
     what: "The folder that holds your notes and sign-in code.",
     type: "path",
@@ -169,7 +169,7 @@ export const SETTINGS: readonly SettingDefinition[] = [
     name: "AGNTI_MODEL_HEADERS",
     label: "Extra chat model headers",
     group: "chat",
-    what: "Extra header lines sent to the chat model as Name: value pairs separated by semicolons. They may hold a key, so what is set is never shown.",
+    what: "Extra header lines for the chat model, each as Name: words, with semicolons between.",
     type: "list",
     secret: true,
   }),
@@ -218,7 +218,7 @@ export const SETTINGS: readonly SettingDefinition[] = [
   }),
   entry({
     name: "AGNTI_CONTEXT_WORDS",
-    label: "Record words sent with a question",
+    label: "Words of your notes with a question",
     group: "chat",
     what: "How many words of your notes go with a chat question.",
     type: "number",

@@ -55,7 +55,7 @@ One JSON object on each line:
 
 The kinds of error are `off`, `unreachable`, `timeout`, `refused`, `bad-reply` and `busy`. Their words are in `events.ts` for the local AI and in `ais/words.ts` for the others.
 
-One question is answered at a time. A second one is told so, and does not wait in a queue. A standing job has a place of its own.
+Up to three questions are answered at once, one in each conversation. The local AI writes one at a time. One more is told so, and does not wait in a queue. A standing job has a place of its own.
 
 ## Rules that the code holds
 

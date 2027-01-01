@@ -263,7 +263,9 @@ function MainApp({ path, installHint, searchFirst }: { path: string; installHint
   // Only where a second computer runs jobs is one offered. Everybody else would write a job that nothing ever starts.
   const runsJobs = useWorkshopSetUp(signedIn === true) === true;
   const userAgent = typeof navigator === "undefined" ? "" : navigator.userAgent;
-  const openCapture = (project: CaptureProject | null = null, start: CaptureStart | null = null) => {
+  /** On a project's page a note is for that project, however it is begun. */
+  const inView = useRef<CaptureProject | null>(null);
+  const openCapture = (project: CaptureProject | null = inView.current, start: CaptureStart | null = null) => {
     setBringIn(null);
     setKeeping(null);
     setCaptureStart(start);
@@ -647,7 +649,7 @@ function MainApp({ path, installHint, searchFirst }: { path: string; installHint
     if (action.type === "project") { openProject(action.id); return; }
     if (action.type === "job") { openWorkJob(action.id); return; }
     if (action.type === "shortcuts") { setShortcuts(true); return; }
-    if (action.type === "capture") { openCapture(null, action.text === undefined ? null : { text: action.text, kind: action.kind ?? "note" }); return; }
+    if (action.type === "capture") { openCapture(undefined, action.text === undefined ? null : { text: action.text, kind: action.kind ?? "note" }); return; }
     if (action.type === "gallery") {
       setItemId(null);
       pushAddress("/gallery");
@@ -889,7 +891,7 @@ function MainApp({ path, installHint, searchFirst }: { path: string; installHint
           {desk ? (
             <>
               <Button look="quiet" icon={Mic} onClick={() => { closeCapture(); setRecordFor(pageProject === null ? {} : { project: pageProject }); frontPanel("Record a meeting"); }}>Record</Button>
-              <Button look="quiet" icon={Plus} label={frame.header.addNote.label} onClick={() => openCapture(pageProject)}>Note</Button>
+              <Button look="quiet" icon={Plus} label={frame.header.addNote.label} onClick={() => openCapture()}>Note</Button>
               {isBeside && <button type="button" onClick={() => pressBeside.current()} aria-pressed={besideShown} title={`${besideTitle(besideShown)} (${/Mac/.test(userAgent) ? "⌘J" : "Ctrl+J"})`}
                 className={cx("btn inline-flex h-11 items-center gap-2 rounded-pill px-4 pointer-fine:h-9 text-sm font-medium transition-colors duration-fast ease-out", besideShown ? "bg-surface-selected text-text hover:bg-surface-hover" : "bg-action text-action-text hover:bg-action-hover active:bg-action-pressed")}>
                 <MessageSquare aria-hidden className="size-4 shrink-0" strokeWidth={1.75} />{BESIDE_LABEL}
@@ -944,6 +946,7 @@ function MainApp({ path, installHint, searchFirst }: { path: string; installHint
                         frontPanel("New job");
                       }}
                       onAddNote={(project) => openCapture(project)}
+                      onShown={(project) => { inView.current = project; }}
                       onBringIn={(project) => openBringIn(project.id)}
                       onFind={(project) => openSearch(project)}
                       onOpenItem={openItem}

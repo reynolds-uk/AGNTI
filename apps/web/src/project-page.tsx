@@ -88,6 +88,8 @@ export interface ProjectPageProps {
   onAsk?: (project: { id: number; name: string }) => void;
   onNewJob?: (projectName: string) => void;
   onAddNote?: (project: { id: number; name: string }) => void;
+  /** Which project is in view once it can be read, and null when the page is left: what is kept meanwhile is for that project. */
+  onShown?: (project: { id: number; name: string } | null) => void;
   /** Opens the Bring in notes sheet with this project already chosen. */
   onBringIn?: (project: { id: number; name: string }) => void;
   onFind?: (project: { id: number; name: string }) => void;
@@ -116,7 +118,7 @@ function itemList(data: unknown): ProjectItem[] | null {
   return data.items as ProjectItem[];
 }
 
-export function ProjectPage({ id, onBack, onAsk, onNewJob, onAddNote, onBringIn, onFind, onOpenItem, onOpenJob, refreshKey = 0, now }: ProjectPageProps) {
+export function ProjectPage({ id, onBack, onAsk, onNewJob, onAddNote, onShown, onBringIn, onFind, onOpenItem, onOpenJob, refreshKey = 0, now }: ProjectPageProps) {
   const online = useOnline();
   const asksBeside = useMedia(BESIDE_QUERY);
   const [reply, setReply] = useState<unknown>(null);
@@ -221,6 +223,12 @@ export function ProjectPage({ id, onBack, onAsk, onNewJob, onAddNote, onBringIn,
   const shownReply = isRecord(replyForView) && allRecent !== null
     ? { ...replyForView, recent: allRecent }
     : replyForView;
+  const inView = parseProjectPageReply(replyForView)?.project ?? null;
+  const inViewName = inView !== null && inView.id === id ? inView.name : null;
+  useEffect(() => {
+    onShown?.(inViewName === null ? null : { id, name: inViewName });
+    return () => onShown?.(null);
+  }, [id, inViewName]);
   const anchor = now instanceof Date && Number.isFinite(now.getTime()) ? now : new Date();
   const state = projectPageSurface({
     online: stale !== null ? true : online,

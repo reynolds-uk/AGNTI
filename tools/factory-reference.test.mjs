@@ -83,7 +83,7 @@ function makeWorld() {
   const commit = git([
     "-c", "user.name=Factory Tester",
     "-c", "user.email=factory@example.test",
-    "commit", "-q", "-m", "Initial",
+    "-c", "commit.gpgsign=false", "commit", "-q", "-m", "Initial",
   ], repo);
   assert.equal(commit.status, 0, commit.stderr);
   const head = git(["rev-parse", "HEAD"], repo).stdout.trim();

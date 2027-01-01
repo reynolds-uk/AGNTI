@@ -165,7 +165,7 @@ test("when it is off the door gives the server's reason, and only a real fault n
   );
   assert.ok(switchedOff);
   assert.equal(switchedOff.stateWords, "Off");
-  assert.equal(switchedOff.stateLine, "Off: switched off");
+  assert.equal(switchedOff.stateLine, "Off");
   assert.equal(switchedOff.doorLine, "Off");
   assert.equal(switchedOff.attention, false);
   assert.equal(switchedOff.reason, "switched off");

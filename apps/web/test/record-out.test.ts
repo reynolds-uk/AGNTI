@@ -11,12 +11,6 @@ function read(path: string): string {
   return readFileSync(new URL(path, import.meta.url), "utf8");
 }
 
-function firstCodeBlock(section: string): string {
-  const match = /```[^\n]*\n([^\n]+)\n```/.exec(section);
-  if (!match || match[1] === undefined) throw new Error("missing code block");
-  return match[1];
-}
-
 const out = (size: number, holds: M.Holds | null): M.TakenOut => ({ file: new Blob([new Uint8Array(size)]), name: "agnti-2027-01-03.zip", holds });
 
 test("the block says what is in the file and what is not", () => {
@@ -65,13 +59,6 @@ test("a browser saves from a link, and an app on an iPhone's Home Screen gives t
     assert.equal(linked.length, links, name);
     for (const f of linked) { assert.equal(f.name, "agnti-2027-01-03.zip"); assert.equal(f.type, "application/zip"); }
   }
-});
-
-test("the command shown is the command in the export docs page, word for word", () => {
-  const docs = read("../../../docs/site/src/content/docs/run/export.md");
-  const section = docs.slice(docs.indexOf("## The command"));
-  assert.ok(section.length > 0, "export docs must have The command section");
-  assert.equal(M.RECORD_OUT_COMMAND, firstCodeBlock(section));
 });
 
 test("the command shown keeps the export command's own usage and confidential words", () => {

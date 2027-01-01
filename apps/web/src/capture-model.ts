@@ -7,7 +7,7 @@ import type { AddableKind } from "./kinds.ts";
 import { toldWords } from "./chat-second-model.ts";
 import type { Told } from "./chat-second-model.ts";
 import { onSignedOut } from "./signed-out.ts";
-import { projectSaid, toldToKeep } from "./told-model.ts";
+import { kindToAdd, projectSaid } from "./told-model.ts";
 import { heldWords, holdWords } from "./typed-words.ts";
 
 export type CaptureKind = AddableKind;
@@ -132,8 +132,9 @@ export interface CaptureChosen { kind: boolean; project: boolean }
  * be saved, and a note can. A project counts when exactly one is named. What they no longer say goes back to what it was.
  */
 export function readDraft(draft: CaptureDraft, chosen: CaptureChosen, projects: readonly CaptureProject[], rest: CaptureProject | null): { draft: CaptureDraft; kind: boolean; project: boolean } {
-  const told = chosen.kind ? null : toldToKeep(draft.text);
-  const read = told === null ? null : told.kind === "commitment" ? (dueDate(draft.text, new Date()) === null ? null : "promise" as const) : told.kind === "decision" ? "decision" as const : null;
+  // A promise needs a day to be saved, so without one it stays a note.
+  const told = chosen.kind ? null : kindToAdd(draft.text, dueDate(draft.text, new Date()) !== null);
+  const read = told === "commitment" ? "promise" as const : told;
   const named = chosen.project ? null : projectSaid(projects, draft.text);
   const to = chosen.project ? null : named ?? rest;
   return {

@@ -392,7 +392,7 @@ test("the three change reading states carry their change replies", async () => {
     assert.equal(result.task, "roof-survey");
     assert.equal(result.tooLarge, false);
     assert.equal(result.diff.files.length, 1);
-    assert.equal(result.diff.files[0]?.path, "docs/site/src/content/docs/use/factory.md");
+    assert.equal(result.diff.files[0]?.path, "docs/FACTORY.md");
     assert.equal(result.diff.added, 4);
     assert.equal(result.diff.removed, 1);
   }

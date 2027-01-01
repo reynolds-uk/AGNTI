@@ -677,7 +677,7 @@ test("the Other AI apps states open the apps page and their replies are read by 
   const expected = [
     {
       name: "Other AI apps, off",
-      stateLine: "Off: switched off",
+      stateLine: "Off",
       doorLine: "Off",
       attention: false,
       offers: "Work projects only",

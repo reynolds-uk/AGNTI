@@ -242,7 +242,7 @@ test("a missing sample pack folder fails cleanly and removes the folder", async 
   const tmp = isolated(t);
   const web = isolated(t);
   const missing = join(tmp, "no-pack");
-  const result = cli([], tmp, { TRY_IT_PACK_DIR: missing, TRY_IT_WEB_DIST: web });
+  const result = cli(["--port", String(await freePort())], tmp, { TRY_IT_PACK_DIR: missing, TRY_IT_WEB_DIST: web });
   assert.equal(result.status, 1, result.stderr);
   assert.match(result.stderr, /the pack has no readable pack.json/);
   assert.deepEqual(tryFolders(tmp), []);
@@ -259,7 +259,7 @@ test("a broken pack.json fails cleanly and removes the folder", async (t) => {
   const pack = join(tmp, "broken-pack");
   mkdirSync(pack);
   writeFileSync(join(pack, "pack.json"), "{not json");
-  const result = cli([], tmp, { TRY_IT_PACK_DIR: pack, TRY_IT_WEB_DIST: web });
+  const result = cli(["--port", String(await freePort())], tmp, { TRY_IT_PACK_DIR: pack, TRY_IT_WEB_DIST: web });
   assert.equal(result.status, 1, result.stderr);
   assert.match(result.stderr, /pack.json is not valid JSON/);
   assert.deepEqual(tryFolders(tmp), []);

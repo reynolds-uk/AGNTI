@@ -6,7 +6,7 @@ import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const ROOT = fileURLToPath(new URL("../../../", import.meta.url));
-const DOCS = join(ROOT, "docs/site/src/content/docs");
+const DOCS = join(ROOT, "docs");
 const PATH_PATTERN = /`((?:apps|packages|tools|deploy|packs|docs)\/[A-Za-z0-9_./-]+)`/g;
 
 // The web build output is created by the build command, not kept in the tree.

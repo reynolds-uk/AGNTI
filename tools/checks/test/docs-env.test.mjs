@@ -1,5 +1,5 @@
 // Checks that every AGNTI_ environment variable read by the server or the
-// gateway code is named on at least one page in the documentation site.
+// gateway code is named on at least one page in the documentation.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const ROOT = fileURLToPath(new URL("../../../", import.meta.url));
-const DOCS = join(ROOT, "docs/site/src/content/docs");
+const DOCS = join(ROOT, "docs");
 const VAR_PATTERN = /AGNTI_[A-Z0-9_]+/g;
 
 function sourceFiles(dir) {
@@ -40,7 +40,7 @@ test("every AGNTI_ variable read by the code is documented", () => {
     ...sourceFiles(join(ROOT, "apps/server/src")),
     ...sourceFiles(join(ROOT, "apps/gateway/src")),
   ]);
-  const documented = namesIn(markdownFiles(DOCS));
+  const documented = namesIn([...markdownFiles(DOCS), join(ROOT, "apps/gateway/README.md")]);
   const missing = [...used].filter((name) => !documented.has(name)).sort();
   assert.equal(
     missing.length,

@@ -107,7 +107,6 @@ export function checkStart(x: unknown): { ok: true; input: StartInput } | { ok: 
   if (ask.length < 1 || ask.length > 4000) {
     return { ok: false, error: "ask must be between 1 and 4000 characters" };
   }
-  if (ask.trim() === "") return { ok: false, error: "ask must have words in it" };
   if (typeof budgetPence !== "number" || !Number.isInteger(budgetPence)) {
     return { ok: false, error: "budget must be a whole number of pence" };
   }
@@ -120,6 +119,7 @@ export function checkStart(x: unknown): { ok: true; input: StartInput } | { ok: 
   if (web.web) return { ok: true, input: { title, lane, ask: ask.trim(), budgetPence, web: true } };
   const given = checkItems(x);
   if (!given.ok) return { ok: false, error: given.error };
+  if (ask.trim() === "") return { ok: false, error: "ask must have words in it" };
   if (given.items === undefined) return { ok: true, input: { title, lane, ask, budgetPence } };
   return { ok: true, input: { title, lane, ask: ask.trim(), budgetPence, items: given.items } };
 }

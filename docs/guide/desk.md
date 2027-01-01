@@ -6,13 +6,13 @@ On a computer's screen AGNTI keeps three things in view: where you can go, the p
 
 | What | Where it leads |
 |---|---|
-| **Find or do anything** | A page, a project, a setting or a job, by its name. It is one key away: **⌘K**, or **Ctrl+K** |
+| **Find or do anything** | A page, a project, a setting, a job, a note or a conversation, and the things you do most. It is one key away: **⌘K**, or **Ctrl+K** |
 | **Today, Chat, Projects, Work, Calendar, Mail** | The pages |
 | **Projects** | Every project, one press each. A yellow dot says that something in it needs you |
 | **Conversations** | The last ones. A turning mark says that one is being answered, and a dot that its answer is new. The rest are behind the clock in Chat |
 | **System** and **Account** | How it is set up, and this device |
 
-What you type in **Find or do anything** can also be a question. Choose **Ask**, and it stands in the box for you to send.
+What you type in **Find or do anything** can also be a question or a note. Choose **Ask**, and it stands in the box for you to send. Choose **Keep**, and **Add a note** opens with it. Before you type, what waits for you stands at the top.
 
 **⌘B** (**Ctrl+B**), or the button at its top, puts it away and leaves the icons: for more room, or when others see your screen and need not see what you run. On a narrow window it is always icons.
 
@@ -48,4 +48,6 @@ Where the browser allows it, the icon shows how many things wait for you.
 | **⌘J** or **Ctrl+J** | Ask beside the page, or put it away |
 | **⌘B** or **Ctrl+B** | Put the side bar away, or show it |
 | **G**, then **T**, **C**, **P** or **W** | Today, Chat, Projects or Work |
+| **N** | Add a note |
+| **S** | In Chat, go to the sources of an answer |
 | **?** | All the keys |

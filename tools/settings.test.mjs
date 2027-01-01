@@ -10,7 +10,7 @@ import { SETTINGS } from "../apps/server/src/settings/registry.ts";
 
 const TOOL = fileURLToPath(new URL("./settings.mjs", import.meta.url));
 const EXAMPLE = fileURLToPath(new URL("../deploy/record/record.env.example", import.meta.url));
-const CONFIG_PAGE = fileURLToPath(new URL("../docs/site/src/content/docs/run/configuration.md", import.meta.url));
+const CONFIG_PAGE = fileURLToPath(new URL("../docs/SETTINGS.md", import.meta.url));
 
 function run(args, options = {}) {
   return spawnSync(process.execPath, [TOOL, ...args], {
@@ -40,7 +40,7 @@ test("list prints every setting in groups with its type, default and what it doe
   const result = run(["list"]);
   assert.equal(result.status, 0, result.stderr);
   assert.equal(result.stderr, "");
-  for (const title of ["Record", "Chat", "Jobs", "Workshop", "Phone notices", "Sign-in", "Other"]) {
+  for (const title of ["Notes", "Chat", "Jobs", "Job runner", "Phone notices", "Sign-in", "Other"]) {
     assert.match(result.stdout, new RegExp(`^${title}$`, "m"));
   }
   for (const setting of SETTINGS) {
@@ -245,7 +245,8 @@ test("diagnostics refuses extra arguments and the usage line names it", () => {
   assert.match(result.stderr, /node tools\/settings\.mjs diagnostics/);
 });
 
-test("the configuration page opens with the three commands", () => {
-  const text = readFileSync(CONFIG_PAGE, "utf8").replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n/, "");
-  assert.match(text, /^\s*```\nnode tools\/settings\.mjs list\nnode tools\/settings\.mjs explain AGNTI_DATA_DIR\nnode tools\/settings\.mjs check --file deploy\/record\/record\.env\.example\n```/);
+test("the page of settings is the one made from the list", () => {
+  const result = run(["page"]);
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(readFileSync(CONFIG_PAGE, "utf8"), result.stdout, "run: node tools/settings.mjs page > docs/SETTINGS.md");
 });

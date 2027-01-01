@@ -30,15 +30,8 @@ function markdownFiles(dir) {
 }
 
 function docsPages(root) {
-  const siteDocs = join(root, "docs", "site", "src", "content", "docs");
-  const topDocs = join(root, "docs");
-  const files = [...markdownFiles(siteDocs)];
-  if (existsSync(topDocs)) {
-    for (const entry of readdirSync(topDocs, { withFileTypes: true })) {
-      if (entry.isFile() && entry.name.endsWith(".md")) files.push(join(topDocs, entry.name));
-    }
-  }
-  return files.sort().map((file) => relative(root, file).split(sep).join("/"));
+  return [...markdownFiles(join(root, "docs")), ...["README.md", "AGENTS.md", "CONTRIBUTING.md"].map((name) => join(root, name)).filter((file) => existsSync(file))]
+    .sort().map((file) => relative(root, file).split(sep).join("/"));
 }
 
 function toolTestFiles(root) {

@@ -165,7 +165,7 @@ test("done when lines accept the four allowed shapes and refuse the rest", () =>
     "node --test apps/server/test/factory-inbox.test.ts",
     "node tools/docs-links.mjs --strict",
     "test -f apps/server/src/factory/inbox.ts",
-    'grep -q "The factory inbox" docs/site/src/content/docs/run/factory-file.md',
+    'grep -q "The factory inbox" docs/FACTORY.md',
   ];
   assert.equal(checkFactoryTask(form({ doneWhen: allowed.join("\n") })).ok, true);
 

@@ -15,7 +15,7 @@ import type { Setting } from "../src/system-model.ts";
 function setting(overrides: Partial<Setting> = {}): Setting {
   return {
     name: "AGNTI_CONTEXT_WORDS",
-    label: "Record words sent with a question",
+    label: "Words of your notes with a question",
     group: "chat",
     what: "How many words of the record go with a chat question.",
     type: "number",

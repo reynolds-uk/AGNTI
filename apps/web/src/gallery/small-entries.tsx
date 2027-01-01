@@ -1,14 +1,12 @@
-// The keyboard shortcuts sheet, the "This was wrong" note and the account sheet in every state, drawn from the real components.
+// The "This was wrong" note and the account sheet in every state, drawn from the real components.
 // The account sheet is drawn with Account, everything set up and Account, factory not set up; Account, passkey not set up
 // and Account, a new version waiting are left out because the account sheet's model has no passkey status or waiting-version state.
 import { useEffect, useRef } from "react";
 import type { ReactNode } from "react";
-import { ShortcutsSheet } from "../shortcuts-sheet.tsx";
 import { WrongButton } from "../feedback-button.tsx";
 import { AccountSheet } from "../account-sheet.tsx";
 import { accountSheetRows } from "../frame-model.ts";
 import { factoryEntryLine } from "../factory-model.ts";
-import type { Shortcut } from "../keys.ts";
 import {
   FEEDBACK_BUTTON_LABEL,
   FEEDBACK_NOTE_LABEL,
@@ -17,42 +15,6 @@ import {
 import { feedback, longFeedbackNote, states } from "./small-data.ts";
 
 type SmallState = (typeof states)[number];
-
-const SHORTCUTS_KEY = "GET /api/shortcuts";
-
-interface ShortcutsProps {
-  online: boolean;
-  loading: boolean;
-  error: string | null;
-  shortcuts: readonly Shortcut[] | null;
-}
-
-function shortcutsProps(state: SmallState): ShortcutsProps {
-  const reply = state.replies[SHORTCUTS_KEY];
-  if (!reply) {
-    return { online: true, loading: false, error: "The shortcuts could not be read.", shortcuts: null };
-  }
-  if ("wait" in reply) {
-    return { online: true, loading: true, error: null, shortcuts: null };
-  }
-  if ("fail" in reply) {
-    return { online: false, loading: false, error: null, shortcuts: null };
-  }
-  if (reply.status >= 400) {
-    const body = reply.body as { error?: unknown } | null;
-    const reason = body && typeof body.error === "string" && body.error.length > 0
-      ? body.error
-      : "The shortcuts could not be loaded.";
-    return { online: true, loading: false, error: reason, shortcuts: null };
-  }
-  const body = reply.body as { shortcuts?: Shortcut[] } | null;
-  return {
-    online: true,
-    loading: false,
-    error: null,
-    shortcuts: body && Array.isArray(body.shortcuts) ? body.shortcuts : [],
-  };
-}
 
 function isOnline(state: SmallState): boolean {
   return !Object.values(state.replies).some((reply) => "fail" in reply);
@@ -194,19 +156,6 @@ export const entries = states.map((state) => ({
   render: (): ReactNode => {
     if (state.surface === "Account") {
       return <AccountPreview state={state} />;
-    }
-    if (state.surface === "Shortcuts") {
-      const props = shortcutsProps(state);
-      return (
-        <ShortcutsSheet
-          open
-          onClose={() => {}}
-          online={props.online}
-          loading={props.loading}
-          error={props.error}
-          shortcuts={props.shortcuts}
-        />
-      );
     }
     return (
       <>

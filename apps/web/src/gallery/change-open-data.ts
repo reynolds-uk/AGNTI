@@ -117,7 +117,7 @@ const MANY_FILES = makeDiff([
   changedFile("apps/web/src/quotes/tax.ts", 9, "  return total * 0.2;", "  return Math.round(total * 0.2);"),
   changedFile("apps/web/src/quotes/print.ts", 21, "  const title = quote.title;", "  const title = quote.title || \"Quote\";"),
   changedFile("apps/web/test/quote-total.test.ts", 14, "  assert.equal(total, 1200);", "  assert.equal(total, 1260);"),
-  changedFile("docs/site/src/content/docs/use/quotes.md", 4, "The total rounds to the nearest pound.", "The total rounds each line to the nearest pound."),
+  changedFile("docs/quotes.md", 4, "The total rounds to the nearest pound.", "The total rounds each line to the nearest pound."),
 ]);
 
 const TOO_LARGE = makeDiff([

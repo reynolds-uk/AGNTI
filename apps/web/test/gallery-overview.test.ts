@@ -261,9 +261,4 @@ test("the overview prints four to a row with the gallery controls left off", () 
   assert.match(css, /@media print \{[\s\S]*?\.gallery-chrome[\s\S]*?display: none/);
   assert.match(css, /@media print \{[\s\S]*?\.gallery-overview-grid[\s\S]*?repeat\(4, minmax\(0, 1fr\)\)/);
   assert.match(css, /\.gallery-overview-shot[\s\S]*?aspect-ratio: 9 \/ 19/);
-  const docsPath = fileURLToPath(new URL("../../../docs/site/src/content/docs/build/gallery.md", import.meta.url));
-  const docs = readFileSync(docsPath, "utf8");
-  assert.match(docs, /Overview:/);
-  assert.match(docs, /lead: true/);
-  assert.match(docs, /Print prints the sheet four to a row/);
 });

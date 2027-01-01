@@ -161,7 +161,7 @@ test("the route returns the waiting field the desk tool writes", async (t) => {
     "+new",
   ].join("\n") + "\n";
   const diffs = {
-    "T64-01-first": diff("docs/site/src/content/docs/run/factory-file.md"),
+    "T64-01-first": diff("docs/FACTORY.md"),
     "T64-02-second": diff("apps/gateway/index.ts"),
   };
   const expected = buildStatus({

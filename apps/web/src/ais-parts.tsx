@@ -3,7 +3,7 @@ import { Fragment, useState } from "react";
 import type { ReactNode } from "react";
 import { Check, ChevronRight, CircleAlert, Cpu, ExternalLink } from "lucide-react";
 import type { Ai, AiTried } from "./ais-api.ts";
-import { aiState, triedWords } from "./ais-model.ts";
+import { aiState, markLetters, triedWords } from "./ais-model.ts";
 import type { AiTone } from "./ais-model.ts";
 import { clock, recentDay } from "./dates.ts";
 import { systemSectionHref } from "./system-hub-model.ts";
@@ -30,11 +30,11 @@ export function AisWords({ words }: { words: string }) {
   );
 }
 
-/** The first letter of its name, in a square. The local AI has a sign of its own: it is the one that stays home. */
+/** Two letters of its name, in a square. The local AI has a sign of its own: it is the one that stays home. */
 export function AiMark({ ai }: { ai: Pick<Ai, "kind" | "name"> }) {
   return (
     <span aria-hidden className="flex size-8 shrink-0 items-center justify-center rounded-control border border-border bg-canvas text-sm font-semibold text-text">
-      {ai.kind === "local" ? <Cpu className="size-4" strokeWidth={1.75} /> : ai.name.slice(0, 1).toUpperCase()}
+      {ai.kind === "local" ? <Cpu className="size-4" strokeWidth={1.75} /> : markLetters(ai.name)}
     </span>
   );
 }

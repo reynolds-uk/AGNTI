@@ -55,3 +55,18 @@ export function rememberKeptSaid(turnId: number, kept: boolean, store?: DeviceSt
   const rest = keptIds(store).filter((n) => n !== turnId);
   writeDeviceItem(KEPT, JSON.stringify(kept ? [...rest, turnId].slice(-MOST_KEPT) : rest), store);
 }
+
+const SETTLED = /^(?:(?:we|i)\s+)?(?:decided|agreed|chose|going with|went with|settled on|decision)\b/i;
+const HAS_TO = /^(?:(?:i|we)\s+)?(?:need to|must|have to|got to|remember to|don't forget to|to do:?)\s/i;
+const DOES = /^(?:apply|arrange|ask|book|bring|buy|call|cancel|chase|check|clean|collect|complete|confirm|contact|deliver|draft|drop|email|file|finish|fix|follow up|get|give|install|invite|invoice|mail|make|meet|message|order|organi[sz]e|pay|phone|pick up|post|prepare|print|publish|put|register|renew|reply|return|review|ring|schedule|send|set up|sign|speak|submit|take|talk|tell|text|test|update|upload|visit|write)\s/i;
+/**
+ * The same of what is typed under Add a note, where nothing is asked of an AI: there "Call Sam on Monday" is something the owner
+ * will do, and "Went with oak" is settled. `hasDay` is whether a day was understood in it.
+ */
+export function kindToAdd(text: string, hasDay: boolean): "decision" | "commitment" | null {
+  const words = text.trim().replace(/[\u2018\u2019]/g, "'");
+  const told = toldToKeep(words)?.kind;
+  if (told === "decision" || SETTLED.test(words)) return "decision";
+  if (!hasDay) return null;
+  return told === "commitment" || HAS_TO.test(words) || (DOES.test(words) && !SAYS.test(words)) ? "commitment" : null;
+}

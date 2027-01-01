@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import {
+  ALL_SHORTCUTS,
   SHORTCUTS,
   actionFor,
   isTypingTarget,
@@ -100,11 +101,13 @@ test("the shortcut keys and descriptions are readable", () => {
   assert.equal(shortcutKeys(SHORTCUTS.find((shortcut) => shortcut.id === "shortcuts")!), "?");
 });
 
-test("the shortcuts docs page lists every shortcut", () => {
-  const page = fileURLToPath(new URL("../../../docs/site/src/content/docs/use/shortcuts.md", import.meta.url));
-  const text = readFileSync(page, "utf8");
-  for (const shortcut of SHORTCUTS) {
-    assert.ok(text.includes(shortcutKeys(shortcut)), `missing keys for ${shortcut.id}`);
-    assert.ok(text.includes(shortcut.description), `missing description for ${shortcut.id}`);
+test("the guide gives every shortcut, and the sheet has a place for each", () => {
+  const at = (path: string) => readFileSync(fileURLToPath(new URL(path, import.meta.url)), "utf8");
+  const page = at("../../../docs/guide/desk.md").split("## Keys")[1]!.replaceAll("**", "");
+  const sheet = at("../src/shortcuts-sheet.tsx");
+  for (const shortcut of ALL_SHORTCUTS) {
+    const last = shortcutKeys(shortcut).split(" ").at(-1)!;
+    assert.match(page, new RegExp(`(?:^|[\\s|])${last.replace(/[?+]/g, "\\$&")}(?=[\\s,|])`, "m"), `the guide does not give ${shortcut.id}`);
+    assert.ok(sheet.includes(`"${shortcut.id}"`), `the sheet does not show ${shortcut.id}`);
   }
 });

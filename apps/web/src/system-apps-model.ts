@@ -148,7 +148,7 @@ export function mcpStatusView(value: unknown, now: Date = new Date()): SystemApp
   return {
     ...status,
     stateWords,
-    stateLine: status.on ? "On" : `Off: ${reason}`,
+    stateLine: status.on ? "On" : attention ? `Off: ${reason}` : "Off",
     attention,
     doorLine,
     offersWords,

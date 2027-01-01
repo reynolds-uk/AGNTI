@@ -34,7 +34,7 @@ export interface PartStatus {
   lastBackup?: string | null;
 }
 
-/** The seven parts, worded to agree with docs/site/src/content/docs/start/how-it-fits.md. */
+/** The seven parts, as the page How this is put together tells of them. */
 export const PARTS: readonly PartData[] = [
   {
     role: "Record",

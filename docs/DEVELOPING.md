@@ -69,6 +69,7 @@ The folder is made if it is not there, and must be outside every git repository.
 | Check the settings and the folder | `AGNTI_DATA_DIR=~/.agnti-dev npm run doctor` |
 | See every setting | `node tools/settings.mjs list` |
 | Read about one | `node tools/settings.mjs explain AGNTI_PORT` |
+| Make the [page of settings](SETTINGS.md) anew, after a change to the list | `node tools/settings.mjs page > docs/SETTINGS.md` |
 
 ## The checks
 
@@ -82,7 +83,7 @@ The folder is made if it is not there, and must be outside every git repository.
 | `npm run build` | Builds nothing. It loads each package, checks the example job, and checks that Node's SQLite can search |
 | `node tools/check-all.mjs --only design-check` | One of the smaller checks. `--list` names them. |
 
-They run in CI on a push to `main` and to a branch that begins with `agnti/`, all but the last. Nothing runs on a pull request, so run them before you open one.
+They run in CI on a push to `main` and to a branch that begins with `agnti/`. Of the smaller ones, CI runs those for the design system, plain words, labels and links. Nothing runs on a pull request, so run them before you open one.
 
 `npm run check` looks for four things:
 

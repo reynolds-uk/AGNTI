@@ -231,7 +231,7 @@ test("POST writes one task file in the exact shape with mode 644 and GET lists i
         "node --test apps/server/test/factory-inbox.test.ts",
         "node tools/docs-links.mjs --strict",
         "test -f apps/server/src/factory/inbox.ts",
-        'grep -q "The factory inbox" docs/site/src/content/docs/run/factory-file.md',
+        'grep -q "The factory inbox" docs/FACTORY.md',
       ],
     });
     const made = await call(server.url, "POST", "/api/factory/tasks", cookie, input);
@@ -259,7 +259,7 @@ test("POST writes one task file in the exact shape with mode 644 and GET lists i
       "node --test apps/server/test/factory-inbox.test.ts",
       "node tools/docs-links.mjs --strict",
       "test -f apps/server/src/factory/inbox.ts",
-      'grep -q "The factory inbox" docs/site/src/content/docs/run/factory-file.md',
+      'grep -q "The factory inbox" docs/FACTORY.md',
       "```",
       "",
     ].join("\n");
@@ -432,7 +432,7 @@ test("refuses a Done-when line outside the allowed forms or with shell operators
       "node tools/run.sh",
       "node tools/../x.mjs",
       "test -d apps/web/src/dates.ts",
-      "grep -q notquoted docs/site/src/content/docs/run/factory-file.md",
+      "grep -q notquoted docs/FACTORY.md",
       "node --test apps/a.ts; node --test apps/b.ts",
       "node --test apps/a.ts | cat",
       "node --test apps/a.ts && node --test apps/b.ts",

@@ -85,7 +85,7 @@ The second line builds the app, makes a private folder for your notes and opens 
 Then, in the app:
 
 1. Open **System**, **Your AIs**, and choose who answers.
-2. Open **Projects** and press **Bring in notes you already have**. Under **Files**, choose text or Markdown files. **Another AI** in the same place brings over what ChatGPT or Claude knows about your work: you copy a question, and bring back the answer. [The guide](docs/guide/bring-in.md) has the shape of a file that needs no sorting.
+2. Open **Projects** and press **Bring in notes**. Under **Files**, choose text or Markdown files. **Another AI** in the same place brings over what ChatGPT or Claude knows about your work: you copy a question, and bring back the answer. [The guide](docs/guide/bring-in.md) has the shape of a file that needs no sorting.
 3. Press **Read them all** to see where each project stands, or ask a question in **Chat**.
 
 | To | Run |

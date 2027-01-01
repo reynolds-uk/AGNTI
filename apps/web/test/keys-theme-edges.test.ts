@@ -8,8 +8,6 @@ import {
   matchShortcut,
   nextTab,
   shortcutKeys,
-  shortcutRows,
-  shortcutsSurface,
 } from "../src/keys.ts";
 import type { KeyPress, Shortcut, ShortcutContext, ShortcutId } from "../src/keys.ts";
 import * as theme from "../src/theme.ts";
@@ -173,7 +171,6 @@ test("empty keys, empty pending text and empty shortcut steps do nothing", () =>
   assert.deepEqual(matchShortcut("", { key: "t" }, 200, 100), nothing);
   assert.deepEqual(nextTab(null, "", 100, 0), { tab: null, pending: null });
   assert.equal(shortcutKeys({ id: "shortcuts", steps: [], description: "Empty" }), "");
-  assert.deepEqual(shortcutRows([]), []);
 });
 
 test("G then a screen key matches at the largest gap and not one millisecond past it", () => {
@@ -311,8 +308,6 @@ test("repeated calls give the same answer and leave the shortcut list unchanged"
     assert.deepEqual(nextTab("g", "p", 1500, 1000), { tab: "projects", pending: null });
     assert.equal(shortcutKeys(SHORTCUTS[0]!), "⌘K or Ctrl+K");
     assert.deepEqual(actionFor("shortcuts"), { type: "shortcuts" });
-    assert.deepEqual(shortcutRows(SHORTCUTS), shortcutRows(SHORTCUTS));
-    assert.equal(shortcutsSurface({ online: true, loading: false, error: null, shortcuts: SHORTCUTS }).kind, "many");
   }
   assert.equal(JSON.stringify(SHORTCUTS), snapshot);
 });

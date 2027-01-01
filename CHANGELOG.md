@@ -11,7 +11,7 @@ The first release.
 - **Set up in the app:** connect as many AIs as you like, choose the one that answers, and name what you run, from your phone if you like. AGNTI looks at what is on the computer first, and installs what is missing.
 - **Chat with any AI you connect:** a plan you pay for, an AI with a key, or one on your own computer. Answers show which words come from your notes. **Web** looks something up without sending your notes. Ask a second AI the same question, and keep an answer as a note that says who wrote it.
 - **Tell it something in Chat,** such as "The landlord said yes", and one press keeps it in the project it names.
-- **Notes, decisions and promises,** with search and every earlier version. Bring in files, or what another AI knows about you, and AGNTI sorts them into your projects.
+- **Notes, decisions and promises,** with search and every earlier version. AGNTI reads the kind, the day and the project from what you type. A promise can be marked done or moved wherever you meet it. Bring in files, or what another AI knows about you, and AGNTI sorts them into your projects.
 - **What each plan gives and forbids,** from the companies' own pages by way of Routes, kept up to date.
 - **When a plan runs low:** Routes, a free program, comes with your first plan. You see what is left, and keep some of it for yourself. You can leave it out. If you allow it, another AI goes on when one is at its limit, in Chat and for standing jobs.
 - **Standing jobs:** set one in plain words, once or on repeat, or have a good answer asked again regularly, and what it writes waits for you.
@@ -21,7 +21,7 @@ The first release.
 - **Several things at once:** up to three answers in Chat, and changes to different projects side by side. A big change can go on by itself after a limit.
 - **Your calendar and your mail,** for reading only. From a mail to a draft of the answer, and from an event to what you need for it.
 - **Record a meeting:** AGNTI writes down what is said on your own computer, finds what was decided and who promised what, and keeps what you choose. A voice memo can be brought in as well.
-- **Made for a computer's screen too:** your projects and conversations in the side bar, all your projects in one table, and your AI beside every page, one key away.
+- **Made for a computer's screen too:** your projects and conversations in the side bar, all your projects in one table, and your AI beside every page, one key away. One box finds or does anything.
 - **You decide who reads what,** one AI at a time, and one monthly limit covers every AI you pay by use.
 - **On your phone,** with Face ID, over your own private network.
 - **Notices from AGNTI itself:** one press on the phone. A notice only says that there is something to see.

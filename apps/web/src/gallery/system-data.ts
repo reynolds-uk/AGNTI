@@ -133,7 +133,7 @@ function setting(
 const BASE_SETTINGS: Setting[] = [
   setting({
     name: "AGNTI_DATA_DIR",
-    label: "Record folder",
+    label: "Folder of your notes",
     group: "record",
     what: "The folder that holds your record and sign-in code.",
     type: "path",
@@ -193,7 +193,7 @@ const BASE_SETTINGS: Setting[] = [
   }),
   setting({
     name: "AGNTI_CONTEXT_WORDS",
-    label: "Record words sent with a question",
+    label: "Words of your notes with a question",
     group: "chat",
     what: "How many words of the record go with a chat question.",
     type: "number",

@@ -25,7 +25,7 @@ import {
 
 const ROOT = fileURLToPath(new URL("../../../", import.meta.url));
 const TOOL = join(ROOT, "tools/factory-status.mjs");
-const DOCS_PATH = join(ROOT, "docs/site/src/content/docs/run/factory-file.md");
+const DOCS_PATH = join(ROOT, "docs/FACTORY.md");
 const docsText = readFileSync(DOCS_PATH, "utf8");
 const HEADER = "time|task|model|result|model seconds|tokens|reason|run folder";
 const NOW = new Date("2026-12-19T10:00:00Z");
@@ -67,7 +67,7 @@ function ledgerLine(task: string, result: string): string {
 }
 
 function docsLoopValues(): string[] {
-  const row = /^\| `loop` \| one of ([^|]+)\|/m.exec(docsText);
+  const row = /^\| `loop` \| yes \| One of ([^|]+?)\.? \|/m.exec(docsText);
   assert.ok(row, "the docs page has no loop allowed-values row");
   return [...row[1].matchAll(/`([^`]+)`/g)].map((match) => match[1]);
 }
@@ -182,7 +182,7 @@ test("loop has the same field name and allowed values in the tool, reader and do
 });
 
 test("today.passed is named the same and the reader returns the tool's count", (t) => {
-  assert.ok(docsText.includes("| `today.passed` |"));
+  assert.match(docsText, /^\| `today` \|.*`passed` and `failed`/m);
   assert.ok("passed" in example.today);
   assert.deepEqual(Object.keys(buildStatus({ now: NOW }).today).sort(), ["failed", "passed"]);
 
@@ -197,7 +197,7 @@ test("today.passed is named the same and the reader returns the tool's count", (
 });
 
 test("today.failed is named the same and the reader returns the tool's count", (t) => {
-  assert.ok(docsText.includes("| `today.failed` |"));
+  assert.match(docsText, /^\| `today` \|.*`passed` and `failed`/m);
   assert.ok("failed" in example.today);
   assert.deepEqual(Object.keys(buildStatus({ now: NOW }).today).sort(), ["failed", "passed"]);
 
@@ -213,7 +213,7 @@ test("today.failed is named the same and the reader returns the tool's count", (
 
 test("tasks is named the same and both sides keep the 200 limit and the same task fields", (t) => {
   assert.ok(docsText.includes("| `tasks` |"));
-  assert.ok(/\bat most 200 tasks\b/.test(docsText));
+  assert.ok(/^\| `tasks` \|.*at most 200\b/m.test(docsText));
   assert.equal(toolMaxTasks, 200);
   assert.equal(readerMaxTasks, 200);
   assert.ok("tasks" in example);

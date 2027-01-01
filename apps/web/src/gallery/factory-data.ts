@@ -528,7 +528,7 @@ const WAITING_CHANGE_LIST: FactoryWaitingChange[] = [
     files: 1,
     added: 4,
     removed: 1,
-    paths: ["docs/site/src/content/docs/use/factory.md"],
+    paths: ["docs/FACTORY.md"],
     closed: false,
   },
   {
@@ -591,7 +591,7 @@ const WAITING_CHANGE_LIST: FactoryWaitingChange[] = [
     files: 3,
     added: 15,
     removed: 4,
-    paths: ["apps/web/src/gallery/factory-data.ts", "apps/web/test/gallery-factory.test.ts", "docs/site/src/content/docs/use/factory.md"],
+    paths: ["apps/web/src/gallery/factory-data.ts", "apps/web/test/gallery-factory.test.ts", "docs/FACTORY.md"],
     closed: false,
   },
   {
@@ -614,7 +614,7 @@ const WAITING_CHANGE_LIST: FactoryWaitingChange[] = [
       "apps/web/src/factory-waiting.tsx",
       "apps/web/src/factory.tsx",
       "apps/web/test/factory-waiting-model.test.ts",
-      "docs/site/src/content/docs/use/factory.md",
+      "docs/FACTORY.md",
     ],
     closed: false,
   },
@@ -648,7 +648,7 @@ const WAITING_MARKS_REPLY: Reply = {
 const ROOF_SURVEY_CHANGE_DIFF = {
   files: [
     {
-      path: "docs/site/src/content/docs/use/factory.md",
+      path: "docs/FACTORY.md",
       oldPath: null,
       change: "changed",
       added: 4,

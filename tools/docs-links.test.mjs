@@ -110,35 +110,22 @@ test("the command prints broken links and --strict sets the exit code", () => {
   }
 });
 
-test("built reference pages and llms files are not broken", () => {
+test("a picture, a file of the code and a page outside the folder are looked for on the disk", () => {
   const repo = mkdtempSync(join(tmpdir(), "agnti-docs-links-"));
   try {
-    const docsRoot = join(repo, "docs");
-    const site = join(docsRoot, "site");
-    const content = join(site, "src", "content", "docs");
-    const scripts = join(site, "scripts");
-    mkdirSync(join(content, "use"), { recursive: true });
-    mkdirSync(scripts, { recursive: true });
-    writeFileSync(join(docsRoot, "SECURITY.md"), "# Security\n\n## Reporting a problem\n\nSay it privately.\n");
-    writeFileSync(join(scripts, "sync.mjs"), "const published = [\n  'SECURITY.md',\n];\n");
-    writeFileSync(join(scripts, "llms.mjs"), "// writes llms.txt and the Markdown copies\n");
-    const home = join(content, "index.md");
-    const chat = join(content, "use", "chat.md");
-    writeFileSync(chat, "# Chat\n");
-    writeFileSync(
-      home,
-      "# Home\n\nSee [Security](/reference/security/#reporting-a-problem), [LLMs](/llms.txt), [full](/llms-full.txt), [Markdown](/use/chat.md) and [root Markdown](/index.md).\n",
-    );
+    const docs = join(repo, "docs");
+    mkdirSync(join(docs, "images"), { recursive: true });
+    writeFileSync(join(repo, "LICENSE"), "words\n");
+    writeFileSync(join(docs, "images", "today.png"), "picture\n");
+    writeFileSync(join(docs, "home.md"), "# Home\n\n![Today](images/today.png) under the [licence](../LICENSE).\n");
+    const good = spawnSync(process.execPath, [TOOL, "--docs", docs, "--strict"], { encoding: "utf8" });
+    assert.equal(good.status, 0, good.stderr + good.stdout);
 
-    const strict = spawnSync(process.execPath, [TOOL, "--docs", content, "--strict"], { encoding: "utf8" });
-    assert.equal(strict.status, 0, strict.stderr + strict.stdout);
-    assert.match(strict.stdout, /0 broken links\b/);
-
-    writeFileSync(home, "# Home\n\nSee [Missing reference](/reference/missing/) and [Missing page](/use/gone/).\n");
-    const missing = spawnSync(process.execPath, [TOOL, "--docs", content, "--strict"], { encoding: "utf8" });
-    assert.equal(missing.status, 1, missing.stderr);
-    assert.match(missing.stdout, /index\.md: \/reference\/missing\/ \(page not found\)/);
-    assert.match(missing.stdout, /index\.md: \/use\/gone\/ \(page not found\)/);
+    writeFileSync(join(docs, "home.md"), "# Home\n\n![Chat](images/chat.png) under the [notice](../NOTICE).\n");
+    const bad = spawnSync(process.execPath, [TOOL, "--docs", docs, "--strict"], { encoding: "utf8" });
+    assert.equal(bad.status, 1, bad.stderr);
+    assert.match(bad.stdout, /home\.md: images\/chat\.png \(page not found\)/);
+    assert.match(bad.stdout, /home\.md: \.\.\/NOTICE \(page not found\)/);
   } finally {
     rmSync(repo, { recursive: true, force: true });
   }

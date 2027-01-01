@@ -76,7 +76,7 @@ async function computer({ folder = "agnti" } = {}) {
   }
   const app = join(home, folder);
   mkdirSync(app, { recursive: true });
-  for (const f of ["setup", "package.json", "package-lock.json", "tools", "docs/site/src/content", "apps/server", "apps/web/src", "packages"]) cpSync(join(REPO, f), join(app, f), { recursive: true, filter: (p) => !p.includes("node_modules") });
+  for (const f of ["setup", "package.json", "package-lock.json", "tools", "apps/server", "apps/web/src", "packages"]) cpSync(join(REPO, f), join(app, f), { recursive: true, filter: (p) => !p.includes("node_modules") });
   mkdirSync(join(app, "apps/web/dist"), { recursive: true });
   writeFileSync(join(app, "apps/web/dist/index.html"), "<!doctype html><title>AGNTI</title>");
   const port = await freePort();
