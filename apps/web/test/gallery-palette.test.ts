@@ -67,18 +67,18 @@ test("each state's query and replies are what its name says", async () => {
   const justOpened = stateNamed("Just opened");
   assert.equal(justOpened.query, "");
   assert.deepEqual(justOpened.replies, {});
-  assert.equal(paletteRows(justOpened.query).length, PALETTE_COMMANDS.length);
+  assert.equal(paletteRows(justOpened.query)[0]?.id, "add-note");
 
   const several = stateNamed("A word that finds several commands");
   assert.equal(several.query, "settings");
   const severalRows = paletteRows(several.query);
   assert.equal(filterPalette(several.query).length, 3);
-  assert.deepEqual(severalRows.map((row) => row.label), ["Settings", "Account", "System", "Search your record for 'settings'", "Ask 'settings'"]);
+  assert.deepEqual(severalRows.map((row) => row.label), ["Settings", "Account", "System", "Search your notes for 'settings'", "Ask 'settings'"]);
 
   const one = stateNamed("A word that finds one command");
   assert.equal(one.query, "shortcuts");
   assert.equal(filterPalette(one.query).length, 1);
-  assert.deepEqual(paletteRows(one.query).map((row) => row.label), ["Shortcuts", "Search your record for 'shortcuts'", "Ask 'shortcuts'"]);
+  assert.deepEqual(paletteRows(one.query).map((row) => row.label), ["Shortcuts", "Search your notes for 'shortcuts'", "Ask 'shortcuts'"]);
 
   const nothing = stateNamed("A word that finds nothing");
   assert.equal(nothing.query, "scaffold");
@@ -89,7 +89,7 @@ test("each state's query and replies are what its name says", async () => {
     detail: PALETTE_SEARCH_DETAIL,
     action: { type: "search", query: "scaffold" },
   }]);
-  assert.equal(paletteSearchLabel(nothing.query), "Search your record for 'scaffold'");
+  assert.equal(paletteSearchLabel(nothing.query), "Search your notes for 'scaffold'");
 
   const long = stateNamed("A very long word");
   assert.ok(long.query.length >= 100, "the long word must be long");

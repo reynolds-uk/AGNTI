@@ -3,7 +3,7 @@ import { timeWords } from "./dates.ts";
 import type { Setting, SettingGroup } from "./system-model.ts";
 
 export const SYSTEM_GROUPS: readonly { group: SettingGroup; title: string }[] = [
-  { group: "record", title: "Record" },
+  { group: "record", title: "Notes" },
   { group: "chat", title: "Chat" },
   { group: "jobs", title: "Jobs" },
   { group: "workshop", title: "Job runner" },

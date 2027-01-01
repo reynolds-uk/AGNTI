@@ -98,7 +98,7 @@ test("a passed result reads in order with its verdict tone, text blocks, measure
   assert.equal(view.sources[1]?.dateWords, "the 20th");
   assert.equal(view.sources[1]?.locator, "front-door.md, line 4");
   assert.equal(RESULT_WHAT_IT_USED, "What it used");
-  assert.equal(RESULT_KEEP_LABEL, "Keep in my record");
+  assert.equal(RESULT_KEEP_LABEL, "Keep in my notes");
   assert.equal(RESULT_UNDO_LABEL, "Undo");
   assert.equal(RESULT_OFFLINE_WHY, "You're offline");
 });
@@ -266,7 +266,7 @@ test("start again is offered only for a failed or stopped job and reads the exac
 
 test("the gallery's long result and kept result carry the document, sources and project", () => {
   const longState = states.find((state) => state.state === "Finished, long result");
-  const keptState = states.find((state) => state.state === "Kept in the record");
+  const keptState = states.find((state) => state.state === "Kept in your notes");
   assert.ok(longState);
   assert.ok(keptState);
   const longBody = longState.replies["GET /api/jobs/job-garden-room"];
@@ -293,7 +293,7 @@ test("the gallery's long result and kept result carry the document, sources and 
   const keptJob = (jobReply.body as { job: ResultViewJob & { projectId: number; projectName: string } }).job;
   const keptView = resultView({ ...keptJob, sources: (jobReply.body as { sources?: ResultJobSources }).sources }, now);
   assert.ok(keptView?.canKeep);
-  assert.equal(keepResultLine(keptJob.projectName), "Kept in the record in Kitchen refit.");
+  assert.equal(keepResultLine(keptJob.projectName), "Kept in your notes in Kitchen refit.");
   assert.equal(saveReply.status, 201);
   assert.equal((saveReply.body as { undoUntil: string }).undoUntil.length > 0, true);
 });

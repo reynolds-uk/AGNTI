@@ -42,6 +42,7 @@ import type { ItemData, ItemReaderProjectView, ItemReaderView } from "./item-rea
 import { useCopyButton } from "./copy.ts";
 import { WrongButton } from "./feedback-button.tsx";
 import { Sheet } from "./overlays.tsx";
+import { PromiseHere } from "./promise-here.tsx";
 import {
   Button,
   ErrorState,
@@ -272,7 +273,8 @@ function EarlierVersions({ view, online, now }: {
   );
 }
 
-function LoadedItem({ view, stale, online, now, onCorrected, onReplaced, onChecked }: {
+function LoadedItem({ view, promise, stale, online, now, onCorrected, onReplaced, onChecked }: {
+  promise: ReadItemData["promise"];
   view: ItemReaderView;
   stale: boolean;
   online: boolean;
@@ -346,9 +348,10 @@ function LoadedItem({ view, stale, online, now, onCorrected, onReplaced, onCheck
         <span className="text-sm text-text-secondary">{view.dateLine}</span>
       </header>
       {view.retracted && (
-        <p className="text-md text-text-secondary">This item was taken back. It stays in the record but is left out of search.</p>
+        <p className="text-md text-text-secondary">This was taken back. It is kept, and left out of search.</p>
       )}
       <p className={cx("whitespace-pre-wrap break-words text-text", view.text.length <= 240 ? "text-xl" : "text-md")}>{view.text}</p>
+      {promise && <PromiseHere key={view.id} id={view.id} text={view.text} state={promise} canAct={online && !stale} now={now} onChanged={onReplaced} />}
       {view.project && <ProjectRow project={view.project} />}
       {view.supersededBy && <RefButton label={ITEM_READER_REPLACED_BY_LABEL} view={view.supersededBy} />}
       {view.supersedes && <RefButton label={ITEM_READER_REPLACES_LABEL} view={view.supersedes} />}
@@ -420,7 +423,7 @@ function LoadedItem({ view, stale, online, now, onCorrected, onReplaced, onCheck
           <p role="alert" className="text-sm text-text-secondary">{checkState.reason}</p>
         )}
       </div>
-      {!offer.offered && (
+      {!offer.offered && !promise && (
         <p className="text-sm text-text-secondary">{offer.why}</p>
       )}
       {correcting && (
@@ -595,7 +598,7 @@ export function ItemReader({ open, id, itemId, onClose, now }: {
             onRetry={() => setTries((n) => n + 1)} />
         )}
         {surface.kind === "one" && (
-          <LoadedItem view={surface.view} stale={stale !== null} online={online} now={anchor}
+          <LoadedItem view={surface.view} promise={(stale !== null ? stale.data : data)?.promise} stale={stale !== null} online={online} now={anchor}
             onCorrected={handleCorrected} onReplaced={() => setTries((n) => n + 1)} onChecked={handleChecked} />
         )}
       </div>

@@ -172,7 +172,7 @@ export const SCHEDULE_SHEET_WHAT_LABEL = "What it does";
 export const SCHEDULE_SHEET_RULE_LABEL = "Rule";
 export const SCHEDULE_SHEET_NEXT_LABEL = "Next start";
 export const SCHEDULE_END_QUESTION = "End this schedule?";
-export const SCHEDULE_END_BODY = "It will not run again. It stays in the record.";
+export const SCHEDULE_END_BODY = "It will not run again. It stays in the list of what ran.";
 export const SCHEDULE_END_ACTION = "End";
 export const SCHEDULE_END_CANCEL = "Keep";
 

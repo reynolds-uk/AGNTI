@@ -1,6 +1,6 @@
 // The pure model behind the screen guard: its plain words and the two state moves.
 export const SCREEN_GUARD_TITLE = "This screen couldn't be drawn";
-export const SCREEN_GUARD_BODY = "Something in this screen broke while it was being drawn. Your record is still safe.";
+export const SCREEN_GUARD_BODY = "Something in this screen broke while it was being drawn. Your notes are safe.";
 export const SCREEN_GUARD_TRY_AGAIN = "Try again";
 export const SCREEN_GUARD_GO_TODAY = "Go to Today";
 

@@ -67,7 +67,7 @@ test("what opens a panel shows it again when it is open but put away", () => {
   assert.match(source("project-page.tsx"), /frontPanel\("job"\)/);
   assert.match(source("job-detail.tsx"), /data-panel="job"/);
   assert.match(source("schedule-sheet.tsx"), /data-panel="schedule"/);
-  for (const name of ["New job", "Account", "Find in your record", "Keyboard shortcuts"]) {
+  for (const name of ["New job", "Account", "Find in your notes", "Keyboard shortcuts"]) {
     assert.ok(source("App.tsx").includes(`frontPanel("${name}")`), name);
   }
 });

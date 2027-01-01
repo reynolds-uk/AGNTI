@@ -4,11 +4,11 @@ import { countWords } from "./count-words.ts";
 import { onSignedOut } from "./signed-out.ts";
 import type { Hit, Kind } from "./api.ts";
 
-export const SEARCH_ERROR_TITLE = "Couldn't search your record";
+export const SEARCH_ERROR_TITLE = "Couldn't search your notes";
 export const SEARCH_EMPTY_TITLE = "Nothing found";
 export const SEARCH_EMPTY_BODY = "Try fewer words, or ask in Chat.";
 export const SEARCH_ONE_LETTER_BODY = "Type at least two letters.";
-export const SEARCH_LOADING_LABEL = "Searching your record";
+export const SEARCH_LOADING_LABEL = "Searching your notes";
 export const SEARCH_OFFLINE_TITLE = "You're offline";
 export const SEARCH_OFFLINE_BODY =
   "Search can't run until you're back online. What you type stays here.";

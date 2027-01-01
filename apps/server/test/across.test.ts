@@ -111,3 +111,18 @@ test("what is due is counted, and nothing private is shown", async () => {
   assert.doesNotMatch(JSON.stringify(across(k.store, NOW)), /SECRET/);
   k.store.close();
 });
+
+test("before any AI has read it, a project says what was kept last and which promise comes first", async () => {
+  const k = kit();
+  const cafe = k.store.addProject("Cafe", "work"), empty = k.store.addProject("Empty", "work");
+  k.note(cafe, "The window is in.");
+  k.note(cafe, "The secret supplier is Bolt.", "note", true);
+  k.note(cafe, "Pay the glazier by 9th January", "commitment");
+  k.note(cafe, "Order the sign by 2nd January", "commitment");
+  assert.deepEqual([k.stand(cafe).latest, k.stand(cafe).next, k.stand(cafe).now], ["The window is in.", "Order the sign by 2nd January", null]);
+  assert.deepEqual([k.stand(empty).latest, k.stand(empty).next], [null, null]);
+  k.keeper.startAll([cafe]);
+  await k.keeper.settled();
+  assert.deepEqual([k.stand(cafe).latest, k.stand(cafe).next], [null, "Fit it."], "what was read stands in its place");
+  k.store.close();
+});

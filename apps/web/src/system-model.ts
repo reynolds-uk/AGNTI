@@ -250,10 +250,10 @@ function workersView(workers: readonly SystemWorker[], now: Date): SystemWorkerV
 
 function statusRows(status: SystemStatus, now: Date, answers: string | null): SystemStatusRow[] {
   const recordRow: SystemStatusRow = status.record === "ok"
-    ? { key: "record", label: "Record", value: "sound", tone: "good" }
+    ? { key: "record", label: "Your notes", value: "in order", tone: "good" }
     : {
       key: "record",
-      label: "Record",
+      label: "Your notes",
       value: "has a problem",
       tone: "attention",
       ...(status.recordReason !== null && status.recordReason.trim() !== ""
@@ -366,7 +366,7 @@ function countWord(value: number): string {
 
 function rowNeedsLook(row: SystemStatusRow): string | null {
   if (row.key === "record") {
-    return row.tone === "attention" ? "the record has a problem" : null;
+    return row.tone === "attention" ? "your notes have a problem" : null;
   }
   if (row.key === "chat-model") {
     if (row.tone === "attention") return "the chat model is not reachable";

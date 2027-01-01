@@ -265,7 +265,7 @@ test("all well reaches ready with every status row and the grouped settings", as
   if (surface.kind !== "ready") throw new Error("expected ready");
 
   const rows = new Map(surface.view.rows.map((row) => [row.key, row]));
-  assert.equal(rows.get("record")?.value, "sound");
+  assert.equal(rows.get("record")?.value, "in order");
   assert.equal(rows.get("record")?.tone, "good");
   assert.equal(rows.get("chat-model")?.value, "qwen-local answering");
   assert.equal(rows.get("chat-model")?.tone, "good");

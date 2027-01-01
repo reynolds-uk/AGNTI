@@ -121,7 +121,7 @@ test("one thing is named as the overview names it and opens the page that holds 
 
 test("a record with a problem, and a chat model that stopped answering, each show the dot", () => {
   const damaged = accountAttention(reply({ record: "problem", recordReason: "The record could not be read." }), new Date("2026-12-28T12:00:00Z"));
-  assert.equal(damaged?.words, "Record needs a look");
+  assert.equal(damaged?.words, "Your notes need a look");
   assert.equal(damaged?.section, "health");
   const silent = accountAttention(reply({ chatModel: { name: "model-a", reachable: false } }), new Date("2026-12-28T12:00:00Z"));
   assert.equal(silent?.words, "Chat model needs a look");

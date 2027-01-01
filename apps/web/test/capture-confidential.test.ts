@@ -182,7 +182,7 @@ test("the device draft keeps the words only and never the confidential switch", 
 
 test("saving as confidential says so", () => {
   assert.equal(savedToLine("Kitchen refit", true), "Saved as confidential");
-  assert.equal(savedToLine(""), "Saved to your record");
+  assert.equal(savedToLine(""), "Saved to your notes");
   assert.equal(savedToLine("Kitchen refit"), "Saved to Kitchen refit");
 });
 

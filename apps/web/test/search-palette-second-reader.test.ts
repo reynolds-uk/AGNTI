@@ -448,7 +448,7 @@ test("a 2,000-character palette query with markup and an override stays plain an
   assert.equal(Array.from(row.action.query).length, PALETTE_QUERY_MAX);
   assert.ok(row.action.query.includes("<script>alert('x')</script>"));
   assert.equal(row.label, paletteSearchLabel(long));
-  assert.equal(row.label, `Search your record for '${row.action.query}'`);
+  assert.equal(row.label, `Search your notes for '${row.action.query}'`);
 
   const emoji = "😀".repeat(PALETTE_QUERY_MAX + 50);
   const capped = changePaletteQuery({ query: "today", active: 4 }, emoji);

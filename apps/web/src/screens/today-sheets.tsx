@@ -76,13 +76,15 @@ export function PromiseActionsSheet({ line, canAct, laterBusy, onClose, onDone, 
   );
 }
 
-export function LaterSheet({ line, canAct, laterBusy, chosenDay, todayKey, error, onClose, onChosenDay, onMove }: {
+export function LaterSheet({ line, canAct, laterBusy, chosenDay, todayKey, error, title = PROMISE_LATER_TITLE, onClose, onChosenDay, onMove }: {
   line: TodayLine | null;
   canAct: boolean;
   laterBusy: boolean;
   chosenDay: string;
   todayKey: string;
   error: string | null;
+  /** Another title, as for a promise that has no day yet. */
+  title?: string;
   onClose: () => void;
   onChosenDay: (value: string) => void;
   onMove: (choice: PromiseLaterChoice) => void;
@@ -93,7 +95,7 @@ export function LaterSheet({ line, canAct, laterBusy, chosenDay, todayKey, error
   useEffect(() => { if (line === null) setChoosing(false); }, [line]);
   useEffect(() => { if (choosing) form.current?.querySelector("input")?.focus(); }, [choosing]);
   return (
-    <Sheet open={line !== null} title={PROMISE_LATER_TITLE} onClose={onClose}>
+    <Sheet open={line !== null} title={title} onClose={onClose}>
       <div className="flex flex-col gap-4">
         <p className="text-sm break-words text-text-secondary">{line?.title ?? ""}</p>
         <div className="flex flex-col gap-2">

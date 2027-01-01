@@ -73,7 +73,7 @@ export const ITEM_CORRECT_OFFLINE_BODY =
 export const ITEM_CORRECT_OFFLINE_WHY = "You're offline";
 
 export const ITEM_CORRECT_PROMISE_WHY =
-  "A promise is changed with Done or a new due day";
+  "The words of a promise stay as they were said";
 export const ITEM_CORRECT_REPLACED_WHY =
   "This version has been replaced: correct the newest one";
 export const ITEM_CORRECT_TAKEN_BACK_WHY = "This item was taken back";

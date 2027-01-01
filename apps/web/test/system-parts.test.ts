@@ -176,8 +176,8 @@ test("the System view carries the part rows for the screen section", () => {
   assert.deepEqual(
     view.parts.map((row) => [row.role, row.stateWords, row.tone, row.line]),
     [
-      ["Record", "On", "good", "Keeps the record and serves the app."],
-      ["Workshop", "Not set up", "off", "Runs jobs."],
+      ["The app and your notes", "On", "good", "Keeps the record and serves the app."],
+      ["Job runner", "Not set up", "off", "Runs jobs."],
     ],
   );
 });
@@ -186,6 +186,6 @@ test("the parts nobody uses here stand apart, and nothing is lost between the tw
   const row = (role: string, state: "on" | "off" | "not set up" | "not known") => partsView([{ role, state, does: "It works.", builtOn: "Node", adds: "Order." }])[0]!;
   const all = [row("Record", "on"), row("Gateway", "off"), row("Link", "not set up"), row("Backups", "not known")];
   const { here, idle } = partsInUse(all);
-  assert.deepEqual([here.map((p) => p.role), idle.map((p) => p.role)], [["Record", "Backups"], ["Gateway", "Link"]]);
+  assert.deepEqual([here.map((p) => p.role), idle.map((p) => p.role)], [["The app and your notes", "Backups"], ["Gateway", "Link"]]);
   assert.deepEqual([idleTitle(1), idleTitle(2)], ["One part you don't use", "2 parts you don't use"]);
 });

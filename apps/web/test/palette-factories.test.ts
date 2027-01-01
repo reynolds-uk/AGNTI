@@ -95,7 +95,7 @@ test("at most the first eight factories are offered, with names as written", () 
   assert.equal(named[0]?.detail, "Line 1");
 });
 
-test("the factory list loader asks once, keeps the list and never reports an error", async () => {
+test("the factory list loader asks again each time, once for two at the same moment, and never reports an error", async () => {
   let calls = 0;
   const reply = {
     factories: [
@@ -120,7 +120,7 @@ test("the factory list loader asks once, keeps the list and never reports an err
   const [first, together] = await Promise.all([loader.load(), loader.load()]);
   assert.equal(calls, 1);
   const again = await loader.load();
-  assert.equal(calls, 1);
+  assert.equal(calls, 2, "read again each time the box opens");
   assert.deepEqual(first, [
     { name: "desk-two", line: "Working: 2 running" },
     { name: "garden-room", line: "Stopped" },
@@ -137,7 +137,7 @@ test("a factory list that cannot be read leaves only the one Factory command", a
   });
   assert.deepEqual(await offline.load(), []);
   assert.deepEqual(await offline.load(), []);
-  assert.equal(calls, 1);
+  assert.equal(calls, 2, "and asked again");
 
   const odd = paletteFactoriesLoader(async () => ({ factories: "not a list" }));
   assert.deepEqual(await odd.load(), []);
@@ -145,13 +145,11 @@ test("a factory list that cannot be read leaves only the one Factory command", a
   assert.deepEqual(await nothing.load(), []);
 });
 
-test("the palette asks for its factory list once when it opens and passes it to the model", () => {
+test("the palette asks for its factory list when it opens and passes it to the model", () => {
   const palette = source("palette.tsx");
   assert.match(palette, /paletteFactoriesLoader\(\)/);
-  assert.match(palette, /usePaletteFactories\(open\)/);
-  assert.match(palette, /paletteFactories\.load\(\)/);
-  assert.match(palette, /\(\) => \(\{ factory: factoryReady, factories, settings, needsYou \}\)/);
-  assert.doesNotMatch(palette, /setInterval|setTimeout/);
+  assert.match(palette, /useFresh\(paletteFactories, open\)/);
+  assert.doesNotMatch(palette, /setInterval/);
 
   const app = source("App.tsx");
   assert.match(app, /const openFactoryFor = \(name\?: string\) => \{/);

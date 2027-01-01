@@ -47,7 +47,7 @@ import type { BuildingView, SaidBefore } from "../building-model.ts";
 import { readChatBox, writeChatBox } from "../chat-box.ts";
 import { chatStore, keepRecord } from "../chat-store.ts";
 import type { Reply, Said } from "../chat-store.ts";
-import { isKeptSaid, projectSaid, rememberKeptSaid, toldKind } from "../told-model.ts";
+import { isKeptSaid, projectSaid, rememberKeptSaid, toldToKeep } from "../told-model.ts";
 import { AnswerActions, answerActionsShown, ChatComposer, SendButton, toAnswerSource } from "./chat-parts.tsx";
 import { Button, Empty, ErrorState, IconButton, ListGroup, ListRow, Page, SkeletonRows, Tag, cx, useDesk, useOnline } from "../ui.tsx";
 import type { ToastMessage } from "../overlays.tsx";
@@ -497,17 +497,17 @@ export function Chat({ open = null, onOpened, showSources = false, onStart, onWe
   };
 
   /** What the owner told it, kept as a note of his own: in the project of this conversation, or the one the words name. */
-  const keepSaid = async (s: Said, k: Kind): Promise<void> => {
+  const keepSaid = async (s: Said, { text, kind: k }: { text: string; kind: Kind }): Promise<void> => {
     if (s.turnId === undefined || keepingSaid.current) return;
     keepingSaid.current = true;
     const { turnId } = s;
     try {
       const to = chatStore.get().project ?? projectSaid(await api.projects().then((r) => r.projects).catch(() => []), s.text);
-      const r = await keepRecord(s.text, k, to?.id ?? null);
+      const r = await keepRecord(text, k, to?.id ?? null);
       rememberKeptSaid(turnId, true);
       setToast({ id: s.key, text: chatKeptLine(KIND_LABEL[k], to?.name), onUndo: async () => { await api.undo(r.item.id); rememberKeptSaid(turnId, false); redraw((n) => n + 1); } });
     } catch (err) {
-      setToast({ id: s.key, text: `Not kept. ${plainReason((err as Error).message)}`, error: true, onRetry: () => { setToast(null); void keepSaid(s, k); } });
+      setToast({ id: s.key, text: `Not kept. ${plainReason((err as Error).message)}`, error: true, onRetry: () => { setToast(null); void keepSaid(s, { text, kind: k }); } });
     } finally { keepingSaid.current = false; }
   };
 
@@ -820,7 +820,7 @@ export function Chat({ open = null, onOpened, showSources = false, onStart, onWe
     const last = all.findLast((a) => a.answer !== undefined && a.answer.error === null && a.answer.text.trim() !== "");
     const { turnId } = s;
     // Only under the newest: what was told long ago is not asked about on every visit.
-    const told = online && newest && s === first && s === last && turnId !== undefined && s.web === undefined && s.code === undefined && s.files === undefined && s.picked === undefined && !conversationId.startsWith("standing-") && !isKeptSaid(turnId) ? toldKind(s.text) : null;
+    const told = online && newest && s === first && s === last && turnId !== undefined && s.web === undefined && s.code === undefined && s.files === undefined && s.picked === undefined && !conversationId.startsWith("standing-") && !isKeptSaid(turnId) ? toldToKeep(s.text) : null;
     return (
       <div className="mt-4 w-full min-w-0">
         {all.length > 1 ? (
@@ -1004,7 +1004,7 @@ export function Chat({ open = null, onOpened, showSources = false, onStart, onWe
             <SkeletonRows rows={2} label={suggestionSurface.label} />
           )}
           {suggestionSurface.kind === "error" && (
-            <ListGroup label="Questions about your record">
+            <ListGroup label="Questions about your notes">
               <ListRow title={suggestionSurface.line}
                 trailing={<Button look="quiet" onClick={retrySuggestions}>{suggestionSurface.retry}</Button>} />
             </ListGroup>

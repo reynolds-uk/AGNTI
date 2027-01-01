@@ -2,6 +2,7 @@
 // project and the items either side of a replacement.
 import type { DatabaseSync } from "node:sqlite";
 import type { Item, Kind, Life, Source, RecordStore } from "./record.ts";
+import { promiseState } from "./promise-actions.ts";
 
 export interface ReadItemProject {
   id: number;
@@ -36,6 +37,8 @@ export interface ReadItem {
   supersedes: ReadItemRef | null;
   /** The newer item that replaced this one, when there is one. */
   supersededBy: ReadItemRef | null;
+  /** For a promise that still stands: whether it was kept, and its day. */
+  promise: { done: boolean; due: string | null } | null;
 }
 
 type Row = Record<string, unknown>;
@@ -152,5 +155,6 @@ export function readItem(source: DatabaseSync | RecordStore, id: number): ReadIt
     source: item.source,
     supersedes,
     supersededBy,
+    promise: item.kind !== "commitment" || item.supersededBy !== null || item.retractedAt !== null ? null : promiseState(db, item),
   };
 }

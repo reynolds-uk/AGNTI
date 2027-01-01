@@ -38,3 +38,10 @@ test("the week ahead holds seven days, over the end of a year, with what is late
   assert.deepEqual(week.map((d) => d.items.map((i) => i.id)), [[1, 2], [], [6, 7, 8], [3], [], [], []]);
   assert.deepEqual([week[2]!.more, week[0]!.today, week[1]!.today], [1, true, false]);
 });
+
+test("a promise with a card of its own is counted in the week and not said again", () => {
+  const now = new Date(2027, 0, 1, 9), due = [{ id: 1, text: "Late", due: "2026-12-30" }, { id: 2, text: "Today", due: "2027-01-01" }, { id: 3, text: "Sunday", due: "2027-01-03" }];
+  const week = weekAhead(due, now, new Set([1, 2]));
+  assert.deepEqual([week[0]!.above, week[0]!.items, week[2]!.above, week[2]!.items.map((i) => i.id)], [2, [], 0, [3]]);
+  assert.equal(weekAhead(due, now)[0]!.above, 0);
+});

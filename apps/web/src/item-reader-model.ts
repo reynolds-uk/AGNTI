@@ -56,6 +56,8 @@ export interface ReadItemData {
   source?: ItemSourceData;
   supersedes?: ItemRefData | null;
   supersededBy?: ItemRefData | null;
+  /** For a promise that still stands. */
+  promise?: { done: boolean; due: string | null } | null;
 }
 
 export const ITEM_READER_TITLE = "Item";
@@ -65,7 +67,7 @@ export const ITEM_READER_ERROR_REASON = "The item could not be loaded.";
 export const ITEM_READER_BAD_DATA_REASON =
   "The answer from AGNTI could not be read. Try again.";
 export const ITEM_READER_NOT_FOUND_TITLE = "Item not found";
-export const ITEM_READER_NOT_FOUND_BODY = "There is no item with that number in the record.";
+export const ITEM_READER_NOT_FOUND_BODY = "There is no note with that number.";
 export const ITEM_READER_OFFLINE_TITLE = "You're offline";
 export const ITEM_READER_OFFLINE_BODY =
   "The item can't be loaded until you're back online.";
@@ -281,7 +283,7 @@ function sourceView(item: ItemData, topSource: unknown, now: Date): ItemSourceVi
   const passageRaw = item.passage;
   const passage = typeof passageRaw === "string" && passageRaw.trim() !== "" ? passageRaw : null;
   const origin = textOf(item.origin);
-  const originWords = chat !== null && origin === "inferred" ? "An AI wrote it" : ORIGIN_WORDS[origin] ?? "From the record";
+  const originWords = chat !== null && origin === "inferred" ? "An AI wrote it" : ORIGIN_WORDS[origin] ?? "From your notes";
   const sourceDate = safeDate(raw.sourceDate);
   const dateLine = sourceDate ? `Source dated ${dayMonth(sourceDate)}` : null;
   const line = [title || "Source not named", kindWordsForSource, locator].filter(Boolean).join(" · ");

@@ -360,8 +360,8 @@ test("Result helpers keep tones, kept lines and restart forms plain", () => {
   assert.equal(resultTone("passed"), "ok");
   assert.equal(resultTone("failed"), "danger");
   assert.equal(resultTone("stopped"), "neutral");
-  assert.equal(keepResultLine("  Kitchen\n refit  "), "Kept in the record in Kitchen refit.");
-  assert.equal(keepResultLine(null), "Kept in the record.");
+  assert.equal(keepResultLine("  Kitchen\n refit  "), "Kept in your notes in Kitchen refit.");
+  assert.equal(keepResultLine(null), "Kept in your notes.");
   assert.equal(resultNoteText(42), "");
   assert.equal(resultNoteText("  short  "), "short");
   assert.deepEqual(resultRestart(resultJob({

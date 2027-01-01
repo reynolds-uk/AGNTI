@@ -57,7 +57,7 @@ export function chatProjectLine(name: string): string {
 }
 
 /** The clear control beside the project line. */
-export const CHAT_WHOLE_RECORD_LABEL = "Ask the whole record";
+export const CHAT_WHOLE_RECORD_LABEL = "Ask about all your notes";
 
 /** The server's words when the chosen project no longer exists. */
 export const CHAT_NO_SUCH_PROJECT = "no such project";

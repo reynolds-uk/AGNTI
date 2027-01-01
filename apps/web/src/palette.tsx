@@ -1,20 +1,26 @@
-// The command palette: one box that goes to a screen or sheet and searches the record.
+// The find box: it opens a screen or a sheet, begins work, and finds notes and conversations as the words are typed.
 // Design: the search field is the one clear thing first, with a plain label and a 44 px Close control.
 // Design: the list is a listbox with the active option selected, scrolled into view, and announced.
 // Design: rows keep rest, hover, pressed and focus states, and long fallback words wrap to two lines.
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { Fragment, useEffect, useId, useMemo, useRef, useState } from "react";
 import type { KeyboardEvent } from "react";
 import { Search, X } from "lucide-react";
 import { IconButton, cx, fieldBase } from "./ui.tsx";
+import { api } from "./api.ts";
+import { chatsApi } from "./chats-api.ts";
+import { chatLineWords } from "./chats-model.ts";
+import type { FreshList } from "./fresh-list.ts";
+import { KIND_LABEL } from "./kinds.ts";
+import { useWorkshopSetUp } from "./workshop-hook.ts";
 import { useFactory } from "./factory.tsx";
 import { factoryEntryLine } from "./factory-model.ts";
-import type { FactoryChoice } from "./factories-model.ts";
 import {
   changePaletteQuery,
   clampPaletteActive,
   initialPaletteState,
   paletteAnnouncement,
   paletteKey,
+  paletteLooksFor,
   paletteNeedsSettings,
   paletteNeedsYouLoader,
   paletteProjectsLoader,
@@ -22,8 +28,7 @@ import {
 } from "./palette-model.ts";
 import type {
   PaletteAction,
-  PaletteNeedsYouJob,
-  PaletteProject,
+  PaletteFound,
   PaletteRow,
   PaletteState,
 } from "./palette-model.ts";
@@ -35,52 +40,39 @@ const paletteFactories = paletteFactoriesLoader();
 const paletteProjects = paletteProjectsLoader();
 const paletteNeedsYou = paletteNeedsYouLoader();
 
-/** Loads the factory list once when the palette opens and keeps it while the app is open. */
-function usePaletteFactories(active: boolean): readonly FactoryChoice[] {
-  const [factories, setFactories] = useState<readonly FactoryChoice[]>([]);
+/** What was read the last time is there at once, and is read again each time the box opens. */
+function useFresh<T>(list: FreshList<T>, active: boolean): readonly T[] {
+  const [items, setItems] = useState<readonly T[]>(list.kept);
   useEffect(() => {
     if (!active) return;
     let live = true;
-    void paletteFactories.load().then((next) => {
-      if (live) setFactories(next);
-    });
-    return () => {
-      live = false;
-    };
-  }, [active]);
-  return factories;
+    void list.load().then((next) => { if (live) setItems(next); });
+    return () => { live = false; };
+  }, [list, active]);
+  return items;
 }
 
-/** Loads the project list once when the palette opens and keeps it while the app is open. */
-function usePaletteProjects(active: boolean): readonly PaletteProject[] {
-  const [projects, setProjects] = useState<readonly PaletteProject[]>([]);
+const FIND_AFTER_MS = 180;
+/** The notes and conversations that hold the typed words. Nothing is said when they can't be read: the row that searches is there. */
+function useFound(query: string, active: boolean): PaletteFound | undefined {
+  const [found, setFound] = useState<PaletteFound>();
+  const words = active ? paletteLooksFor(query) : null;
   useEffect(() => {
-    if (!active) return;
+    if (words === null) { setFound(undefined); return; }
     let live = true;
-    void paletteProjects.load().then((next) => {
-      if (live) setProjects(next);
-    });
-    return () => {
-      live = false;
-    };
-  }, [active]);
-  return projects;
-}
-
-/** Loads the jobs that need an answer once when the palette opens and keeps them while the app is open. */
-function usePaletteNeedsYou(active: boolean): readonly PaletteNeedsYouJob[] {
-  const [jobs, setJobs] = useState<readonly PaletteNeedsYouJob[]>([]);
-  useEffect(() => {
-    if (!active) return;
-    let live = true;
-    void paletteNeedsYou.load().then((next) => {
-      if (live) setJobs(next);
-    });
-    return () => {
-      live = false;
-    };
-  }, [active]);
-  return jobs;
+    const timer = setTimeout(() => {
+      void Promise.all([api.search(words).catch(() => null), chatsApi.list(words).catch(() => null)]).then(([notes, chats]) => {
+        if (!live) return;
+        setFound({
+          query: words,
+          notes: (notes?.hits ?? []).map(({ item }) => ({ id: item.id, text: item.text.replace(/\s+/g, " ").trim(), where: KIND_LABEL[item.kind] })),
+          chats: (chats?.chats ?? []).map((c) => ({ id: c.id, title: c.title, line: chatLineWords({ ...c, found: null }) })),
+        });
+      });
+    }, FIND_AFTER_MS);
+    return () => { live = false; clearTimeout(timer); };
+  }, [words]);
+  return found;
 }
 
 function paletteStart(initialQuery?: string): PaletteState {
@@ -107,15 +99,13 @@ export function Palette({ open, onClose, onRun, initialQuery }: {
   const optionId = (index: number) => `${rawId}-option-${index}`;
   const factory = useFactory(open);
   const factoryReady = factory.error === null && factoryEntryLine(factory.reply) !== null;
-  const factories = usePaletteFactories(open);
-  const projects = usePaletteProjects(open);
-  const needsYou = usePaletteNeedsYou(open);
+  const factories = useFresh(paletteFactories, open);
+  const projects = useFresh(paletteProjects, open);
+  const needsYou = useFresh(paletteNeedsYou, open);
   const settings = usePaletteSettings(open && paletteNeedsSettings(state.query));
-  const baseOptions = useMemo(
-    () => ({ factory: factoryReady, factories, settings, needsYou }),
-    [factoryReady, factories, settings, needsYou],
-  );
-  const options = useMemo(() => ({ ...baseOptions, projects }), [baseOptions, projects]);
+  const otherComputer = useWorkshopSetUp(open) === true;
+  const found = useFound(state.query, open);
+  const options = useMemo(() => ({ factory: factoryReady, factories, settings, needsYou, otherComputer, projects, found }), [factoryReady, factories, settings, needsYou, otherComputer, projects, found]);
   const rows = useMemo(() => paletteRows(state.query, options), [state.query, options]);
   const active = clampPaletteActive(state.active, rows.length);
   const activeRow = rows[active] ?? null;
@@ -188,7 +178,7 @@ export function Palette({ open, onClose, onRun, initialQuery }: {
         <div className="overflow-hidden rounded-card border border-border bg-surface-raised shadow-sheet">
           <div className="flex items-center justify-between gap-2 pl-4 pr-1 pt-1 lg:hidden">
             <label id={labelId} htmlFor={inputId} className="min-w-0 text-md font-medium text-text">
-              Search commands or your record
+              Find or do anything
             </label>
             <IconButton icon={X} label="Close" onClick={onClose} />
           </div>
@@ -209,8 +199,11 @@ export function Palette({ open, onClose, onRun, initialQuery }: {
             className="max-h-80 overflow-y-auto lg:max-h-[56dvh] border-t border-border p-1">
             {rows.map((row, index) => {
               const selected = index === active;
+              const title = row.group !== undefined && row.group !== rows[index - 1]?.group ? row.group : null;
               return (
-                <li key={row.id} role="none">
+                <Fragment key={row.id}>
+                {title !== null && <li role="presentation" className={cx("px-3 pb-1 text-xs font-medium text-text-tertiary", index === 0 ? "pt-2" : "pt-4")}>{title}</li>}
+                <li role="none">
                   <button ref={(element) => { optionRefs.current[index] = element; }}
                     id={optionId(index)} type="button" role="option" aria-selected={selected}
                     tabIndex={-1} onClick={() => choose(row)} onMouseEnter={() => setState((prev) => ({ ...prev, active: index }))}
@@ -235,6 +228,7 @@ export function Palette({ open, onClose, onRun, initialQuery }: {
                     </span>
                   </button>
                 </li>
+                </Fragment>
               );
             })}
           </ul>

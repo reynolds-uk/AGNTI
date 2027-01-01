@@ -53,7 +53,7 @@ const STATE_NAMES = [
   "Approvals answered",
   "Finished with a good verdict",
   "Finished, long result",
-  "Kept in the record",
+  "Kept in your notes",
   "Finished with a poor verdict",
   "Stopped by the person",
   "Failed with a plain reason",
@@ -80,7 +80,7 @@ const EXPECTED_KINDS: Record<string, string> = {
   "Approvals answered": "many",
   "Finished with a good verdict": "many",
   "Finished, long result": "many",
-  "Kept in the record": "many",
+  "Kept in your notes": "many",
   "Finished with a poor verdict": "many",
   "Stopped by the person": "many",
   "Failed with a plain reason": "one",
@@ -301,7 +301,7 @@ test("every job detail state carries one GET job reply key and only the kept sta
     assert.equal(gets.length, 1, state.state);
     assert.match(gets[0], /^GET \/api\/jobs\/[a-z0-9-]+$/, state.state);
     const others = keys.filter((key) => !key.startsWith("GET "));
-    if (state.state === "Kept in the record") {
+    if (state.state === "Kept in your notes") {
       assert.deepEqual(others.sort(), ["POST /api/records", "POST /api/records/77/undo"]);
     } else {
       assert.deepEqual(others, [], state.state);

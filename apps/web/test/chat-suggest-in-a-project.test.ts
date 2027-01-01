@@ -86,7 +86,7 @@ test("a project's empty questions come back empty and a failed request never thr
     }),
   );
   assert.equal(seenUrl, "/api/chat/suggestions?project=3");
-  assert.deepEqual(failed, { kind: "error", reason: "Couldn't load questions from your record." });
+  assert.deepEqual(failed, { kind: "error", reason: "Couldn't load questions from your notes." });
 });
 
 test("Chat asks again when the project changes and hides questions fetched for another project", () => {

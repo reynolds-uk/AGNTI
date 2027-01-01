@@ -210,8 +210,8 @@ test("the sheet states follow online, saving, refused, empty and ready", () => {
   assert.equal(captureAnnouncement(null as never), "");
   assert.equal(savedToLine("Kitchen refit"), "Saved to Kitchen refit");
   assert.equal(savedToLine("  Kitchen refit  "), "Saved to Kitchen refit");
-  assert.equal(savedToLine(""), "Saved to your record");
-  assert.equal(savedToLine(null), "Saved to your record");
+  assert.equal(savedToLine(""), "Saved to your notes");
+  assert.equal(savedToLine(null), "Saved to your notes");
   assert.doesNotMatch(savedToLine("Kitchen refit"), /!/);
 });
 

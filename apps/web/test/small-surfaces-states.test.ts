@@ -401,7 +401,7 @@ test("a sent feedback note is the sent state with its status sentence", () => {
   assert.equal(state.kind, "sent");
   if (state.kind !== "sent") throw new Error("expected sent");
   assert.equal(state.status, FEEDBACK_SENT_STATUS);
-  assert.equal(state.status, "Thanks. It is kept in your record.");
+  assert.equal(state.status, "Thanks. You find it under Marked wrong.");
   assert.equal(state.why, FEEDBACK_SENT_WHY);
   assert.equal(state.why, "This note is already sent.");
   assert.equal(feedbackAnnouncement(state), state.status);

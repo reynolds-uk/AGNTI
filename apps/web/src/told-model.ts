@@ -26,6 +26,19 @@ export function toldKind(text: string): Kind | null {
   return DECIDED.test(words) ? "decision" : PROMISED.test(words) ? "commitment" : "note";
 }
 
+/** "Remind me to call the bank by Friday": no AI can do that by itself, and a promise with its day does. */
+const REMINDS = /^(?:(?:ok|okay|please|hey|hi|and|also)[,.!]?\s+)*(?:(?:can|could|will|would) you\s+(?:please\s+)?)?(?:please\s+)?(?:remind me|don't let me forget|make sure (?:that )?i(?: don't forget)?|i mustn't forget|i must not forget)\s+(?:to\s+|that\s+i\s+(?:must|have to|need to)\s+)?(?=\S+\s+\S)/i;
+/** What to keep of what was said: its words, without "remind me to", and what kind of note it is. */
+export function toldToKeep(text: string): { text: string; kind: Kind } | null {
+  const words = text.trim().replace(/[\u2018\u2019]/g, "'"), asked = REMINDS.exec(words);
+  if (asked !== null && words.length <= MOST_CHARACTERS && !/\n/.test(words)) {
+    const rest = words.slice(asked[0].length).replace(/\s*\?$/, "").trim();
+    return /^(?:about|of|what|who|when|where|why|how)\b/i.test(rest) ? null : { text: rest.charAt(0).toUpperCase() + rest.slice(1), kind: "commitment" };
+  }
+  const kind = toldKind(text);
+  return kind === null ? null : { text: text.trim(), kind };
+}
+
 const plain = (text: string): string => ` ${text.normalize("NFC").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim()} `;
 /** The one project whose name stands in the words. Two, and it is not known which. */
 export function projectSaid<P extends { name: string }>(projects: readonly P[], text: string): P | null {

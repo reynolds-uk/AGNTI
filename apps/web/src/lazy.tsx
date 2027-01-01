@@ -41,6 +41,12 @@ const loadStart = () => import("./start.tsx");
 const loadBuilding = () => import("./building.tsx");
 const loadMarkedWrong = () => import("./marked-wrong.tsx");
 
+/** What is opened by a key or a press in the first seconds is fetched while nothing else is going on, so that no letter is lost. */
+export function loadSoon(): () => void {
+  const timer = setTimeout(() => { void loadPalette().catch(() => undefined); void loadItemReader().catch(() => undefined); }, 1_200);
+  return () => clearTimeout(timer);
+}
+
 type LazyState<M> =
   | { status: "idle" }
   | { status: "loading" }
@@ -146,10 +152,10 @@ export function Palette({ open, onClose, onRun }: {
   }
   if (!open) return null;
   return (
-    <Sheet open title="Search commands" onClose={onClose}>
+    <Sheet open title="Find or do anything" onClose={onClose}>
       {state.status === "error"
-        ? <LoadFailed what="search commands" onRetry={retry} />
-        : <Loading label="Loading search commands" rows={3} />}
+        ? <LoadFailed what="the find box" onRetry={retry} />
+        : <Loading label="Loading the find box" rows={3} />}
     </Sheet>
   );
 }

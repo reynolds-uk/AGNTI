@@ -19,13 +19,17 @@ import {
 } from "../src/palette-model.ts";
 
 const IDS = [
-  "today", "chat", "projects", "work", "new-job",
+  "today", "chat", "projects", "work", "later", "change",
   "search", "account", "record", "recordings", "calendar", "mail", "compare", "marked-wrong", "system",
-  "system-ais", "system-calendars", "system-mail", "system-setup", "system-settings", "system-health", "system-workers", "system-parts",
+  "system-ais", "system-calendars", "system-mail", "system-setup", "system-settings", "system-health", "system-workers", "system-parts", "system-apps",
   "shortcuts", "gallery",
 ];
+/** With nothing typed: what there is to do, then the screens, then AGNTI itself. The gallery is for developers and waits for its name. */
+const OPENED = ["add-note", "later", "change", "search", "record", "compare",
+  "today", "chat", "projects", "work", "recordings", "calendar", "mail", "marked-wrong",
+  "account", "system", "system-ais", "system-calendars", "system-mail", "system-setup", "system-settings", "system-health", "system-workers", "system-parts", "system-apps", "shortcuts"];
 
-test("the fixed list names every screen, New job, Search, Account, Compare, System and its pages, Shortcuts and the gallery", () => {
+test("the fixed list names every screen, what can be begun, Search, Account, Compare, System and its pages, Shortcuts and the gallery", () => {
   assert.deepEqual(PALETTE_COMMANDS.map((command) => command.id), IDS);
   assert.equal(new Set(IDS).size, PALETTE_COMMANDS.length);
   for (const command of PALETTE_COMMANDS) {
@@ -43,7 +47,8 @@ test("each command carries the action the palette runs", () => {
   assert.deepEqual(action("chat"), { type: "tab", tab: "chat" });
   assert.deepEqual(action("projects"), { type: "tab", tab: "projects" });
   assert.deepEqual(action("work"), { type: "tab", tab: "work" });
-  assert.deepEqual(action("new-job"), { type: "new-job" });
+  assert.deepEqual(action("later"), { type: "begin", what: "later" });
+  assert.deepEqual(action("change"), { type: "begin", what: "change" });
   assert.deepEqual(action("search"), { type: "search", query: "" });
   assert.deepEqual(action("account"), { type: "account" });
   assert.deepEqual(action("compare"), { type: "compare" });
@@ -58,13 +63,13 @@ test("each command carries the action the palette runs", () => {
 });
 
 test("typing filters commands by words in any order", () => {
-  assert.deepEqual(filterPalette("job new").map((command) => command.id).slice(0, 1), ["new-job"]);
-  assert.deepEqual(filterPalette("record find").map((command) => command.id).slice(0, 1), ["search"]);
+  assert.deepEqual(filterPalette("job new").map((command) => command.id).slice(0, 1), ["later"]);
+  assert.deepEqual(filterPalette("notes find").map((command) => command.id).slice(0, 1), ["search"]);
   assert.deepEqual(filterPalette("go to work").map((command) => command.id), ["work"]);
   assert.deepEqual(filterPalette("keyboard").map((command) => command.id).slice(0, 1), ["shortcuts"]);
   assert.deepEqual(filterPalette("theme").map((command) => command.id).slice(0, 1), ["account"]);
   assert.deepEqual(filterPalette("workers").map((command) => command.id).slice(0, 2), ["system-workers", "system"]);
-  assert.deepEqual(filterPalette("     ").map((command) => command.id), IDS);
+  assert.deepEqual(filterPalette("     ").map((command) => command.id), ["add-note", ...IDS]);
   assert.deepEqual(filterPalette("zzzz-not-a-command"), []);
 });
 
@@ -80,7 +85,7 @@ test("Open the factory is available only when the factory is set up", () => {
   assert.equal(matched[0]?.id, "factory");
   assert.deepEqual(matched[0]?.action, { type: "factory" });
   assert.equal(filterPalette("factory", { factory: true })[0]?.id, "factory");
-  assert.equal(paletteRows("", { factory: true }).length, PALETTE_COMMANDS.length + 1);
+  assert.equal(paletteRows("", { factory: true }).length, paletteRows("").length + 1);
   assert.equal(paletteRows("factory", { factory: true })[0]?.label, "Open the factory");
   const rows = paletteRows("", true);
   const at = rows.findIndex((row) => row.id === "factory");
@@ -90,7 +95,7 @@ test("Open the factory is available only when the factory is set up", () => {
   assert.equal(enter.kind, "run");
   if (enter.kind !== "run") throw new Error("expected run");
   assert.deepEqual(enter.action, { type: "factory" });
-  assert.equal(paletteAnnouncement(rows, 0), "Today. 1 of 25.");
+  assert.equal(paletteAnnouncement(rows, 0), `Add a note. 1 of ${rows.length}.`);
 });
 
 test("the best match comes first and the fixed order breaks ties", () => {
@@ -98,11 +103,12 @@ test("the best match comes first and the fixed order breaks ties", () => {
     const first = filterPalette(command.label)[0];
     assert.equal(first?.id, command.id, command.label);
   }
-  assert.equal(filterPalette("new")[0]?.id, "new-job");
-  assert.equal(filterPalette("job")[0]?.id, "new-job");
+  assert.equal(filterPalette("new job")[0]?.id, "later");
+  assert.equal(filterPalette("new job", { otherComputer: true }).some((command) => command.id === "new-job"), true);
+  assert.equal(filterPalette("new job").some((command) => command.id === "new-job"), false, "only where another computer runs jobs");
   assert.equal(filterPalette("work")[0]?.id, "work");
   assert.deepEqual(filterPalette("settings").map((command) => command.id), ["system-settings", "account", "system"]);
-  assert.deepEqual(filterPalette("").map((command) => command.id), IDS);
+  assert.deepEqual(filterPalette("").map((command) => command.id), ["add-note", ...IDS]);
   assert.deepEqual(filterPalette("!!!"), []);
 });
 
@@ -114,16 +120,16 @@ test("text that matches no command can be searched for or asked, and a question 
   assert.deepEqual(paletteRows("work").map((row) => row.id).slice(-2), [PALETTE_SEARCH_ROW_ID, "ask"]);
   assert.deepEqual(rows[0], {
     id: PALETTE_SEARCH_ROW_ID,
-    label: "Search your record for 'budget review'",
+    label: "Search your notes for 'budget review'",
     detail: PALETTE_SEARCH_DETAIL,
     action: { type: "search", query: "budget review" },
   });
-  assert.equal(paletteSearchLabel("review"), "Search your record for 'review'");
+  assert.equal(paletteSearchLabel("review"), "Search your notes for 'review'");
   const punctuation = paletteRows("!!!");
   assert.equal(punctuation.length, 2);
-  assert.equal(punctuation[0]?.label, "Search your record for '!!!'");
+  assert.equal(punctuation[0]?.label, "Search your notes for '!!!'");
   assert.deepEqual(punctuation[0]?.action, { type: "search", query: "!!!" });
-  assert.equal(paletteRows("   ").length, PALETTE_COMMANDS.length);
+  assert.deepEqual(paletteRows("   ").map((row) => row.id), OPENED);
 });
 
 test("arrows move around the rows, Home and End jump, and Enter runs the active row", () => {
@@ -143,15 +149,15 @@ test("arrows move around the rows, Home and End jump, and Enter runs the active 
   assert.equal(up.state.active, 0);
   const end = paletteKey(start, "End");
   if (end.kind !== "stay") throw new Error("expected stay");
-  assert.equal(end.state.active, PALETTE_COMMANDS.length - 1);
+  assert.equal(end.state.active, OPENED.length - 1);
   const home = paletteKey(end.state, "Home");
   if (home.kind !== "stay") throw new Error("expected stay");
   assert.equal(home.state.active, 0);
   const enter = paletteKey(down.state, "Enter");
   assert.equal(enter.kind, "run");
   if (enter.kind !== "run") throw new Error("expected run");
-  assert.equal(enter.row.id, "chat");
-  assert.deepEqual(enter.action, { type: "tab", tab: "chat" });
+  assert.equal(enter.row.id, "later");
+  assert.deepEqual(enter.action, { type: "begin", what: "later" });
 });
 
 test("Enter on the search fallback runs the search, and Escape closes", () => {
@@ -161,7 +167,7 @@ test("Enter on the search fallback runs the search, and Escape closes", () => {
   assert.equal(enter.kind, "run");
   if (enter.kind !== "run") throw new Error("expected run");
   assert.equal(enter.row.id, PALETTE_SEARCH_ROW_ID);
-  assert.equal(enter.row.label, "Search your record for 'nothing matches'");
+  assert.equal(enter.row.label, "Search your notes for 'nothing matches'");
   assert.deepEqual(enter.action, { type: "search", query: "nothing matches" });
   assert.deepEqual(paletteKey(state, "Escape"), { kind: "close" });
   const ignored = paletteKey(state, "x");
@@ -178,8 +184,8 @@ test("the query is capped, reset to the first row, and safe for odd input", () =
   assert.deepEqual(changePaletteQuery({ query: "today", active: 2 }, null as unknown as string), { query: "", active: 0 });
   const rows = paletteRows("😀");
   assert.equal(rows.length, 2);
-  assert.equal(rows[0]?.label, "Search your record for '😀'");
+  assert.equal(rows[0]?.label, "Search your notes for '😀'");
   const announced = paletteAnnouncement(paletteRows(""), 0);
-  assert.equal(announced, "Today. 1 of 24.");
+  assert.equal(announced, `Add a note. 1 of ${OPENED.length}.`);
   assert.equal(paletteAnnouncement([], 0), "");
 });

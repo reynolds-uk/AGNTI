@@ -38,7 +38,7 @@ export interface PartStatus {
 export const PARTS: readonly PartData[] = [
   {
     role: "Record",
-    does: "Keeps the record, serves the app and its API, and answers Chat through the Chat model.",
+    does: "Keeps your notes, serves the app and its API, and answers Chat through the Chat model.",
     builtOn: "Node.js runs the server. SQLite, built into Node, stores the tables and runs full-text search. Your browser draws the app.",
     adds: "The record's own rules: items are never deleted, changes make a new item that supersedes the old, Undo keeps the item and marks it taken back, and every item keeps its source. Also the context builder, sign-in, same-origin checks, the job, approval and schedule stores, and the screens in apps/web.",
   },
@@ -68,13 +68,13 @@ export const PARTS: readonly PartData[] = [
   },
   {
     role: "Backups",
-    does: "Makes a whole, consistent copy of the record that can be opened on its own, and checks it before writing a marker.",
+    does: "Makes a whole, consistent copy of your notes that can be opened on its own, and checks it before writing a marker.",
     builtOn: "Node.js with its built-in SQLite; VACUUM INTO copies the open record while the server runs, and a launchd user agent example can run it nightly.",
     adds: "The backup command and its checks: free space, owner-only permissions, an integrity check of the copy, a marker beside the record that the System screen reads, and a restore command that checks first.",
   },
   {
     role: "Phone notices",
-    does: "Sends a fixed notice to the devices it was turned on for when a job needs your yes, finishes or fails, carrying nothing from the record.",
+    does: "Sends a fixed notice to the devices it was turned on for when a job needs your yes, finishes or fails, carrying nothing from your notes.",
     builtOn: "The Web Push standard, with Node.js's built-in cryptography and HTTP client, over the push service of the browser's maker; or a service of your own at an https address you choose.",
     adds: "A key of its own, encryption that only your device can open, every notice of the same length, fixed titles, no job title, ask, result, money or record text, and a test notice that carries nothing from the record.",
   },

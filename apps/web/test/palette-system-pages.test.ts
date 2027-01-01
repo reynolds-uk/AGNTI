@@ -14,7 +14,7 @@ import {
   systemHub,
   systemSectionHref,
 } from "../src/system-hub-model.ts";
-import type { SystemDoorKey, SystemSection } from "../src/system-hub-model.ts";
+import type { SystemHubDoorKey, SystemSection } from "../src/system-hub-model.ts";
 import type { SystemView } from "../src/system-model.ts";
 
 const source = (name: string) =>
@@ -29,10 +29,9 @@ const EMPTY_VIEW: SystemView = {
   parts: [],
 };
 
-// Other AI apps has no palette command yet, so only the older System pages are listed there.
-const DOORS = systemHub(EMPTY_VIEW).doors.filter((door) => door.key !== "apps");
+const DOORS = systemHub(EMPTY_VIEW).doors;
 const SECTIONS = (Object.keys(SYSTEM_SECTION_TITLES) as SystemSection[])
-  .filter((section): section is SystemDoorKey => section !== "overview");
+  .filter((section): section is SystemHubDoorKey => section !== "overview");
 
 function pageCommands() {
   return PALETTE_COMMANDS.filter((command) => command.action.type === "system" && command.action.section !== undefined);
@@ -60,7 +59,7 @@ test("each System page has one command, named and addressed like its door on the
 });
 
 test("the key words a person types find the matching System page", () => {
-  const bySection = (section: SystemDoorKey) =>
+  const bySection = (section: SystemHubDoorKey) =>
     pageCommands().find((command) => command.action.type === "system" && command.action.section === section)!;
   const settings = bySection("settings");
   for (const word of [

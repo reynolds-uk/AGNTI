@@ -88,7 +88,7 @@ test("no shortcuts is the empty state with one sentence and one next step", () =
 });
 
 test("one shortcut is the one-item state with its key cap words and description", () => {
-  const only = shortcut({ id: "search", steps: [{ key: "k", mod: true }], description: "Find in your record" });
+  const only = shortcut({ id: "search", steps: [{ key: "k", mod: true }], description: "Find in your notes" });
   const state = shortcutsSurface(input({ shortcuts: [only] }));
 
   assert.equal(state.kind, "one");
@@ -96,7 +96,7 @@ test("one shortcut is the one-item state with its key cap words and description"
   assert.deepEqual(state.rows, [{
     id: "search",
     keys: shortcutKeys(only),
-    description: "Find in your record",
+    description: "Find in your notes",
   }]);
 });
 

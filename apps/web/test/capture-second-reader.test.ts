@@ -386,9 +386,9 @@ test("confidentiality never puts the note words on the saved line, announcement 
   assert.equal(savedToLine("", true), "Saved as confidential");
   assert.equal(savedToLine(null, true), "Saved as confidential");
   assert.equal(savedToLine("  Kitchen refit  "), "Saved to Kitchen refit");
-  assert.equal(savedToLine("   "), "Saved to your record");
-  assert.equal(savedToLine(null), "Saved to your record");
-  assert.equal(savedToLine(42), "Saved to your record");
+  assert.equal(savedToLine("   "), "Saved to your notes");
+  assert.equal(savedToLine(null), "Saved to your notes");
+  assert.equal(savedToLine(42), "Saved to your notes");
   assert.equal(savedToLine("<b>Kitchen</b>"), "Saved to <b>Kitchen</b>");
 
   for (const state of [

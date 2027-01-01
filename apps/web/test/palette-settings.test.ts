@@ -152,7 +152,7 @@ test("choosing a setting opens the Settings page on it and closes the palette", 
   assert.match(palette, /usePaletteSettings\(open && paletteNeedsSettings\(state\.query\)\)/);
 });
 
-test("the palette settings are asked for once, kept, and never carry a value", async () => {
+test("the palette settings are shared by two that ask at the same moment, and never carry a value", async () => {
   let calls = 0;
   const loader = paletteSettingsLoader(async () => {
     calls += 1;
@@ -161,7 +161,7 @@ test("the palette settings are asked for once, kept, and never carry a value", a
   const [first, together] = await Promise.all([loader.load(), loader.load()]);
   assert.equal(calls, 1);
   const again = await loader.load();
-  assert.equal(calls, 1);
+  assert.equal(calls, 2, "read again each time the box opens");
   assert.deepEqual(first, [
     { name: "AGNTI_NOTICE_QUIET_HOURS", label: "Quiet hours", livesIn: "app", editable: true },
     { name: "AGNTI_BACKUP_INTERVAL", label: null, livesIn: "app", editable: true },
@@ -184,7 +184,7 @@ test("the palette settings are asked for once, kept, and never carry a value", a
   assert.equal(codeRows[0]?.label, "Secret code");
 });
 
-test("failed or odd palette settings give an empty list, once, with no error", async () => {
+test("failed or odd palette settings give an empty list, with no error", async () => {
   let calls = 0;
   const offline = paletteSettingsLoader(async () => {
     calls += 1;
@@ -192,7 +192,7 @@ test("failed or odd palette settings give an empty list, once, with no error", a
   });
   assert.deepEqual(await offline.load(), []);
   assert.deepEqual(await offline.load(), []);
-  assert.equal(calls, 1);
+  assert.equal(calls, 2, "and asked again");
 
   const odd = paletteSettingsLoader(async () => ({ settings: "not a list" }));
   assert.deepEqual(await odd.load(), []);

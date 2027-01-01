@@ -209,8 +209,8 @@ test("each part of System has its own page title, the overview stays System and 
     health: "Status",
     workers: "Workers",
     parts: "How this is put together",
+    apps: "Other AI apps",
   });
-  assert.equal(SYSTEM_SECTION_TITLES.apps, "Other AI apps");
   assert.equal(SYSTEM_BACK_LABEL, "System");
   const sections: SystemSection[] = ["overview", "setup", "settings", "health", "workers", "parts", "apps"];
   for (const section of sections) {

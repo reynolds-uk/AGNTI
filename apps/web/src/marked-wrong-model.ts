@@ -19,7 +19,7 @@ export const MARKED_WRONG_EMPTY_BODY =
 export const MARKED_WRONG_SETTLE_LABEL = "Mark as settled";
 export const MARKED_WRONG_SETTLING_LABEL = "Settling";
 export const MARKED_WRONG_SETTLING_WHY = "Settling this note. Wait for it to finish.";
-export const MARKED_WRONG_SETTLED_STATUS = "Settled. It is kept in your record.";
+export const MARKED_WRONG_SETTLED_STATUS = "Settled.";
 export const MARKED_WRONG_REFUSED_FALLBACK = "Could not settle that.";
 
 export type MarkedWrongNote = OpenFeedback;

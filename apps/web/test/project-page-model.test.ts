@@ -407,3 +407,9 @@ test("the project page actions show short words with full accessible names in on
   assert.ok(classes.includes("flex") && classes.includes("items-center") && classes.includes("gap-1"));
   assert.ok(!classes.includes("flex-col"), "the actions wrapper is not a column");
 });
+
+test("promises that name no day stand after those that do, and are counted with them", () => {
+  const reply = parseProjectPageReply({ project: { id: 1, name: "Cafe", life: "work", counts: { fact: 0, decision: 0, commitment: 3, note: 0 }, total: 3 }, due: [{ id: 2, text: "Pay", due: "2027-01-05" }], undated: [{ id: 3, text: "Call" }, { id: 0, text: "x" }, { id: 4, text: " " }], recent: [], jobs: { running: [], waiting: [] }, lastChanged: "2027-01-01T10:00:00.000Z" })!;
+  const [group] = projectPageGroups(reply, new Date(2027, 0, 1, 12));
+  assert.deepEqual([group!.title, group!.count, group!.lines.map((l) => [l.title, l.line])], ["Promises", 2, [["Pay", "Due the 5th"], ["Call", "No day yet"]]]);
+});

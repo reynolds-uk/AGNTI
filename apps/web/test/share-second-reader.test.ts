@@ -290,6 +290,6 @@ test("brackets and punctuation around an address in shared words are removed wit
 // Fault: shareKeptLine looked the kind up through the object prototype and threw on names like toString.
 test("a kind name from the prototype chain falls back to a note instead of throwing", () => {
   for (const odd of ["toString", "constructor", "valueOf", "__proto__"]) {
-    assert.equal(shareKeptLine(odd as Kind, ""), "Kept as a note in your record");
+    assert.equal(shareKeptLine(odd as Kind, ""), "Kept as a note");
   }
 });

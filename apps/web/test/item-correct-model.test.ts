@@ -72,9 +72,9 @@ test("Correct is offered for a current fact, decision or note", () => {
 test("Correct is not offered for a promise, a replaced version or one taken back, with the quiet reason", () => {
   assert.deepEqual(correctionOffer({ kind: "commitment" }), {
     offered: false,
-    why: "A promise is changed with Done or a new due day",
+    why: "The words of a promise stay as they were said",
   });
-  assert.equal(ITEM_CORRECT_PROMISE_WHY, "A promise is changed with Done or a new due day");
+  assert.equal(ITEM_CORRECT_PROMISE_WHY, "The words of a promise stay as they were said");
   assert.deepEqual(correctionOffer({ kind: "note", supersededBy: { id: 20 } }), {
     offered: false,
     why: "This version has been replaced: correct the newest one",

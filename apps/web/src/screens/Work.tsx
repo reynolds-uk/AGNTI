@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import { CirclePlay, CloudOff, Code, Columns3, FolderGit2, Hammer, MessageSquare, Mic, Monitor, Pause, PiggyBank, Plus, Repeat, CalendarClock } from "lucide-react";
 import { api } from "../api.ts";
 import { openAddress } from "../address.ts";
+import { onBeginWork, takeWork } from "../begin.ts";
 import { Button, Empty, ErrorState, Page, SectionHeader, SkeletonRows, cx, useOnline } from "../ui.tsx";
 import { ApprovalCard, approvalFor } from "../work.tsx";
 import { NewJobSheet } from "../new-job.tsx";
@@ -280,6 +281,10 @@ export function Work({ focus = null, now = new Date(), onAsk }: { focus?: WorkFo
     void api.building().then((v) => { setBuilding(v); then(); }).catch((e: unknown) => tell(said(e)));
   };
   const beginChange = (): void => withBuilding(() => { standing.setChosen(null); setMaking(null); setPanel(null); setChanging(true); frontPanel(BUILDING_NEW); });
+
+  const begin = useRef<() => void>(() => undefined);
+  begin.current = () => { const what = takeWork(); if (what === "later") beginStanding({}); else if (what === "change") beginChange(); };
+  useEffect(() => { begin.current(); return onBeginWork(() => begin.current()); }, []);
 
   const open = (i: WorkItem): void => {
     const id = i.key.slice(i.key.indexOf(":") + 1);

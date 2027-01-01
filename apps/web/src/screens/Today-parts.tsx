@@ -13,6 +13,7 @@ import {
   PROMISE_UNDO_LABEL,
   PROMISE_UNDO_MS,
   promiseLaterRequest,
+  promiseMovedWords,
 } from "../promise-actions-model.ts";
 import type { PromiseLaterChoice } from "../promise-actions-model.ts";
 import type { TodayLine } from "../today-model.ts";
@@ -157,7 +158,7 @@ export function usePromiseActions({
       setPromiseNotice({
         id: nextNoticeId(),
         kind: "due",
-        text: PROMISE_LATER_NOTICE,
+        text: movedDue === null ? PROMISE_LATER_NOTICE : promiseMovedWords(movedDue, now),
         actionId: reply.item.id,
         promiseId,
         previousDue: currentDue,

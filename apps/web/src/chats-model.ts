@@ -19,7 +19,7 @@ export const CHAT_WRITING = "Being answered";
 export const CHAT_ANSWERED = "New answer";
 
 export const deleteWords = (chat: ChatLine): string =>
-  `“${chat.title}” goes from every device and cannot be brought back. Notes you kept in it stay in your record. A backup made before now still holds it.`;
+  `“${chat.title}” goes from every device and cannot be brought back. Notes you kept from it stay. A backup made before now still holds it.`;
 
 export function nameProblem(name: string): string | null {
   if (name === "") return "Give it a name";

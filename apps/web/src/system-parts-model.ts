@@ -38,11 +38,14 @@ export function partStateTone(state: PartState): StatusTone {
   return STATE_TONES[state] ?? "unknown";
 }
 
+/** What a part is called on the screen, where its own name is a word of the code. */
+const TITLES: Readonly<Record<string, string>> = { Record: "The app and your notes", Workshop: "Job runner" };
+
 /** Turns the server's parts into the rows the System screen shows. */
 export function partsView(parts: readonly SystemPart[]): SystemPartRow[] {
   return parts.map((part, index) => ({
     key: `${part.role}:${index}`,
-    role: part.role,
+    role: TITLES[part.role] ?? part.role,
     state: part.state,
     stateWords: partStateWords(part.state),
     tone: partStateTone(part.state),

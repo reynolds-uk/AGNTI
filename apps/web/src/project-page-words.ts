@@ -16,7 +16,8 @@ export const PROJECT_PAGE_OFFLINE_BODY =
   "This project can't be reloaded until you're back online.";
 export const PROJECT_PAGE_OFFLINE_WHY = "You're offline";
 export const PROJECT_PAGE_RETRY_LABEL = "Try again";
-export const PROJECT_PAGE_DUE_TITLE = "Due";
+export const PROJECT_PAGE_DUE_TITLE = "Promises";
+export const PROJECT_PAGE_NO_DAY = "No day yet";
 export const PROJECT_PAGE_RECENT_TITLE = "Recent";
 export const PROJECT_PAGE_JOBS_TITLE = "Jobs";
 export const PROJECT_PAGE_SHOW_ALL_LABEL = "Show all";

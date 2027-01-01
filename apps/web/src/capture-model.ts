@@ -7,6 +7,7 @@ import type { AddableKind } from "./kinds.ts";
 import { toldWords } from "./chat-second-model.ts";
 import type { Told } from "./chat-second-model.ts";
 import { onSignedOut } from "./signed-out.ts";
+import { projectSaid, toldToKeep } from "./told-model.ts";
 import { heldWords, holdWords } from "./typed-words.ts";
 
 export type CaptureKind = AddableKind;
@@ -112,6 +113,34 @@ export function captureAnswerLines(answer: Pick<CaptureAnswer, "by" | "told" | "
     `${answer.by} wrote this, and the note will say so. Cut it to what matters.`,
     ...(answer.told.length === 0 || answer.closed ? [] : [`${answer.by} was told of ${toldWords(answer.told)}. As a note, any AI that may read your notes can read this, unless you make it confidential.`]),
   ];
+}
+
+/** Words the sheet opens with, as typed in the find box. */
+export interface CaptureStart { text: string; kind: Kind }
+/** A draft that waits on the device is not thrown away for them: they go under it. */
+export function withStart(draft: CaptureDraft, start: CaptureStart | null): CaptureDraft {
+  if (start === null) return draft;
+  if (draft.text.trim() !== "") return draft.text.includes(start.text) ? draft : { ...draft, text: `${draft.text.trimEnd()}\n${start.text}` };
+  return { ...draft, text: start.text };
+}
+
+/** Said under what AGNTI filled in by itself. */
+export const CAPTURE_READ_LINE = "Chosen from your words. Change it if it is wrong.";
+/** What the owner chose himself on this sheet. It is never changed for him. */
+export interface CaptureChosen { kind: boolean; project: boolean }
+/**
+ * The kind and the project that the words themselves give. A promise counts only when they name its day: without one it could not
+ * be saved, and a note can. A project counts when exactly one is named. What they no longer say goes back to what it was.
+ */
+export function readDraft(draft: CaptureDraft, chosen: CaptureChosen, projects: readonly CaptureProject[], rest: CaptureProject | null): { draft: CaptureDraft; kind: boolean; project: boolean } {
+  const told = chosen.kind ? null : toldToKeep(draft.text);
+  const read = told === null ? null : told.kind === "commitment" ? (dueDate(draft.text, new Date()) === null ? null : "promise" as const) : told.kind === "decision" ? "decision" as const : null;
+  const named = chosen.project ? null : projectSaid(projects, draft.text);
+  const to = chosen.project ? null : named ?? rest;
+  return {
+    draft: { ...draft, ...(chosen.kind ? {} : { kind: read ?? "note" }), ...(chosen.project ? {} : { projectId: to?.id ?? null, projectName: to?.name ?? "" }) },
+    kind: read !== null, project: named !== null,
+  };
 }
 
 export const CAPTURE_DRAFT_KEY = "agnti.capture.draft";
@@ -280,11 +309,11 @@ export function checkCapture(
   return { ok: true, body };
 }
 
-/** The quiet words after a save: "Saved as confidential", "Saved to Kitchen refit", or "Saved to your record" with no project. */
+/** The quiet words after a save: "Saved as confidential", "Saved to Kitchen refit", or "Saved to your notes" with no project. */
 export function savedToLine(projectName: unknown, confidential: boolean = false): string {
   if (confidential === true) return CAPTURE_CONFIDENTIAL_SAVED_LINE;
   const name = typeof projectName === "string" ? projectName.trim() : "";
-  return name === "" ? "Saved to your record" : `Saved to ${name}`;
+  return name === "" ? "Saved to your notes" : `Saved to ${name}`;
 }
 
 /** The body sent when saving: the note's words and kind, its project when one is chosen, and confidential only when asked. */

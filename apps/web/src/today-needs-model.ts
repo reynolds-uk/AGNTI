@@ -40,22 +40,22 @@ export function toRead(events: readonly ActivityEvent[], now: Date = new Date(),
   return { read, rest };
 }
 
-export interface WeekDay { key: string; day: string; today: boolean; items: { id: number; title: string }[]; more: number }
+export interface WeekDay { key: string; day: string; today: boolean; items: { id: number; title: string }[]; more: number; /** How many of this day stand as cards over the week, and are not said again. */ above: number }
 const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const IN_A_DAY = 3;
 
-/** Seven days from today, with the promises that fall on each. One that is overdue stands on today. */
-export function weekAhead(promises: readonly { id: number; text: string; due: string | null }[], now: Date): WeekDay[] {
+/** Seven days from today, with the promises that fall on each. One that is overdue stands on today, and one that has a card of its own is only counted. */
+export function weekAhead(promises: readonly { id: number; text: string; due: string | null }[], now: Date, carded: ReadonlySet<number> = new Set()): WeekDay[] {
   const pad = (n: number): string => String(n).padStart(2, "0");
   const keyOf = (d: Date): string => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
   const first = keyOf(now);
   return Array.from({ length: 7 }, (_, i) => {
     const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() + i);
     const key = keyOf(d);
-    const on = promises.filter((p) => p.due !== null && (p.due === key || (i === 0 && p.due < first)));
+    const all = promises.filter((p) => p.due !== null && (p.due === key || (i === 0 && p.due < first))), on = all.filter((p) => !carded.has(p.id));
     return {
       key, day: `${DAYS[d.getDay()]} ${ordinal(d.getDate())}`, today: i === 0,
-      items: on.slice(0, IN_A_DAY).map((p) => ({ id: p.id, title: p.text })), more: Math.max(0, on.length - IN_A_DAY),
+      items: on.slice(0, IN_A_DAY).map((p) => ({ id: p.id, title: p.text })), more: Math.max(0, on.length - IN_A_DAY), above: all.length - on.length,
     };
   });
 }

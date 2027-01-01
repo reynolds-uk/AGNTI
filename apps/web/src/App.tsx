@@ -3,6 +3,8 @@ import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } fr
 import { FolderPlus, PanelLeft, MessageSquare, Mic, Search, Plus, Settings, User } from "lucide-react";
 import { api } from "./api.ts";
 import { openAddress, pushAddress, replaceAddress } from "./address.ts";
+import { beginWork } from "./begin.ts";
+import { RECORD_CHANGED } from "./record-changed.ts";
 import { takeSearchLink } from "./search-link.ts";
 import { onNoticePressed } from "./phone-notices-here.ts";
 import { SignIn } from "./screens/SignIn.tsx";
@@ -59,7 +61,7 @@ import { NewJobSheet } from "./new-job.tsx";
 import type { NewJobBody } from "./new-job-model.ts";
 import { CaptureSheet } from "./capture.tsx";
 import { CAPTURE_ANSWER_TITLE, CAPTURE_TITLE, savedToLine } from "./capture-model.ts";
-import type { CaptureAnswer, CaptureProject, CaptureSaved } from "./capture-model.ts";
+import type { CaptureAnswer, CaptureProject, CaptureSaved, CaptureStart } from "./capture-model.ts";
 import { startJob } from "./work-api.ts";
 import { useWorkshopSetUp, workshopSetUpNow } from "./workshop-hook.ts";
 import { startedToastLine } from "./workshop-model.ts";
@@ -84,11 +86,12 @@ import {
   StartPage,
   System,
   closeItem,
+  loadSoon,
   useAccountAttention,
 } from "./lazy.tsx";
 import { isCalendarLink, isMailLink, linkWithin, readChatLink, FACTORY_PATH, NOT_FOUND_TITLE, routeFromPath, routeTab } from "./route-model.ts";
 import { settingHref, systemSectionHref } from "./system-hub-model.ts";
-import type { SystemDoorKey } from "./system-hub-model.ts";
+import type { SystemHubDoorKey } from "./system-hub-model.ts";
 import { START_PATH, startSeen } from "./start-model.ts";
 import { getFirstDay } from "./first-day-api.ts";
 import { firstDayUntouched } from "./first-day-model.ts";
@@ -197,6 +200,7 @@ function MainApp({ path, installHint, searchFirst }: { path: string; installHint
   const [newJob, setNewJob] = useState(false);
   const [captureOpen, setCaptureOpen] = useState(false);
   const [captureProject, setCaptureProject] = useState<CaptureProject | null>(null);
+  const [captureStart, setCaptureStart] = useState<CaptureStart | null>(null);
   /** The answer in Chat that is being made into a note. */
   const [keeping, setKeeping] = useState<CaptureAnswer | null>(null);
   const [bringIn, setBringIn] = useState<{ projectId: number | null } | null>(null);
@@ -268,9 +272,10 @@ function MainApp({ path, installHint, searchFirst }: { path: string; installHint
   // Only where a second computer runs jobs is one offered. Everybody else would write a job that nothing ever starts.
   const runsJobs = useWorkshopSetUp(signedIn === true) === true;
   const userAgent = typeof navigator === "undefined" ? "" : navigator.userAgent;
-  const openCapture = (project: CaptureProject | null = null) => {
+  const openCapture = (project: CaptureProject | null = null, start: CaptureStart | null = null) => {
     setBringIn(null);
     setKeeping(null);
+    setCaptureStart(start);
     setCaptureProject(project);
     setCaptureOpen(true);
     frontPanel(CAPTURE_TITLE);
@@ -291,6 +296,7 @@ function MainApp({ path, installHint, searchFirst }: { path: string; installHint
   const closeCapture = () => {
     setCaptureOpen(false);
     setCaptureProject(null);
+    setCaptureStart(null);
     setKeeping(null);
     setBringIn(null);
   };
@@ -331,7 +337,7 @@ function MainApp({ path, installHint, searchFirst }: { path: string; installHint
     setSearchAsk(ask);
     if (ask !== null) setSearchVersion((n) => n + 1);
     setSearching(true);
-    frontPanel("Find in your record");
+    frontPanel("Find in your notes");
   };
 
   useEffect(() => { if (signedIn === true && searchFirst !== null) openSearch(null, searchFirst === "" ? null : searchFirst); }, [signedIn, searchFirst]);
@@ -570,7 +576,7 @@ function MainApp({ path, installHint, searchFirst }: { path: string; installHint
     setAdding(false);
     moveToTab("today", true);
   };
-  const openSystem = (section?: SystemDoorKey, setting?: string) => {
+  const openSystem = (section?: SystemHubDoorKey, setting?: string) => {
     setAccount(false);
     setAccountRow(null);
     setItemId(null);
@@ -633,6 +639,9 @@ function MainApp({ path, installHint, searchFirst }: { path: string; installHint
     setAdding(false);
     closeCapture();
     if (action.type === "tab") { go(action.tab); return; }
+    if (action.type === "begin") { beginWork(action.what); return; }
+    if (action.type === "item") { openItem(action.id); return; }
+    if (action.type === "conversation") { openAddress(`/chat/${action.id}`); return; }
     if (action.type === "new-job") { setNewJob(true); frontPanel("New job"); return; }
     if (action.type === "account") { openAccountControl(); return; }
     if (action.type === "compare") { openAddress(COMPARE_PATH); return; }
@@ -647,7 +656,7 @@ function MainApp({ path, installHint, searchFirst }: { path: string; installHint
     if (action.type === "project") { openProject(action.id); return; }
     if (action.type === "job") { openWorkJob(action.id); return; }
     if (action.type === "shortcuts") { setShortcuts(true); return; }
-    if (action.type === "capture") { openCapture(); return; }
+    if (action.type === "capture") { openCapture(null, action.text === undefined ? null : { text: action.text, kind: action.kind ?? "note" }); return; }
     if (action.type === "gallery") {
       setItemId(null);
       pushAddress("/gallery");
@@ -695,6 +704,15 @@ function MainApp({ path, installHint, searchFirst }: { path: string; installHint
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
   }, [desk]);
+  useEffect(() => (signedIn === true ? loadSoon() : undefined), [signedIn]);
+  // What is changed in an open note shows on the page beside or under it.
+  useEffect(() => {
+    if (itemId === null) return;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const changed = (): void => { clearTimeout(timer); timer = setTimeout(() => setProjectRefresh((n) => n + 1), 300); };
+    window.addEventListener(RECORD_CHANGED, changed);
+    return () => { window.removeEventListener(RECORD_CHANGED, changed); clearTimeout(timer); };
+  }, [itemId]);
   const pickTheme = (c: ThemeChoice) => { applyChoice(c); setTheme(c); };
   const signOut = async () => { if (recorderNow().phase !== "idle") await stopRecorder(); await api.signOut().catch(() => undefined); setAccount(false); setSignedIn(false); };
   const openItem = (id: number) => {
@@ -1011,7 +1029,7 @@ function MainApp({ path, installHint, searchFirst }: { path: string; installHint
                 : newJobFor === null ? undefined : { step: "edit", form: projectSummaryForm(newJobFor) }} />
           </ScreenGuard>
           <ScreenGuard onToday={goToday}>
-            <CaptureSheet open={captureOpen} project={captureProject} onClose={closeCapture} onSaved={noteSaved} />
+            <CaptureSheet open={captureOpen} project={captureProject} start={captureStart} onClose={closeCapture} onSaved={noteSaved} />
           </ScreenGuard>
           <ScreenGuard onToday={goToday}>
             <CaptureSheet open={keeping !== null} answer={keeping} onClose={() => setKeeping(null)} onSaved={noteSaved} />

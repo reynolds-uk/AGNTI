@@ -392,7 +392,7 @@ export const states: GalleryState[] = [
   },
   {
     surface: "Job detail",
-    state: "Kept in the record",
+    state: "Kept in your notes",
     note: "A passed job whose result has been kept as a note in the job's project, with Undo.",
     replies: {
       "GET /api/jobs/job-porch-paint": {

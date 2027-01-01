@@ -11,7 +11,7 @@ import {
 import type { ProjectCounts, ProjectItem, ProjectItemView, ProjectSummary } from "./projects-model.ts";
 import type { JobRow } from "./work-model.ts";
 import {
-  PROJECT_PAGE_BAD_DATA_REASON, PROJECT_PAGE_DUE_TITLE, PROJECT_PAGE_EMPTY_BODY,
+  PROJECT_PAGE_BAD_DATA_REASON, PROJECT_PAGE_DUE_TITLE, PROJECT_PAGE_NO_DAY, PROJECT_PAGE_EMPTY_BODY,
   PROJECT_PAGE_EMPTY_TITLE, PROJECT_PAGE_ERROR_REASON, PROJECT_PAGE_ERROR_TITLE,
   PROJECT_PAGE_JOBS_TITLE, PROJECT_PAGE_LOADING_LABEL, PROJECT_PAGE_OFFLINE_BODY,
   PROJECT_PAGE_OFFLINE_TITLE, PROJECT_PAGE_OFFLINE_WHY, PROJECT_PAGE_RECENT_TITLE,
@@ -40,6 +40,8 @@ export interface ProjectPageJobs {
 export interface ProjectPageReply {
   project: ProjectSummary;
   due: ProjectPageDue[];
+  /** Promises that name no day. */
+  undated?: { id: number; text: string }[];
   recent: ProjectItem[];
   jobs: ProjectPageJobs;
   lastChanged: string;
@@ -250,11 +252,13 @@ export function parseProjectPageReply(value: unknown): ProjectPageReply | null {
       if (item) recent.push(item);
     }
   }
+  const undated = (Array.isArray(value.undated) ? value.undated : []).filter((p): p is { id: number; text: string } => isRecord(p) && typeof p.id === "number" && Number.isSafeInteger(p.id) && p.id > 0 && textOf(p.text).trim() !== "").map(({ id, text }) => ({ id, text }));
   const jobs = safeJobs(value.jobs);
   const lastChanged = project.lastChanged ?? topChanged;
   const parsed: ProjectPageReply = {
     project,
     due,
+    ...(undated.length === 0 ? {} : { undated }),
     recent,
     jobs,
     lastChanged,
@@ -311,7 +315,8 @@ export function projectPageGroups(
   const groups: ProjectPageGroup[] = [];
   const duePromises = Array.isArray(reply?.due) ? [...reply.due] : [];
   duePromises.sort((a, b) => a.due.localeCompare(b.due) || a.id - b.id);
-  if (duePromises.length > 0) {
+  const undated = Array.isArray(reply?.undated) ? reply.undated : [], open = duePromises.length + undated.length;
+  if (open > 0) {
     const day = dayThere(now, reply.zone);
     const lines: ProjectPageLine[] = duePromises.map((promise) => {
       const words = projectDueWords(promise.due, day);
@@ -321,19 +326,19 @@ export function projectPageGroups(
         line: words.line,
         overdue: words.overdue,
         due: promise,
-      };
-    });
-    const open = expanded.due === true;
+      } as ProjectPageLine;
+    }).concat(undated.map((promise) => ({ key: `due:${promise.id}`, title: promise.text, line: PROJECT_PAGE_NO_DAY, due: { ...promise, due: "" } })));
+    const all = expanded.due === true;
     groups.push({
       key: "due",
       title: PROJECT_PAGE_DUE_TITLE,
-      count: duePromises.length,
+      count: open,
       lines,
-      shown: capLines(lines, open),
-      expanded: open,
-      capped: duePromises.length > PROJECT_PAGE_GROUP_LIMIT,
-      showAllLabel: duePromises.length > PROJECT_PAGE_GROUP_LIMIT
-        ? (open ? PROJECT_PAGE_SHOW_FEWER_LABEL : PROJECT_PAGE_SHOW_ALL_LABEL)
+      shown: capLines(lines, all),
+      expanded: all,
+      capped: open > PROJECT_PAGE_GROUP_LIMIT,
+      showAllLabel: open > PROJECT_PAGE_GROUP_LIMIT
+        ? (all ? PROJECT_PAGE_SHOW_FEWER_LABEL : PROJECT_PAGE_SHOW_ALL_LABEL)
         : null,
     });
   }
@@ -453,7 +458,7 @@ export function projectPageSurface(input: ProjectPageSurfaceInput): ProjectPageS
   const header = projectPageHeader(project, now);
   const groups = projectPageGroups(reply, now, expanded);
   const jobsCount = reply.jobs.running.length + reply.jobs.waiting.length;
-  const contentCount = Math.max(project.total, reply.due.length + jobsCount);
+  const contentCount = Math.max(project.total, reply.due.length + (reply.undated?.length ?? 0) + jobsCount);
   if (contentCount === 0) {
     return {
       kind: "empty",

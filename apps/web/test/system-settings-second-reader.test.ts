@@ -579,7 +579,7 @@ test("status counts read plainly for zero and one, and a 1,500-row summary stays
       value: "has a problem",
       tone: "attention",
     }]).sentence,
-    "One thing needs a look: the record has a problem.",
+    "One thing needs a look: your notes have a problem.",
   );
 });
 
@@ -644,7 +644,7 @@ test("a record problem keeps the server's reason exactly as sent", () => {
   assert.equal(row?.value, "has a problem");
   assert.equal(row?.tone, "attention");
   assert.equal(row?.detail, reason);
-  assert.equal(view.summary.items.includes("the record has a problem"), true);
+  assert.equal(view.summary.items.includes("your notes have a problem"), true);
   const ok = systemView(replyOf([], {
     status: status({ record: "ok", recordReason: reason }),
   }), NOW);

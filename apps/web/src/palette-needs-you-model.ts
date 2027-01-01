@@ -1,5 +1,7 @@
 // The jobs waiting for an answer that the command palette shows first. No React here, so the rules can be tested on their own.
 import { api } from "./api.ts";
+import { freshList } from "./fresh-list.ts";
+import type { FreshList } from "./fresh-list.ts";
 import { JOB_DETAIL_TITLE, JOB_NEEDS_YOU_LINE } from "./job-detail-model.ts";
 import type { PaletteCommand } from "./palette-model.ts";
 
@@ -14,15 +16,7 @@ export interface PaletteNeedsYouJob {
   title: string;
 }
 
-export type PaletteJob = PaletteNeedsYouJob;
-export type PaletteNeedsYou = PaletteNeedsYouJob;
-export type PaletteWaitingJob = PaletteNeedsYouJob;
-
-export interface PaletteNeedsYouLoader {
-  load: () => Promise<readonly PaletteNeedsYouJob[]>;
-}
-
-export type PaletteJobsLoader = PaletteNeedsYouLoader;
+export type PaletteNeedsYouLoader = FreshList<PaletteNeedsYouJob>;
 
 export function titleOfJob(job: unknown): string | null {
   if (typeof job !== "object" || job === null || Array.isArray(job)) return null;
@@ -79,7 +73,6 @@ export function paletteNeedsYouCommands(
   return commands;
 }
 
-export const paletteJobCommands = paletteNeedsYouCommands;
 
 export function needsYouJobsFromReply(reply: unknown): PaletteNeedsYouJob[] {
   if (typeof reply !== "object" || reply === null || Array.isArray(reply)) return [];
@@ -100,33 +93,4 @@ export function needsYouJobsFromReply(reply: unknown): PaletteNeedsYouJob[] {
   return out;
 }
 
-/** One loader asks for the jobs that need an answer once, keeps them and never reports an error. */
-export function paletteNeedsYouLoader(
-  read: () => Promise<unknown> = () => api.jobs("needs-you"),
-): PaletteNeedsYouLoader {
-  let outcome: readonly PaletteNeedsYouJob[] | null = null;
-  let inFlight: Promise<readonly PaletteNeedsYouJob[]> | null = null;
-  const empty: readonly PaletteNeedsYouJob[] = [];
-  const load = (): Promise<readonly PaletteNeedsYouJob[]> => {
-    if (outcome !== null) return Promise.resolve(outcome);
-    if (inFlight !== null) return inFlight;
-    inFlight = Promise.resolve()
-      .then(read)
-      .then((reply) => {
-        outcome = needsYouJobsFromReply(reply);
-        return outcome;
-      })
-      .catch(() => {
-        outcome = empty;
-        return empty;
-      })
-      .finally(() => {
-        inFlight = null;
-      });
-    return inFlight;
-  };
-  return { load };
-}
-
-export const paletteJobsLoader = paletteNeedsYouLoader;
-export const paletteNeedsYouJobsLoader = paletteNeedsYouLoader;
+export const paletteNeedsYouLoader = (read: () => Promise<unknown> = () => api.jobs("needs-you")): PaletteNeedsYouLoader => freshList(read, needsYouJobsFromReply);

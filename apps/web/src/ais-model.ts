@@ -82,7 +82,7 @@ export const notesHow = (notes: boolean): string => (notes ? "with your notes" :
 export const overLine = (from: string): string => `${from} is at its limit`;
 export const writtenBy = (by: { name: string; notes: boolean }): string => `${by.name}, ${notesHow(by.notes)}`;
 /** On an empty Chat, when the AI that answers cannot see the notes. */
-export const blindLine = (name: string): string => `Ask ${name} anything. It can't see your notes; what you keep here still goes in your record.`;
+export const blindLine = (name: string): string => `Ask ${name} anything. It can't see your notes; what you keep here is still kept in your notes.`;
 export const LOCAL_AI_NAME = "Local AI";
 
 export function costSentence(ai: Ai): string {

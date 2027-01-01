@@ -282,12 +282,12 @@ export function shareRequestBody(
   return { ok: true, body: checked.body, request: captureRequestBody(checked.body) };
 }
 
-/** The quiet words after Keep: "Kept as a note in your record", or "Kept as a promise in Kitchen refit". */
+/** The quiet words after Keep: "Kept as a note", or "Kept as a promise in Kitchen refit". */
 export function shareKeptLine(kind: Kind, projectName: unknown = ""): string {
   const key = typeof kind === "string" ? kind : "";
   const label = (Object.hasOwn(KIND_LABEL, key) ? KIND_LABEL[key as Kind] : "Note").toLowerCase();
   const name = typeof projectName === "string" ? projectName.trim() : "";
-  return name === "" ? `Kept as a ${label} in your record` : `Kept as a ${label} in ${name}`;
+  return name === "" ? `Kept as a ${label}` : `Kept as a ${label} in ${name}`;
 }
 
 export interface ShareDontKeep {

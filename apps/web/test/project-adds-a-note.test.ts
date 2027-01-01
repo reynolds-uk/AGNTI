@@ -41,7 +41,7 @@ test("the page reads again when a note is saved without leaving the page", () =>
   const app = source("App.tsx");
   assert.match(app, /const \[projectRefresh, setProjectRefresh\] = useState\(0\);/);
   assert.match(app, /<ProjectPage[\s\S]*?refreshKey=\{projectRefresh\}[\s\S]*?onAddNote=\{\(project\) => openCapture\(project\)\}/);
-  assert.match(app, /<CaptureSheet open=\{captureOpen\} project=\{captureProject\} onClose=\{closeCapture\}[\s\S]*?onSaved=\{\(\) => setProjectRefresh\(\(n\) => n \+ 1\)\}/);
+  assert.match(app, /<CaptureSheet open=\{captureOpen\} project=\{captureProject\} start=\{captureStart\} onClose=\{closeCapture\}[\s\S]*?onSaved=\{\(\) => setProjectRefresh\(\(n\) => n \+ 1\)\}/);
 });
 
 test("the sheet starts on the project from the page but keeps a draft for another project", () => {
@@ -61,7 +61,7 @@ test("the sheet starts on the project from the page but keeps a draft for anothe
   const capture = source("capture.tsx");
   assert.match(capture, /project\?: CaptureProject \| null;/);
   assert.match(capture, /captureStartDraft\(loadCaptureDraft\(\), project, loadLastProject\(\)\)/);
-  assert.match(capture, /setDraft\(firstDraft\(undefined, project\)\)/);
+  assert.match(capture, /firstDraft\(undefined, project\)/);
   assert.match(capture, /onSaved\?: \(saved: CaptureSaved\) => void;/);
   assert.match(capture, /onSaved\?\.\(result\)/);
 });

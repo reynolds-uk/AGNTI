@@ -24,14 +24,6 @@ export const SYSTEM_SECTION_TITLES: Record<SystemSection, string> = {
   parts: SYSTEM_PARTS_TITLE,
   apps: SYSTEM_APPS_TITLE,
 };
-// The command palette lists only the pages it has commands for, so apps stays out of its key list.
-Object.defineProperty(SYSTEM_SECTION_TITLES, "apps", {
-  value: SYSTEM_APPS_TITLE,
-  enumerable: false,
-  configurable: false,
-  writable: false,
-});
-
 /** The page title for one part of System. */
 export function systemSectionTitle(section: SystemSection): string {
   return SYSTEM_SECTION_TITLES[section] ?? SYSTEM_SECTION_TITLES.overview;

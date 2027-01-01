@@ -1,5 +1,7 @@
 // The projects the command palette can find by name. No React here, so the rules can be tested on their own.
 import { api } from "./api.ts";
+import { freshList } from "./fresh-list.ts";
+import type { FreshList } from "./fresh-list.ts";
 import { lifeWords } from "./projects-model.ts";
 import type { PaletteCommand } from "./palette-model.ts";
 
@@ -13,9 +15,7 @@ export interface PaletteProject {
   life: "work" | "personal";
 }
 
-export interface PaletteProjectsLoader {
-  load: () => Promise<readonly PaletteProject[]>;
-}
+export type PaletteProjectsLoader = FreshList<PaletteProject>;
 
 function normalizeQuery(query: unknown): string {
   if (typeof query !== "string") return "";
@@ -35,7 +35,8 @@ export function usableProject(value: unknown): boolean {
   return true;
 }
 
-export function listedProjects(projects?: readonly PaletteProject[] | null): PaletteProject[] {
+/** The projects that can be used, each once. A box with nothing typed shows the first eight; what is typed is looked for in all. */
+export function listedProjects(projects?: readonly PaletteProject[] | null, most = PALETTE_PROJECT_MAX): PaletteProject[] {
   if (!Array.isArray(projects)) return [];
   const out: PaletteProject[] = [];
   const seen = new Set<number>();
@@ -49,7 +50,7 @@ export function listedProjects(projects?: readonly PaletteProject[] | null): Pal
       name: project.name,
       life: project.life === "personal" ? "personal" : "work",
     });
-    if (out.length >= PALETTE_PROJECT_MAX) break;
+    if (out.length >= most) break;
   }
   return out;
 }
@@ -105,33 +106,7 @@ export function projectsFromReply(reply: unknown): PaletteProject[] {
   if (typeof reply !== "object" || reply === null || Array.isArray(reply)) return [];
   const list = (reply as { projects?: unknown }).projects;
   if (!Array.isArray(list)) return [];
-  return listedProjects(list as readonly PaletteProject[]);
+  return listedProjects(list as readonly PaletteProject[], Infinity);
 }
 
-/** One loader asks for the projects once, keeps them while the app is open and never reports an error. */
-export function paletteProjectsLoader(
-  read: () => Promise<unknown> = () => api.projects(),
-): PaletteProjectsLoader {
-  let outcome: readonly PaletteProject[] | null = null;
-  let inFlight: Promise<readonly PaletteProject[]> | null = null;
-  const empty: readonly PaletteProject[] = [];
-  const load = (): Promise<readonly PaletteProject[]> => {
-    if (outcome !== null) return Promise.resolve(outcome);
-    if (inFlight !== null) return inFlight;
-    inFlight = Promise.resolve()
-      .then(read)
-      .then((reply) => {
-        outcome = projectsFromReply(reply);
-        return outcome;
-      })
-      .catch(() => {
-        outcome = empty;
-        return empty;
-      })
-      .finally(() => {
-        inFlight = null;
-      });
-    return inFlight;
-  };
-  return { load };
-}
+export const paletteProjectsLoader = (read: () => Promise<unknown> = () => api.projects()): PaletteProjectsLoader => freshList(read, projectsFromReply);

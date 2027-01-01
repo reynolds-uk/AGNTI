@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { ChevronRight, FileUp, MessageSquare } from "lucide-react";
 import { api } from "./api.ts";
 import { AisWords } from "./ais-parts.tsx";
-import { ACROSS_AGAIN, ACROSS_ASK, ACROSS_EMPTY, ACROSS_OFFER, ACROSS_WRITE, acrossWords, leftWords, needWords, nothingKept, readerWords, toRead } from "./across-model.ts";
+import { ACROSS_AGAIN, ACROSS_ASK, ACROSS_EMPTY, ACROSS_OFFER, ACROSS_WRITE, LAST_KEPT, acrossWords, leftWords, needWords, nothingKept, readerWords, toRead } from "./across-model.ts";
 import type { AcrossView, StandView } from "./across-model.ts";
 import { itemCountWords, lastChangedWords } from "./projects-model.ts";
 import type { ProjectLine } from "./projects-model.ts";
@@ -87,7 +87,7 @@ export function AcrossHead({ across, onAskAll, onBringIn, why }: { across: Acros
 /** One project: its name, what needs the owner, and where it stands. With the room, the rows of a list read across as a table. */
 export function ProjectRow({ line, stand, onOpen, selected }: { line: ProjectLine; stand: StandView | undefined; onOpen: () => void; selected: boolean }) {
   const need = needWords(stand);
-  const parts = [{ name: "Now", text: stand?.now ?? stand?.goal ?? null }, { name: "Stuck", text: stand?.stuck ?? null }, { name: "Next", text: stand?.next ?? null }];
+  const parts: { name: string; text: string | null; last?: string | null }[] = [{ name: "Now", text: stand?.now ?? stand?.goal ?? null, last: stand?.latest ?? null }, { name: "Stuck", text: stand?.stuck ?? null }, { name: "Next", text: stand?.next ?? null }];
   return (
     <li className="list-row">
       <button type="button" onClick={onOpen} aria-current={selected || undefined}
@@ -98,9 +98,10 @@ export function ProjectRow({ line, stand, onOpen, selected }: { line: ProjectLin
           <span className="text-sm text-text-secondary">{stand?.lastChanged ? `${itemCountWords(line.project.total)}, ${lastChangedWords({ lastChanged: stand.lastChanged })}` : line.line}</span>
         </span>
         {parts.map((p) => (
-          <span key={p.name} className={cx("stand-part min-w-0 text-md", p.text === null && "stand-none")}>
-            <span className="stand-label text-text-tertiary">{p.name}</span>
-            {p.text !== null && <span className="line-clamp-3 min-w-0 break-words text-text">{p.text}</span>}
+          <span key={p.name} className={cx("stand-part min-w-0 text-md", p.text === null && !p.last && "stand-none")}>
+            <span className="stand-label text-text-tertiary">{p.text === null && p.last ? "Last" : p.name}</span>
+            {p.text !== null ? <span className="line-clamp-3 min-w-0 break-words text-text">{p.text}</span>
+              : p.last ? <span className="line-clamp-3 min-w-0 break-words text-text-secondary"><span className="stand-last">{LAST_KEPT}: </span>{p.last}</span> : null}
           </span>
         ))}
         <ChevronRight aria-hidden className="stand-go size-4 shrink-0 text-text-tertiary" strokeWidth={1.75} />

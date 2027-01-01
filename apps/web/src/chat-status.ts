@@ -86,7 +86,7 @@ export const CHAT_ERROR_TITLE = "Couldn't check Chat";
 export const CHAT_ERROR_REASON = "Could not check whether chat is on.";
 export const CHAT_EMPTY_TITLE = "Ask, or tell me something to keep";
 export const CHAT_EMPTY_BODY =
-  "What you say here is kept in your record at once, and can be taken back for five minutes.";
+  "What you say here is kept in your notes at once, and can be taken back for five minutes.";
 export const CHAT_EMPTY_ACTION = "Start typing";
 export const CHAT_OFFLINE_TITLE = "You're offline";
 export const CHAT_OFFLINE_BODY = "What you type stays here until you're back online.";

@@ -280,7 +280,7 @@ test("a new conversation waits for its status and questions, and reaches the loa
   assert.equal(surface.rows, 1);
   assert.equal(chatAnnouncement(surface), CHAT_LOADING_LABEL);
   assert.equal(CHAT_EMPTY_TITLE, "Ask, or tell me something to keep");
-  assert.equal(CHAT_EMPTY_BODY, "What you say here is kept in your record at once, and can be taken back for five minutes.");
+  assert.equal(CHAT_EMPTY_BODY, "What you say here is kept in your notes at once, and can be taken back for five minutes.");
   assert.equal(CHAT_EMPTY_ACTION, "Start typing");
 });
 

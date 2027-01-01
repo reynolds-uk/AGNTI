@@ -244,6 +244,7 @@ export function WeekStrip({ days, onOpen }: { days: readonly WeekDay[]; onOpen: 
         {days.map((d) => (
           <li key={d.key} className={cx("flex min-w-0 flex-col gap-1 border-t-2 pt-3", d.today ? "border-text" : "border-border")}>
             <span className={cx("text-sm", d.today ? "font-bold text-text" : "font-medium text-text-tertiary")}>{d.day}</span>
+            {d.above > 0 && <span className="text-sm text-text-tertiary">{d.above} above</span>}
             {d.items.map((item) => (
               <button key={item.id} type="button" onClick={() => onOpen(item.id)}
                 className="-mx-2 min-h-tap rounded-card px-2 py-1 text-left text-sm font-medium transition-colors duration-fast ease-out hover:bg-surface-hover active:bg-surface-selected focus-visible:-outline-offset-2">

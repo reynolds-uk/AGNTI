@@ -1,5 +1,5 @@
 // T78-03: what Chat keeps goes into its project, a missing project loses nothing,
-// and an answer inside a project with no sources offers Ask the whole record.
+// and an answer inside a project with no sources offers Ask about all your notes.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";

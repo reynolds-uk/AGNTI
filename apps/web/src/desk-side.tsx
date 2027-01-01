@@ -46,7 +46,7 @@ export function useSideLists(on: boolean, chatOpen: boolean): Lists {
     const timer = setInterval(look, LOOK_MS);
     return () => { window.removeEventListener(RECORD_CHANGED, look); document.removeEventListener("visibilitychange", look); clearInterval(timer); };
   }, [on]);
-  const stamp = useSyncExternalStore(chatStore.subscribe, () => { const s = chatStore.get(); return `${s.conversationId} ${s.said.filter((x) => x.turnId !== undefined).length}`; });
+  const stamp = useSyncExternalStore(chatStore.subscribe, () => { const s = chatStore.get(); return `${s.conversationId} ${s.said.filter((x) => x.turnId !== undefined).length} ${s.said.some((x) => x.answer?.writing === true)}`; });
   useEffect(() => { if (on) chats(); }, [on, stamp, chatOpen]);
   const writing = lists.chats.some((c) => c.writing === true);
   useEffect(() => {

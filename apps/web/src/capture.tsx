@@ -7,7 +7,7 @@
 // Design: a draft stays on the device and comes back after closing the sheet by mistake.
 // Design: an answer from Chat opens it with the answer's words. They are not written to the device: they are still in Chat.
 // Design: a project's page opens the sheet with its project chosen; a draft being written keeps its own project.
-import { useEffect, useId, useLayoutEffect, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import type { KeyboardEvent as ReactKeyboardEvent } from "react";
 import { CloudOff, Mic } from "lucide-react";
 import { api } from "./api.ts";
@@ -44,6 +44,7 @@ import {
   CAPTURE_NO_PROJECT_LABEL,
   CAPTURE_PROJECTS_ERROR_BODY,
   CAPTURE_PROJECT_LABEL,
+  CAPTURE_READ_LINE,
   CAPTURE_REMIND_HINT,
   CAPTURE_SAVE_LABEL,
   CAPTURE_SAVING_WHY,
@@ -64,10 +65,12 @@ import {
   loadCaptureDraft,
   loadLastProject,
   normalizeCaptureDraft,
+  readDraft,
   saveCaptureDraft,
   saveLastProject,
+  withStart,
 } from "./capture-model.ts";
-import type { CaptureAnswer, CaptureBody, CaptureDraft, CaptureKind, CaptureProject, CaptureSaved } from "./capture-model.ts";
+import type { CaptureAnswer, CaptureBody, CaptureDraft, CaptureChosen, CaptureKind, CaptureProject, CaptureSaved, CaptureStart } from "./capture-model.ts";
 import { ADDABLE_KINDS } from "./kinds.ts";
 import { askToRecord } from "./record-start.ts";
 import { RECORD_LINE, RECORD_MEETING } from "./recordings-model.ts";
@@ -170,13 +173,15 @@ export function ConfidentialSwitch({ checked, onChange, disabled = false, line =
   );
 }
 
-export function CaptureSheet({ open, onClose, initialDraft, project = null, answer, onSaved }: {
+export function CaptureSheet({ open, onClose, initialDraft, project = null, start = null, answer, onSaved }: {
   open: boolean;
   onClose: () => void;
   /** What the sheet starts with, as for a reminder made from a mail. The device's draft is then neither read nor written. */
   initialDraft?: CaptureDraft;
   /** The project chosen when the sheet opens, such as from that project's own page. */
   project?: CaptureProject | null;
+  /** Words typed somewhere else that are to be kept. */
+  start?: CaptureStart | null;
   /** An answer to keep. A sheet that takes answers is given null between two of them, and never reads or writes the device's draft. */
   answer?: CaptureAnswer | null;
   /** Called as the sheet closes. Whoever opened it says that the note was kept, and offers Undo. */
@@ -190,6 +195,10 @@ export function CaptureSheet({ open, onClose, initialDraft, project = null, answ
   const [failure, setFailure] = useState<string | null>(null);
   const [waiting, setWaiting] = useState(false);
   const [confidential, setConfidential] = useState(() => keepOnDevice && heldWords(HELD_CLOSED) !== "");
+  // What the owner chose himself, and where a note goes when its words name no project.
+  const chosen = useRef<CaptureChosen>({ kind: true, project: true });
+  const rest = useRef<CaptureProject | null>(null);
+  const [read, setRead] = useState({ kind: false, project: false });
   const textId = useId();
   const textBelow = `${textId}-below`;
   const projectId = useId();
@@ -232,7 +241,14 @@ export function CaptureSheet({ open, onClose, initialDraft, project = null, answ
     if (!open) return;
     if (initialDraft === undefined) {
       if (answer) setDraft({ ...emptyCaptureDraft(answer.project), text: answer.words });
-      else setDraft(firstDraft(undefined, project));
+      else {
+        const first = firstDraft(undefined, project), written = first.text.trim() !== "";
+        // A draft that comes back is as it was left, and a project's own page has chosen the project.
+        chosen.current = { kind: written, project: written || project !== null };
+        rest.current = first.projectId === null ? null : { id: first.projectId, name: first.projectName };
+        setDraft(withStart(first, start));
+      }
+      setRead({ kind: false, project: false });
       setFailure(null);
       setWaiting(false);
     }
@@ -252,7 +268,15 @@ export function CaptureSheet({ open, onClose, initialDraft, project = null, answ
         if (live) setProjectsLoading(false);
       });
     return () => { live = false; };
-  }, [open, initialDraft, project, answer]);
+  }, [open, initialDraft, project, answer, start]);
+
+  // The words say what kind of note it is and which project it is for, as they are typed.
+  useEffect(() => {
+    if (!open || !keepOnDevice) return;
+    const now = readDraft(draft, chosen.current, projects ?? [], rest.current);
+    setRead({ kind: now.kind, project: now.project });
+    if (now.draft.kind !== draft.kind || now.draft.projectId !== draft.projectId) setDraft((was) => (was.text === draft.text ? { ...was, kind: now.draft.kind, projectId: now.draft.projectId, projectName: now.draft.projectName } : was));
+  }, [open, keepOnDevice, draft.text, projects]);
 
   const edit = (patch: Partial<CaptureDraft>) => {
     setDraft((prev) => ({ ...prev, ...patch }));
@@ -386,9 +410,10 @@ export function CaptureSheet({ open, onClose, initialDraft, project = null, answ
               <Segmented
                 label={CAPTURE_KIND_LABEL}
                 value={draft.kind}
-                onChange={(kind: CaptureKind) => edit({ kind, due: kind === "promise" ? draft.due : "" })}
+                onChange={(kind: CaptureKind) => { chosen.current.kind = true; setRead((r) => ({ ...r, kind: false })); edit({ kind, due: kind === "promise" ? draft.due : "" }); }}
                 options={[...ADDABLE_KINDS]} />
             </div>
+            {read.kind && <p className="mt-1 break-words text-sm text-text-secondary">{CAPTURE_READ_LINE}</p>}
           </div>
           {draft.kind === "promise" && (
             <Field
@@ -409,6 +434,8 @@ export function CaptureSheet({ open, onClose, initialDraft, project = null, answ
               onChange={(event) => {
                 const found = options.find((item) => String(item.id) === event.target.value) ?? null;
                 if (keepOnDevice) saveLastProject(found);
+                chosen.current.project = true;
+                setRead((r) => ({ ...r, project: false }));
                 edit({
                   projectId: found?.id ?? null,
                   projectName: found?.name ?? "",
@@ -420,6 +447,7 @@ export function CaptureSheet({ open, onClose, initialDraft, project = null, answ
                 <option key={project.id} value={String(project.id)}>{project.name}</option>
               ))}
             </select>
+            {read.project && <p className="mt-1 break-words text-sm text-text-secondary">{CAPTURE_READ_LINE}</p>}
             {(projectsLoading || projectsError !== null) && (
               <p role="status" className="mt-1 break-words text-sm text-text-secondary">
                 {projectsError ?? CAPTURE_LOADING_PROJECTS_LABEL}

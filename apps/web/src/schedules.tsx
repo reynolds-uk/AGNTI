@@ -361,7 +361,7 @@ export function SchedulesSection({ beside = null }: {
       )}
       {desk && beside ? createPortal(sheets, beside) : sheets}
       <Dialog open={ending !== null} title="End this schedule?"
-        body="It will not run again. It stays in the record." action="End" cancel="Keep" danger
+        body="It will not run again. It stays in the list of what ran." action="End" cancel="Keep" danger
         onAction={() => { void confirmEnd(); }} onCancel={() => setEnding(null)} />
     </div>
   );

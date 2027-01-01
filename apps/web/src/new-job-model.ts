@@ -166,7 +166,7 @@ export function newJobCapLine(text: string): string | null {
   return `Stops at ${money(pence)}.`;
 }
 
-export const RESEARCH_LINE = "The checked answer is kept in your record.";
+export const RESEARCH_LINE = "The checked answer is kept in your notes.";
 export const RESEARCH_AGAIN_LINE = "The question and the notes are the same as before. Change anything you like.";
 /** True with a workshop connected or not: the one engine runner does research, and turns a build job down. */
 export const BUILD_LINE = "Nothing can run a build job yet. AGNTI only keeps it in Work.";

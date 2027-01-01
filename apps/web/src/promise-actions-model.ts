@@ -1,8 +1,11 @@
 // What Today says and sends when a promise is marked done or moved later.
+import { shortDay } from "./dates.ts";
 
 export const PROMISE_DONE_LABEL = "Mark done";
 export const PROMISE_LATER_LABEL = "Later";
 export const PROMISE_OPEN_LABEL = "Open";
+export const PROMISE_SET_DAY_LABEL = "Choose a day";
+export const PROMISE_SET_DAY_TITLE = "When is this due?";
 export const PROMISE_ACTIONS_TITLE = "Promise actions";
 export const PROMISE_DONE_NOTICE = "Marked done.";
 export const PROMISE_LATER_NOTICE = "Moved later.";
@@ -17,6 +20,17 @@ export const PROMISE_DAY_REQUIRED = "Choose a day.";
 export const PROMISE_DAY_PAST = "Choose today or a later day.";
 export const PROMISE_WORKING_WHY = "Changing the promise.";
 export const PROMISE_OFFLINE_WHY = "You're offline";
+
+/** Said when it has another day, with the day. */
+export const promiseMovedWords = (due: string, now: Date): string => `Now due ${shortDay(new Date(`${due}T12:00:00`), now)}.`;
+
+/** How a promise stands, where it is opened by itself. */
+export function promiseHereWords(done: boolean, due: string | null, now: Date): string {
+  if (done) return "Done.";
+  if (!isCalendarDay(due)) return "No day yet.";
+  const today = calendarDayKey(now), at = new Date(`${due}T12:00:00`);
+  return due === today ? "Due today." : `${due < today ? "Overdue. " : ""}Due ${shortDay(at, now)}.`;
+}
 
 export type PromiseLaterChoice = "tomorrow" | "next-week" | "chosen";
 

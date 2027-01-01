@@ -151,7 +151,7 @@ test("the project line and clear control use the exact words and keep a long nam
   assert.equal(chatProjectLine("Kitchen refit"), "Asking in Kitchen refit");
   assert.equal(chatProjectLine("  Porch steps  "), "Asking in Porch steps");
   assert.equal(chatProjectLine(""), "Asking in this project");
-  assert.equal(CHAT_WHOLE_RECORD_LABEL, "Ask the whole record");
+  assert.equal(CHAT_WHOLE_RECORD_LABEL, "Ask about all your notes");
 
   const chat = source("screens/Chat.tsx");
   assert.match(chat, /\{project && \(/);

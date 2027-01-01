@@ -402,7 +402,7 @@ export function Today({
   const activitySection = surface.kind === "offline" ? null : activityGroup(known ? fresher.rest : effectiveActivity);
   const dated = !desk || effectiveData === null || !known ? [] : effectiveData.today.commitments
     .filter((c) => !hiddenPromises.has(c.id)).map((c) => ({ id: c.id, text: c.text, due: dueOverrides[c.id] ?? c.due ?? null }));
-  const week = dated.length === 0 ? [] : weekAhead(dated, day);
+  const week = dated.length === 0 ? [] : weekAhead(dated, day, new Set(needs.flatMap((group) => group.lines.flatMap((l) => (l.promiseId === undefined ? [] : [l.promiseId])))));
   const weekShown = week.some((d) => d.items.length > 0);
   // What stands in the seven days is not listed again under them. The day after them is not among them.
   const lastDay = week.at(-1)?.key ?? "";

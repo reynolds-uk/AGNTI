@@ -1,4 +1,4 @@
-// Find in your record: a sheet on a phone, a side panel on desk. Opened from the top bar (B9, B20).
+// Find in your notes: a sheet on a phone, a side panel on desk. Opened from the top bar (B9, B20).
 // Design: results are grouped by kind under headings that count the rows below them, with the total found above.
 // Design: the words that matched the search are marked in result words and source titles.
 // Design: result titles and source titles wrap to two lines, and each time says what it measures ("Added today").
@@ -408,11 +408,11 @@ export function SearchPanel({ open, onClose, project = null, ask = null, onOpenP
 
   return (
     <>
-    <Sheet open={open} title="Find in your record" onClose={onClose}>
+    <Sheet open={open} title="Find in your notes" onClose={onClose}>
       <form onSubmit={find} onKeyDown={jumpToFirst} role="search" className="mb-4 flex gap-2">
         <div className="relative min-w-0 flex-1">
           <Search aria-hidden className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-text-tertiary" strokeWidth={1.75} />
-          <input ref={searchInput} type="search" aria-label="Find in your record" placeholder="What did I decide about…" value={state.query}
+          <input ref={searchInput} type="search" aria-label="Find in your notes" placeholder="What did I decide about…" value={state.query}
             onChange={(e) => dispatch({ type: "query", value: e.target.value })} enterKeyHint="search" autoFocus
             className={cx(fieldBase, "h-tap border-border-control pl-9 lg:h-9")} />
         </div>

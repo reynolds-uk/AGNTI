@@ -4,7 +4,7 @@ import type { FactoryChoice } from "./factories-model.ts";
 import type { Setting } from "./system-model.ts";
 import { settingCanChangeHere, settingTitle } from "./system-settings-model.ts";
 import { SYSTEM_SECTION_TITLES } from "./system-hub-model.ts";
-import type { SystemDoorKey, SystemSection } from "./system-hub-model.ts";
+import type { SystemHubDoorKey, SystemSection } from "./system-hub-model.ts";
 import {
   PALETTE_PROJECT_MAX,
   filterPaletteProjects,
@@ -12,6 +12,9 @@ import {
   paletteProjectsLoader,
 } from "./palette-projects-model.ts";
 import type { PaletteProject, PaletteProjectsLoader } from "./palette-projects-model.ts";
+import type { Kind } from "./api.ts";
+import { toldToKeep } from "./told-model.ts";
+import { KIND_LABEL } from "./kinds.ts";
 import { paletteNeedsYouCommands } from "./palette-needs-you-model.ts";
 import type { PaletteNeedsYouJob } from "./palette-needs-you-model.ts";
 
@@ -28,26 +31,21 @@ export {
   PALETTE_NEEDS_YOU_MORE_DETAIL,
   PALETTE_NEEDS_YOU_PREFIX,
   PALETTE_NEEDS_YOU_TITLE,
-  paletteJobCommands,
-  paletteJobsLoader,
   paletteNeedsYouCommands,
-  paletteNeedsYouJobsLoader,
   paletteNeedsYouLoader,
 } from "./palette-needs-you-model.ts";
-export type {
-  PaletteJob,
-  PaletteJobsLoader,
-  PaletteNeedsYou,
-  PaletteNeedsYouJob,
-  PaletteNeedsYouLoader,
-  PaletteWaitingJob,
-} from "./palette-needs-you-model.ts";
+export type { PaletteNeedsYouJob, PaletteNeedsYouLoader } from "./palette-needs-you-model.ts";
+
+/** Where a row stands when it has a title over it. */
+export type PaletteGroup = "Needs you" | "Do" | "Go to" | "AGNTI itself" | "In your notes" | "Conversations";
 
 export type PaletteCommandId =
   | "today"
   | "chat"
   | "projects"
   | "work"
+  | "later"
+  | "change"
   | "new-job"
   | "search"
   | "account"
@@ -58,7 +56,7 @@ export type PaletteCommandId =
   | "mail"
   | "marked-wrong"
   | "system"
-  | `system-${SystemDoorKey}`
+  | `system-${SystemHubDoorKey}`
   | "factory"
   | `factory-${string}`
   | `project-${string}`
@@ -70,7 +68,10 @@ export type PaletteCommandId =
 
 export type PaletteAction =
   | { type: "tab"; tab: Tab }
+  | { type: "begin"; what: "later" | "change" }
   | { type: "new-job" }
+  | { type: "item"; id: number }
+  | { type: "conversation"; id: string }
   | { type: "search"; query: string }
   | { type: "ask"; query: string }
   | { type: "page"; page: "calendar" | "mail" }
@@ -79,14 +80,14 @@ export type PaletteAction =
   | { type: "record" }
   | { type: "recordings" }
   | { type: "marked-wrong" }
-  | { type: "system"; section?: SystemDoorKey }
+  | { type: "system"; section?: SystemHubDoorKey }
   | { type: "setting"; name: string }
   | { type: "factory"; name?: string }
   | { type: "project"; id: number }
   | { type: "job"; id: string }
   | { type: "shortcuts" }
   | { type: "gallery" }
-  | { type: "capture" };
+  | { type: "capture"; text?: string; kind?: Kind };
 
 export interface PaletteCommand {
   id: PaletteCommandId;
@@ -96,7 +97,7 @@ export interface PaletteCommand {
   action: PaletteAction;
 }
 
-const SYSTEM_PAGE_KEYWORDS: Record<SystemDoorKey, readonly string[]> = {
+const SYSTEM_PAGE_KEYWORDS: Record<SystemHubDoorKey, readonly string[]> = {
   ais: ["system", "your ais", "ai", "ais", "models", "model", "connect", "subscription", "plan", "api key", "key", "sign in", "who answers"],
   calendars: ["system", "your calendars", "calendar", "calendars", "ics", "ical", "diary", "meetings", "events", "appointments", "agenda"],
   mail: ["system", "your mail", "mail", "email", "e-mail", "mailbox", "inbox", "imap", "app password", "waiting for you"],
@@ -121,10 +122,11 @@ const SYSTEM_PAGE_KEYWORDS: Record<SystemDoorKey, readonly string[]> = {
     "put together", "pieces", "piece", "components", "component", "services", "service",
     "architecture", "built from", "system",
   ],
+  apps: ["other ai apps", "other apps", "mcp", "connector", "let another ai read my notes", "another app", "system"],
 };
 
 const SYSTEM_PAGE_SECTIONS = (Object.keys(SYSTEM_SECTION_TITLES) as SystemSection[])
-  .filter((section): section is SystemDoorKey => section !== "overview");
+  .filter((section): section is SystemHubDoorKey => section !== "overview");
 
 /** One command for each page of System, named as its door on the overview. */
 export const PALETTE_SYSTEM_PAGE_COMMANDS: readonly PaletteCommand[] = SYSTEM_PAGE_SECTIONS.map((section) => ({
@@ -165,17 +167,24 @@ export const PALETTE_COMMANDS: readonly PaletteCommand[] = [
     action: { type: "tab", tab: "work" },
   },
   {
-    id: "new-job",
-    label: "New job",
-    detail: "Start a job",
-    keywords: ["new job", "start a job", "start job", "job", "create", "run", "task", "hire", "research", "build"],
-    action: { type: "new-job" },
+    id: "later",
+    label: "Something for later",
+    detail: "Once or on repeat, at the time you set",
+    keywords: ["something for later", "new job", "start a job", "job", "standing job", "schedule", "scheduled", "every day", "every week", "repeat", "timer", "automate", "new", "create"],
+    action: { type: "begin", what: "later" },
+  },
+  {
+    id: "change",
+    label: "A change to your code",
+    detail: "Made on a copy, and put in by you",
+    keywords: ["a change to your code", "change", "code", "build", "software", "website", "fix", "repository", "develop", "new"],
+    action: { type: "begin", what: "change" },
   },
   {
     id: "search",
     label: "Search",
-    detail: "Find in your record",
-    keywords: ["search", "find", "find in your record", "record", "look up", "lookup", "query"],
+    detail: "Everything in your notes",
+    keywords: ["search", "find", "find in your notes", "notes", "look up", "lookup", "query"],
     action: { type: "search", query: "" },
   },
   {
@@ -251,6 +260,15 @@ export const PALETTE_COMMANDS: readonly PaletteCommand[] = [
   },
 ];
 
+/** A job for the second computer that runs jobs, offered only where there is one. */
+export const PALETTE_JOB_COMMAND: PaletteCommand = {
+  id: "new-job",
+  label: "A job on another computer",
+  detail: "Research from files or the web",
+  keywords: ["a job on another computer", "new job", "start a job", "job", "run", "task", "research", "another computer"],
+  action: { type: "new-job" },
+};
+
 /** Open the factory, shown only when a factory status file is set up. */
 export const PALETTE_FACTORY_COMMAND: PaletteCommand = {
   id: "factory",
@@ -270,7 +288,7 @@ export interface PaletteOptions {
   factory?: boolean;
   /** The factories the palette may offer by name, loaded once when the palette opens. */
   factories?: readonly FactoryChoice[];
-  /** The projects the palette may offer by name, loaded once when the palette opens. */
+  /** The projects the palette may offer by name, read when the palette opens. */
   projects?: readonly PaletteProject[];
   /** The jobs waiting for an answer, loaded once when the palette opens. */
   needsYou?: readonly PaletteNeedsYouJob[];
@@ -278,7 +296,17 @@ export interface PaletteOptions {
   jobs?: readonly PaletteNeedsYouJob[];
   /** The settings the palette may offer by name, loaded once while the app is open. */
   settings?: readonly PaletteSetting[];
+  /** Whether a second computer runs jobs here. */
+  otherComputer?: boolean;
+  /** What the typed words were found in, once the answer is there. */
+  found?: PaletteFound;
 }
+
+export interface PaletteFound { query: string; notes: readonly { id: number; text: string; where: string }[]; chats: readonly { id: string; title: string; line: string }[] }
+export const PALETTE_FOUND_NOTES = 5;
+export const PALETTE_FOUND_CHATS = 3;
+/** Fewer letters than this stand in too many notes. */
+export const PALETTE_FOUND_MIN = 2;
 
 export const PALETTE_SETTING_MIN = 3;
 export const PALETTE_SETTING_MAX = 5;
@@ -378,12 +406,17 @@ export function paletteFactoryCommands(
   return commands;
 }
 
+const GROUP_OF: Partial<Record<PaletteAction["type"], PaletteGroup>> = { job: "Needs you", capture: "Do", begin: "Do", "new-job": "Do", record: "Do", compare: "Do", search: "Do", account: "AGNTI itself", system: "AGNTI itself", setting: "AGNTI itself", shortcuts: "AGNTI itself", gallery: "AGNTI itself" };
+const GROUPS: readonly PaletteGroup[] = ["Needs you", "Do", "Go to", "AGNTI itself"];
+const groupOf = (command: PaletteCommand): PaletteGroup => (command.id === "needs-you-more" ? "Needs you" : GROUP_OF[command.action.type] ?? "Go to");
+
 /** The palette's commands, with jobs that need you first and the factory when it is set up. */
 export function paletteCommands(options?: PaletteOptions | boolean): PaletteCommand[] {
   const needsYou = paletteNeedsYouCommands(needsYouIn(options));
   const base = (): PaletteCommand[] => {
-    if (!factoryAvailable(options)) return [...PALETTE_COMMANDS];
-    const commands = [...PALETTE_COMMANDS];
+    const other = typeof options === "object" && options !== null && options.otherComputer === true;
+    const commands = [PALETTE_CAPTURE_COMMAND, ...PALETTE_COMMANDS, ...(other ? [PALETTE_JOB_COMMAND] : [])];
+    if (!factoryAvailable(options)) return commands;
     const system = commands.findIndex((command) => command.id === "system");
     if (system === -1) commands.push(PALETTE_FACTORY_COMMAND);
     else commands.splice(system + 1, 0, PALETTE_FACTORY_COMMAND);
@@ -401,7 +434,7 @@ export function paletteCommands(options?: PaletteOptions | boolean): PaletteComm
 export const PALETTE_CAPTURE_COMMAND: PaletteCommand = {
   id: "add-note",
   label: "Add a note",
-  detail: "Keep it in your record",
+  detail: "Or a decision, a fact or a promise",
   keywords: [
     "add a note", "add note", "new note", "note", "notes", "capture", "remember",
     "write", "jot", "quick note", "keep a note",
@@ -411,13 +444,13 @@ export const PALETTE_CAPTURE_COMMAND: PaletteCommand = {
 
 export const PALETTE_QUERY_MAX = 200;
 export const PALETTE_SEARCH_ROW_ID = "search-record";
-export const PALETTE_SEARCH_DETAIL = "Search the record";
+export const PALETTE_SEARCH_DETAIL = "Every note, with filters";
 export const PALETTE_ASK_ROW_ID = "ask";
 export const PALETTE_ASK_DETAIL = "Puts it in the box for you to send";
 export const paletteAskLabel = (query: string): string => `Ask '${normalizeQuery(query)}'`;
 
 export function paletteSearchLabel(query: string): string {
-  return `Search your record for '${normalizeQuery(query)}'`;
+  return `Search your notes for '${normalizeQuery(query)}'`;
 }
 
 function normalizeQuery(query: unknown): string {
@@ -472,7 +505,7 @@ export function filterPalette(query: string, options?: PaletteOptions | boolean)
   if (tokens.length === 0) return [];
   const ranked: { command: PaletteCommand; score: number; index: number }[] = [];
   const projectCommands = paletteProjectCommands(projectsIn(options), normalized);
-  [...commands, ...projectCommands, PALETTE_CAPTURE_COMMAND].forEach((command, index) => {
+  [...commands, ...projectCommands].forEach((command, index) => {
     const score = scoreCommand(command, tokens, normalized);
     if (score !== null) ranked.push({ command, score, index });
   });
@@ -487,29 +520,8 @@ export interface PaletteRow {
   action: PaletteAction;
   /** True when the row stays on one line and a long label ends with an ellipsis. */
   singleLine?: boolean;
-}
-
-function copyAction(action: PaletteAction): PaletteAction {
-  switch (action.type) {
-    case "tab": return { type: "tab", tab: action.tab };
-    case "new-job": return { type: "new-job" };
-    case "search": return { type: "search", query: action.query };
-    case "ask": return { type: "ask", query: action.query };
-    case "page": return { type: "page", page: action.page };
-    case "account": return { type: "account" };
-    case "compare": return { type: "compare" };
-    case "record": return { type: "record" };
-    case "recordings": return { type: "recordings" };
-    case "marked-wrong": return { type: "marked-wrong" };
-    case "system": return action.section === undefined ? { type: "system" } : { type: "system", section: action.section };
-    case "setting": return { type: "setting", name: action.name };
-    case "factory": return action.name === undefined ? { type: "factory" } : { type: "factory", name: action.name };
-    case "project": return { type: "project", id: action.id };
-    case "job": return { type: "job", id: action.id };
-    case "shortcuts": return { type: "shortcuts" };
-    case "gallery": return { type: "gallery" };
-    case "capture": return { type: "capture" };
-  }
+  /** The title this row stands under. */
+  group?: PaletteGroup;
 }
 
 function commandRow(command: PaletteCommand): PaletteRow {
@@ -517,7 +529,7 @@ function commandRow(command: PaletteCommand): PaletteRow {
     id: command.id,
     label: command.label,
     detail: command.detail,
-    action: copyAction(command.action),
+    action: { ...command.action },
   };
   if (command.action.type === "project" || command.action.type === "job") row.singleLine = true;
   return row;
@@ -527,15 +539,36 @@ const ASKING = /^(who|what|when|where|why|how|which|is|are|was|did|do|does|can|c
 /** Whether the words read as a question or a request, and not as something to look for. */
 const isAsked = (words: string): boolean => words.endsWith("?") || ASKING.test(words) || words.split(" ").length > 4;
 
-/** The rows to draw: what matches, and under it the same words to search for and to ask. */
+const keepRow = (query: string): PaletteRow[] => {
+  const told = toldToKeep(query);
+  return told === null ? [] : [{ id: "keep", label: `Keep '${told.text}'`, detail: `As a ${KIND_LABEL[told.kind].toLowerCase()}`, action: { type: "capture", text: told.text, kind: told.kind } }];
+};
+
+/**
+ * The rows to draw. With nothing typed: everything there is to do and to open, under its title. With words: what they name, then
+ * the same words to keep, to search for and to ask, and last what they were found in. That comes later than the rest, so it
+ * stands at the end, where it moves nothing that the owner is about to press.
+ */
 export function paletteRows(query: string, options?: PaletteOptions | boolean): PaletteRow[] {
   const normalized = normalizeQuery(query);
-  if (normalized === "") return paletteCommands(options).map(commandRow);
+  if (normalized === "") {
+    const all = paletteCommands(options).filter((c) => c.id !== "gallery");
+    return GROUPS.flatMap((group) => all.filter((c) => groupOf(c) === group).map((c) => ({ ...commandRow(c), group })));
+  }
   const matches = filterPalette(normalized, options);
   const settingMatches = paletteSettingRows(normalized, settingsIn(options));
   const search: PaletteRow = { id: PALETTE_SEARCH_ROW_ID, label: paletteSearchLabel(normalized), detail: PALETTE_SEARCH_DETAIL, action: { type: "search", query: normalized } };
   const ask: PaletteRow = { id: PALETTE_ASK_ROW_ID, label: paletteAskLabel(normalized), detail: PALETTE_ASK_DETAIL, action: { type: "ask", query: normalized } };
-  return [...matches.map(commandRow), ...settingMatches, ...(isAsked(normalized) ? [ask, search] : [search, ask])];
+  const found = typeof options === "object" && options !== null && options.found?.query === normalized ? options.found : undefined;
+  return [...matches.map(commandRow), ...settingMatches, ...keepRow(normalized), ...(isAsked(normalized) ? [ask, search] : [search, ask]),
+    ...(found?.notes ?? []).slice(0, PALETTE_FOUND_NOTES).map((n): PaletteRow => ({ id: `note-${n.id}`, label: n.text, detail: n.where, action: { type: "item", id: n.id }, group: "In your notes" })),
+    ...(found?.chats ?? []).slice(0, PALETTE_FOUND_CHATS).map((c): PaletteRow => ({ id: `chat-${c.id}`, label: c.title, detail: c.line, action: { type: "conversation", id: c.id }, singleLine: true, group: "Conversations" }))];
+}
+
+/** The words to look for, or null when they are too few, or are something to keep. */
+export function paletteLooksFor(query: string): string | null {
+  const normalized = normalizeQuery(query);
+  return Array.from(normalized).length < PALETTE_FOUND_MIN || !/[\p{L}\p{N}]/u.test(normalized) || keepRow(normalized).length > 0 ? null : normalized;
 }
 
 export interface PaletteState {

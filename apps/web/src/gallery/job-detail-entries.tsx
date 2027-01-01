@@ -76,7 +76,7 @@ function SyncOnline({ online }: { online: boolean }) {
 /** Press Keep once after the sheet mounts, for the state that shows the kept result. */
 function AutoKeep({ state, children }: { state: JobDetailState; children: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null);
-  const submit = state.state === "Kept in the record";
+  const submit = state.state === "Kept in your notes";
   useEffect(() => {
     if (!submit) return;
     const container = ref.current;

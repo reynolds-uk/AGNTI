@@ -205,7 +205,7 @@
   .source-pop:popover-open { animation: sheet-in var(--motion-slow) var(--ease-out); }
   @media (min-width: 64rem) {
     .source-pop {
-      inset: auto; position-area: bottom span-right; position-visibility: anchors-visible; margin-top: 8px; width: 320px;
+      inset: auto; position-area: bottom span-right; position-visibility: anchor-visible; margin-top: 8px; width: 320px;
       border-radius: var(--radius-card); box-shadow: var(--elevation-menu);
     }
     .source-pop:popover-open { animation: rise var(--motion-base) var(--ease-out); }
@@ -249,6 +249,7 @@
   .stand-part { display: flex; gap: 12px; }
   .stand-label { flex: 0 0 48px; }
   .stand-none { display: none; }
+  .stand-last { display: none; }
   .stand-go { position: absolute; top: 20px; right: 16px; }
   .stand-head > span { display: none; }
   @container (min-width: 58rem) {
@@ -259,6 +260,7 @@
     .stand-part { display: block; }
     .stand-label { display: none; }
     .stand-none { display: block; }
+    .stand-last { display: inline; }
     .stand-go { position: static; margin-top: 4px; }
   }
   /* As tall as the page leaves room for. Taller, and its own title would go under the bar at the top. */

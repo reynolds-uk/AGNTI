@@ -309,7 +309,7 @@ test("getSystem without a fetch function uses the global fetch each time", async
 
 test("status rows name the record, chat model, workshop, notices and version", () => {
   const view = systemView(replyOf(), new Date("2026-12-24T10:00:00.000Z"));
-  assert.equal(rowNamed(view, "record").value, "sound");
+  assert.equal(rowNamed(view, "record").value, "in order");
   assert.equal(rowNamed(view, "record").tone, "good");
   assert.equal(rowNamed(view, "chat-model").value, "local-model answering");
   assert.equal(rowNamed(view, "chat-model").tone, "good");
@@ -436,7 +436,7 @@ test("the summary names one problem and caps a longer list at three with the res
       lastBackup: new Date(2026, 11, 24, 4, 15).toISOString(),
     }),
   }), new Date()).rows);
-  assert.equal(one.sentence, "One thing needs a look: the record has a problem.");
+  assert.equal(one.sentence, "One thing needs a look: your notes have a problem.");
 
   const four = systemSummary([
     { key: "record", label: "Record", value: "has a problem", tone: "attention" },
@@ -448,7 +448,7 @@ test("the summary names one problem and caps a longer list at three with the res
   assert.equal(four.needsLook, 5);
   assert.equal(
     four.sentence,
-    "Five things need a look: the record has a problem; the chat model is not reachable; the job runner cannot be reached; and 2 more.",
+    "Five things need a look: your notes have a problem; the chat model is not reachable; the job runner cannot be reached; and 2 more.",
   );
 });
 
@@ -590,7 +590,7 @@ test("settings are grouped in the fixed group order with plain group names", () 
   const view = systemView(replyOf({ settings }), new Date());
   assert.deepEqual(view.groups.map((group) => group.group), SYSTEM_GROUPS.map((entry) => entry.group));
   assert.deepEqual(view.groups.map((group) => group.title), [
-    "Record", "Chat", "Jobs", "Job runner", "Phone notices", "Sign-in", "Limits", "Other",
+    "Notes", "Chat", "Jobs", "Job runner", "Phone notices", "Sign-in", "Limits", "Other",
   ]);
   assert.deepEqual(view.groups[0].settings.map((entry) => entry.name), ["AGNTI_PORT"]);
 });

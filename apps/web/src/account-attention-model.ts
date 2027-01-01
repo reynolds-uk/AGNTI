@@ -21,6 +21,6 @@ export function accountAttention(reply: SystemReply | null, now: Date): AccountA
   const [first] = hub.needs;
   if (first === undefined) return null;
   return hub.needs.length + hub.moreNeeds === 1
-    ? { words: `${first.title} needs a look`, section: first.door }
+    ? { words: `${first.title} ${first.title === "Your notes" ? "need" : "needs"} a look`, section: first.door }
     : { words: hub.sentence, section: null };
 }

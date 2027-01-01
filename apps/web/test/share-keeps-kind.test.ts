@@ -151,10 +151,10 @@ test("Don't keep leaves without saving and says nothing was kept", () => {
 });
 
 test("the kept line is plain sentence case with the kind and project", () => {
-  assert.equal(shareKeptLine("note", ""), "Kept as a note in your record");
+  assert.equal(shareKeptLine("note", ""), "Kept as a note");
   assert.equal(shareKeptLine("decision", "Kitchen refit"), "Kept as a decision in Kitchen refit");
   assert.equal(shareKeptLine("commitment", "  Half-term week  "), "Kept as a promise in Half-term week");
-  assert.equal(shareKeptLine("fact", null), "Kept as a fact in your record");
+  assert.equal(shareKeptLine("fact", null), "Kept as a fact");
   assert.doesNotMatch(shareKeptLine("note", ""), /!/);
 });
 

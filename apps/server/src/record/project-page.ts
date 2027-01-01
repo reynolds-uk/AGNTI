@@ -41,6 +41,8 @@ export interface ProjectPage {
   project: ProjectPageSummary;
   /** Promises with a due day, earliest day first, so overdue promises come first. */
   due: ProjectPageDue[];
+  /** Promises that name no day, the newest first. */
+  undated: { id: number; text: string }[];
   /** The project's five newest current items, newest first, each with its source. */
   recent: Item[];
   /** Jobs still running or waiting for the owner. */
@@ -78,7 +80,7 @@ function lastChangedFor(store: RecordStore, projectId: number): string {
   return timeMs(newest) >= timeMs(created) ? newest : created;
 }
 
-function promisesDue(store: RecordStore, projectId: number): ProjectPageDue[] {
+function promisesOpen(store: RecordStore, projectId: number): Pick<ProjectPage, "due" | "undated"> {
   const actions = activePromiseActions(store.db);
   const rows = store.db.prepare(`
     SELECT id, text, imported_at
@@ -91,7 +93,7 @@ function promisesDue(store: RecordStore, projectId: number): ProjectPageDue[] {
     ORDER BY CASE WHEN julianday(imported_at) IS NULL THEN 1 ELSE 0 END,
              julianday(imported_at) DESC, id DESC
   `).all(projectId) as Row[];
-  const due: ProjectPageDue[] = [];
+  const due: ProjectPageDue[] = [], undated: ProjectPage["undated"] = [];
   for (const row of rows) {
     const id = Number(row.id);
     if (!Number.isSafeInteger(id) || id < 1) continue;
@@ -101,11 +103,11 @@ function promisesDue(store: RecordStore, projectId: number): ProjectPageDue[] {
     const savedMs = timeMs(row.imported_at);
     const saved = new Date(Number.isFinite(savedMs) ? savedMs : 0);
     const day = state?.due ?? dueDate(text, saved);
-    if (day === null) continue;
-    due.push({ id, text, due: day });
+    if (day === null) undated.push({ id, text });
+    else due.push({ id, text, due: day });
   }
   due.sort((a, b) => a.due.localeCompare(b.due) || a.id - b.id);
-  return due;
+  return { due, undated };
 }
 
 function jobOf(row: Row): ProjectPageJob {
@@ -163,7 +165,7 @@ export function projectPage(store: RecordStore, projectId: number, _now: Date = 
   };
   return {
     project,
-    due: promisesDue(store, projectId),
+    ...promisesOpen(store, projectId),
     recent: store.listProjectItems(projectId, { limit: PROJECT_PAGE_RECENT_LIMIT }),
     jobs: projectJobs(store, projectId),
     lastChanged,

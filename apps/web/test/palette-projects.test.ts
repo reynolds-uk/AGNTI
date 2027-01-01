@@ -127,7 +127,7 @@ test("a project name is matched without regard to capitals and empty or non-text
   assert.equal(none.some((row) => row.action.type === "project"), false);
 });
 
-test("the project list loader asks once, keeps the list and never reports an error", async () => {
+test("the project list loader asks again each time, once for two at the same moment, and never reports an error", async () => {
   let calls = 0;
   const reply = {
     projects: [
@@ -142,7 +142,7 @@ test("the project list loader asks once, keeps the list and never reports an err
   const [first, together] = await Promise.all([loader.load(), loader.load()]);
   assert.equal(calls, 1);
   const again = await loader.load();
-  assert.equal(calls, 1);
+  assert.equal(calls, 2, "read again each time the box opens");
   assert.deepEqual(first, PROJECTS);
   assert.deepEqual(together, first);
   assert.deepEqual(again, first);
@@ -166,7 +166,7 @@ test("a project list that cannot be read or has no projects leaves the palette a
   });
   assert.deepEqual(await offline.load(), []);
   assert.deepEqual(await offline.load(), []);
-  assert.equal(calls, 1);
+  assert.equal(calls, 2, "and asked again");
 
   const odd = paletteProjectsLoader(async () => ({ projects: "not a list" }));
   assert.deepEqual(await odd.load(), []);
@@ -177,8 +177,6 @@ test("a project list that cannot be read or has no projects leaves the palette a
 
   const palette = source("palette.tsx");
   assert.match(palette, /paletteProjectsLoader\(\)/);
-  assert.match(palette, /usePaletteProjects\(open\)/);
-  assert.match(palette, /paletteProjects\.load\(\)/);
-  assert.match(palette, /\.\.\.baseOptions, projects/);
-  assert.doesNotMatch(palette, /setInterval|setTimeout/);
+  assert.match(palette, /useFresh\(paletteProjects, open\)/);
+  assert.doesNotMatch(palette, /setInterval/);
 });

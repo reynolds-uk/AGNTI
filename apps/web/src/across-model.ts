@@ -5,12 +5,14 @@ import type { ProjectLine } from "./projects-model.ts";
 
 export interface StandView {
   id: number; goal: string | null; now: string | null; stuck: string | null; next: string | null; clash: string | null;
-  due: number; lastChanged: string | null; madeAt: string | null; since: number; readable: boolean;
+  latest: string | null; due: number; lastChanged: string | null; madeAt: string | null; since: number; readable: boolean;
 }
 export interface AcrossView { stands: Map<number, StandView>; writing: number | null; left: number; writer: BriefView["writer"]; off: string | null }
 
 export const ACROSS_WRITE = "Read them all";
 export const ACROSS_AGAIN = "Bring up to date";
+/** Before the newest note of a project that no AI has read yet. */
+export const LAST_KEPT = "Last kept";
 export const ACROSS_ASK = "Ask about all";
 export const ACROSS_EMPTY = "There is nothing to read about them yet. Bring in what you have, from the AI you use now or from files. Then AGNTI can say here what is going on in each, what is stuck and what comes next.";
 /** Whether there are projects and nothing at all in any of them. */
@@ -27,7 +29,7 @@ export function parseAcross(v: unknown): AcrossView | null {
   for (const p of v.projects as unknown[]) {
     if (!isObj(p) || whole(p.id) === 0) continue;
     const id = whole(p.id);
-    stands.set(id, { id, goal: text(p.goal), now: text(p.now), stuck: text(p.stuck), next: text(p.next), clash: text(p.clash),
+    stands.set(id, { id, goal: text(p.goal), now: text(p.now), stuck: text(p.stuck), next: text(p.next), clash: text(p.clash), latest: text(p.latest),
       due: whole(p.due), lastChanged: text(p.lastChanged), madeAt: text(p.madeAt), since: whole(p.since), readable: p.readable === true });
   }
   return { stands, writing: whole(v.writing) || null, left: whole(v.left), writer: parseBriefWriter(v.writer), off: text(v.off) };

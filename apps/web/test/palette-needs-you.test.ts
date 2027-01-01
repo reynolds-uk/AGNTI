@@ -4,7 +4,6 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import {
-  PALETTE_COMMANDS,
   PALETTE_NEEDS_YOU_DETAIL,
   PALETTE_NEEDS_YOU_MAX,
   PALETTE_NEEDS_YOU_PREFIX,
@@ -31,7 +30,7 @@ function optionsWith(needsYou: readonly PaletteNeedsYouJob[]): PaletteOptions {
   return { needsYou };
 }
 
-test("jobs that need an answer come first, before the screens, with the words Work uses", () => {
+test("jobs that need an answer come first, before anything else, with the words Work uses", () => {
   const jobs = [job("j1", "Order the bathroom tiles"), job("j2", "Price the roof")];
   const rows = paletteRows("", optionsWith(jobs));
   assert.equal(PALETTE_NEEDS_YOU_MAX, 3);
@@ -46,8 +45,8 @@ test("jobs that need an answer come first, before the screens, with the words Wo
     "It asks for an answer before it goes on.",
   ]);
   assert.deepEqual(rows[0]?.action, { type: "job", id: "j1" });
-  assert.equal(rows[2]?.id, "today");
-  assert.equal(rows.length, PALETTE_COMMANDS.length + 2);
+  assert.equal(rows[2]?.id, "add-note");
+  assert.deepEqual(rows.slice(0, 3).map((row) => row.group), ["Needs you", "Needs you", "Do"]);
   assert.equal(rows[0]?.singleLine, true);
 
   const enter = paletteKey({ query: "", active: 1 }, "Enter", optionsWith(jobs));
@@ -127,7 +126,7 @@ test("typing finds the commands by title and by needs you, answer, approve and w
   assert.equal(filterPalette("needs you").some((command) => command.id === "job-j1"), false);
 });
 
-test("the job list loader asks once, keeps the list and never reports an error", async () => {
+test("the job list loader asks again each time, once for two at the same moment, and never reports an error", async () => {
   let calls = 0;
   const loader = paletteNeedsYouLoader(async () => {
     calls += 1;
@@ -144,7 +143,7 @@ test("the job list loader asks once, keeps the list and never reports an error",
   const [first, together] = await Promise.all([loader.load(), loader.load()]);
   assert.equal(calls, 1);
   const again = await loader.load();
-  assert.equal(calls, 1);
+  assert.equal(calls, 2, "read again each time the box opens");
   assert.deepEqual(first, [{ id: "j1", title: "Order the tiles" }]);
   assert.deepEqual(together, first);
   assert.deepEqual(again, first);
@@ -156,7 +155,7 @@ test("the job list loader asks once, keeps the list and never reports an error",
   });
   assert.deepEqual(await failed.load(), []);
   assert.deepEqual(await failed.load(), []);
-  assert.equal(failedCalls, 1);
+  assert.equal(failedCalls, 2, "and asked again");
   assert.deepEqual(await paletteNeedsYouLoader(async () => ({ jobs: "not a list" })).load(), []);
   assert.deepEqual(await paletteNeedsYouLoader(async () => null).load(), []);
   assert.deepEqual(await paletteNeedsYouLoader(async () => ({ jobs: [] })).load(), []);
@@ -171,13 +170,11 @@ test("an unreadable or empty list leaves the palette exactly as it is today", ()
   assert.deepEqual(odd, paletteRows(""));
 });
 
-test("the palette asks for the jobs once when it opens, never on a timer", () => {
+test("the palette asks for the jobs when it opens, never on a timer", () => {
   const palette = source("palette.tsx");
   assert.match(palette, /paletteNeedsYouLoader\(\)/);
-  assert.match(palette, /usePaletteNeedsYou\(open\)/);
-  assert.match(palette, /paletteNeedsYou\.load\(\)/);
-  assert.match(palette, /\(\) => \(\{ factory: factoryReady, factories, settings, needsYou \}\)/);
-  assert.doesNotMatch(palette, /setInterval|setTimeout/);
+  assert.match(palette, /useFresh\(paletteNeedsYou, open\)/);
+  assert.doesNotMatch(palette, /setInterval/);
 });
 
 test("App opens the job where Work answers it, as a Today row does", () => {

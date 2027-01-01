@@ -179,19 +179,19 @@ export const RESULT_PAGES_LINE = "Each quote was found on its page. Whether the 
 export const RESULT_UNPASSED_TITLE = "What it wrote";
 /** Put before the words when they are copied, so that they never travel without it. */
 export const RESULT_UNPASSED_COPY = "This did not pass its check.";
-export const RESULT_UNPASSED_LINE = "This did not pass, for the reason above. It is not in your record, and Chat will never use it. Read the pages before you rely on any of it.";
-export const RESULT_UNPASSED_NOTES_LINE = "This did not pass, for the reason above. It is not in your record, and Chat will never use it. Check it against your notes before you rely on any of it.";
+export const RESULT_UNPASSED_LINE = "This did not pass, for the reason above. It is not in your notes, and Chat will never use it. Read the pages before you rely on any of it.";
+export const RESULT_UNPASSED_NOTES_LINE = "This did not pass, for the reason above. It is not in your notes, and Chat will never use it. Check it against your notes before you rely on any of it.";
 export const RESULT_NO_SOURCES = "No sources were kept for this result.";
 export const RESULT_EMPTY_TEXT = "No result text was kept.";
 export const RESULT_ANSWER_GONE = "The answer was taken back, so it is not shown here.";
 export const RESULT_NO_ANSWER = "No answer was kept.";
-export const RESULT_KEEP_LABEL = "Keep in my record";
-export const RESULT_KEEPING_LABEL = "Keeping in the record";
-export const RESULT_KEEPING_WHY = "Keeping the result in the record. Wait for it to finish.";
-export const RESULT_KEEP_ERROR_TITLE = "Couldn't keep it in the record";
+export const RESULT_KEEP_LABEL = "Keep in my notes";
+export const RESULT_KEEPING_LABEL = "Keeping it in your notes";
+export const RESULT_KEEPING_WHY = "Keeping the result in your notes. Wait for it to finish.";
+export const RESULT_KEEP_ERROR_TITLE = "Couldn't keep it in your notes";
 export const RESULT_KEEP_ERROR_REASON = "The result could not be saved. Try again.";
 export const RESULT_KEEP_RETRY_LABEL = "Try again";
-export const RESULT_KEPT_WORD = "Kept in the record";
+export const RESULT_KEPT_WORD = "Kept in your notes";
 export const RESULT_OPEN_KEPT_LABEL = "Open";
 export const RESULT_UNDO_LABEL = "Undo";
 export const RESULT_UNDOING_LABEL = "Taking it back";
@@ -364,7 +364,7 @@ export function resultTone(status: ResultStatus): ResultTone {
   return "neutral";
 }
 
-/** Where a kept result went: "Kept in the record in Kitchen refit." or "Kept in the record." */
+/** Where a kept result went: "Kept in your notes in Kitchen refit." or "Kept in your notes." */
 export function keepResultLine(projectName: unknown): string {
   const name = typeof projectName === "string" ? oneLine(projectName) : "";
   return name === "" ? `${RESULT_KEPT_WORD}.` : `${RESULT_KEPT_WORD} in ${name}.`;

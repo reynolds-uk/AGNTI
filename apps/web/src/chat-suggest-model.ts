@@ -11,8 +11,8 @@ export interface ChatSuggestion {
 
 export const CHAT_SUGGESTIONS_LINE = "Ask about your notes";
 export const CHAT_SUGGESTIONS_MAX = 4;
-export const CHAT_SUGGESTIONS_LOADING_LABEL = "Loading questions about your record";
-export const CHAT_SUGGESTIONS_ERROR_LINE = "Couldn't load questions from your record.";
+export const CHAT_SUGGESTIONS_LOADING_LABEL = "Loading questions about your notes";
+export const CHAT_SUGGESTIONS_ERROR_LINE = "Couldn't load questions from your notes.";
 export const CHAT_SUGGESTIONS_RETRY_LABEL = "Try again";
 export const CHAT_EMPTY_RECORD_LINE = "AGNTI knows nothing about your work yet. These are ways to tell it.";
 
@@ -42,7 +42,7 @@ export function chatRecordGuide(record: unknown): ChatRecordGuide {
   return { kind: "unknown" };
 }
 export const CHAT_SUGGESTIONS_OFFLINE_LINE =
-  "Questions from your record can't be loaded until you're back online.";
+  "Questions from your notes can't be loaded until you're back online.";
 export const CHAT_SUGGESTIONS_OFFLINE_WHY = "You're offline";
 
 type AnyRecord = Record<string, unknown>;

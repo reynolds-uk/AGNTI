@@ -136,7 +136,7 @@ test("the sheet and row model give plain words for bad shapes and never throw", 
 
 test("the end question and busy reason keep the same plain words", () => {
   assert.equal(SCHEDULE_END_QUESTION, "End this schedule?");
-  assert.equal(SCHEDULE_END_BODY, "It will not run again. It stays in the record.");
+  assert.equal(SCHEDULE_END_BODY, "It will not run again. It stays in the list of what ran.");
   assert.equal(SCHEDULE_BUSY_WHY, "Wait for the other schedule change to finish.");
   for (const words of [SCHEDULE_END_QUESTION, SCHEDULE_END_BODY, SCHEDULE_BUSY_WHY, SCHEDULE_OFFLINE_WHY]) {
     assert.doesNotMatch(words, /!/);

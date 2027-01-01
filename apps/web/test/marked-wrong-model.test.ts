@@ -174,7 +174,7 @@ test("the list header says To settle with a count only while the list is drawn",
 test("the settle button says what it does and names the note in its spoken name", () => {
   assert.equal(MARKED_WRONG_SETTLE_LABEL, "Mark as settled");
   assert.equal(MARKED_WRONG_SETTLING_LABEL, "Settling");
-  assert.equal(MARKED_WRONG_SETTLED_STATUS, "Settled. It is kept in your record.");
+  assert.equal(MARKED_WRONG_SETTLED_STATUS, "Settled.");
 
   assert.equal(
     markedWrongFirstLine({ about: "Price the roof", note: "It used the old price." }),
@@ -231,7 +231,7 @@ test("settling one note removes only that note and leaves the rest in order", ()
   assert.deepEqual(start.map((row) => row.id), [3, 2, 1], "the old list is not changed");
   assert.deepEqual(settleMarkedWrongList(left, 3).map((row) => row.id), [1]);
   assert.deepEqual(settleMarkedWrongList([], 1), []);
-  assert.equal(MARKED_WRONG_SETTLED_STATUS, "Settled. It is kept in your record.");
+  assert.equal(MARKED_WRONG_SETTLED_STATUS, "Settled.");
 });
 
 test("the account row sits after Workers and keeps the sheet's exact line", () => {

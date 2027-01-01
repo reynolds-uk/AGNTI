@@ -1,5 +1,6 @@
 // The record: what the owner knows, decided and promised, each with its source.
 // Plain software. No model is involved in saving or finding.
+import { questionWords } from "../chat/question-words.ts";
 import { DatabaseSync } from "node:sqlite";
 import type { StatementSync } from "node:sqlite";
 import { createHash } from "node:crypto";
@@ -623,11 +624,14 @@ export class RecordStore {
     };
     const allWords = toFtsQuery(cleaned, "AND");
     if (allWords && hits.length < limit) take(matched(allWords), "words");
-    // Any-word matching is a fallback for when all the words together find nothing,
-    // so a set of word forms still matches while a two-word search narrows.
+    // When all the words together find nothing, the ones that tell something are tried together, and then any of them,
+    // so a set of word forms still matches while a two-word search narrows. "The" and "by" alone find nothing worth reading.
     if (hits.length === 0) {
-      const anyWord = toFtsQuery(cleaned, "OR");
-      if (anyWord) take(matched(anyWord), "words");
+      const telling = questionWords(cleaned).join(" ") || cleaned;
+      for (const join of ["AND", "OR"] as const) {
+        const some = hits.length === 0 ? toFtsQuery(telling, join) : null;
+        if (some) take(matched(some), "words");
+      }
     }
     return hits;
   }

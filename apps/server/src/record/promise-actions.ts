@@ -117,6 +117,12 @@ export function activePromiseActions(db: DatabaseSync): Map<number, PromiseActio
   return states;
 }
 
+/** Whether one promise was kept, and the day it is due: the one it was moved to, or else the one its words name. */
+export function promiseState(db: DatabaseSync, item: Pick<Item, "id" | "text" | "importedAt">): PromiseActionState {
+  const state = activePromiseActions(db).get(item.id), saved = Date.parse(item.importedAt);
+  return { done: state?.done === true, due: state?.due ?? dueDate(item.text, new Date(Number.isFinite(saved) ? saved : 0)) };
+}
+
 function currentCommitments(
   db: DatabaseSync,
   actions: Map<number, PromiseActionState>,
