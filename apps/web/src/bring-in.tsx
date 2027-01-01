@@ -135,7 +135,7 @@ export function BringInSheet({ open, onClose, projectId = null, onSaved, files }
     setProblem(null);
     setProgress({ done: 0, all: S.openNotes(from.sorting), by });
     const done = await S.askThem(from.sorting, from.files, (projects, notes) => api.placeNotes(by.id, projects, notes, control.signal),
-      (n, all) => { if (mine === ticket.current) setProgress({ done: n, all, by }); }, () => control.signal.aborted);
+      (n, all) => { if (mine === ticket.current) setProgress({ done: n, all, by }); }, () => control.signal.aborted, by);
     if (mine !== ticket.current) return null;
     setProgress(null);
     return { ...from, sorting: done.sorting, by: done.placed > 0 || done.problem !== null ? by : null, stopped: done.problem };
@@ -292,7 +292,7 @@ export function BringInSheet({ open, onClose, projectId = null, onSaved, files }
         // One after another. When one is refused, those before it are in, and trying again leaves them as they are.
         for (const g of groups) {
           const into = g.home.id ?? S.joins(sorted.sorting, g.home)?.id ?? null;
-          const reply = await api.bringIn({ files: S.filesOf(g, sorted.files), confidential, ...asked, ...(into === null ? { projectName: g.home.name.trim(), life: g.home.life } : { projectId: into }) });
+          const reply = await api.bringIn({ files: S.filesOf(g, sorted.files), confidential, ...asked, ...(into === null ? { projectName: S.savedName(groups, g.home), life: g.home.life } : { projectId: into }) });
           if (reply.notes > 0) { inNow.current.notes += reply.notes; inNow.current.projects += 1; }
         }
         setSorted(null);
@@ -465,7 +465,7 @@ export function BringInSheet({ open, onClose, projectId = null, onSaved, files }
         {sorted !== null && busy !== "sorting" && (
           <section aria-label={S.sortedWords(groups, sorted.reports)} className="flex flex-col gap-3">
             <h3 ref={heading} tabIndex={-1} className="break-words text-lg focus-visible:-outline-offset-2">{S.sortedWords(groups, sorted.reports)}</h3>
-            <p className="break-words text-md text-text-secondary">{S.howSorted(sorted.sorting, sorted.by)}</p>
+            <p className="break-words text-md text-text-secondary">{S.howSorted(sorted.sorting)}</p>
             {sorted.stopped !== null && sorted.by !== null && <p role="alert" className="break-words text-md text-danger">{S.stoppedWords(sorted.by, sorted.stopped)}</p>}
             <SortedNotes sorting={sorted.sorting} groups={groups} reports={sorted.reports} disabled={busy === "saving"} onSorting={(sorting) => { void show({ ...sorted, sorting }); }} />
             {M.promisesWords(reports) !== null && <p className="break-words text-md text-text-secondary">{M.promisesWords(reports)}</p>}

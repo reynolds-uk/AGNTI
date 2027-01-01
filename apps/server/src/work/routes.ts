@@ -109,7 +109,7 @@ export function workList(d: WorkDeps): WorkItem[] {
     const key = `compare:${c.id}` as WorkKey;
     const it = { key, kind: "compare" as const, title: first(c.task), project: null, by: null, opens: `/compare/${c.id}`, bad: false, seconds: null, at: c.at };
     if (c.state === "working") out.push({ ...it, state: "working", line: `${c.answers} AIs are answering.`, seconds: since(c.at), at: null, can: ["stop"] });
-    else if (!d.line.isAway(key)) out.push({ ...it, state: c.pick === null ? "you" : "done", line: c.pick === null ? `${c.answers} answers to choose from.` : `You chose ${c.pick}.`, can: ["away"] });
+    else if (!d.line.isAway(key)) out.push({ ...it, state: c.settled ? "done" : "you", line: c.pick !== null ? `You chose ${c.pick}.` : c.settled ? "You chose none of them." : `${c.answers} answers to choose from.`, can: ["away"] });
   }
 
   const elsewhere = (j: Job, state: WorkState, line: string, can: WorkDo[], more: Partial<WorkItem> = {}): void => {

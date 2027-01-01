@@ -8,6 +8,7 @@ import {
   CHATS_NONE_FOUND, CHATS_TITLE, chatLineWords, deleteWords, nameProblem,
 } from "./chats-model.ts";
 import { Dialog, Sheet } from "./overlays.tsx";
+import { recordChanged } from "./record-changed.ts";
 import { Button, cx, Empty, ErrorState, Field, IconButton, SkeletonRows, useOnline } from "./ui.tsx";
 import { useShownLoading } from "./use-shown-loading.ts";
 
@@ -91,6 +92,7 @@ export function ChatsSheet({ open, stamp = "", current, onClose, onOpen, onDelet
     try {
       await chatsApi.remove(chat.id).catch((e: unknown) => { if (!(e instanceof NoSuchChat)) throw e; });
       onDeleted(chat.id);
+      recordChanged();
       setChats((list) => list?.filter((c) => c.id !== chat.id) ?? null);
       setEditing(null);
     } catch (e) {
@@ -168,6 +170,7 @@ function EditChat({ chat, online, deleting, problem, onBack, onNamed, onDelete }
     setFailure(null);
     try {
       await chatsApi.rename(chat.id, clean);
+      recordChanged();
       onNamed(clean);
     } catch (e) {
       setFailure((e as Error).message);

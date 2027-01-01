@@ -52,6 +52,8 @@ test("names are kept back until the owner has chosen, and the choice counts for 
   assert.deepEqual(k.proof.of({ id: "tool:a", model: "y" }).picks, { won: 1, of: 1 });
   assert.equal(statSync(join(k.dir, "ais", "compared.json")).mode & 0o077, 0);
   assert.equal(k.make().list()[0]!.task, "Write a plan.");
+  // Fault: with none of them chosen, Work went on saying that there were answers to choose from.
+  assert.deepEqual([k.make().list()[0]!.settled, k.make().list()[0]!.pick], [true, null]);
 });
 
 test("another AI puts the best together, told of letters and not of names", async () => {

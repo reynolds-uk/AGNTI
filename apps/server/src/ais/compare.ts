@@ -85,8 +85,8 @@ export class CompareBook {
       best: c.best === null ? null : { name: c.best.name, state: c.best.state, text: c.best.text, problem: c.best.problem },
     };
   }
-  list(): { id: string; task: string; at: string; answers: number; state: ComparedView["state"]; pick: string | null }[] {
-    return this.all.map((c) => { const v = this.view(c); return { id: c.id, task: c.task.replace(/\s+/g, " ").trim().slice(0, 140), at: c.at, answers: c.answers.length, state: v.state, pick: v.named && typeof c.pick === "number" ? c.answers[c.pick]!.name : null }; });
+  list(): { id: string; task: string; at: string; answers: number; state: ComparedView["state"]; /** Whether the owner has chosen, "none of them" among it. */ settled: boolean; pick: string | null }[] {
+    return this.all.map((c) => { const v = this.view(c); return { id: c.id, task: c.task.replace(/\s+/g, " ").trim().slice(0, 140), at: c.at, answers: c.answers.length, state: v.state, settled: c.pick !== null, pick: v.named && typeof c.pick === "number" ? c.answers[c.pick]!.name : null }; });
   }
   one(id: string): Said { const c = this.all.find((x) => x.id === id); return c ? { ok: true, one: this.view(c) } : no("This comparison is no longer here.", 404); }
 

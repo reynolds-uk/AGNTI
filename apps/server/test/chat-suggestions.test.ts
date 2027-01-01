@@ -283,5 +283,6 @@ test("a source is asked about by a name a person would use, or not at all", () =
     assert.equal(last("Garden wall.md"), "Summarise Garden wall");
     assert.equal(last("Harbour Cafe, from another AI.md"), undefined);
     assert.equal(last("Said in AGNTI"), undefined);
+    assert.equal(last("Job: What does a domain name cost? I have a few"), undefined);
   } finally { store.close(); }
 });

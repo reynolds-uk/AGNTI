@@ -34,7 +34,7 @@ You don't have to sort your notes first. AGNTI looks at each one and works out w
 1. **By what is written.** The heading over it, a project that it names, or the name of its file.
 2. **By an AI, for the rest.** A [local AI](connect.md#an-ai-on-your-own-computer) does this by itself, free and on your own computer. It takes about a second for each note, and you can stop it. Without one, an AI that may read your notes does it when you press **Sort them into projects**.
 
-Then you see every project with the number of notes that go to it. Press one to read them, to move one or all of them, or to give a new project another name. What nobody could place stands first, under **To sort**.
+Then you see every project with the number of notes that go to it. Press one to read them, to move one or all of them, to another project or a new one, or to give a new project another name. What nobody could place stands first, under **To sort**.
 
 Nothing is kept until you press **Bring in**.
 

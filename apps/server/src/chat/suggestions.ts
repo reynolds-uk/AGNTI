@@ -239,9 +239,9 @@ export function chatSuggestions(
 
   const source = newestSource(db, only);
   if (source) {
-    // A file is asked about by its name, without the letters its kind ends in. What was typed here, or came from another AI, has no name of its own.
+    // A file is asked about by its name, without the letters its kind ends in. What was typed here, or came from another AI, has no name of its own, and a job has its whole question for one.
     const name = source.title.replace(/\.(md|markdown|txt)$/i, "");
-    const title = /^Said in AGNTI$|, from another AI$/.test(name) ? "" : suggestionTitle(name);
+    const title = /^Said in AGNTI$|^Job: |, from another AI$/.test(name) ? "" : suggestionTitle(name);
     if (title !== "") out.push({ text: `Summarise ${title}`, about: title });
   }
 

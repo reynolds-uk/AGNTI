@@ -17,7 +17,7 @@ export interface SortProject { id: number; name: string; life: SortLife }
 /** Where notes can go: a project that is there, or one that would be made. */
 export interface Home { key: string; id: number | null; name: string; life: SortLife }
 export type Why = "record" | "heading" | "words" | "file" | "ai" | "around";
-export interface Placed extends SortNote { home: string | null; why: Why | null }
+export interface Placed extends SortNote { home: string | null; why: Why | null; /** The AI that placed it, by its name. */ by?: string }
 /** What an AI said of one note. */
 export interface Place { name: string; life: SortLife }
 
@@ -160,14 +160,14 @@ export function toAsk(notes: readonly Placed[]): number[][] {
 }
 
 /** What an AI said of some of the notes is written in. A project it names for the first time joins the list. */
-export function placeThem(s: Sorting, asked: readonly number[], places: readonly (Place | null)[]): Sorting {
+export function placeThem(s: Sorting, asked: readonly number[], places: readonly (Place | null)[], by?: string): Sorting {
   const homes = new Map(s.homes), notes = [...s.notes];
   asked.forEach((at, i) => {
     const p = places[i], note = notes[at];
     if (!p || !note || note.home !== null) return;
     const key = nameKey(p.name);
     if (!homes.has(key)) homes.set(key, { key, id: null, name: p.name, life: p.life });
-    notes[at] = { ...note, home: key, why: "ai" };
+    notes[at] = { ...note, home: key, why: "ai", ...(by === undefined ? {} : { by }) };
   });
   return { homes, notes };
 }

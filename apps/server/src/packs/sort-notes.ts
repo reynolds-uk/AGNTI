@@ -121,10 +121,13 @@ export function readPlaces(written: string, projects: readonly string[], notes: 
     if (key === nameKey(ABOUT_ME)) { out[at] = { name: known.get(key) ?? ABOUT_ME, life: "personal" }; continue; }
     const there = known.get(key) ?? known.get(nameKey(said));
     if (there !== undefined) out[at] = { name: there, life };
-    else if (Array.from(name).length <= SORT_NAME_CHARACTERS && key.length >= 3 && all.includes(key)) out[at] = { name, life };
+    else if (Array.from(name).length <= SORT_NAME_CHARACTERS && key.length >= 3 && all.includes(key)) out[at] = { name: asName(name), life };
   }
   return out;
 }
+
+/** A name that an AI wrote all in small letters begins with a capital, as a project's name does. A web address stays as it is. */
+const asName = (name: string): string => (/[\p{Lu}.]/u.test(name) ? name : name.replace(/^\p{Ll}/u, (c) => c.toUpperCase()));
 
 const text = (v: unknown, most: number): v is string => typeof v === "string" && v.length <= most;
 

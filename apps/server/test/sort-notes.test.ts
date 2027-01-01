@@ -83,6 +83,7 @@ test("the places are read however the AI set them out, and a name that stands no
     { name: "Pedalworks", life: "work" }, { name: "Harbour Cafe", life: "work" }, null, { name: "About me", life: "personal" }, { name: "Pedalworks", life: "personal" }, null, { name: "Harbour Cafe", life: "work" }, null]);
   assert.deepEqual(readPlaces("", ["A"], notes("a")), [null]);
   assert.deepEqual(readPlaces("1: NEW\n2: none\n3: New Street Shop (work)", [], notes("a", "b", "The New Street Shop")), [null, null, { name: "New Street Shop", life: "work" }]);
+  assert.deepEqual(readPlaces("1: NEW loft conversion (personal)\n2: NEW agnti.ai (work)", [], notes("The loft conversion starts in March", "agnti.ai needs a page"))?.map((p) => p?.name), ["Loft conversion", "agnti.ai"]);
   const at = Date.now();
   readPlaces(`1: ${"( ".repeat(100_000)}\n${"1".repeat(100_000)}`, ["A"], notes("a"));
   assert.ok(Date.now() - at < 1_000);

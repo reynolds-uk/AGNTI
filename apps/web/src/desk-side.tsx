@@ -41,10 +41,10 @@ export function useSideLists(on: boolean, chatOpen: boolean): Lists {
     if (!on) { setLists({ projects: [], across: null, chats: [], fresh: new Set() }); return; }
     projects();
     const look = (): void => { if (!document.hidden) { projects(); chats(); } };
-    window.addEventListener(RECORD_CHANGED, projects);
+    window.addEventListener(RECORD_CHANGED, look);
     document.addEventListener("visibilitychange", look);
     const timer = setInterval(look, LOOK_MS);
-    return () => { window.removeEventListener(RECORD_CHANGED, projects); document.removeEventListener("visibilitychange", look); clearInterval(timer); };
+    return () => { window.removeEventListener(RECORD_CHANGED, look); document.removeEventListener("visibilitychange", look); clearInterval(timer); };
   }, [on]);
   const stamp = useSyncExternalStore(chatStore.subscribe, () => { const s = chatStore.get(); return `${s.conversationId} ${s.said.filter((x) => x.turnId !== undefined).length}`; });
   useEffect(() => { if (on) chats(); }, [on, stamp, chatOpen]);

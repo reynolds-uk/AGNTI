@@ -75,6 +75,29 @@ test("the words say how many come in, who placed them and what is new", () => {
   assert.equal(S.sortedWords(groups, new Map([["boats", report(0, 1)], ["harbourcafe", report(0, 1)]])), "Nothing new to bring in");
   assert.equal(S.groupLine(groups.find((g) => g.home.key === "boats")!, null, report(0, 1)), "New, Personal, 1 note already here");
   assert.equal(S.groupLine(groups.find((g) => g.home.id === 1)!, null, []), "You have this project");
-  assert.match(S.howSorted(s, { id: "local", name: "Local AI", outside: false }), /^Your local AI placed 1 of them\. Press/);
-  assert.equal(S.howSorted(s, null), S.SORT_LOOK);
+  assert.equal(S.howSorted(sorting(note("a", 1))), S.SORT_LOOK);
+});
+
+// Fault: after a second AI took the seven that the local one left, the sheet said that the second had placed all twenty.
+test("each AI gets the number that it placed itself", async () => {
+  const first = await S.askThem(sorting(...["a", "b", "c", "d"].map((t, i) => note(t, i + 1, { file: i % 2 }))), FILES, async () => [cafe, { name: "Allotment", life: "personal" }, null, null], () => {}, () => false, { id: "local", name: "Local AI", outside: false });
+  assert.equal(S.howSorted(first.sorting).split(". ")[0], "Your local AI placed 2 of them");
+  const then = await S.askThem({ ...first.sorting, notes: first.sorting.notes.map((n) => (n.why === "ai" ? n : { ...n, home: null, why: null })) }, FILES, async (_, notes) => notes.map(() => cafe), () => {}, () => false, { id: "x", name: "Big AI", outside: true });
+  assert.equal(S.howSorted(then.sorting).split(". ")[0], "Your local AI placed 2 of them and Big AI placed 2");
+});
+
+test("the owner makes a new project for notes that nobody could place, and it waits for its name", async () => {
+  const one = S.moveToNew(sorting(note("a", 1), note("b", 2), note("c", 3)), { at: 1 });
+  let groups = S.groupsOf(one.sorting, false);
+  assert.deepEqual([groups.map((g) => g.notes.length), S.nameless(groups)], [[2, 1], true]);
+  const two = S.moveToNew(one.sorting, { from: S.TO_SORT.key });
+  assert.notEqual(two.key, one.key);
+  let told: string[] = [];
+  await S.askThem({ ...one.sorting }, FILES, async (projects, notes) => { told = projects; return notes.map(() => null); }, () => {}, () => false);
+  assert.deepEqual(told, ["Harbour Cafe", "Allotment"], "an AI is not told of a project without a name");
+  const named = S.change(S.change(two.sorting, one.key, { name: "Loft conversion " }), two.key, { name: "loft conversion" });
+  groups = S.groupsOf(named, false);
+  assert.equal(S.nameless(groups), false);
+  assert.equal(new Set(groups.map((g) => S.savedName(groups, g.home))).size, 1, "two that are named alike are saved as one project");
+  assert.deepEqual(S.groupsOf(S.change(one.sorting, one.key, { name: "Zoo" }), false).map((g) => g.home.key), S.groupsOf(one.sorting, false).map((g) => g.home.key), "typing a name moves nothing");
 });

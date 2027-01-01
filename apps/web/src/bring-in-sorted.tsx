@@ -15,13 +15,14 @@ function ProjectSelect({ label, hidden, value, sorting, onChange, disabled }: {
   label: string; hidden?: boolean; value: string; sorting: Sorting; onChange: (to: string) => void; disabled: boolean;
 }) {
   const id = useId();
-  const homes = [...sorting.homes.values()].filter((h) => h.key !== S.TO_SORT.key && h.name.trim() !== "").sort((a, b) => a.name.localeCompare(b.name));
+  const homes = [...sorting.homes.values()].filter((h) => h.key !== S.TO_SORT.key && (h.key === value || h.name.trim() !== "")).sort((a, b) => a.name.localeCompare(b.name));
   return (
     <div className="flex flex-col">
       <label htmlFor={id} className={hidden ? "sr-only" : "mb-2 block text-sm font-medium text-text"}>{label}</label>
       <select id={id} value={value} disabled={disabled} onChange={(event) => onChange(event.target.value)}
         className={cx(fieldBase, "h-tap border-border-control active:bg-surface-selected")}>
-        {homes.map((h) => <option key={h.key} value={h.key}>{h.id === null ? `${h.name} (new)` : h.name}</option>)}
+        {homes.map((h) => <option key={h.key} value={h.key}>{h.name.trim() === "" ? S.SORT_NEW : h.id === null ? `${h.name} (new)` : h.name}</option>)}
+        <option value={S.NEW}>{`${S.SORT_NEW}…`}</option>
         <option value={S.TO_SORT.key}>{S.TO_SORT.name}</option>
         <option value={S.OUT}>{S.SORT_LEAVE_OUT}</option>
       </select>
@@ -40,13 +41,21 @@ export function SortedNotes({ sorting, groups, reports, onSorting, disabled }: {
   const opened = useRef<HTMLLIElement>(null);
   // Opened at the foot of the sheet, it would stand out of sight.
   useEffect(() => { if (openKey !== null) opened.current?.previousElementSibling?.scrollIntoView({ block: "start" }); }, [openKey]);
+  // A project made here is open and waits for its name.
+  const moveTo = (what: { at: number } | { from: string }, to: string): void => {
+    if (to !== S.NEW) { onSorting(S.move(sorting, what, to)); if ("from" in what) setOpenKey(null); return; }
+    const made = S.moveToNew(sorting, what);
+    onSorting(made.sorting);
+    setOpenKey(made.key);
+  };
+  useEffect(() => { if (openKey?.startsWith(S.NEW)) opened.current?.querySelector("input")?.focus({ preventScroll: true }); }, [openKey]);
   return (
     <ListGroup label="Projects">
       {groups.map((g) => {
         const { home } = g, isOpen = openKey === home.key, toSort = home.key === S.TO_SORT.key, count = S.comesIn(g, reports);
         const shown = all ? g.notes : g.notes.slice(0, FIRST_NOTES);
         return [
-          <ListRow key={home.key} title={home.name.trim() === "" ? "A new project" : home.name} line={S.groupLine(g, S.joins(sorting, home), reports.get(home.key) ?? [])}
+          <ListRow key={home.key} title={home.name.trim() === "" ? S.SORT_NEW : home.name} line={S.groupLine(g, S.joins(sorting, home), reports.get(home.key) ?? [])}
             onClick={() => { setOpenKey(isOpen ? null : home.key); setAll(false); }}
             trailing={(
               <>
@@ -63,12 +72,12 @@ export function SortedNotes({ sorting, groups, reports, onSorting, disabled }: {
                 </>
               )}
               <ProjectSelect label={S.SORT_MOVE_ALL} value={home.key} sorting={sorting} disabled={disabled}
-                onChange={(to) => { onSorting(S.move(sorting, { from: home.key }, to)); setOpenKey(null); }} />
+                onChange={(to) => moveTo({ from: home.key }, to)} />
               <ul className="flex flex-col gap-4">
                 {shown.map(({ at, note }) => (
                   <li key={at} className="flex flex-col gap-2 border-t border-border pt-4">
                     <span className="line-clamp-4 break-words text-md text-text">{note.text}</span>
-                    <ProjectSelect hidden label={S.SORT_MOVE_ONE} value={home.key} sorting={sorting} disabled={disabled} onChange={(to) => onSorting(S.move(sorting, { at }, to))} />
+                    <ProjectSelect hidden label={S.SORT_MOVE_ONE} value={home.key} sorting={sorting} disabled={disabled} onChange={(to) => moveTo({ at }, to)} />
                   </li>
                 ))}
               </ul>
