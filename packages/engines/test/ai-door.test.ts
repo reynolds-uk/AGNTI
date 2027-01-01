@@ -75,6 +75,8 @@ test("what went wrong is told from the words, which stay behind", () => {
   // As ChatGPT's own program says it.
   assert.equal(saidBy("You've hit your usage limit. Upgrade to Pro (https://chatgpt.com/explore/pro), visit https://chatgpt.com/codex/settings/usage to purchase more credits or try again at 7:11 PM."),
     "You've hit your usage limit. Upgrade to Pro (https://chatgpt.com), visit https://chatgpt.com to purchase more credits or try again at 7:11 PM.");
+  // Fault: only what was as long as a key was left out, and people put such lines into public reports.
+  for (const [said, shown] of [["bad key sk-abc123DEF456 given", "bad key (left out) given"], ["password=hunter2 refused", "password=(left out) refused"], ['{"api_key": "k9", "a": 1}', '{"api_key": (left out)", "a": 1}'], ["enter WXYZ-12345 now", "enter (a code) now"], [`ENOENT ${["", "Users", "sam"].join("/")}/.codex/auth.json`, `ENOENT ${["", "Users", "…"].join("/")}/.codex/auth.json`], ["the token limit was reached", "the token limit was reached"], ["model GPT-5 and task-manager", "model GPT-5 and task-manager"]] as const) assert.equal(saidBy(said), shown);
   assert.equal(saidBy(" \n "), null);
 });
 

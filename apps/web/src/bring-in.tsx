@@ -22,7 +22,7 @@ import {
 import * as M from "./bring-in-model.ts";
 import type { Chosen, PickedFile, Place } from "./bring-in-model.ts";
 import * as S from "./bring-in-sort-model.ts";
-import { SortedNotes } from "./bring-in-sorted.tsx";
+import { LikeNotes, SortedNotes } from "./bring-in-sorted.tsx";
 
 const LIFE = [
   { value: "work" as const, label: "Work" },
@@ -30,7 +30,7 @@ const LIFE = [
 ];
 
 /** Notes that go to several projects: what was sorted, by whom, and what the record says of each project's part. */
-interface SortedState { files: NotesFile[]; sorting: Sorting; by: Sorter | null; stopped: string | null; sorters: Sorter[]; leftOut: number; reports: ReadonlyMap<string, readonly BringInFile[]> }
+interface SortedState { files: NotesFile[]; sorting: Sorting; by: Sorter | null; stopped: string | null; sorters: Sorter[]; /** The files that could not be read, and the lines that are no notes. */ aside: BringInFile[]; leftOut: string | null; reports: ReadonlyMap<string, readonly BringInFile[]> }
 
 type Problem = { kind: "too-much" | "read" | "check" | "save"; reason: string };
 
@@ -62,7 +62,9 @@ export function BringInSheet({ open, onClose, projectId = null, onSaved, files }
   const [answer, setAnswer] = useState("");
   const [copied, setCopied] = useState<string | null>(null);
   const [sorted, setSorted] = useState<SortedState | null>(null);
-  const [keepLike, setKeepLike] = useState(false);
+  const [keep, setKeep] = useState<S.Keep>(S.KEEP);
+  /** The AIs that read the beginnings of these notes to sort them. */
+  const [readBy, setReadBy] = useState<string[]>([]);
   const [progress, setProgress] = useState<{ done: number; all: number; by: Sorter } | null>(null);
   /** An AI that could sort what stands in the plain list, when it is not done by itself. */
   const [canSort, setCanSort] = useState<Sorter | null>(null);
@@ -92,7 +94,7 @@ export function BringInSheet({ open, onClose, projectId = null, onSaved, files }
     picked.current = [];
     looked.current = null;
     setSorted(null);
-    setKeepLike(false);
+    setKeep(S.KEEP);
     setProgress(null);
     setCanSort(null);
     setChosen(null);
@@ -108,18 +110,18 @@ export function BringInSheet({ open, onClose, projectId = null, onSaved, files }
   };
 
   /** What the record has of each project's part already. */
-  const countEach = async (sorting: Sorting, files: NotesFile[], keep: boolean): Promise<ReadonlyMap<string, readonly BringInFile[]>> => {
+  const countEach = async (sorting: Sorting, files: NotesFile[], keep: S.Keep): Promise<ReadonlyMap<string, readonly BringInFile[]>> => {
     const reports = new Map<string, readonly BringInFile[]>();
     for (const g of S.groupsOf(sorting, keep)) reports.set(g.home.key, (await api.checkNotes(S.filesOf(g, files), g.home.id ?? S.joins(sorting, g.home)?.id ?? null)).files);
     return reports;
   };
-  const show = async (to: Omit<SortedState, "reports">, keep = keepLike) => {
+  const show = async (to: Omit<SortedState, "reports">, which = keep) => {
     const mine = ++ticket.current;
     setBusy("checking");
     setProblem(null);
     setSorted((before) => ({ ...to, reports: before?.reports ?? new Map() }));
     try {
-      const reports = await countEach(to.sorting, to.files, keep);
+      const reports = await countEach(to.sorting, to.files, which);
       if (mine === ticket.current) setSorted({ ...to, reports });
     } catch (error) {
       if (mine === ticket.current) setProblem({ kind: "check", reason: error instanceof Error && error.message !== "" ? error.message : M.BRING_IN_FAILED_REASON });
@@ -134,6 +136,7 @@ export function BringInSheet({ open, onClose, projectId = null, onSaved, files }
     setBusy("sorting");
     setProblem(null);
     setProgress({ done: 0, all: S.openNotes(from.sorting), by });
+    setReadBy((who) => [...new Set([...who, S.whoIs(by)])]);
     const done = await S.askThem(from.sorting, from.files, (projects, notes) => api.placeNotes(by.id, projects, notes, control.signal),
       (n, all) => { if (mine === ticket.current) setProgress({ done: n, all, by }); }, () => control.signal.aborted, by);
     if (mine !== ticket.current) return null;
@@ -170,7 +173,8 @@ export function BringInSheet({ open, onClose, projectId = null, onSaved, files }
         const { notes, leftOut, sorters } = await api.lookAtNotes(here.files);
         if (mine !== ticket.current) return;
         setProjects(known);
-        const sorting = sortByRules(here.files, notes, known, named), from = { files: here.files, sorting, sorters, leftOut: leftOut.reduce((a, b) => a + b, 0) };
+        const sorting = sortByRules(here.files, notes, known, named), from = { files: here.files, sorting, sorters, aside: here.reports.filter((r) => r.why !== null), leftOut: M.leftOutWords(here.files.map((f, i) => ({ name: f.name, notes: 1, leftOut: leftOut[i] ?? 0, tooLong: 0, already: 0, why: null }))) };
+        setReadBy([]);
         looked.current = from;
         // The one on this computer costs nothing and sends nothing away, so it is not asked for. A company's is.
         const mineOwn = sorters.find((s) => !s.outside) ?? null;
@@ -181,7 +185,7 @@ export function BringInSheet({ open, onClose, projectId = null, onSaved, files }
           mine = ticket.current;
           setBusy("reading");
           const one = S.onlyHome(result.sorting);
-          if (one === null && result.sorting.notes.some((n) => n.home !== null)) { setChosen(null); setArrived((n) => n + 1); await show(result, false); return; }
+          if (one === null && result.sorting.notes.some((n) => n.home !== null)) { setChosen(null); setArrived((n) => n + 1); await show(result, S.KEEP); return; }
           only = one === null ? null : { projectId: one.id, name: one.name, life: one.life };
         } else {
           const one = S.onlyHome(sorting);
@@ -275,7 +279,7 @@ export function BringInSheet({ open, onClose, projectId = null, onSaved, files }
 
   useEffect(() => { if (problem?.kind === "save" || problem?.kind === "check") refusal.current?.scrollIntoView({ block: "nearest" }); }, [problem]);
 
-  const groups = sorted === null ? [] : S.groupsOf(sorted.sorting, keepLike);
+  const groups = sorted === null ? [] : S.groupsOf(sorted.sorting, keep);
   const reports = sorted !== null ? groups.flatMap((g) => sorted.reports.get(g.home.key) ?? []) : chosen?.reports ?? [];
   const notes = M.notesIn(reports);
   const moved = M.movedIn(reports), late = M.overdueWords(reports);
@@ -347,7 +351,8 @@ export function BringInSheet({ open, onClose, projectId = null, onSaved, files }
     else if (into !== null) openAddress(projectPageAddress(into));
   };
 
-  const alike = sorted === null ? [] : S.likeNotes(sorted.sorting);
+  const alike = sorted === null ? [] : S.likeNotes(sorted.sorting, true), near = sorted === null ? [] : S.likeNotes(sorted.sorting, false);
+  const keepThem = (to: S.Keep): void => { if (busy !== "saving" && sorted !== null) { setKeep(to); void show(sorted, to); } };
   // What the one on this computer could not tell, a larger one often can. It is asked only when the owner presses for it.
   const stronger = sorted !== null && S.openNotes(sorted.sorting) > 0 ? sorted.sorters.find((s) => s.outside && s.id !== sorted.by?.id) ?? null : null;
   const ready = (chosen !== null || sorted !== null) && notes > 0;
@@ -469,17 +474,28 @@ export function BringInSheet({ open, onClose, projectId = null, onSaved, files }
             {sorted.stopped !== null && sorted.by !== null && <p role="alert" className="break-words text-md text-danger">{S.stoppedWords(sorted.by, sorted.stopped)}</p>}
             <SortedNotes sorting={sorted.sorting} groups={groups} reports={sorted.reports} disabled={busy === "saving"} onSorting={(sorting) => { void show({ ...sorted, sorting }); }} />
             {M.promisesWords(reports) !== null && <p className="break-words text-md text-text-secondary">{M.promisesWords(reports)}</p>}
-            {stronger !== null && (
-              <div className="flex"><Button look="secondary" disabled={busy !== null || !online} why={busy !== null ? waitWhy : online ? undefined : M.BRING_IN_OFFLINE_WHY}
-                onClick={() => { void askAi(stronger, sorted).then((to) => { if (to !== null) void show(to); }); }}>{S.askAbout(stronger, S.openNotes(sorted.sorting))}</Button></div>
+            {S.closedWords(sorted.sorting) !== null && <p className="break-words text-md text-text-secondary">{S.closedWords(sorted.sorting)}</p>}
+            {stronger !== null && !confidential && (
+              <div className="flex flex-col items-start gap-2"><Button look="secondary" disabled={busy !== null || !online} why={busy !== null ? waitWhy : online ? undefined : M.BRING_IN_OFFLINE_WHY}
+                onClick={() => { void askAi(stronger, sorted).then((to) => { if (to !== null) void show(to); }); }}>{S.askAbout(stronger, S.openNotes(sorted.sorting))}</Button>
+                {S.questionsWords(S.openNotes(sorted.sorting)) !== null && <p className="text-sm text-text-secondary">{S.questionsWords(S.openNotes(sorted.sorting))}</p>}</div>
             )}
+            {sorted.aside.length > 0 && (
+              <div className="flex flex-col gap-2">
+              <h4 className="text-md font-medium text-text">{S.ASIDE_TITLE}</h4>
+              <ListGroup label={S.ASIDE_TITLE}>
+                {sorted.aside.map((file, i) => <ListRow key={`${i}:${file.name}`} title={<span className="block whitespace-normal break-words">{file.name}</span>} line={M.fileWords(file)} />)}
+              </ListGroup>
+              </div>
+            )}
+            {sorted.leftOut !== null && <p className="break-words text-sm text-text-secondary">{sorted.leftOut}</p>}
           </section>
         )}
-        {canSort !== null && chosen !== null && looked.current !== null && (
+        {canSort !== null && !confidential && chosen !== null && looked.current !== null && (
           <div className="flex flex-col items-start gap-2">
             <Button look="secondary" disabled={busy !== null || !online} why={busy !== null ? waitWhy : online ? undefined : M.BRING_IN_OFFLINE_WHY}
               onClick={() => { const from = looked.current; if (from !== null) void askAi(canSort, from).then((to) => { if (to !== null) { setCanSort(null); setChosen(null); void show(to); } }); }}>{S.SORT_AGAIN_LABEL}</Button>
-            <p className="text-sm text-text-secondary">{S.sorterLine(canSort)}</p>
+            <p className="text-sm text-text-secondary">{[S.sorterLine(canSort), S.questionsWords(S.openNotes(looked.current.sorting))].filter((w) => w !== null).join(" ")}</p>
           </div>
         )}
         {chosen !== null && busy !== "sorting" && (
@@ -541,21 +557,8 @@ export function BringInSheet({ open, onClose, projectId = null, onSaved, files }
                   onChange={(life) => { if (busy === null) setPlace((before) => ({ ...before, life })); }} />
               </div>
             )}
-            {sorted !== null && alike.length > 0 && (
-              <div className="flex flex-col gap-3">
-                <h4 className="text-md font-medium text-text">{S.likeTitle(alike.length)}</h4>
-                <ul className="flex flex-col gap-3">
-                  {alike.slice(0, 3).map((n, i) => (
-                    <li key={i} className="flex flex-col">
-                      <span className="line-clamp-2 break-words text-md text-text">{n.text}</span>
-                      <span className="line-clamp-2 break-words text-sm text-text-secondary">{`You have: ${n.like?.text ?? ""}`}</span>
-                    </li>
-                  ))}
-                </ul>
-                <Segmented label={S.SORT_LIKE_LABEL} value={keepLike ? "keep" : "out"} options={[{ value: "out", label: "Leave them out" }, { value: "keep", label: "Bring them in" }]}
-                  onChange={(v: "out" | "keep") => { if (busy !== "saving") { setKeepLike(v === "keep"); void show(sorted, v === "keep"); } }} />
-              </div>
-            )}
+            {sorted !== null && alike.length > 0 && <LikeNotes notes={alike} title={S.likeTitle(alike.length)} label={S.SORT_LIKE_LABEL} keep={keep.same} onKeep={(same) => keepThem({ ...keep, same })} />}
+            {sorted !== null && near.length > 0 && <LikeNotes notes={near} title={S.nearTitle(near.length)} label={S.SORT_NEAR_LABEL} keep={keep.near} onKeep={(on) => keepThem({ ...keep, near: on })} />}
             {moved !== null && (
               <div className="flex flex-col gap-3">
                 <h4 className="text-md font-medium text-text">{moved.title}</h4>
@@ -580,7 +583,7 @@ export function BringInSheet({ open, onClose, projectId = null, onSaved, files }
                   options={[{ value: "notes", label: "Keep as notes" }, { value: "today", label: "Put on Today" }]} />
               </div>
             )}
-            {ready && <ConfidentialSwitch checked={confidential} onChange={setConfidential} disabled={busy === "saving"} />}
+            {ready && <ConfidentialSwitch checked={confidential} onChange={setConfidential} disabled={busy === "saving"} {...(readBy.length === 0 ? {} : { line: S.readWords(readBy) })} />}
           </form>
         )}
         {problem?.kind === "check" && (

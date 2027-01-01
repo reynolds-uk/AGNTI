@@ -253,12 +253,18 @@ export type AskFailure = "trouble" | "signed-out" | "free-used" | "limit" | "too
 
 /**
  * The tool's own words for what went wrong, fit to be shown to the owner: without an email address, the tail of a web
- * address or anything as long as a key. AGNTI's own reading of them can be wrong, and then these are all there is to go by.
+ * address, a password, a code, the name of the home folder or anything as long as a key. AGNTI's own reading of them can be wrong, and then these are all there is to go by.
  */
 export function saidBy(words: string): string | null {
   const said = plain(words).replace(/\s+/g, " ").trim()
     .replace(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+/g, "(an email address)")
     .replace(/(https?:\/\/[^/\s"'),\]]+)[^\s"'),\]]*/g, "$1")
+    .replace(/\b((?:pass(?:word|wd)?|token|secret|(?:api[ _-]?)?key|authorization|bearer)["']?\s{0,3}[:=]\s{0,3})["']?[^\s"',;]+/gi, "$1(left out)")
+    .replace(/\bBearer\s+\S+/gi, "Bearer (left out)")
+    .replace(/\b(?:sk|pk|rk|gh[opsur]|github_pat|glpat|xox[abps]|AIza|AKIA|hf|npm)[-_]?[A-Za-z0-9][A-Za-z0-9_-]{7,}/g, (m) => (/\d/.test(m) ? "(left out)" : m))
+    // A code for signing in: two halves of capitals and numbers.
+    .replace(/\b(?=[A-Z0-9-]*\d)[A-Z0-9]{4,5}-[A-Z0-9]{4,5}\b/g, "(a code)")
+    .replace(/(\/(?:Users|home)\/)[^/\s"']+/g, "$1…")
     .replace(/[A-Za-z0-9_\-+/=]{24,}/g, "(left out)");
   return said === "" ? null : [...said].slice(0, 200).join("");
 }

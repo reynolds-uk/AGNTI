@@ -9,6 +9,8 @@ test("code is offered the project of the same name, or all but one letter of a l
   assert.equal(belongsTo("sam/garden-room", here), 2);
   assert.equal(belongsTo("sam/lumen", here), 3);
   assert.equal(belongsTo("sam/wonderwoks", here), 5, "a letter is missing");
+  // Fault: the code of client A was offered the project of client B.
+  for (const [repo, name] of [["me/client-a", "Client B"], ["me/client-a", "Client"], ["me/team-2", "Team 3"]] as const) assert.equal(belongsTo(repo, [{ id: 1, name }]), null, repo);
   assert.equal(belongsTo("sam/lumin", here), null, "a short name must be the same");
   assert.equal(belongsTo("sam/garden", here), null);
   assert.equal(belongsTo("sam/shoplane", [...here, { id: 9, name: "Shoplane" }]), null, "two could be meant");

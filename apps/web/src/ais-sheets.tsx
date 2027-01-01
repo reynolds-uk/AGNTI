@@ -136,7 +136,7 @@ function ProofPart({ ai, proof, onChanged }: { ai: Ai; proof: AiProof; onChanged
 
 type Look = "home" | "model";
 
-export function AiSheet({ ai, ais, onClose, onChanged, onOpen }: { ai: Ai | null; ais: Ais; onClose: () => void; onChanged: () => void; /** Goes to another AI's page. */ onOpen?: (id: string) => void }) {
+export function AiSheet({ ai, ais, onClose, onChanged, onOpen, comes = null }: { ai: Ai | null; ais: Ais; onClose: () => void; onChanged: () => void; /** What is fetched with the first plan, said before it is connected. */ comes?: string | null; /** Goes to another AI's page. */ onOpen?: (id: string) => void }) {
   const { doing, wrong, run, setWrong } = useWork();
   const [look, setLook] = useState<Look>("home");
   const [models, setModels] = useState<string[]>([]);
@@ -198,6 +198,7 @@ export function AiSheet({ ai, ais, onClose, onChanged, onOpen }: { ai: Ai | null
           )}
           {ai.kind === "local" && <LocalPart ai={ai} onChanged={onChanged} />}
           {ai.state === "not-installed" && <InstallPart ai={ai} onChanged={onChanged} />}
+          {ai.signIn !== null && offersSignIn(ai) && comes !== null && <p className="text-md text-text-secondary">{comes}</p>}
           {ai.signIn !== null && offersSignIn(ai) && <SignInPart key={ai.id} ai={ai} onChanged={onChanged} />}
 
           {ai.only === undefined && (usable || ai.state === "needs-model" || ai.state === "needs-price") && (

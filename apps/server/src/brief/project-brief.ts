@@ -159,6 +159,7 @@ const SYSTEM = [
   "End every line with the numbers it rests on, like this: NOW: The shop opens on the 5th of January. [3][7]",
   "Say only what the material says. What is newer wins over what is older, and an idea is not a decision. Leave a kind of line out when there is nothing for it, and never write that something is not known.",
   "Use plain words and full sentences of at most 25 words. Write a date as the 5th of January.",
+  "The owner reads it too, so never write \"the owner\" or \"the user\". Say what is so without naming them: \"The shop will probably close soon\", not \"The owner will probably close the shop soon\".",
 ].join("\n");
 
 /** Words, or what long ones and writing without spaces weigh to an AI. */

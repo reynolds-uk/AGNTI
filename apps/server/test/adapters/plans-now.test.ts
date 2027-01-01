@@ -1,7 +1,7 @@
 // What is left of the plans, as Routes tells it, holds AGNTI back and never lets it do more; without Routes nothing changes.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, statSync } from "node:fs";
+import { mkdirSync, mkdtempSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { PlansNow, plansRoute } from "../../src/ais/plans-now.ts";
@@ -34,6 +34,18 @@ test("without Routes nothing is asked, and no AI is held back by it", async () =
   const v = await k.plans.view();
   assert.deepEqual([v.routes.on, v.routes.installed, v.left, v.takeOver, v.keep], [false, true, {}, false, 20]);
   assert.deepEqual(k.box.asked, [false], "it only looked whether Routes is there");
+});
+
+// Fault: with its file half written, "Leave it out" was forgotten and Routes was fetched.
+test("a file that cannot be read fetches nothing", async () => {
+  const k = kit(true);
+  mkdirSync(join(k.dir, "ais"), { recursive: true });
+  writeFileSync(join(k.dir, "ais", "plans.json"), '{"version":1,"rou', { mode: 0o600 });
+  k.box.here = { installed: false, installing: false, installWrong: null, now: null, nowWrong: null };
+  await new PlansNow(k.dir, k.door, () => k.box.now, () => true).begin();
+  assert.equal(k.box.installs, 0);
+  await new PlansNow(mkdtempSync(join(tmpdir(), "agnti-plans-")), k.door, () => k.box.now, () => true).begin();
+  assert.equal(k.box.installs, 1, "a new AGNTI has no such file, and was told of it");
 });
 
 test("with it, what AGNTI does by itself waits while something is left for the owner", async () => {

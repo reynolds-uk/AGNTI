@@ -144,7 +144,10 @@ function pageOf(path: string, files: Files, roots: readonly string[]): string | 
     }
     out.push(css.slice(kept));
     // No tag can begin in it, wherever a browser takes it to end.
-    return out.join("").replace(/<(?=[a-z/!?])/gi, "\\3c ");
+    const plain = out.join("");
+    // An address can be written in two more ways: as a set of pictures, and with letters spelt by their number. Neither is worth reading.
+    const safe = /image-set|\\[0-9a-f]/i.test(plain) ? plain.replace(/[^{};]+/g, (part) => (/image-set\s*\(/i.test(part) || (part.includes("(") && /\\[0-9a-f]/i.test(part)) ? "" : part)) : plain;
+    return safe.replace(/<(?=[a-z/!?])/gi, "\\3c ");
   };
   const out: string[] = [];
   const words = (t: string): void => { if (t !== "") out.push(t.replace(/</g, "&lt;")); };

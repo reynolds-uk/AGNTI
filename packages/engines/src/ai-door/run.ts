@@ -337,7 +337,8 @@ export function ask(o: AskOptions): Promise<AskResult> {
           // It was told not to. What it looked for may hold what it was given.
           if (o.web !== true) { settle({ ok: false, why: "used-a-tool", said: toolName(h.tool ?? "web_search") }); return; }
         } else if (h.kind === "reached") {
-          if (o.build === undefined || (o.tool.build!.never.includes(h.tool) && h.refused !== true)) { settle({ ok: false, why: "used-a-tool", said: toolName(h.tool) }); return; }
+          const builds = o.tool.build;
+          if (o.build === undefined || (h.refused !== true && (builds!.never.includes(h.tool) || builds!.only?.includes(h.tool) === false))) { settle({ ok: false, why: "used-a-tool", said: toolName(h.tool) }); return; }
           o.build.onTool(h.tool);
         }
         else if (h.kind === "again") again = h.words;

@@ -333,19 +333,20 @@ test("the line keeps its order and what was put away, and takes nothing it does 
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
-// Fault: a comparison with none of its answers chosen stood in "For you" for good, and counted there.
+// Fault: a comparison with none of its answers chosen stood in "For you" for good, and counted there. So did one that was stopped, with "2 answers to choose from".
 test("a comparison waits for the owner until they choose, and none of them is a choice", async () => {
   const root = mkdtempSync(join(tmpdir(), "agnti-work-none-")), data = join(root, "data");
   mkdirSync(join(data, "ais"), { recursive: true, mode: 0o700 });
   const answer = (name: string) => ({ ai: name, model: null, name, state: "done", text: "Yes.", problem: null, ms: 900 });
+  const cut = (name: string) => ({ ...answer(name), state: "failed", text: "", problem: "Stopped.", ms: null });
   const one = (id: string, pick: number | string | null) => ({ id: id.repeat(16), task: `Task ${id}`, at: "2026-12-30T10:00:00.000Z", answers: [answer("One"), answer("Two")], best: null, pick });
-  writeFileSync(join(data, "ais", "compared.json"), JSON.stringify({ version: 1, all: [one("a", "none"), one("b", 1), one("c", null)] }), { mode: 0o600 });
+  writeFileSync(join(data, "ais", "compared.json"), JSON.stringify({ version: 1, all: [one("a", "none"), one("b", 1), one("c", null), { ...one("d", null), answers: [cut("One"), cut("Two")] }, { ...one("e", null), answers: [answer("One"), { ...cut("Two"), problem: "It is off." }] }] }), { mode: 0o600 });
   const s = await startServer({ dataDir: data, port: 0 });
   try {
     const headers = { "Content-Type": "application/json", "X-AGNTI": "1" };
     const signed = await fetch(`${s.url}/api/session`, { method: "POST", headers, body: JSON.stringify({ code: readFileSync(join(data, "sign-in-code.txt"), "utf8").trim() }) });
     const r = await fetch(`${s.url}/api/work`, { headers: { ...headers, cookie: signed.headers.get("set-cookie")!.split(";")[0]! } });
     const seen = parseWork(await r.json())!.items.map((i) => [i.title, i.state, i.line]).sort();
-    assert.deepEqual(seen, [["Task a", "done", "You chose none of them."], ["Task b", "done", "You chose Two."], ["Task c", "you", "2 answers to choose from."]]);
+    assert.deepEqual(seen, [["Task a", "done", "You chose none of them."], ["Task b", "done", "You chose Two."], ["Task c", "you", "2 answers to choose from."], ["Task d", "done", "Stopped."], ["Task e", "done", "Only one of them gave an answer."]]);
   } finally { await s.close(); rmSync(root, { recursive: true, force: true }); }
 });

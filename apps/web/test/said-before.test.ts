@@ -28,6 +28,12 @@ test("words that came of a mail, a file, or a note that was closed since are not
     turn(1, "a", reply("x", { writing: true })), turn(1, "a", reply("x", { error: "No." })), turn(1, "a", reply(" ")), turn(1, "a")]) assert.equal(mayBuildFrom(bad), false, JSON.stringify(bad));
 });
 
+// Fault: the answer to a question with a file was held back, and the next one, which quoted the file, was offered.
+test("nothing said after a file, a mail or an event in the same conversation is offered", () => {
+  const good = (k: number, more = {}): Said => turn(k, "a", reply(`Answer ${k}.`, { by: outside }), more);
+  assert.deepEqual(saidBefore([good(1), good(2, { files: [] }), good(3), good(4)], "Local AI").map((s) => s.key), [1]);
+});
+
 test("only the last three answers, and none that came after the one it is asked from", () => {
   const said = [1, 2, 3, 4, 5].map((n) => turn(n, "a", reply(`Answer ${n}.`, { by: outside })));
   assert.deepEqual(saidBefore(said, "Local AI", 4).map((s) => s.key), [4, 3, 2]);

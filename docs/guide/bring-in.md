@@ -10,7 +10,7 @@ The AI you use now may know a lot about your work.
 2. Paste it into that AI. The question asks it to write down what you told it, one part for each project, and to leave out guesses, passwords and account numbers.
 3. If it makes a file, choose that under **Files**. If it writes an answer, paste all of it back and press **See what comes in**.
 
-Do the same with each AI that you use. What the second one says that you have already, in other words, is shown to you and stays out unless you want it.
+Do the same with each AI that you use. What the second one says in the same words stays out. What is only close to a note you have stands beside that note, and comes in unless you say otherwise: one of the two may be newer.
 
 An AI can remember wrongly. Read the notes through and correct what is not right. AGNTI sends nothing to the other AI: you copy and paste both ways yourself.
 
@@ -36,9 +36,11 @@ You don't have to sort your notes first. AGNTI looks at each one and works out w
 
 Then you see every project with the number of notes that go to it. Press one to read them, to move one or all of them, to another project or a new one, or to give a new project another name. What nobody could place stands first, under **To sort**.
 
+A file that could not be read is named at the end of the list, with the reason.
+
 Nothing is kept until you press **Bring in**.
 
-**Is any of it confidential?** Then open its project first and bring it in from there. No AI reads it that way. An AI that sorts your notes has to read them, before you can mark them as confidential.
+**Is any of it confidential?** Then open its project first and bring it in from there. No AI reads it that way. An AI that sorts your notes has to read them, before you can mark them as confidential. What you have as confidential already stays so, in whatever file it comes back, and no AI is asked about it.
 
 Opened from a project's own page, the sheet puts everything in that project and sorts nothing.
 
@@ -72,7 +74,7 @@ This is the shape the question asks for. Any AI, app or person can write such a 
 
 - Each project's name is a heading, with **(work)** or **(personal)** after it. The headings inside it are always these five, and any of them can be left out.
 - One thing stands on each line, in a full sentence that makes sense by itself.
-- A project that you have already is added to. AGNTI knows it by other capitals, and by its web address.
+- A project that you have already is added to. AGNTI knows it by other capitals, and by its web address. Where you have two with names alike, such as **Flat (London)** and **Flat (Leeds)**, write the whole name.
 - **About me** is for what is about you and no project.
 
 ## The same file again

@@ -2,7 +2,7 @@
 // project the rest belongs to. Nothing is saved here. What an AI says is a proposal that the owner sees before anything is kept.
 import type { DatabaseSync } from "node:sqlite";
 import { BRING_IN_LIMITS, fileLabel, isNotesFile } from "../../../../packages/shared/src/bring-in.ts";
-import { ABOUT_ME, SORT_BATCH, SORT_NAME_CHARACTERS, nameKey } from "../../../../packages/shared/src/bring-in-sort.ts";
+import { ABOUT_ME, SORT_BATCH, SORT_NAME_CHARACTERS, isAboutMe, matchName, nameKey } from "../../../../packages/shared/src/bring-in-sort.ts";
 import type { Place, SortNote } from "../../../../packages/shared/src/bring-in-sort.ts";
 import type { Answerer, Chosen } from "../ais/answerer.ts";
 import type { ChatMessage } from "../model/client.ts";
@@ -11,7 +11,7 @@ import { UNFINISHED } from "../ais/words.ts";
 import { ERROR_WORDS } from "../chat/events.ts";
 import { withoutNull } from "../record/record.ts";
 import type { RecordStore } from "../record/record.ts";
-import { Refused, has, sentFiles, sha, wordsFrom } from "./bring-in.ts";
+import { Refused, closedWords, has, sentFiles, sha, wordsFrom } from "./bring-in.ts";
 import { scanNote, tangled } from "./from-folder.ts";
 
 type Reply = { status: number; body: object };
@@ -24,40 +24,40 @@ const TOLD_WORDS = 45;
 const MOST_NAMES = 80;
 const MOST_WRITTEN = 8_000;
 
-const SMALL = new Set("a an the is are was were be been it its this that these those my our i we and or of to in on at for with by from as has have had will".split(" "));
-/** The words of a note that say something, each once. A number is kept whole, and so is a word that turns the meaning round. */
-function telling(text: string): string[] {
-  const words = text.toLowerCase().replace(/^(?:to do|done|decided|decision): /, "").replace(/(\d)[,\u202f](?=\d{3}\b)/g, "$1").match(/\d+(?:[.:/]\d+)*|\p{L}+/gu) ?? [];
-  return [...new Set(words.filter((w) => !SMALL.has(w)).map((w) => (/\d/.test(w) || w.length < 5 ? w : w.replace(/(?:ing|ed|es|s)$/, ""))))];
-}
-const figures = (words: readonly string[]): string => words.filter((w) => /\d/.test(w) || /^(?:not|no|never|without|cannot|don|doesn|didn|won|isn)$/.test(w)).sort().join(" ");
+const SMALL = new Set("a an the is are am be it its this that these those my our".split(" "));
+/** The words of a note in their order, without the smallest ones and the marks. A number is one word, with its thousands together. */
+const telling = (text: string): string[] => (text.toLowerCase().replace(/(\d)[,\u202f](?=\d{3}\b)/g, "$1").match(/\p{Sc}|\d+(?:[.:/]\d+)*|[\p{L}'’]+/gu) ?? []).filter((w) => !SMALL.has(w));
 
-/** Finds a note in the record that says much the same. Both hold the same numbers and the same "not", and most of their words. */
+/**
+ * Finds a note in the record that says the same, or nearly. The same is every word that tells something, in the same order. One
+ * changed name, day or "done" is news: left out as known, it would leave the record with what was true before.
+ */
 export function likeness(db: DatabaseSync): (text: string) => SortNote["like"] {
   const rows = db.prepare("SELECT text, project_id FROM records WHERE project_id IS NOT NULL AND retracted_at IS NULL AND superseded_by IS NULL AND confidential = 0 ORDER BY id").all() as Row[];
-  const known = rows.map((r) => ({ text: String(r.text), projectId: Number(r.project_id), words: telling(String(r.text)) }));
-  const by = new Map<string, number[]>();
-  known.forEach((k, i) => { for (const w of k.words) { const at = by.get(w); if (at === undefined) by.set(w, [i]); else at.push(i); } });
+  const known = rows.map((r) => { const words = telling(String(r.text)); return { text: String(r.text), projectId: Number(r.project_id), line: words.join(" "), words: new Set(words) }; });
+  const same = new Map<string, number>(), by = new Map<string, number[]>();
+  known.forEach((k, i) => { if (!same.has(k.line)) same.set(k.line, i); for (const w of k.words) { const at = by.get(w); if (at === undefined) by.set(w, [i]); else at.push(i); } });
+  const say = (i: number, all: boolean) => ({ projectId: known[i]!.projectId, text: known[i]!.text.slice(0, SHOWN), same: all });
   return (text) => {
-    const words = telling(text);
-    if (words.length < 4) return null;
-    const shared = new Map<number, number>();
+    const line = telling(text), words = new Set(line), there = same.get(line.join(" "));
+    if (line.length < 4) return null;
+    if (there !== undefined) return say(there, true);
+    const shared = new Set<number>();
     // The rarest words find it. One that stands in thousands of notes says nothing.
-    for (const w of [...words].sort((a, b) => (by.get(a)?.length ?? 0) - (by.get(b)?.length ?? 0)).slice(0, 12)) for (const i of (by.get(w) ?? []).slice(0, 500)) shared.set(i, (shared.get(i) ?? 0) + 1);
-    const mine = new Set(words), marks = figures(words);
+    for (const w of [...words].sort((a, b) => (by.get(a)?.length ?? 0) - (by.get(b)?.length ?? 0)).slice(0, 12)) for (const i of (by.get(w) ?? []).slice(0, 500)) shared.add(i);
     let best: { i: number; score: number } | null = null;
-    for (const i of shared.keys()) {
-      const k = known[i]!, both = k.words.filter((w) => mine.has(w)).length, score = both / (mine.size + k.words.length - both);
-      if (score >= 0.7 && score > (best?.score ?? 0) && figures(k.words) === marks) best = { i, score };
+    for (const i of shared) {
+      const k = known[i]!, both = [...k.words].filter((w) => words.has(w)).length, score = both / (words.size + k.words.size - both);
+      if (score >= 0.6 && score > (best?.score ?? 0)) best = { i, score };
     }
-    return best === null ? null : { projectId: known[best.i]!.projectId, text: known[best.i]!.text.slice(0, SHOWN) };
+    return best === null ? null : say(best.i, false);
   };
 }
 
 /** Every note of these files, with where the record has it. */
 export function lookAtNotes(store: RecordStore, body: Record<string, unknown>): Reply {
   try {
-    const like = likeness(store.db);
+    const like = likeness(store.db), closed = closedWords(store.db);
     const notes: SortNote[] = [], leftOut: number[] = [];
     for (const [file, { name, text: raw }] of sentFiles(body.files).entries()) {
       const text = withoutNull(raw), label = fileLabel(name);
@@ -69,7 +69,7 @@ export function lookAtNotes(store: RecordStore, body: Record<string, unknown>): 
         const words = item.text.trim();
         if (words === "") continue;
         const at = [...others].find(([, there]) => has(there, words))?.[0] ?? null;
-        notes.push({ file, line: item.line, text: words.slice(0, SHOWN), heading: item.heading, at, like: at === null ? like(words) : null });
+        notes.push({ file, line: item.line, text: words.slice(0, SHOWN), heading: item.heading, at, like: at === null ? like(words) : null, ...(closed(words) ? { closed: true } : {}) });
         if (notes.length > BRING_IN_LIMITS.notes) throw new Refused(413, `Those files hold more than ${BRING_IN_LIMITS.notes.toLocaleString("en-GB")} notes, which is the most that comes in at a time. Choose fewer files.`);
       }
     }
@@ -109,7 +109,7 @@ export function sortQuestion(projects: readonly string[], notes: readonly ToPlac
  * when it stands in the notes: a model that makes one up would make a project that the owner never had.
  */
 export function readPlaces(written: string, projects: readonly string[], notes: readonly ToPlace[]): (Place | null)[] {
-  const out: (Place | null)[] = notes.map(() => null), known = new Map(projects.map((p) => [nameKey(p), p]));
+  const out: (Place | null)[] = notes.map(() => null), known = projects.map((name) => ({ name }));
   const all = nameKey(notes.map((n) => `${n.text} ${n.heading ?? ""} ${n.file}`).join(" ").replace(/[()]/g, " "));
   for (const line of written.split("\n")) {
     const m = /^[\s>*_#-]*\[?(\d{1,3})\]?\s*[:.)–—-]\s*(.+)$/.exec(line.slice(0, 400));
@@ -118,9 +118,11 @@ export function readPlaces(written: string, projects: readonly string[], notes: 
     const said = m[2]!.replace(/[*_`"“”]/g, "").trim(), life = /\((work|personal)\)\s*\.?$/i.exec(said)?.[1]?.toLowerCase() === "personal" ? "personal" as const : "work" as const;
     const name = said.replace(/\s*\((?:work|personal)\)\s*\.?$/i, "").replace(/^(?:NEW\b(?:\s+PROJECT\b)?\s*:?|new\s*:)\s*(?=\S)/, "").replace(/\.$/, "").trim(), key = nameKey(name);
     if (!/[\p{L}\p{N}]/u.test(name) || /^(?:new|none|unknown|unsure|not sure)$/i.test(name)) continue;
-    if (key === nameKey(ABOUT_ME)) { out[at] = { name: known.get(key) ?? ABOUT_ME, life: "personal" }; continue; }
-    const there = known.get(key) ?? known.get(nameKey(said));
-    if (there !== undefined) out[at] = { name: there, life };
+    if (isAboutMe(name)) { out[at] = { name: matchName(ABOUT_ME, known).one?.name ?? ABOUT_ME, life: "personal" }; continue; }
+    const by = matchName(name, known, true), there = by.one ?? matchName(said, known).one;
+    // It could be two of them, so it says nothing.
+    if (there === null && by.several) continue;
+    if (there !== null) out[at] = { name: there.name, life };
     else if (Array.from(name).length <= SORT_NAME_CHARACTERS && key.length >= 3 && all.includes(key)) out[at] = { name: asName(name), life };
   }
   return out;

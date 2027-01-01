@@ -83,6 +83,8 @@ export interface ToolSpec {
     wall: "own" | "ours" | "alone";
     /** Its own names for running a command. One that ran all the same stops the work. */
     never: string[];
+    /** Where the owner may have connected things of their own, the only tools it may use. Any other that ran stops the work. */
+    only?: string[];
     /** What it keeps in the home folder, and must be able to change there. */
     keeps: string[];
     /** The same for a question about the code, where it can be given less to work with. Without it, it is started as for a change: its copy is thrown away either way. */
@@ -270,10 +272,11 @@ export const TOOLS: readonly ToolSpec[] = [
       words: ({ model }) => ["run", "--format", "json", ...(model === null ? [] : ["--model", model])],
       env: {
         OPENCODE_CONFIG_CONTENT: JSON.stringify({
-          permission: { "*": "allow", bash: "deny", shell: "deny", external_directory: "deny", webfetch: "deny", websearch: "deny", task: "deny", question: "deny" }, share: "disabled", autoupdate: false,
+          // What is not named is refused: a mailbox or a database that the owner connected to it is a tool as well.
+          permission: { "*": "deny", read: "allow", edit: "allow", write: "allow", patch: "allow", glob: "allow", grep: "allow", list: "allow", todowrite: "allow", todoread: "allow", external_directory: "deny" }, share: "disabled", autoupdate: false,
         }),
       },
-      wall: "ours", never: ["bash", "shell"], keeps: [".local/share/opencode", ".local/state/opencode", ".cache/opencode", ".config/opencode"],
+      wall: "ours", never: ["bash", "shell"], only: ["read", "edit", "write", "patch", "apply_patch", "multiedit", "glob", "grep", "list", "todowrite", "todoread", "invalid"], keeps: [".local/share/opencode", ".local/state/opencode", ".cache/opencode", ".config/opencode"],
       reads: {
         words: ({ model }) => ["run", "--format", "json", ...(model === null ? [] : ["--model", model])],
         env: { OPENCODE_CONFIG_CONTENT: JSON.stringify({ permission: { "*": "deny", read: "allow", glob: "allow", grep: "allow", list: "allow", external_directory: "deny" }, share: "disabled", autoupdate: false }) },

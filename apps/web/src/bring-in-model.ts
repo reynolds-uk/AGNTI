@@ -2,7 +2,7 @@
 // be tested on their own. The words of a file stay in memory; nothing here writes to the browser's storage.
 import { BRING_IN_LIMITS, fileLabel, isNotesFile } from "../../../packages/shared/src/bring-in.ts";
 import type { BringInFile, BringInWhy } from "../../../packages/shared/src/bring-in.ts";
-import { ABOUT_ME, ASKED_FOR, headingIn, nameAndLife, nameLevel, sameName } from "../../../packages/shared/src/bring-in-sort.ts";
+import { ABOUT_ME, ASKED_FOR, headingIn, matchName, nameAndLife, nameLevel, sameName } from "../../../packages/shared/src/bring-in-sort.ts";
 import type { SortLife } from "../../../packages/shared/src/bring-in-sort.ts";
 import type { NotesFile, Project } from "./api.ts";
 import { countWords } from "./count-words.ts";
@@ -240,7 +240,7 @@ export function projectNamed(projects: readonly Project[], name: string): Projec
 }
 
 /** The same for a name that another AI wrote, which may have other capitals, or the end of a web address. */
-export const projectCalled = (projects: readonly Project[], name: string): Project | null => projects.find((p) => p.name === name) ?? projects.find((p) => sameName(p.name, name)) ?? null;
+export const projectCalled = (projects: readonly Project[], name: string): Project | null => projects.find((p) => p.name === name) ?? matchName(name, projects).one;
 
 /** Where the sheet starts: the project it was opened from, one with the suggested name, the one that has these files already, or a new one. */
 export function firstPlace(from: number | null, name: string, projects: readonly Project[], seen: number | null = null): Place {

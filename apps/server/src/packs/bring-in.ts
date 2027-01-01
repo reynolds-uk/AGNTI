@@ -130,6 +130,13 @@ function taskBefore(tasks: Map<string, number[]>, label: string, text: string): 
   return task === null ? null : tasks.get(taskKey(label, `${task[1] === "Done" ? "To do" : "Done"}: ${text.slice(task[0].length)}`))?.pop() ?? null;
 }
 
+/** Whether these words stand in the record as confidential, in any project. Brought in again from another file, they stay so. */
+export function closedWords(db: DatabaseSync): (text: string) => boolean {
+  const plain = (text: string): string => text.replace(TASK, "").replace(/\s+/g, " ").trim().toLowerCase();
+  const known = new Set((db.prepare("SELECT text FROM records WHERE confidential = 1 AND retracted_at IS NULL").all() as Row[]).map((r) => plain(String(r.text))));
+  return (text) => known.size > 0 && known.has(plain(text));
+}
+
 /** Whether a line is there already. A task brought in by an earlier version was kept without the word that says whether it is done. */
 export const has = (known: Set<string> | undefined, words: string): boolean => known !== undefined
   && (known.has(words) || known.has(words.replace(TASK, "")) || (!words.startsWith("Done: ") && known.has(promised(words))));
@@ -321,6 +328,7 @@ export function bringInNotes(store: RecordStore, body: Record<string, unknown>):
     let projectId = project.id;
     let firstId: number | null = null;
     let tasks: Map<string, number[]> | null = null;
+    const closed = closedWords(db);
     const replaced = db.prepare("UPDATE records SET superseded_by = ?, valid_until = ? WHERE id = ?");
     for (const file of files) {
       if (file.notes.length === 0) continue;
@@ -336,7 +344,7 @@ export function bringInNotes(store: RecordStore, body: Record<string, unknown>):
         // A task that was ticked, or opened again, takes the place of what it was. Both would stand side by side otherwise.
         // So does one whose day has moved, unless the owner keeps both.
         const was = taskBefore(tasks, file.label, note.text) ?? (note.settled === true || body.keepBoth !== true ? note.moves ?? null : null);
-        const item = store.save({ ...words, confidential: body.confidential || (was !== null && store.get(was)?.confidential === true) });
+        const item = store.save({ ...words, confidential: body.confidential || closed(note.text) || (was !== null && store.get(was)?.confidential === true) });
         if (was !== null) replaced.run(item.id, item.validFrom, was);
         firstId ??= item.id;
         added.push({ text: note.text, id: item.id });

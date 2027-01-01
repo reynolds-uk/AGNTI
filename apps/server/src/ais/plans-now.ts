@@ -57,7 +57,10 @@ export class PlansNow {
     try {
       const v: unknown = JSON.parse(readPrivate(this.file, 4096));
       if (isObj(v) && v.version === 1) this.kept = { version: 1, routes: v.chose === true ? v.routes === true : true, chose: v.chose === true, fetched: v.fetched === true, keep: KEEPS.includes(v.keep as 20) ? v.keep as number : FIRST_KEEP, takeOver: v.takeOver === true };
-    } catch { /* not there yet, or not readable: then nothing more is done than before */ }
+    } catch (e) {
+      // Not there yet is a new AGNTI. There but not readable, the owner may have said no in it, so nothing is fetched until they say so again.
+      if ((e as NodeJS.ErrnoException).code !== "ENOENT") this.kept = { ...this.kept, routes: false };
+    }
   }
 
   get takeOver(): boolean { return this.kept.takeOver; }

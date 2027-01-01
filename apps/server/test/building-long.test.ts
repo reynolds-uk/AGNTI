@@ -135,8 +135,28 @@ test("what the plan's owner keeps for himself is kept: a big job waits for that 
     const id = await k.ask(true);
     await k.later(60);
     assert.deepEqual([k.given.length, k.builds.get(id)!.state], [1, "paused"]);
-    await k.later(121);
+    await k.later(125);
+    assert.deepEqual([k.given.length, k.builds.get(id)!.state], [1, "paused"], "it is looked at again when its time has come");
+    k.use.plan = () => ({ ok: true });
+    await k.later(181);
     assert.equal(k.builds.get(id)!.state, "ready");
+  } finally { k.close(); }
+});
+
+// Fault: after trouble, or a limit that had opened again, it went on into what the owner keeps.
+test("what the owner keeps holds whatever cut it off, and Stop holds for one that would go on by itself", async () => {
+  const k = kit([cut("1\n", "trouble"), done("2\n")]);
+  try {
+    k.use.plan = () => ({ ok: false, words: "", waitMs: 3_600_000 });
+    const id = await k.ask(true);
+    await k.later(15);
+    assert.deepEqual([k.given.length, k.builds.get(id)!.state], [1, "paused"]);
+    k.use.plan = () => ({ ok: true });
+    assert.notEqual(k.builds.get(id)!.onAt, undefined);
+    const d = { ...k, now: () => k.time.at.toISOString(), store: { getProject: () => null }, door: null } as never;
+    await buildingRoute(d, "POST", `/api/building/${id}/stop`, (async () => ({})) as never);
+    await k.later(600);
+    assert.deepEqual([k.given.length, k.builds.get(id)!.state, k.builds.get(id)!.onAt], [1, "paused", undefined]);
   } finally { k.close(); }
 });
 

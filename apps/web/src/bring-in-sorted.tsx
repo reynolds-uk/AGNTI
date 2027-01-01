@@ -4,7 +4,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { ChevronDown, ChevronRight } from "lucide-react";
 import type { BringInFile } from "../../../packages/shared/src/bring-in.ts";
-import type { Sorting } from "../../../packages/shared/src/bring-in-sort.ts";
+import type { Placed, Sorting } from "../../../packages/shared/src/bring-in-sort.ts";
 import { Button, Field, ListGroup, ListRow, Segmented, cx, fieldBase } from "./ui.tsx";
 import * as S from "./bring-in-sort-model.ts";
 
@@ -87,5 +87,26 @@ export function SortedNotes({ sorting, groups, reports, onSorting, disabled }: {
         ];
       })}
     </ListGroup>
+  );
+}
+
+/** Notes that say what the record has, or nearly, each with what stands there, and whether they come in. */
+export function LikeNotes({ notes, title, label, keep, onKeep }: { notes: readonly Placed[]; title: string; label: string; keep: boolean; onKeep: (keep: boolean) => void }) {
+  const [all, setAll] = useState(false);
+  const shown = all ? notes : notes.slice(0, 3);
+  return (
+    <div className="flex flex-col gap-3">
+      <h4 className="text-md font-medium text-text">{title}</h4>
+      <ul className="flex flex-col gap-3">
+        {shown.map((n, i) => (
+          <li key={i} className="flex flex-col">
+            <span className="line-clamp-3 break-words text-md text-text">{n.text}</span>
+            <span className="line-clamp-3 break-words text-sm text-text-secondary">{`You have: ${n.like?.text ?? ""}`}</span>
+          </li>
+        ))}
+      </ul>
+      {shown.length < notes.length && <div className="flex justify-end"><Button look="quiet" onClick={() => setAll(true)}>{`Show all ${notes.length.toLocaleString("en-GB")}`}</Button></div>}
+      <Segmented label={label} value={keep ? "keep" : "out"} options={[{ value: "keep" as const, label: "Bring them in" }, { value: "out" as const, label: "Leave them out" }]} onChange={(v) => onKeep(v === "keep")} />
+    </div>
   );
 }

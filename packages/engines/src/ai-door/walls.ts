@@ -39,6 +39,16 @@ export const realNames = (paths: string[]): string[] => [...new Set(paths.flatMa
 const beside = (p: string): string => `(regex #"^${p.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\.")`;
 const under = (paths: string[]): string => paths.map((p) => `(subpath ${quoted(p)})`).join(" ");
 
+/**
+ * What steers a tool from its own folder at home: settings, hooks, and words of the owner's. It may read them. Written by a tool that
+ * was led astray, they would be followed the next time the owner opens the program himself, where no wall stands.
+ */
+const STEERS: [string, string[]][] = [
+  [".claude", ["settings.json", ["settings", "local", "json"].join("."), "CLAUDE.md", "hooks", "commands", "agents", "skills"]],
+  [".config/opencode", ["opencode.json", "opencode.jsonc", "config.json", "AGENTS.md", ...["plugin", "command", "agent", "mode", "tool", "skill"].flatMap((d) => [d, `${d}s`])]],
+];
+const steering = (keeps: string[]): string[] => keeps.flatMap((k) => STEERS.filter(([dir]) => k.endsWith(`/${dir}`)).flatMap(([, names]) => names.map((n) => join(k, n))));
+
 export interface WallWords { root: string; /** What it keeps at home, in full. */ keeps: string[]; home: string; /** AGNTI's own data and the password between its parts. */ closed: string[]; /** Folders that hold the programs. */ programs: string[]; network: boolean; /** The one port of this computer that may be reached without a network. */ port?: number; /** Whether it may read the home folder of a user that is nobody's. */ atHome?: boolean; more?: string[] }
 
 export function wallWords(o: WallWords): string {
@@ -49,6 +59,7 @@ export function wallWords(o: WallWords): string {
     ...(o.network ? [] : ["(deny network*)"]), ...(o.port === undefined ? [] : [`(allow network-outbound (remote ip "localhost:${o.port}"))`]),
     "(deny file-write*)",
     `(allow file-write* ${under([o.root, ...o.keeps])} ${o.keeps.map(beside).join(" ")} (literal "/dev/null") (literal "/dev/tty") (literal "/dev/dtracehelper"))`,
+    ...(steering(o.keeps).length > 0 ? [`(deny file-write* ${under(steering(o.keeps))})`] : []),
     "(deny file-read-data (subpath \"/Users\") (subpath \"/Volumes\"))",
     ...(personal || o.atHome === true ? [] : [`(deny file-read-data ${under([o.home])})`]),
     `(allow file-read-data ${under([o.root, ...o.keeps, ...o.programs])})`,

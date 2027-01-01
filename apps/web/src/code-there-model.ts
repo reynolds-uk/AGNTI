@@ -17,13 +17,13 @@ export function parseThere(v: unknown): There[] | null {
 export const nameOfRepo = (repo: string): string => repo.split("/").at(-1)!;
 
 const plain = (name: string): string => name.toLowerCase().replace(/\.(?:com|co\.uk|org|net|io|ai|dev|app|vc|sh|uk)$/, "").replace(/[^a-z0-9]/g, "");
-/** Whether two names are the same but for one letter that is missing, too many or another. */
+/** Whether two names are the same but for one letter that is missing or too many inside them. At the end it may be all that tells two clients apart. */
 function near(a: string, b: string): boolean {
-  if (Math.abs(a.length - b.length) > 1) return false;
+  if (Math.abs(a.length - b.length) !== 1) return false;
   let i = 0, j = 0;
   while (i < a.length && a[i] === b[i]) i++;
   while (j < Math.min(a.length, b.length) - i && a.at(-1 - j) === b.at(-1 - j)) j++;
-  return Math.max(a.length, b.length) - i - j <= 1;
+  return i > 0 && j > 0 && Math.max(a.length, b.length) - i - j <= 1;
 }
 /** The project here that the code most likely belongs to: one of the same name, or all but one letter of a long one. It is only offered: the owner sees it and can choose another. */
 export function belongsTo(repo: string, projects: readonly { id: number; name: string }[]): number | null {

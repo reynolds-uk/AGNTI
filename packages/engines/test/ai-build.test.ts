@@ -68,6 +68,7 @@ test("what may not be in a change is said to the AI, and to the owner when it st
 test("an AI that ran a command it was refused is stopped; one that only tried is not", async () => {
   const dir = here();
   const code = project(dir, SHOP);
+  assert.deepEqual((await run(dir, code, `used("gmail_send");`)).end, { ok: false, why: "used-a-tool", said: "gmail_send" }, "a server that the owner connected to it is no part of this");
   assert.deepEqual((await run(dir, code, `used("bash");`)).end, { ok: false, why: "used-a-tool", said: "bash" });
   assert.deepEqual((await run(dir, code, `used("bash", "error", "rm: permission denied");`)).end, { ok: false, why: "used-a-tool", said: "bash" }, "it ran, and went wrong");
   const tried = await run(dir, code, `used("bash", "error", "The user has specified a rule which prevents you from using this specific tool call."); fs.writeFileSync("price.js", "module.exports = (n) => n * 2;\\n"); words("Done.");`);

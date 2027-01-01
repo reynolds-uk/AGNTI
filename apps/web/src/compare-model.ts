@@ -18,7 +18,7 @@ export interface Compared {
   id: string; task: string; at: string; state: "working" | "ready"; named: boolean; took: string[]; pick: string | null; answers: OneAnswer[];
   best: { name: string; state: AnswerState; text: string; problem: string | null } | null;
 }
-export interface ComparedRow { id: string; task: string; at: string; answers: number; state: "working" | "ready"; /** Chosen, "none of them" among it. */ settled: boolean; pick: string | null }
+export interface ComparedRow { id: string; task: string; at: string; answers: number; done: number; state: "working" | "ready"; /** Chosen, "none of them" among it. */ settled: boolean; pick: string | null }
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 const text = (v: unknown): string | null => (typeof v === "string" && v !== "" ? v : null);
@@ -35,7 +35,7 @@ export function readCompared(v: unknown): Compared | null {
     best: isObj(b) ? { name: text(b.name) ?? "The AI", state: state(b.state), text: text(b.text) ?? "", problem: text(b.problem) } : null,
   };
 }
-export const readComparedRows = (v: unknown): ComparedRow[] | null => (isObj(v) && Array.isArray(v.all) ? v.all.flatMap((c) => (isObj(c) && text(c.id) !== null ? [{ id: String(c.id), task: text(c.task) ?? "", at: text(c.at) ?? "", answers: whole(c.answers), state: c.state === "working" ? "working" as const : "ready" as const, settled: c.settled === true, pick: text(c.pick) }] : [])) : null);
+export const readComparedRows = (v: unknown): ComparedRow[] | null => (isObj(v) && Array.isArray(v.all) ? v.all.flatMap((c) => (isObj(c) && text(c.id) !== null ? [{ id: String(c.id), task: text(c.task) ?? "", at: text(c.at) ?? "", answers: whole(c.answers), done: whole(c.done), state: c.state === "working" ? "working" as const : "ready" as const, settled: c.settled === true, pick: text(c.pick) }] : [])) : null);
 
 /** One of those that get the task. */
 export interface Entrant { ai: string; model: string | null }
@@ -79,5 +79,5 @@ export function bestParts(text_: string): { result: string; why: string | null }
 }
 export function rowLine(r: ComparedRow): string {
   if (r.state === "working") return "They are at work";
-  return r.pick !== null ? `You chose ${r.pick}` : r.settled ? "You chose none of them" : `${r.answers} answers`;
+  return r.pick !== null ? `You chose ${r.pick}` : r.settled ? "You chose none of them" : r.done === 0 ? "No answer" : r.done === 1 ? "One answer" : `${r.done} answers`;
 }

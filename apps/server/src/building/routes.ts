@@ -85,15 +85,13 @@ function note(d: BuildingDeps, c: Change, words: string): void {
   d.store.save({ kind: "note", text: `${words}: ${c.title}.${said === "" ? "" : ` ${c.aiName} said: ${said}`}`.slice(0, 5_000), origin: "said", projectId: c.projectId, sourceId: d.store.addSource({ kind: "job", title: `A change to ${c.repo}`, locator: c.url ?? undefined }) });
 }
 
-/** The project a piece of code belongs to: the one that has it, one of its name without code, or a new one named after it. */
+/** The project for code that was added as new: the one that has this code already, or a new one named after it. One of the same name may be another client's, so it is joined only where the owner chose it. */
 function projectFor(d: BuildingDeps, repo: string): number {
   const has = d.builds.allCode().find(([id, c]) => c.repo === repo && d.store.getProject(id) !== null);
   if (has !== undefined) return has[0];
   const plain = repo.slice(repo.indexOf("/") + 1).replace(/[-_.]+/g, " ").trim() || repo;
   const name = plain.charAt(0).toUpperCase() + plain.slice(1), there = d.store.listProjects(), hidden = emptiedBySample(d.store.db);
   const same = there.find((p) => p.name.toLowerCase() === name.toLowerCase());
-  // Only one that the owner sees, and of their work.
-  if (same !== undefined && same.life === "work" && !hidden.has(same.id) && d.builds.codeOf(same.id) === null) return same.id;
   // One made for this code before, whose code was taken away since.
   const before = there.find((p) => (p.name === repo || p.name.startsWith(`${repo} `)) && p.life === "work" && !hidden.has(p.id) && d.builds.codeOf(p.id) === null);
   if (same !== undefined && before !== undefined) return before.id;
@@ -207,6 +205,8 @@ export async function buildingRoute(d: BuildingDeps, method: string, path: strin
   };
   if (one[2] === "stop") {
     if (c.state === "waiting") { d.line.drop(`change:${c.id}`); d.builds.keep(c.begun === true ? { ...c, state: "paused", held: false } : { ...c, state: "stopped", endedAt: d.now(), problem: null, seen: true }); return as(); }
+    // One that rests and would go on by itself does not.
+    if (c.state === "paused" && c.onAt !== undefined) { const { onAt: _, ...rest } = c; d.builds.keep({ ...rest, problem: null }); return as(); }
     d.runner.halt(c.id);
     await d.runner.settled(c.id);
     return as();

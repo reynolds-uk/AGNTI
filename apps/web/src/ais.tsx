@@ -12,7 +12,7 @@ import { AiMark, AiStateWords, TextLink, Wrong } from "./ais-parts.tsx";
 import { UseSection } from "./ai-use.tsx";
 import { PlansSection, usePlans } from "./plans.tsx";
 import type { PlansOpen } from "./plans.tsx";
-import { leftWords } from "./plans-model.ts";
+import { PLANS_TITLE, leftWords, routesComes } from "./plans-model.ts";
 import { openAddress } from "./address.ts";
 import { COMPARE_LINE, COMPARE_PATH, COMPARE_TITLE } from "./compare-model.ts";
 import { AddSheet, AiSheet, ChooseSheet } from "./ais-sheets.tsx";
@@ -112,7 +112,8 @@ export function AisView({ ais, onChanged, first = null, firstPlans = null, stale
       <ChooseSheet open={open?.what === "choose"} ais={ais} onClose={close} onChanged={onChanged} />
       <AddSheet open={open?.what === "add"} companies={ais.companies} start={open?.what === "add" ? open.company ?? null : null} onClose={close}
         onAdded={(id) => { onChanged(); setOpen({ what: "ai", id }); }} />
-      <AiSheet ai={shown} ais={ais} onClose={close} onChanged={onChanged} onOpen={(id) => setOpen({ what: "ai", id })} />
+      <AiSheet ai={shown} ais={ais} onClose={close} onChanged={onChanged} onOpen={(id) => setOpen({ what: "ai", id })}
+        comes={plans !== null && plans.routes.on && plans.routes.waits && plans.routes.reached && shown !== null && plans.tells.includes(shown.name) ? `${routesComes(plans.tells)} You can leave it out first, under ${PLANS_TITLE}.` : null} />
     </div>
   );
 }

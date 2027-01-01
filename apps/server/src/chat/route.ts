@@ -415,8 +415,9 @@ export async function answerTurn(chat: ChatState, store: RecordStore, by: Answer
   // With code it is given tools to look around with. Then, as one that has tools of its own, it is not told of mail, where any stranger can write what it reads.
   const loose = by.loose === true || code !== undefined;
   const now = new Date();
-  // An AI that looks on the web, or that may not read notes, is told nothing of a calendar or of mail either.
-  const calendar = by.notes && !web ? chat.calendar?.(by.outside, now) ?? null : null;
+  // An AI that looks on the web, or that may not read notes, is told nothing of a calendar or of mail either. With code it is told of
+  // neither, nor of a file from before: Chat says that only the code and the notes go along.
+  const calendar = by.notes && !web && code === undefined ? chat.calendar?.(by.outside, now) ?? null : null;
   // And one that could use tools of its own is not told of mail, where any stranger can write what it reads.
   const mail = by.notes && !web && !loose ? chat.mail?.(by.outside, now) ?? null : null;
   const who: TurnBy = { id: by.id, name: by.name, model: by.model, notes: by.notes && !web, calendars: [...calendar?.ids ?? [], ...mail?.ids ?? [], ...(by.notes && !web ? chat.recorded?.(loose) ?? [] : [])], ...(web ? { web } : {}), ...(code === undefined ? {} : { code: true as const }) };
@@ -439,7 +440,10 @@ export async function answerTurn(chat: ChatState, store: RecordStore, by: Answer
     const resting = restingOn(all, (id) => hidden.has(id));
     const again = also === null ? { items: [], turns: [] } : repeats(store, conversationId, all, there.filter((t) => !all.includes(t)));
     const without = { items: new Set([...hidden, ...again.items]), turns: new Set(again.turns) };
-    const turns = !web ? all.filter((t) => !resting.has(t.id)) : o.lane === "standing" ? ownRuns(all, question) : webTurns(all, who, place);
+    // With code, no answer goes along that came of a file, a mail or an event, or of such an answer: it may say again what stood there.
+    const fromOutside = new Set<number>();
+    if (code !== undefined) for (const t of all) if (t.files.length > 0 || t.picked !== null || t.calendars.length > 0 || t.earlier.some((id) => fromOutside.has(id))) fromOutside.add(t.id);
+    const turns = !web ? all.filter((t) => !resting.has(t.id) && !fromOutside.has(t.id)) : o.lane === "standing" ? ownRuns(all, question) : webTurns(all, who, place);
     const local = by.id === LOCAL_ID;
     const last = o.lane !== "standing" ? undefined : turns.findLast((t) => t.asked === question && t.also === null && t.state === "done" && mayRead(who, place, t));
     // An AI that may not see the notes is not shown them, and the record is not even searched for it.

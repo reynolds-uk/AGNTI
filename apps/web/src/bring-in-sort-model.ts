@@ -1,16 +1,16 @@
 // Notes sorted into projects before they come in: the steps, and every word about them. No React here.
 import type { BringInFile } from "../../../packages/shared/src/bring-in.ts";
-import { nameKey, placeThem, settle, toAsk } from "../../../packages/shared/src/bring-in-sort.ts";
+import { SORT_BATCH, alike, matchName, placeThem, sameName, settle, toAsk } from "../../../packages/shared/src/bring-in-sort.ts";
 import type { Home, Place, Placed, SortLife, Sorting } from "../../../packages/shared/src/bring-in-sort.ts";
 import type { NotesFile, Sorter } from "./api.ts";
 import { countWords } from "./count-words.ts";
 
-/** Left out by the owner. No name gives this key, because a name's key holds letters and numbers only. */
+/** Left out by the owner. No project gives this key. */
 export const OUT = "-out-";
 /** Chosen in a list of projects, it makes a new one for the notes. */
 export const NEW = "-new-";
 /** Where notes go that nobody could place, until the owner says otherwise. */
-export const TO_SORT: Home = { key: nameKey("To sort"), id: null, name: "To sort", life: "work" };
+export const TO_SORT: Home = { key: "-to-sort-", id: null, name: "To sort", life: "work" };
 
 const grouped = (value: number) => value.toLocaleString("en-GB");
 const notesWord = (n: number): string => countWords(n, "note", "notes", undefined, grouped);
@@ -39,21 +39,24 @@ export async function askThem(start: Sorting, files: readonly NotesFile[], ask: 
   sorting = settle(sorting);
   return { sorting, placed: sorting.notes.filter((n) => n.why === "ai").length, problem };
 }
-const whoIs = (by: Sorter): string => (by.outside ? by.name : "Your local AI");
+export const whoIs = (by: Sorter): string => (by.outside ? by.name : "Your local AI");
 const fileWord = (name: string): string => name.replace(/\.[^.]+$/, "").slice(0, 200);
 
-/** A note that says what its project has already, in other words. */
-export const isLike = (s: Sorting, n: Placed): boolean => n.like !== null && n.home !== null && s.homes.get(n.home)?.id === n.like.projectId;
-export const openNotes = (s: Sorting): number => s.notes.filter((n) => n.home === null).length;
-export const likeNotes = (s: Sorting): Placed[] => s.notes.filter((n) => isLike(s, n));
+/** A note that says what its project has already, in all its words, or nearly. */
+export const isLike = (s: Sorting, n: Placed, same: boolean): boolean => n.like !== null && n.like.same === same && n.home !== null && s.homes.get(n.home)?.id === n.like.projectId;
+export const openNotes = (s: Sorting): number => s.notes.filter((n) => n.home === null && n.closed !== true).length;
+export const likeNotes = (s: Sorting, same: boolean): Placed[] => s.notes.filter((n) => isLike(s, n, same));
+/** Which of those come in. What is nearly the same may be newer, so it does unless the owner says otherwise. */
+export interface Keep { same: boolean; near: boolean }
+export const KEEP: Keep = { same: false, near: true };
 
 export interface Group { home: Home; notes: { at: number; note: Placed }[] }
 /** The projects that get something, the fullest first, with what could not be placed before them all. Typing a new name moves nothing. */
-export function groupsOf(s: Sorting, keepLike: boolean): Group[] {
+export function groupsOf(s: Sorting, keep: Keep): Group[] {
   const by = new Map<string, Group>();
   s.notes.forEach((note, at) => {
-    if (note.home === OUT || (!keepLike && isLike(s, note))) return;
-    const home = note.home === null ? TO_SORT : s.homes.get(note.home) ?? TO_SORT, g = by.get(home.key) ?? { home, notes: [] };
+    if (note.home === OUT || (!keep.same && isLike(s, note, true)) || (!keep.near && isLike(s, note, false))) return;
+    const to = note.home === null ? undefined : s.homes.get(note.home), home = to === undefined || sameName(to.name, TO_SORT.name) ? TO_SORT : to, g = by.get(home.key) ?? { home, notes: [] };
     g.notes.push({ at, note });
     by.set(home.key, g);
   });
@@ -90,9 +93,9 @@ export function change(s: Sorting, key: string, to: { name?: string; life?: Sort
   return { ...s, homes: new Map(s.homes).set(key, { ...home, ...to }) };
 }
 /** The project of that name that is there already, for a new one that the owner named so. */
-export const joins = (s: Sorting, home: Home): Home | null => (home.id !== null ? null : [...s.homes.values()].find((h) => h.id !== null && nameKey(h.name) === nameKey(home.name)) ?? null);
+export const joins = (s: Sorting, home: Home): Home | null => (home.id !== null ? null : matchName(home.name, [...s.homes.values()].filter((h) => h.id !== null)).one);
 /** The name a new project is saved under. Two that were named alike are one project. */
-export const savedName = (groups: readonly Group[], home: Home): string => (groups.find((g) => g.home.id === null && nameKey(g.home.name) === nameKey(home.name))?.home ?? home).name.trim();
+export const savedName = (groups: readonly Group[], home: Home): string => (groups.find((g) => g.home.id === null && alike(g.home.name, home.name))?.home ?? home).name.trim();
 export const nameless = (groups: readonly Group[]): boolean => groups.some((g) => g.home.name.trim() === "" || Array.from(g.home.name.trim()).length > 80);
 
 /** Whether the notes are for several projects, or an AI is needed to say so. With a few loose notes the owner is quicker. */
@@ -118,6 +121,7 @@ export const SORT_NEW = "A new project";
 export const SORT_LOOK = "Press a project to see its notes, or to move them.";
 export const TO_SORT_LINE = "AGNTI could not tell. Choose a project, or keep them together for now.";
 export const SORT_LIKE_LABEL = "Notes you have already";
+export const SORT_NEAR_LABEL = "Notes close to ones you have";
 export const SORT_NAMELESS_WHY = "Give every new project a name of up to 80 characters";
 
 export const sortingWords = (done: number, all: number): string => `Sorting your notes: ${grouped(done)} of ${grouped(all)}`;
@@ -143,6 +147,18 @@ export function groupLine(g: Group, join: Home | null, reports: readonly BringIn
   const first = g.home.id !== null ? "You have this project" : join !== null ? `Joins ${join.name}, which you have` : `New, ${g.home.life === "work" ? "Work" : "Personal"}`;
   return [first, ...(already > 0 ? [`${notesWord(already)} already here`] : []), ...(long > 0 ? [`${notesWord(long)} too long to keep`] : [])].join(", ");
 }
-export const likeTitle = (n: number): string => (n === 1 ? "One note says what you have already, in other words" : `${grouped(n)} notes say what you have already, in other words`);
+export const likeTitle = (n: number): string => (n === 1 ? "One note says the same as one you have" : `${grouped(n)} notes say the same as ones you have`);
+/** One of the two may be newer, which no count of words can tell. */
+export const nearTitle = (n: number): string => (n === 1 ? "One note is close to one you have" : `${grouped(n)} notes are close to ones you have`);
+/** What the owner kept as confidential before stays so, whatever file it comes back in. */
+export function closedWords(s: Sorting): string | null {
+  const n = s.notes.filter((x) => x.closed === true).length;
+  return n === 0 ? null : n === 1 ? "You have one of them as confidential. It stays so, and no AI was asked about it." : `You have ${grouped(n)} of them as confidential. They stay so, and no AI was asked about them.`;
+}
+/** Under the switch, once an AI has read them to sort them. */
+export const readWords = (who: readonly string[]): string => `When this is on, no AI sees them from now on. To sort them, ${who.join(" and ").replace(/^Your/, "your")} read how each one begins.`;
+/** A long import takes many questions of a plan, and that is said before the button is pressed. */
+export function questionsWords(n: number): string | null { const runs = Math.ceil(n / SORT_BATCH); return runs < 2 ? null : `That is about ${grouped(runs)} questions.`; }
+export const ASIDE_TITLE = "Files left out";
 export const askAbout = (by: Sorter, n: number): string => `Ask ${by.name} about ${n === 1 ? "this one" : `these ${grouped(n)}`}`;
 export const stoppedWords = (by: Sorter, why: string): string => `${whoIs(by)} did not get to all of them. ${why}`;

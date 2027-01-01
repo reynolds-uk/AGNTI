@@ -132,6 +132,9 @@ test("the wall's words: nothing written outside, no network for the checks, noth
   assert.ok(checks.includes('(deny file-read-data (subpath "/Users")') && checks.includes("(deny lsopen)") && checks.includes('(literal "/bin/launchctl")') && checks.includes('"/usr/bin/security"'));
   const files = wallWords({ ...o, keeps: [HOME + "/.claude.json"], network: true });
   assert.ok(!files.includes("(deny network*)") && files.includes(`(regex #"^${HOME}/\\.claude\\.json\\.")`));
+  const steers = wallWords({ ...o, keeps: [HOME + "/.claude", HOME + "/.config/opencode"], network: true });
+  for (const p of [".claude/settings.json", ".claude/hooks", ".config/opencode/opencode.json", ".config/opencode/plugins"]) assert.ok(at(steers, `(subpath "${HOME}/${p}")`) > at(steers, "(allow file-write*"), p);
+  assert.ok(steers.includes(`(deny file-write* (subpath "${HOME}/.claude/settings.json")`) && !files.includes("settings.json"));
   assert.throws(() => wallWords({ ...o, root: '/tmp/a"b', network: true }));
   // Where they do not hold, nothing is built, and the app says why. That is no fault in the code.
   const listener = await answering();
@@ -190,6 +193,9 @@ test("every tool that builds keeps the project's own settings and the owner's wo
     assert.ok(words.includes("m"), t.id);
     assert.equal(words.some((w) => /danger|bypass|yolo|dangerously/i.test(w)), false, t.id);
     if (t.build!.wall === "ours") assert.ok(t.build!.never.length > 0, t.id);
+    // Fault: while OpenCode changed code it could use any tool that was not named, a server that the owner had connected to it among them.
+    const rules = t.build!.env.OPENCODE_CONFIG_CONTENT;
+    if (rules !== undefined) assert.deepEqual([JSON.parse(rules).permission["*"], JSON.parse(rules).permission.edit, JSON.parse(rules).permission.bash], ["deny", "allow", undefined]);
   }
 });
 

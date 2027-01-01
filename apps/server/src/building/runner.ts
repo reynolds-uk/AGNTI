@@ -109,7 +109,14 @@ export class BuildRunner {
   next(): void {
     const { line, builds } = this.d;
     if (this.wait !== null || this.ending) return;
-    if (line.held === null) for (const c of builds.list()) if (c.state === "paused" && c.onAt !== undefined && Date.parse(c.onAt) <= Date.parse(this.d.now()) && line.add(`change:${c.id}`)) { const { onAt: _, ...rest } = c; builds.keep({ ...rest, state: "waiting", endedAt: null, problem: null, held: false }); }
+    const now = Date.parse(this.d.now());
+    if (line.held === null) for (const c of builds.list()) {
+      if (c.state !== "paused" || c.onAt === undefined || Date.parse(c.onAt) > now) continue;
+      // Nobody pressed for it, so what the owner keeps of the plan is looked at now, whatever it was cut off by.
+      const plan = this.d.use?.plan({ id: c.ai, name: c.aiName }) ?? null;
+      if (plan !== null && !plan.ok) { builds.keep({ ...c, onAt: new Date(now + Math.max(plan.waitMs, TROUBLE_MS)).toISOString() }); continue; }
+      if (line.add(`change:${c.id}`)) { const { onAt: _, ...rest } = c; builds.keep({ ...rest, state: "waiting", endedAt: null, problem: null, held: false }); }
+    }
     for (const key of [...line.waiting]) {
       if (this.now.size >= this.most || line.held !== null) return;
       if (!key.startsWith("change:")) continue;

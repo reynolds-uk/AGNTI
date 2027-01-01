@@ -113,3 +113,20 @@ test("an AI that runs a command is stopped, and one that can't be kept to the co
     assert.match((await k.ask("How?")).wrong!, /instead of answering, so it was stopped/);
   } finally { await k.close(); }
 });
+
+// Fault: a file that was given to the same AI before went along once more with a question about the code, and nothing said so.
+test("a question about the code takes no file along from before, nor what was said of it", async () => {
+  const k = await kit(`words("<" + SAID + ">");`);
+  try {
+    await k.link();
+    assert.equal((await k.call("PUT", "/api/ais/chat", { id: AI })).status, 200);
+    const file = [{ name: "letter.txt", words: "The boathouse is for sale." }];
+    const first = await k.ask("What does it say?", { code: undefined, files: file });
+    assert.equal(first.status, 200, first.error);
+    const again = await k.ask("And who signed it?", { code: undefined });
+    assert.match(again.answer, /boathouse is for sale/, "an ordinary question has it again");
+    const code = await k.ask("How is a price worked out?");
+    assert.equal(code.status, 200, code.error);
+    assert.doesNotMatch(code.answer, /boathouse/);
+  } finally { await k.close(); }
+});

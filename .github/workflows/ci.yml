@@ -26,7 +26,12 @@ jobs:
         with:
           node-version: "26.13.1"
       - name: Repository checks (secrets, personal and machine names, vendor names)
-        run: node tools/checks/run.mjs --all --require-denylist
+        # Always with main's own copy of the check: one that a branch has changed is never given the private list of names.
+        run: |
+          git fetch -q --depth 1 origin main
+          git checkout -q FETCH_HEAD -- tools/checks
+          node tools/checks/run.mjs --all --require-denylist
+          git checkout -q HEAD -- tools/checks
         env:
           AGNTI_DENYLIST: ${{ secrets.AGNTI_DENYLIST }}
       - name: Install the web app's packages (exact, from the lockfile, no install scripts)

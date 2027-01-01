@@ -38,17 +38,32 @@ test("a file's notes go to several projects, each with its own line, and a secon
   for (const lines of ["3", [0], [1.5], [-1], {}]) assert.equal(checkNotes(store, { files: [{ name: "notes.md", text, lines }] }).status, 400);
 });
 
-test("a note that is there in other words is found, and one with another number, another day or a not in it is another note", (t) => {
+test("a note that says the same is found, and one with a changed word is only close to it", (t) => {
   const { store, look } = start(t);
-  bringInNotes(store, { files: [{ name: "a.md", text: "- The new oven for the cafe costs £2,300, fitted.\n- We decided to keep the cafe shut on Mondays in winter.\n" }], projectName: "Cafe", life: "work", confidential: false });
+  bringInNotes(store, { files: [{ name: "a.md", text: "- The new oven for the cafe costs £2,300, fitted.\n- We chose Stripe for payments on the cafe website.\n- Send the signed lease to the landlord by Friday.\n- [ ] Order new menus from the printer for the cafe\n- The landlord agreed to fix the cafe roof before spring.\n" }], projectName: "Cafe", life: "work", confidential: false });
   bringInNotes(store, { files: [{ name: "b.md", text: "- The secret recipe for the cafe has nine spices in it.\n" }], projectName: "Cafe", life: "work", confidential: true });
-  const like = (line: string) => look(`- ${line}\n`, "c.md").notes[0]!.like?.text ?? null;
-  assert.match(like("A new oven costs £2300 fitted, for the cafe")!, /new oven/);
-  assert.match(like("We decided the cafe is shut on Mondays in the winter")!, /Mondays/);
-  assert.equal(like("The new oven for the cafe costs £2,600, fitted."), null);
-  assert.equal(like("We decided not to keep the cafe shut on Mondays in winter."), null);
+  const like = (line: string) => { const l = look(`- ${line}\n`, "c.md").notes[0]!.like; return l === null ? null : l.same; };
+  assert.equal(like("A new oven for the cafe costs £2300 fitted"), true);
+  for (const news of ["We chose Adyen for payments on the cafe website.", "Send the signed lease to the landlord by Monday.", "[x] Order new menus from the printer for the cafe", "The landlord refused to fix the cafe roof before spring.", "The new oven for the cafe costs £2,600, fitted."]) assert.equal(like(news), false, news);
   assert.equal(like("The secret recipe for the cafe has nine spices in it."), null, "what is confidential is not shown");
   assert.equal(like("New oven"), null, "too short to say");
+  assert.equal(like("Call the bank about something else entirely"), null);
+});
+
+// Fault: the confidential file of the second of two projects with names alike came back as open, in the first one.
+test("what was kept as confidential stays so, in whatever file it comes back", (t) => {
+  const { store, look } = start(t);
+  const text = "- Bolt has hidden debts of 40,000\n- Bolt's owner is leaving\n";
+  bringInNotes(store, { files: [{ name: "bolt.md", text }], projectName: "Audit (Bolt)", life: "work", confidential: true });
+  const again = look(`${text}- The van needs new tyres\n`, "all.md");
+  assert.deepEqual(again.notes.map((n) => n.closed ?? false), [true, true, false]);
+  bringInNotes(store, { files: [{ name: "all.md", text: `${text}- The van needs new tyres\n` }], projectName: "Van", life: "work", confidential: false });
+  const rows = store.db.prepare("SELECT r.text, r.confidential AS c FROM records r JOIN projects p ON p.id = r.project_id WHERE p.name = 'Van' ORDER BY r.id").all() as { text: string; c: number }[];
+  assert.deepEqual(rows.map((r) => r.c), [1, 1, 0]);
+});
+
+test("an AI that could mean two projects has said nothing", () => {
+  assert.deepEqual(readPlaces("1: Flat\n2: Flat (Leeds)", ["Flat (London)", "Flat (Leeds)"], notes("The Flat", "x")), [null, { name: "Flat (Leeds)", life: "work" }]);
 });
 
 test("what cannot be read as notes gives none, and too much is refused", (t) => {
