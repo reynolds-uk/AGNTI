@@ -9,7 +9,7 @@ import { listApprovals } from "../src/work-api.ts";
 import type { Approval } from "../src/work-api.ts";
 import { getActivity, getBrief, getToday } from "../src/today-api.ts";
 import type { ActivityEvent, FetchLike, Today as TodayData } from "../src/today-api.ts";
-import { ACTIVITY_GROUP_TITLE, ACTIVITY_SHOW_ALL, activityGroup, activityRows } from "../src/activity-model.ts";
+import { toRead } from "../src/today-needs-model.ts";
 import { firstDayFinished, firstDayRows, firstDayUntouched } from "../src/first-day-model.ts";
 import type { FirstDayAbilities, FirstDayFacts, FirstDayRow } from "../src/first-day-model.ts";
 import {
@@ -704,15 +704,14 @@ test("brief did not load keeps the lists working while the brief shows its error
   assert.ok(surface.brief.reason.length > 0);
 });
 
-test("just marked one done has a promise to act on, its done reply and the action in Since you last looked", async () => {
+test("just marked one done has a promise to act on, and its done reply", async () => {
   const state = stateNamed("Just marked one done");
   const loaded = await loadFromReplies(state.replies);
   assert.equal(loaded.error, null);
   assert.equal(loaded.today?.commitments.length, 1);
   assert.equal(loaded.today?.commitments[0]?.id, 611);
   assert.equal(loaded.brief?.headline, "Nothing needs you this morning.");
-  const activity = activityRows(loaded.activity ?? []);
-  assert.ok(activity.some((row) => row.title.includes("Marked done: Send the signed quote")));
+  assert.deepEqual(toRead(loaded.activity ?? [], NOW), [], "what the owner did is not told back");
 
   const action = state.replies[DONE_ACTION_KEY];
   assert.ok(action && "status" in action);
@@ -730,26 +729,14 @@ test("just marked one done has a promise to act on, its done reply and the actio
   assert.match(source, /aria-label/);
 });
 
-test("back after two days shows three changes with plain times and Show all for the rest", async () => {
-  const state = stateNamed("Back after two days");
-  const loaded = await loadFromReplies(state.replies);
+test("back after two days shows what finished meanwhile, and none of what the owner kept", async () => {
+  const loaded = await loadFromReplies(stateNamed("Back after two days").replies);
   assert.equal(loaded.error, null);
   assert.deepEqual(loaded.lines, []);
   assert.equal(loaded.activity?.length, 8);
-
-  const group = activityGroup(loaded.activity ?? []);
-  assert.ok(group !== null);
-  assert.equal(group.title, ACTIVITY_GROUP_TITLE);
-  assert.equal(group.rows.length, 3);
-  assert.equal(group.total, 8);
-  assert.equal(group.more, 5);
-  assert.equal(ACTIVITY_SHOW_ALL, "Show all");
-  for (const row of group.rows) {
-    assert.match(row.detail, /\b\d{1,2}:\d{2}\b/, row.detail);
-    assert.ok(row.words.startsWith(row.title));
-  }
-  assert.equal(activityRows(loaded.activity ?? []).length, 8);
-  assert.equal(activityGroup([]), null);
+  const read = toRead(loaded.activity ?? [], NOW), finished = (loaded.activity ?? []).filter((e) => e.kind === "job-finished");
+  assert.ok(read.length > 0 && read.length === finished.length);
+  for (const row of read) assert.match(row.detail, /^Finished .+ at \d{2}:\d{2}$/);
 });
 
 test("the error replies reach the error state with plain server words", async () => {

@@ -6,6 +6,7 @@ import { ChevronDown, ChevronRight, CloudOff, History, RotateCw, SquarePen, X, M
 import { BuildFromChat, CodeFromChat, ChatsSheet, ChooseAiSheet } from "../lazy.tsx";
 import { chatsApi, mergeSaid, NoSuchChat, STOPPED } from "../chats-api.ts";
 import { CHATS_TITLE } from "../chats-model.ts";
+import { AisWords } from "../ais-parts.tsx";
 import { LOCAL_AI_NAME, blindLine, notesHow, overLine, writtenBy } from "../ais-model.ts";
 import { api } from "../api.ts";
 import type { Kind } from "../api.ts";
@@ -1036,7 +1037,7 @@ export function Chat({ open = null, onOpened, showSources = false, onStart, onWe
               <p className="text-md text-text-secondary">{PICKED_ADD[picked.kind]}</p>
             </div>
           )}
-          {blind !== null && !web && !reads && picked === null && <p className="text-md break-words text-text-secondary">{blindLine(blind)}</p>}
+          {blind !== null && !web && !reads && picked === null && <p className="text-md break-words text-text-secondary"><AisWords words={blindLine(blind)} /></p>}
           {!noModel && blind === null && !web && !reads && picked === null && (suggestionSurface.kind === "one" || suggestionSurface.kind === "many") && (
             <>
               <h2 className="statement max-w-form">{suggestionSurface.line}</h2>

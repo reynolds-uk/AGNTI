@@ -116,11 +116,7 @@ function jobLine(title: string, statusText: string, verdictText: string): string
   if (/^failed(?:\s*[:\-]\s*)/i.test(reason)) {
     reason = reason.replace(/^failed(?:\s*[:\-]\s*)/i, '').trim();
   }
-  // A job the owner refused or stopped did not fail: Work calls it stopped, and so does the brief.
-  const word = status === 'stopped' ? 'stopped' : 'failed';
-  reason = reason.replace(/^Not approved/, 'not approved');
-  // A reason that is a sentence of its own stands as one.
-  return reason ? `${title}: ${word}${/^\p{Lu}\p{Ll}/u.test(reason) ? "." : ","} ${reason}` : `${title}: ${word}`;
+  return reason ? `${title}: failed, ${reason}` : `${title}: failed`;
 }
 
 export function morningBrief(i: BriefInput): Brief {
@@ -154,7 +150,8 @@ export function morningBrief(i: BriefInput): Brief {
       const title = asString(own(entry, 'title'));
       const endedAt = asString(own(entry, 'endedAt'));
       const status = asString(own(entry, 'status'));
-      if (title === null || endedAt === null || endedAt === '' || status === null) continue;
+      // One that was stopped or let go did not finish: there is nothing to read, and the owner knows.
+      if (title === null || endedAt === null || endedAt === '' || status === null || status === 'stopped') continue;
       const endedMs = Date.parse(endedAt);
       if (!Number.isFinite(endedMs)) continue;
       if (endedMs < cutoff || endedMs > nowMs) continue;

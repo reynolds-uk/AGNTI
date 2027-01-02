@@ -1,4 +1,4 @@
-import { clock, money, shortDay } from "./dates.ts";
+import { clock, longDay, money, ordinal, shortDay } from "./dates.ts";
 import { dayThere } from "./day-there.ts";
 import { daysBetween } from "./approval-model.ts";
 import { durationWords } from "./duration-words.ts";
@@ -307,6 +307,21 @@ export function todayGroups(lines: TodayLine[]): TodayGroup[] {
   return groups.filter((group) => group.lines.length > 0);
 }
 
+const MONTHS = "January|February|March|April|May|June|July|August|September|October|November|December";
+const DAY_AT_END = new RegExp(`[\\s,]+(?:(?:by|on|before|until|for|due)\\s+)?(?:the\\s+)?(\\d{1,2})(?:st|nd|rd|th)?\\s+(?:of\\s+)?(${MONTHS})(?:\\s+(\\d{4}))?\\s*\\.?$`, "i");
+/** A promise without the day at its end, where the page says that day beside it. Another day than its own stays. */
+export function withoutDay(text: string, due: Date): string {
+  const m = DAY_AT_END.exec(text);
+  if (m === null || Number(m[1]) !== due.getDate() || MONTHS.split("|")[due.getMonth()]!.toLowerCase() !== m[2]!.toLowerCase() || (m[3] !== undefined && Number(m[3]) !== due.getFullYear())) return text;
+  const rest = text.slice(0, m.index).trim();
+  return /^(?:the|by|on|before|until)?$/i.test(rest) ? text : rest;
+}
+/** "tomorrow", "on Monday the 4th": a day of the coming week. */
+function soonDay(due: Date, day: Date): string {
+  const away = daysBetween(day, due);
+  return away === 1 ? "tomorrow" : away < TODAY_COMING_UP_DAYS ? `on ${longDay(due).split(" ")[0]} the ${ordinal(due.getDate())}` : shortDay(due, day);
+}
+
 export function todayLines(i: TodayInput, now: Date, max = TODAY_DEFAULT_MAX): TodayLine[] {
   const limit = Number.isFinite(max) ? Math.max(0, Math.floor(max)) : 0;
   if (limit === 0) return [];
@@ -405,7 +420,7 @@ export function todayLines(i: TodayInput, now: Date, max = TODAY_DEFAULT_MAX): T
       commitment.due === today
         ? "Due today"
         : `Due ${shortDay(commitment.dueDate, day)}`;
-    const title = blankTo(commitment.text, "A promise");
+    const title = blankTo(withoutDay(commitment.text, commitment.dueDate), "A promise");
     lines.push({
       key: `commitment-${commitment.id}`,
       group: "due",
@@ -420,8 +435,8 @@ export function todayLines(i: TodayInput, now: Date, max = TODAY_DEFAULT_MAX): T
   }
 
   for (const commitment of comingPromises) {
-    const detail = `Due ${shortDay(commitment.dueDate, day)}`;
-    const title = blankTo(commitment.text, "A promise");
+    const detail = `Due ${soonDay(commitment.dueDate, day)}`;
+    const title = blankTo(withoutDay(commitment.text, commitment.dueDate), "A promise");
     lines.push({
       key: `commitment-${commitment.id}`,
       group: "due",

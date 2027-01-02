@@ -104,7 +104,7 @@ test("a stuck row says how long it has run and a promise row shows its due day",
   assert.equal(overdue?.words.includes("Overdue"), true);
   assert.equal(today?.detail, "Due today");
   assert.equal(today?.overdue ?? false, false);
-  assert.equal(future?.detail, "Due the 19th");
+  assert.equal(future?.detail, "Due on Saturday the 19th");
   assert.equal(undated?.detail, "No due day");
   assert.equal(undated?.overdue ?? false, false);
 });

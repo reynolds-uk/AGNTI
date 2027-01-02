@@ -1,7 +1,7 @@
-// What needs you, laid out by what it asks of you: the brief, then groups for approvals, stuck jobs and promises, then what changed while you were away.
+// What needs you, laid out by what it asks of you: the brief, then what is coming beside where every project stands.
 import { useEffect, useRef, useState } from "react";
 import { CloudOff } from "lucide-react";
-import { needsYou, todayStatement, toRead, weekAhead } from "../today-needs-model.ts";
+import { needsYou, todayStatement, toRead } from "../today-needs-model.ts";
 import { WorkOnToday } from "../today-work.tsx";
 import { todayWork } from "../work-list-model.ts";
 import { useWork } from "../work-live.ts";
@@ -23,13 +23,8 @@ import { rememberChosenFactory } from "../factories-model.ts";
 import { setActiveFactory } from "../factory-api.ts";
 import { FACTORY_PATH } from "../route-model.ts";
 import { TODAY_FACTORY_GROUP, todayFactoryRow } from "../today-factory-model.ts";
-import {
-  ACTIVITY_SHOW_ALL,
-  activityGroup,
-  activityRows,
-  readLastLooked,
-  writeLastLooked,
-} from "../activity-model.ts";
+import { readLastLooked, writeLastLooked } from "../last-looked.ts";
+import { StandsOnToday, useStands } from "../stands-today.tsx";
 import type { Brief } from "../brief-model.ts";
 import { BriefCard } from "../brief.tsx";
 import { keepLastGood, readLastGood } from "../last-good.ts";
@@ -49,10 +44,10 @@ import type { TodayLine } from "../today-model.ts";
 import { calendarDayKey } from "../promise-actions-model.ts";
 import { itemAddress } from "../item-reader-model.ts";
 import type { FirstDayAbilities, FirstDayFacts } from "../first-day-model.ts";
-import { Page, Button, Empty, ErrorState, ListGroup, SectionHeader, SkeletonRows, useDesk, useMedia, useOnline } from "../ui.tsx";
+import { Page, Button, Empty, ErrorState, ListGroup, SectionHeader, SkeletonRows, useMedia, useOnline } from "../ui.tsx";
 import { BESIDE_QUERY } from "../desk-model.ts";
-import { ActivityRowView, AskBar, CachedBriefCard, FactoryRowView, NeedBlock, PromiseGroupHeader, ReadSection, TodayRow, WeekStrip } from "./today-rows.tsx";
-import { ActivitySheet, LaterSheet, PromiseActionsSheet } from "./today-sheets.tsx";
+import { AskBar, CachedBriefCard, FactoryRowView, NeedBlock, PromiseGroupHeader, ReadSection, TodayRow } from "./today-rows.tsx";
+import { LaterSheet, PromiseActionsSheet } from "./today-sheets.tsx";
 import { PromiseNoticeBar, usePromiseActions } from "./Today-parts.tsx";
 import { longDay } from "../dates.ts";
 import { dayThere } from "../day-there.ts";
@@ -60,6 +55,8 @@ import { useLive } from "../live.ts";
 import { useShownLoading } from "../use-shown-loading.ts";
 
 const openPath = openAddress;
+/** What the brief says and the page says better: what finished stands under "Ready to read" and under Work, and a promise can be ticked. */
+const SAID_HERE = ["Needs your yes", "Finished since yesterday", "Due today", "Overdue"];
 
 function openItem(id: number) {
   if (typeof window === "undefined" || !Number.isSafeInteger(id) || id < 1) return;
@@ -137,10 +134,7 @@ function todayLinesFor(
 }
 
 function todayKeys(data: TodayLoaded, now: Date): readonly string[] {
-  return [
-    ...todayLinesFor(data, now).map((line) => line.key),
-    ...activityRows(data.activity).map((row) => `activity:${row.key}`),
-  ];
+  return todayLinesFor(data, now).map((line) => line.key);
 }
 
 export function Today({
@@ -166,7 +160,6 @@ export function Today({
   const [briefLoading, setBriefLoading] = useState(true);
   const [briefError, setBriefError] = useState<string | null>(null);
   const [activity, setActivity] = useState<ActivityEvent[]>([]);
-  const [activityOpen, setActivityOpen] = useState(false);
   const [openGroups, setOpenGroups] = useState<ReadonlySet<string>>(() => new Set());
   const leaveWrite = useRef<number | null>(null);
   // Read once when Today opens; only leaving Today moves the time on.
@@ -179,8 +172,9 @@ export function Today({
   const [lastGood, setLastGood] = useState<LastGoodEntry | null>(() => readLastGood("today"));
   const [offlineFailure, setOfflineFailure] = useState(false);
   const online = useOnline();
-  const desk = useDesk(), asksBeside = useMedia(BESIDE_QUERY);
+  const asksBeside = useMedia(BESIDE_QUERY);
   const waiting = useWaiting(FEW);
+  const stands = useStands(refreshKey, online);
   const factory = useLive<TodayFactoryLoaded>({
     online,
     errorFallback: "The factory status could not be loaded.",
@@ -394,31 +388,16 @@ export function Today({
   const work = todayWork(useWork().view), atWork = stale === null && (work.rows.length > 0 || work.more !== "");
   const known = surface.kind === "one" || surface.kind === "many" || surface.kind === "empty";
   const yours = atWork ? work.yours : [];
-  const fresher = toRead(effectiveActivity, now, new Set(yours.flatMap((i) => (i.opens === null ? [] : [i.opens]))));
+  const toReadNow = toRead(effectiveActivity, now, new Set(yours.flatMap((i) => (i.opens === null ? [] : [i.opens]))));
   const { now: needs, later } = needsYou(groups);
   const count = needs.reduce((n, group) => n + group.lines.length, 0);
-  const ready = fresher.read.length + yours.length;
+  const ready = toReadNow.length + yours.length;
   const untouched = start.state !== "hidden" && start.untouched && ready === 0;
-  const activitySection = surface.kind === "offline" ? null : activityGroup(known ? fresher.rest : effectiveActivity);
-  const dated = !desk || effectiveData === null || !known ? [] : effectiveData.today.commitments
-    .filter((c) => !hiddenPromises.has(c.id)).map((c) => ({ id: c.id, text: c.text, due: dueOverrides[c.id] ?? c.due ?? null }));
-  const week = dated.length === 0 ? [] : weekAhead(dated, day, new Set(needs.flatMap((group) => group.lines.flatMap((l) => (l.promiseId === undefined ? [] : [l.promiseId])))));
-  const weekShown = week.some((d) => d.items.length > 0);
-  // What stands in the seven days is not listed again under them. The day after them is not among them.
-  const lastDay = week.at(-1)?.key ?? "";
-  const inWeek = new Set(weekShown ? dated.filter((p) => p.due !== null && p.due <= lastDay).map((p) => p.id) : []);
-  const below = later.map((group) => (group.id !== "coming-up" || !weekShown ? group : { ...group, lines: group.lines.filter((l) => l.promiseId === undefined || !inWeek.has(l.promiseId)) }))
-    .filter((group) => group.id !== "coming-up" || group.lines.length > 0);
   const more = (stale?.data ?? live.data)?.today.more ?? 0;
   // The list of those without a day says it itself. When there is none, the promises that are left out would go unsaid.
-  const leftOut = known && more > 0 && !below.some((group) => group.id === "no-date") ? more : 0;
-  const openPromise = (id: number) => {
-    const line = lines?.find((l) => l.promiseId === id);
-    if (line !== undefined) setPromiseMenu(line);
-  };
-
+  const leftOut = known && more > 0 && !later.some((group) => group.id === "no-date") ? more : 0;
   return (
-    <Page title={longDay(day)} line={known && !untouched ? todayStatement(count, ready) : undefined} wide="full" bottom="composer">
+    <Page title={untouched ? longDay(day) : known ? todayStatement(count, ready) : "Today"} over={untouched ? undefined : longDay(day)} wide="full" bottom="composer">
       <p role="status" className="sr-only">{todayAnnouncement(surface)}</p>
       {staleLineText !== null && (
         <p role="status" className="mb-4 break-words text-md text-text-secondary">{staleLineText}</p>
@@ -450,20 +429,20 @@ export function Today({
               ))}
             </div>
           )}
-          {known && (hasDay || fresher.read.length > 0 || hasMail || atWork) && (
+          {known && (hasDay || toReadNow.length > 0 || hasMail || atWork) && (
             <div className={"columns-that-fit items-start gap-10 lg:gap-x-12"}>
               {hasDay && <DaySection view={calendar} now={givenNow} />}
               <div className={hasDay ? "flex min-w-0 flex-col gap-10 empty:hidden" : "contents"}>
-                {fresher.read.length > 0 && <ReadSection items={fresher.read} onOpen={openPath} />}
+                {toReadNow.length > 0 && <ReadSection items={toReadNow} onOpen={openPath} />}
                 <WaitingSection waiting={waiting} />
               </div>
               {atWork && <WorkOnToday now={now} />}
             </div>
           )}
-          {weekShown && <WeekStrip days={week} onOpen={openPromise} />}
-          {showStart && <div className="max-w-reading"><FirstDaySection start={start} onStart={onStart} /></div>}
-          <div className="columns-that-fit gap-10 lg:gap-x-12">
-            {below.map((group) => {
+          <div className="today-two">
+            <div className="flex min-w-0 flex-col gap-10">
+            {showStart && <FirstDaySection start={start} onStart={onStart} />}
+            {later.map((group) => {
               const open = !group.folded || openGroups.has(group.id);
               return (
                 <section key={group.id} aria-label={group.title} className="min-w-0">
@@ -491,23 +470,6 @@ export function Today({
               );
             })}
             {factorySection}
-            {activitySection !== null && (
-              <section aria-label={activitySection.title} className="min-w-0">
-                <SectionHeader title={activitySection.title} />
-                <ListGroup label={activitySection.title}>
-                  {activitySection.rows.map((row) => (
-                    <ActivityRowView key={row.key} row={row}
-                      isNew={fresh.has(`activity:${row.key}`)}
-                      onOpen={row.opens === null ? undefined : () => openPath(row.opens as string)} />
-                  ))}
-                </ListGroup>
-                {activitySection.more > 0 && (
-                  <div className="-ml-5 mt-1 lg:-ml-4">
-                    <Button look="quiet" onClick={() => setActivityOpen(true)}>{ACTIVITY_SHOW_ALL}</Button>
-                  </div>
-                )}
-              </section>
-            )}
             {surface.brief.kind !== "none" && !(showStart && briefEmpty) && (
               <div className="min-w-0">
                 {surface.brief.kind === "error" && (
@@ -518,17 +480,17 @@ export function Today({
                   stale !== null
                     ? <CachedBriefCard brief={surface.brief.brief} now={now} groupTitles={groupTitles} />
                     : <BriefCard brief={surface.brief.brief} now={now} loading={false} error={null}
-                      onRetry={() => void load()} groupTitles={groupTitles} hideEmpty plain={known} />
+                      onRetry={() => void load()} groupTitles={known ? [...groupTitles, ...SAID_HERE] : groupTitles} hideEmpty plain={known} />
                 )}
               </div>
             )}
+            </div>
+            {known && stale === null && <StandsOnToday stands={stands} />}
           </div>
           {leftOut > 0 && <p className="max-w-reading text-sm text-text-secondary">{promisesLeftOutWords(leftOut)}</p>}
         </div>
       )}
       {onAsk !== undefined && !asksBeside && <AskBar onAsk={onAsk} />}
-      <ActivitySheet open={activityOpen} onClose={() => setActivityOpen(false)}
-        activity={effectiveActivity} fresh={fresh} onOpen={openPath} />
       <PromiseActionsSheet line={promiseMenu} canAct={canAct} laterBusy={laterBusy}
         onClose={() => setPromiseMenu(null)} onDone={(line) => { void markDone(line); }} onOpenItem={openItem} onLater={openLater} />
       <LaterSheet line={laterLine} canAct={canAct} laterBusy={laterBusy}

@@ -1,42 +1,15 @@
-// Today's rows: each promise group or activity row the Today screen draws.
+// Today's rows: each promise, need or thing to read the Today screen draws.
 import { ArrowUp, Check, ChevronDown, ChevronRight } from "lucide-react";
-import type { ActivityRow } from "../activity-model.ts";
 import type { Brief } from "../brief-model.ts";
 import { BRIEF_STALE_NOTE, briefView } from "../brief-model.ts";
 import { PROMISE_OFFLINE_WHY, PROMISE_WORKING_WHY, promiseDoneLabel } from "../promise-actions-model.ts";
 import type { TodayGroup, TodayLine } from "../today-model.ts";
 import { TODAY_GROUP_HIDE, TODAY_GROUP_SHOW } from "../today-model.ts";
 import type { TodayFactoryRow } from "../today-factory-model.ts";
-import type { ToRead, WeekDay } from "../today-needs-model.ts";
-import { READ_TITLE, WEEK_TITLE } from "../today-needs-model.ts";
+import type { ToRead } from "../today-needs-model.ts";
+import { READ_TITLE } from "../today-needs-model.ts";
 import { CHAT_COMPOSER_HINT } from "../chat-composer-model.ts";
 import { Card, ListGroup, SectionHeader, Tag, cx } from "../ui.tsx";
-
-export function ActivityRowView({ row, isNew, onOpen }: { row: ActivityRow; isNew?: boolean; onOpen?: () => void }) {
-  const body = (
-    <>
-      <span className="min-w-0 flex-1">
-        <span className="line-clamp-2 break-words text-md text-text">{row.title}</span>
-        <span className="mt-0.5 block break-words text-sm text-text-secondary">{row.detail}</span>
-      </span>
-      {isNew && <span className="shrink-0"><Tag>New</Tag></span>}
-      {row.opens !== null && (
-        <ChevronRight aria-hidden className="size-4 shrink-0 text-text-tertiary" strokeWidth={1.75} />
-      )}
-    </>
-  );
-  const look = "relative flex w-full items-center gap-3 px-4 py-3 text-left";
-  return (
-    <li className="list-row">
-      {onOpen ? (
-        <button type="button" onClick={onOpen}
-          className={cx("min-h-tap", look, "transition-colors duration-fast ease-out hover:bg-surface-hover active:bg-surface-selected focus-visible:-outline-offset-2")}>
-          {body}
-        </button>
-      ) : <div className={cx("min-h-tap", look)}>{body}</div>}
-    </li>
-  );
-}
 
 export function FactoryRowView({ row, onOpen }: { row: TodayFactoryRow; onOpen: () => void }) {
   return (
@@ -227,29 +200,6 @@ export function ReadSection({ items, onOpen }: { items: readonly ToRead[]; onOpe
           </li>
         ))}
       </ListGroup>
-    </section>
-  );
-}
-
-/** Seven days side by side, on a desk. */
-export function WeekStrip({ days, onOpen }: { days: readonly WeekDay[]; onOpen: (id: number) => void }) {
-  return (
-    <section aria-label={WEEK_TITLE}>
-      <ol className="grid grid-cols-7 gap-3">
-        {days.map((d) => (
-          <li key={d.key} className={cx("flex min-w-0 flex-col gap-1 border-t pt-3", d.today ? "border-text" : "border-border")}>
-            <span className={cx("text-sm", d.today ? "font-semibold text-text" : "font-medium text-text-tertiary")}>{d.day}</span>
-            {d.above > 0 && <span className="text-sm text-text-tertiary">{d.above} above</span>}
-            {d.items.map((item) => (
-              <button key={item.id} type="button" onClick={() => onOpen(item.id)}
-                className="-mx-2 min-h-tap rounded-card px-2 py-1 text-left text-sm font-medium transition-colors duration-fast ease-out hover:bg-surface-hover active:bg-surface-selected focus-visible:-outline-offset-2">
-                <span className="line-clamp-3 break-words">{item.title}</span>
-              </button>
-            ))}
-            {d.more > 0 && <span className="text-sm text-text-tertiary">and {d.more} more</span>}
-          </li>
-        ))}
-      </ol>
     </section>
   );
 }

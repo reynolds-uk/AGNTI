@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { clock, money } from "../src/dates.ts";
-import { promisesLeftOutWords, todayLines } from "../src/today-model.ts";
+import { promisesLeftOutWords, todayLines, withoutDay } from "../src/today-model.ts";
 import type { TodayInput } from "../src/today-model.ts";
 
 // The days and hours below are those of London, wherever this runs.
@@ -206,7 +206,7 @@ test("lists promises with due dates in order, overdue first", () => {
       { rank: 1, key: "approval:a1", group: "yes", detail: "By 14:00", overdue: false },
       { rank: 2, key: "commitment-1", group: "due", detail: "Due the 14th", overdue: true },
       { rank: 3, key: "commitment-2", group: "due", detail: "Due today", overdue: false },
-      { rank: 4, key: "commitment-3", group: "due", detail: "Due the 19th", overdue: false },
+      { rank: 4, key: "commitment-3", group: "due", detail: "Due on Saturday the 19th", overdue: false },
       { rank: 5, key: "commitment-4", group: "due", detail: "No due day", overdue: false },
     ],
   );
@@ -250,4 +250,10 @@ test("a stuck job says how long it has run in words", () => {
 test("promises that are left out are said when no list of those without a day is there to say it", () => {
   assert.match(promisesLeftOutWords(1), /^One more promise is not shown here, .* It is in its project/);
   assert.match(promisesLeftOutWords(1951), /^1,951 more promises are not shown here, .* They are in their projects/);
+});
+
+test("a promise is shown without its own day, which stands beside it, and keeps any other day", () => {
+  const due = new Date(2027, 0, 3), said = (text: string): string => withoutDay(text, due);
+  for (const end of [" by the 3rd of January 2027", " on 3rd January", ", 3 January 2027.", " before the 3rd of January"]) assert.equal(said(`Launch the site${end}`), "Launch the site", end);
+  for (const kept of ["Launch the site by the 4th of January 2027", "Launch the site by the 3rd of January 2028", "The 3rd of January 2027", "Launch version 3", "Ask about the 3rd of January party"]) assert.equal(said(kept), kept);
 });

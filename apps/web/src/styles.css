@@ -242,6 +242,13 @@
   .stand-label { flex: 0 0 48px; }
   .stand-none { display: none; }
   .stand-last { display: none; }
+  .stand-today { display: grid; gap: 4px; }
+  @container (min-width: 34rem) { .stand-today { grid-template-columns: 11rem minmax(0, 1fr); column-gap: 24px; align-items: baseline; } }
+  /* Today on a desk: what is coming on the left, the projects on the right. One without the other has the whole width. */
+  .today-two { display: flex; flex-direction: column; gap: 40px; }
+  .today-two > :first-child:empty { display: none; }
+  @media (min-width: 64rem) { .today-two { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); column-gap: 64px; align-items: start; }
+    .today-two > :first-child:empty + *, .today-two > :only-child { grid-column: 1 / -1; max-width: 60rem; } }
   .stand-go { position: absolute; top: 20px; right: 16px; }
   .stand-head > span { display: none; }
   @container (min-width: 58rem) {

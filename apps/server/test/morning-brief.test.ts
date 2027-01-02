@@ -212,14 +212,7 @@ test('the headline uses singular for one thing and counts only approvals, due an
   assert.equal(two.headline, '2 things need you this morning.');
 });
 
-test('a job the owner refused is called stopped, as Work calls it, and never failed', () => {
-  const brief = morningBrief({
-    now: '2026-01-15T09:00:00Z',
-    approvals: [],
-    jobs: [{ title: 'Compare quotes', status: 'stopped', endedAt: '2026-01-15T08:00:00Z', verdict: 'Not approved' }],
-    commitments: [],
-  });
-  assert.deepEqual(brief.sections.flatMap((section) => section.lines), ['Compare quotes: stopped, not approved']);
-  const gone = morningBrief({ now: '2026-01-15T09:00:00Z', approvals: [], jobs: [{ title: 'Compare quotes', status: 'stopped', endedAt: '2026-01-15T08:00:00Z', verdict: 'Its computer did not answer, so it was let go.' }], commitments: [] });
-  assert.deepEqual(gone.sections.flatMap((section) => section.lines), ['Compare quotes: stopped. Its computer did not answer, so it was let go.']);
+test('a job that was stopped, refused or let go did not finish, and the brief leaves it out', () => {
+  const brief = morningBrief({ now: '2026-01-15T09:00:00Z', approvals: [], jobs: ['Not approved', 'Its computer did not answer, so it was let go.'].map((verdict) => ({ title: 'Compare quotes', status: 'stopped', endedAt: '2026-01-15T08:00:00Z', verdict })), commitments: [] });
+  assert.deepEqual(brief.sections, []);
 });

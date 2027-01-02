@@ -1,10 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { acrossWords, inOrder, needWords, nothingKept, parseAcross, readerWords, toRead } from "../src/across-model.ts";
+import { acrossWords, inOrder, needWords, nothingKept, parseAcross, readerWords, standLine, standsToday, toRead } from "../src/across-model.ts";
 import type { StandView } from "../src/across-model.ts";
 import { projectLines } from "../src/projects-model.ts";
 
-const s = (id: number, more: Partial<StandView> = {}): StandView => ({ id, goal: null, now: null, stuck: null, next: null, clash: null, due: 0, lastChanged: null, madeAt: null, since: 0, readable: true, ...more });
+const s = (id: number, more: Partial<StandView> = {}): StandView => ({ id, goal: null, now: null, stuck: null, next: null, clash: null, latest: null, due: 0, lastChanged: null, madeAt: null, since: 0, readable: true, ...more });
 const mapOf = (...all: StandView[]): Map<number, StandView> => new Map(all.map((x) => [x.id, x]));
 
 test("those that need the owner come first, then the stuck, then the one touched last", () => {
@@ -53,4 +53,12 @@ test("a reply is read with care", () => {
 test("projects of which only the names are known are offered something to read, and no others are", () => {
   const of = (...all: StandView[]) => nothingKept({ stands: mapOf(...all) } as Parameters<typeof nothingKept>[0]);
   assert.deepEqual([of(), of(s(1), s(2)), of(s(1), s(2, { lastChanged: "2026-12-30T10:00:00Z" })), of(s(1, { madeAt: "2026-12-30T10:00:00Z" }))], [false, true, false, false]);
+});
+
+test("on Today each project has one line, and the one that asks for the owner stands first", () => {
+  assert.deepEqual([standLine(s(1, { stuck: "a", next: "b", now: "c" })), standLine(s(1, { next: "b", now: "c" })), standLine(s(1, { goal: "d" })), standLine(s(1, { latest: "e" })), standLine(s(1)), standLine(undefined)],
+    [{ word: "Stuck", text: "a" }, { word: "Next", text: "b" }, { word: "Now", text: "d" }, { word: "Last", text: "e" }, null, null]);
+  const names = ["Alder", "Birch", "Cedar", "Damson", "Elm"].map((name, i) => ({ id: i + 1, name }));
+  const view = { stands: mapOf(s(1, { now: "n" }), s(2, { next: "b" }), s(3, { stuck: "c" }), s(4, { due: 1 }), s(5)), writing: null, left: 0, writer: null, off: null };
+  assert.deepEqual(standsToday(names, view).map((p) => [p.name, p.need, p.line?.word ?? null]), [["Damson", "1 promise is due", null], ["Cedar", "", "Stuck"], ["Birch", "", "Next"], ["Alder", "", "Now"]], "one of which nothing is known is left out");
 });

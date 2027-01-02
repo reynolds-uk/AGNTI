@@ -53,6 +53,23 @@ export function inOrder(lines: ProjectLine[], stands: Map<number, StandView>): P
   });
 }
 
+export const STANDS_TITLE = "Where things stand";
+/** How many Today shows. The rest is one press away, on Projects. */
+export const STANDS_ON_TODAY = 6;
+/** The one line that says most about a project: what is stuck, or else what comes next, what goes on now, or what was kept last. Null when nothing is known. */
+export function standLine(s: StandView | undefined): { word: "Stuck" | "Next" | "Now" | "Last"; text: string } | null {
+  if (s === undefined) return null;
+  for (const [word, said] of [["Stuck", s.stuck], ["Next", s.next], ["Now", s.now ?? s.goal], ["Last", s.latest]] as const) if (said !== null) return { word, text: said };
+  return null;
+}
+/** The projects for Today: those that need the owner, those that are stuck, those with a next step, and then the one touched last. One that says nothing is left out. */
+export function standsToday(names: readonly { id: number; name: string }[], view: AcrossView): { id: number; name: string; need: string; line: { word: string; text: string } | null }[] {
+  const weight = (s: StandView | undefined): number => (needsYou(s) ? 3 : s?.stuck ? 2 : s?.next ? 1 : 0);
+  return names.map((p) => ({ p, s: view.stands.get(p.id) })).filter(({ s }) => needsYou(s) || standLine(s) !== null)
+    .sort((a, b) => weight(b.s) - weight(a.s) || (b.s?.lastChanged ?? "").localeCompare(a.s?.lastChanged ?? "") || a.p.name.localeCompare(b.p.name))
+    .map(({ p, s }) => ({ id: p.id, name: p.name, need: needWords(s), line: standLine(s) }));
+}
+
 const NUMBERS = ["none", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"];
 const count = (n: number): string => NUMBERS[n] ?? String(n);
 const first = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);

@@ -1,8 +1,7 @@
-// Today's three sheets: the activity list, a promise's actions and Later.
+// Today's two sheets: a promise's actions and Later.
 import { useEffect, useRef, useState } from "react";
 import { Sheet } from "../overlays.tsx";
-import { Button, Field, ListGroup } from "../ui.tsx";
-import { ACTIVITY_GROUP_TITLE, activityRows } from "../activity-model.ts";
+import { Button, Field } from "../ui.tsx";
 import {
   PROMISE_ACTIONS_TITLE,
   PROMISE_DAY_REQUIRED,
@@ -18,29 +17,7 @@ import {
   promiseLaterLabel,
 } from "../promise-actions-model.ts";
 import type { PromiseLaterChoice } from "../promise-actions-model.ts";
-import type { ActivityEvent } from "../today-api.ts";
 import type { TodayLine } from "../today-model.ts";
-import { ActivityRowView } from "./today-rows.tsx";
-
-export function ActivitySheet({ open, onClose, activity, fresh, onOpen }: {
-  open: boolean;
-  onClose: () => void;
-  activity: ActivityEvent[];
-  fresh: ReadonlySet<string>;
-  onOpen: (path: string) => void;
-}) {
-  return (
-    <Sheet open={open} title={ACTIVITY_GROUP_TITLE} onClose={onClose}>
-      <ListGroup label={ACTIVITY_GROUP_TITLE}>
-        {activityRows(activity).map((row) => (
-          <ActivityRowView key={row.key} row={row}
-            isNew={fresh.has(`activity:${row.key}`)}
-            onOpen={row.opens === null ? undefined : () => { onClose(); onOpen(row.opens as string); }} />
-        ))}
-      </ListGroup>
-    </Sheet>
-  );
-}
 
 /** One promise, under its own words. What is wanted most often, that it is done, comes first. */
 export function PromiseActionsSheet({ line, canAct, laterBusy, onClose, onDone, onOpenItem, onLater }: {

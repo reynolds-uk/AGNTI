@@ -6,7 +6,7 @@
 //   GET /api/system, PUT and DELETE /api/system/settings/<name>
 //     system-api.ts getSystem, putSetting, deleteSetting; system-model.ts systemView
 //   GET /api/activity
-//     today-api.ts getActivity; activity-model.ts activityRows, activityGroup
+//     today-api.ts getActivity; today-needs-model.ts toRead
 //   GET /api/chat/suggestions
 //     chat-suggest-model.ts fetchChatSuggestions, chatSuggestionsSurface
 //   GET /api/records/<id>
@@ -36,7 +36,7 @@ import { ApiError } from "../../web/src/api.ts";
 import { getSystem, putSetting, deleteSetting } from "../../web/src/system-api.ts";
 import { systemView } from "../../web/src/system-model.ts";
 import { getActivity, getToday, markPromiseDone, movePromiseDue } from "../../web/src/today-api.ts";
-import { activityGroup, activityRows } from "../../web/src/activity-model.ts";
+import { toRead } from "../../web/src/today-needs-model.ts";
 import {
   chatSuggestionsSurface,
   fetchChatSuggestions,
@@ -348,8 +348,7 @@ test("empty record: system, activity, suggestions, diagnostics and a test notice
 
     const activity = await getActivity();
     assert.deepEqual(activity, { events: [] });
-    assert.deepEqual(activityRows(activity), []);
-    assert.equal(activityGroup(activity), null);
+    assert.deepEqual(toRead(activity.events), []);
 
     const suggestions = await fetchChatSuggestions();
     assert.deepEqual(suggestions, { kind: "ready", suggestions: [] });
@@ -444,22 +443,16 @@ test("filled record: system, activity, suggestions, one item, a project page and
 
     const activity = await getActivity(fetch, SINCE);
     assert.ok(activity.events.length >= 5);
-    const rows = activityRows(activity);
-    assert.ok(rows.length >= 5);
+    const rows = activity.events;
     // What came with a file is told by the file's name; what was said, by its own words.
     assert.equal(rows.some((row) => row.title.startsWith("The oak bench costs")), false);
-    assert.ok(rows.some((row) => row.title === "Joinery quote" && row.detail.startsWith("Imported") && row.opens === "/projects"));
-    assert.ok(rows.some((row) => row.opens === "/projects" && row.detail.startsWith("Added · Garden room · ")));
+    assert.ok(rows.some((row) => row.title === "Joinery quote" && row.kind === "imported" && row.opens === "/projects"));
+    assert.ok(rows.some((row) => row.opens === "/projects" && row.kind === "added" && row.project === "Garden room"));
     const hidden = rows.find((row) => row.title === "A confidential item");
     assert.ok(hidden);
-    assert.equal(hidden.opens, null);
-    assert.equal(hidden.detail.includes("Garden room"), false);
-    assert.ok(rows.some((row) => row.title === "Old job" && row.detail.startsWith("Job finished")));
-    assert.ok(rows.some((row) => row.title === "Order the tiles" && row.detail.startsWith("Approval asked")));
-    const group = activityGroup(activity);
-    assert.ok(group);
-    assert.equal(group.total, rows.length);
-    assert.ok(group.rows.length <= 5);
+    assert.deepEqual([hidden.opens, hidden.project], [null, null]);
+    assert.ok(rows.some((row) => row.title === "Order the tiles" && row.kind === "approval-asked"));
+    assert.ok(toRead(activity.events).some((row) => row.title === "Old job"));
 
     const suggestions = await fetchChatSuggestions();
     assert.equal(suggestions.kind, "ready");

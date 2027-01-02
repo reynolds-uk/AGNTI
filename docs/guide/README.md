@@ -8,7 +8,7 @@ New here? Read [Install](install.md), then [Your first day](first-day.md).
 
 | Screen | What it is for |
 |---|---|
-| **Today** | What needs you, what is ready to read, your day from your calendar, who waits for an answer, and the week ahead |
+| **Today** | What needs you, what is coming up, where every project stands, your day from your calendar, and who waits for an answer |
 | **Chat** | Ask any AI you connected, or keep a note |
 | **Projects** | Where each one stands: what is going on, what is stuck and what comes next |
 | **Work** | Everything AGNTI does for you, in [one list](work.md): what is ready, what is being done, what comes next, and what comes back |

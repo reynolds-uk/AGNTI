@@ -1,6 +1,6 @@
 # Today
 
-Under the date, Today says in one sentence how things stand, such as "Two things need you today."
+Under the date, Today says in one sentence what needs you, such as "Two things need you today."
 
 | Part | What is in it |
 |---|---|
@@ -9,8 +9,8 @@ Under the date, Today says in one sentence how things stand, such as "Two things
 | **Ready to read** | Anything else that finished since you last looked |
 | **Work** | What is ready to look at or stuck, which stays until you have done something with it, what is being done now, and what is paused. The rest is on [Work](work.md) |
 | **Waiting for you** | Who waits for an answer from you, once you [connect a mailbox](mail.md). Open one for **Draft an answer** or **Remind me** |
-| **Seven days in a row** | On a computer, the promises that fall on each day of the week ahead. On a phone, the next ones are under **Coming up** |
-| **Since you last looked** | What was added or finished |
+| **Coming up** | The promises of the next seven days |
+| **Where things stand** | One line for each project, those that are stuck first: what holds it up, what comes next or what is going on. Press one to open it. [Projects](projects.md) has all of it |
 
 Press the circle beside a promise to mark it done. Open it to move it to another day.
 

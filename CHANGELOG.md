@@ -2,6 +2,12 @@
 
 What each version brought, newest first. How far each part has been proved is in [What works today](docs/guide/what-works.md).
 
+## 0.1.1
+
+- **Today shows where every project stands,** those that are stuck first, beside what is coming up. What you kept yourself is no longer told back to you, and a job that was stopped is not called finished.
+- **A promise on Today is shown without its day,** which stands under it: "Due tomorrow".
+- **Chat says what to do** when the AI that answers can't see your notes.
+
 ## 0.1.0
 
 The first release.

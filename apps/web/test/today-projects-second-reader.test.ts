@@ -111,7 +111,7 @@ test("Today places promises due today, yesterday and on the 29th of February, an
     [`approval:${id}`, "yes", `By ${clock(new Date(expiresAt))} tomorrow`],
     ["commitment-1", "due", "Due the 27th"],
     ["commitment-2", "due", "Due today"],
-    ["commitment-3", "due", "Due the 29th"],
+    ["commitment-3", "due", "Due tomorrow"],
     ["commitment-4", "due", "No due day"],
   ]);
   assert.equal(lines[0]?.title, "A job");
