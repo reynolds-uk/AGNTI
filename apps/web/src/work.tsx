@@ -35,10 +35,10 @@ export function BudgetBar({ spent, budget, model }: { spent: number; budget: num
     <div>
       <div className="h-1 overflow-hidden rounded-pill bg-surface-selected" role="meter" aria-label="Spend"
         aria-valuemin={0} aria-valuemax={budget} aria-valuenow={spent} aria-valuetext={`${money(spent)} of ${money(budget)}`}>
-        <div className={cx("h-full rounded-pill", fill, budgetWidth(share))} />
+        <div className={cx("h-full rounded-control", fill, budgetWidth(share))} />
       </div>
       <div className="mt-1 flex items-center justify-between gap-2">
-        <span className="text-md font-mono tabular text-text-secondary">{money(spent)} of {money(budget)}</span>
+        <span className="text-md tabular text-text-secondary">{money(spent)} of {money(budget)}</span>
         {model && <span className="min-w-0 truncate text-xs text-text-tertiary">{model}</span>}
       </div>
     </div>
@@ -90,12 +90,12 @@ export function ApprovalCard({ a, top, deadline, tone, onApprove, onRefuse, onOp
   const approveWhy = disabled ? why : busy === "refuse" ? APPROVAL_BUSY_WHY : undefined;
   const refuseWhy = disabled ? why : busy === "approve" ? APPROVAL_BUSY_WHY : undefined;
   return (
-    <section aria-label={a.question} className="on-mark rounded-card bg-mark p-4 text-mark-text lg:p-5">
+    <section aria-label={a.question} className="rounded-card border border-border-strong p-4 lg:p-5">
       <div className="flex items-center gap-2">
         <span className="text-sm font-semibold text-text">Needs you</span>
         <span className="text-sm ml-auto shrink-0 tabular text-text-secondary">{top.asked}</span>
       </div>
-      <p className="mt-3 break-words text-lg text-text">{a.question}</p>
+      <p className="mt-3 break-words text-lg text-text"><span className="marked-line">{a.question}</span></p>
       {a.why.trim() !== "" && (
         <>
           <p className={cx("text-md mt-1 break-words text-text-secondary", !more && "line-clamp-3")}>{a.why}</p>
@@ -112,15 +112,15 @@ export function ApprovalCard({ a, top, deadline, tone, onApprove, onRefuse, onOp
       <dl className="text-md mt-3 flex flex-col gap-y-1">
         <div className="flex items-baseline justify-between gap-4">
           <dt className="text-text-secondary">Spent so far</dt>
-          <dd className="text-right font-mono tabular text-text">{money(a.spent)}</dd>
+          <dd className="text-right tabular text-text">{money(a.spent)}</dd>
         </div>
         <div className="flex items-baseline justify-between gap-4">
           <dt className="text-text-secondary">Asks for</dt>
-          <dd className="text-right font-mono tabular text-text">{money(a.asks)}</dd>
+          <dd className="text-right tabular text-text">{money(a.asks)}</dd>
         </div>
         <div className="flex items-baseline justify-between gap-4">
           <dt className="text-text-secondary">New limit</dt>
-          <dd className="text-right font-mono tabular text-text">{money(a.limit + a.asks)}</dd>
+          <dd className="text-right tabular text-text">{money(a.limit + a.asks)}</dd>
         </div>
       </dl>
       <div className="mt-4 grid grid-cols-1 gap-2 lg:flex lg:flex-row-reverse lg:justify-start">

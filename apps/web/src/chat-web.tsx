@@ -20,8 +20,8 @@ export function WebSwitch({ on, onChange }: { on: boolean; onChange: (on: boolea
 export function Switch({ on, onChange, icon: Icon, label, says }: { on: boolean; onChange: (on: boolean) => void; icon: LucideIcon; label: string; says: string }) {
   return (
     <button type="button" role="switch" aria-checked={on} aria-label={says} onClick={() => onChange(!on)} onMouseDown={keepFocus}
-      className="btn group inline-flex min-h-tap min-w-tap shrink-0 items-center rounded-pill focus-visible:-outline-offset-2">
-      <span className={cx("inline-flex h-9 items-center gap-1.5 rounded-pill px-2.5 text-sm font-medium transition-colors duration-fast ease-out",
+      className="btn group inline-flex min-h-tap min-w-tap shrink-0 items-center rounded-control focus-visible:-outline-offset-2">
+      <span className={cx("inline-flex h-9 items-center gap-1.5 rounded-control px-2.5 text-sm font-medium transition-colors duration-fast ease-out",
         on ? "bg-action text-action-text group-hover:bg-action-hover group-active:bg-action-pressed"
           : "text-text-secondary group-hover:bg-surface-hover group-hover:text-text group-active:bg-surface-selected")}>
         <Icon aria-hidden className="size-4 shrink-0" strokeWidth={on ? 2 : 1.75} />
@@ -61,7 +61,7 @@ export function WebPages({ text, by }: { text: string; by: string }) {
   // One more than the list holds takes no more room than the button would.
   const shown = all || pages.length <= FIRST + 1 ? pages : pages.slice(0, FIRST);
   return (
-    <div className="mt-6 border-t-2 border-text pt-3">
+    <div className="mt-6 border-t border-border-strong pt-3">
       <p className="text-sm text-text-secondary">{pages.length === 1 ? "The page" : "The pages"} {by} gave</p>
       <ul aria-label="Pages" className="list-group mt-1">
         {shown.map((p) => (

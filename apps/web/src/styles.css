@@ -26,10 +26,10 @@
   .font-mono { font-variant-numeric: tabular-nums; }
   /* Figures stand in the same face as the words. The mono face is for code. */
   .tabular { font-family: var(--face-sans); font-variant-numeric: tabular-nums; }
-  .statement { font-size: var(--fs-statement); line-height: 1; font-weight: 700; letter-spacing: -0.045em; }
-  .asked { font-size: 28px; line-height: 32px; font-weight: 700; letter-spacing: -0.03em; }
+  .statement { font-size: var(--fs-statement); line-height: 1.15; font-weight: 600; letter-spacing: -0.02em; }
+  .asked { font-size: 22px; line-height: 28px; font-weight: 600; letter-spacing: -0.015em; }
   .answer-words { font-size: 17px; line-height: 27px; }
-  @media (min-width: 64rem) { .asked { font-size: 24px; line-height: 30px; letter-spacing: -0.03em; } .answer-words { font-size: 16px; line-height: 26px; } .statement { line-height: 1.1; letter-spacing: -0.035em; } }
+  @media (min-width: 64rem) { .asked { font-size: 20px; line-height: 26px; } .answer-words { font-size: 16px; line-height: 26px; } }
   mark { background: none; color: inherit; }
   /* Each text runs the way it was written, and stands on that side: Arabic and Hebrew from the right. */
   :is(h1, h2, h3, p, li, th, td, blockquote, textarea, input, .truncate, .break-words, [class*='line-clamp-']) { unicode-bidi: plaintext; }
@@ -68,12 +68,13 @@
   .list-group > .list-row { position: relative; }
   .list-group > .list-row + .list-row::after { content: ''; position: absolute; z-index: 1; top: 0; left: 16px; right: 16px; height: 1px; background: var(--border); pointer-events: none; }
   .list-group > .list-row > :is(button, a) { border-radius: var(--radius-control); }
+  /* With a mouse, a row shows that it opens by what the mouse does to it. On a phone it has a sign. */
+  @media (hover: hover) and (min-width: 64rem) { .list-row .lucide-chevron-right { display: none; } }
 
   /* What is the owner's: a promise, a kept note, and the words of an answer that rest on one. */
   .marked { background: var(--mark-line); color: var(--text); padding-block: 0.12em; }
-
-  /* On the marker's yellow the page is light, whichever theme is on: ink words, ink buttons. */
-  .on-mark { --text: #111111; --text-secondary: #3D3608; --text-tertiary: #3D3608; --text-disabled: #6B6014; --action: #111111; --action-hover: #2E2E2E; --action-pressed: #2E2E2E; --action-text: #FFFFFF; --surface: transparent; --surface-hover: #F2C81C; --surface-selected: #F2C81C; --border: #111111; --border-control: #111111; --accent: #111111; --attention: #111111; --focus: #111111; }
+  /* The marker over whole lines, such as a promise: a little past the first and the last letter of each, as a pen goes. */
+  .marked-line { background: var(--mark-line); color: var(--text); padding: 0.1em 0.25em; margin-inline: -0.25em; border-radius: 2px; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
 
   /* Side by side where there is room for two, and a lone one has all of it. The room counts, not the screen: a panel may stand beside the page. */
   .columns-that-fit { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr)); }
@@ -88,9 +89,6 @@
   .side-badge { position: absolute; top: 0; right: 0; }
   @media (min-width: 80rem) { :root:not([data-side='away']) .side-badge { position: static; margin-left: auto; } }
 
-  /* What needs the owner: as many beside each other as can still be read at a glance. */
-  .needs-that-fit { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 21rem), 1fr)); }
-
   /* Where you are: the marker's own line under the word. */
   .nav-here { background: linear-gradient(var(--mark), var(--mark)) 0 100% / 100% 4px no-repeat; padding-bottom: 5px; }
   @media (min-width: 80rem) { :root:not([data-side='away']) .side\:nav-here { background: linear-gradient(var(--mark), var(--mark)) 0 100% / 100% 4px no-repeat; padding-bottom: 4px; } }
@@ -101,18 +99,11 @@
 
   /* B14: the track and thumb differ by theme. */
   .segmented { background: var(--field); }
-  .segmented-thumb { background: var(--action); }
+  .segmented-thumb { background: var(--surface-raised); box-shadow: 0 0 0 1px var(--border-strong); }
 
-  /* B15: skeleton blocks with a sweep. */
-  .skeleton { background: var(--surface-selected); position: relative; overflow: hidden; }
+  /* B15: still blocks where the words will stand. */
+  .skeleton { background: var(--surface-selected); }
   [data-theme='dark'] .skeleton { background: var(--surface-hover); }
-  .skeleton::after {
-    content: ''; position: absolute; inset: 0; transform: translateX(-100%);
-    background: linear-gradient(90deg, transparent, rgb(255 255 255 / 30%), transparent);
-    animation: sweep 1.2s ease-in-out infinite;
-  }
-  [data-theme='dark'] .skeleton::after { background: linear-gradient(90deg, transparent, rgb(255 255 255 / 6%), transparent); }
-  @keyframes sweep { to { transform: translateX(100%); } }
 
   /* Who answers, the conversations and a new one stay at hand under the top bar, however long the conversation is. */
   .chat-bar { position: sticky; z-index: 9; top: calc(var(--spacing-top-bar) + env(safe-area-inset-top)); }

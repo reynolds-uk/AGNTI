@@ -1,8 +1,9 @@
 /* AGNTI design tokens. Source: the app design system (DS1), section A11.
  * The only place a colour, size, radius, shadow or duration is written down.
- * The look is "Marker", chosen on the 29th of December 2026: ink on white, and one yellow. Yellow marks what is the
- * owner's: a promise of theirs, a note they kept, the words of an answer that rest on their notes. Nothing else is
- * yellow. Size and weight do the rest: no boxes round what a line can part. Light and Dark are each designed. */
+ * The look is "Marker": ink on paper, and one yellow. The yellow is a marker pen, so it goes over words and never fills a
+ * box: a promise that is due, a note they kept, the words of an answer that rest on their notes. Nothing else is yellow.
+ * Greys lean a little to the yellow's side. Lines are thin, corners small, and nothing that is not pressed looks like a
+ * button. Light and Dark are each designed. */
 
 @font-face { font-family: Geist; src: url('/fonts/Geist-Variable.woff2') format('woff2'); font-weight: 100 900; font-display: swap; }
 @font-face { font-family: 'Geist Mono'; src: url('/fonts/GeistMono-Variable.woff2') format('woff2'); font-weight: 400 600; font-display: swap; }
@@ -50,10 +51,10 @@
   --text-xs: 12px;  --text-xs--line-height: 16px;  --text-xs--font-weight: 500;
   --text-sm: 14px;  --text-sm--line-height: 20px;
   --text-md: var(--fs-md);  --text-md--line-height: var(--lh-md);
-  --text-lg: var(--fs-lg);  --text-lg--line-height: var(--lh-lg);  --text-lg--font-weight: 600; --text-lg--letter-spacing: -0.02em;
-  --text-xl: 26px;  --text-xl--line-height: 32px;  --text-xl--font-weight: 700; --text-xl--letter-spacing: -0.03em;
-  --text-2xl: 32px; --text-2xl--line-height: 40px; --text-2xl--font-weight: 700; --text-2xl--letter-spacing: -0.035em;
-  --text-3xl: var(--fs-statement); --text-3xl--line-height: 1; --text-3xl--font-weight: 700; --text-3xl--letter-spacing: -0.045em;
+  --text-lg: var(--fs-lg);  --text-lg--line-height: var(--lh-lg);  --text-lg--font-weight: 560; --text-lg--letter-spacing: -0.01em;
+  --text-xl: 26px;  --text-xl--line-height: 32px;  --text-xl--font-weight: 600; --text-xl--letter-spacing: -0.02em;
+  --text-2xl: 32px; --text-2xl--line-height: 40px; --text-2xl--font-weight: 600; --text-2xl--letter-spacing: -0.02em;
+  --text-3xl: var(--fs-statement); --text-3xl--line-height: 1.15; --text-3xl--font-weight: 600; --text-3xl--letter-spacing: -0.025em;
 
   --spacing-gutter: var(--gutter);
   --spacing-tap: 44px;
@@ -73,9 +74,9 @@
   --container-palette: 688px;
 
   --radius-inner: 4px;
-  --radius-control: 10px;
-  --radius-card: 6px;
-  --radius-sheet: 24px;
+  --radius-control: 7px;
+  --radius-card: 9px;
+  --radius-sheet: 16px;
   --radius-pill: 9999px;
 
   --shadow-menu: var(--elevation-menu);
@@ -100,13 +101,13 @@
 @utility tabular { font-variant-numeric: tabular-nums; }
 
 :root, [data-theme='light'] {
-  --canvas: #FFFFFF; --side: #F7F7F7; --surface: #FFFFFF; --surface-raised: #FFFFFF;
-  --surface-hover: #F4F4F4; --surface-selected: #E8E8E8; --field: #F0F0F0;
-  --border: #DCDCDC; --border-strong: #B4B4B4; --border-control: #111111;
-  --text: #111111; --text-secondary: #454545; --text-tertiary: #5C5C5C; --text-disabled: #767676;
-  --action: #111111; --action-text: #FFFFFF; --action-hover: #333333; --action-pressed: #4D4D4D;
-  --accent: #111111; --accent-bg: #EDEDED;
-  --mark: #FFD93B; --mark-text: #111111; --mark-pressed: #F2C81C; --mark-line: #FFE36E;
+  --canvas: #FDFCFB; --side: #F7F5F2; --surface: #FDFCFB; --surface-raised: #FFFFFF;
+  --surface-hover: #F4F2EE; --surface-selected: #EAE7E2; --field: #F2F0EC;
+  --border: #E5E2DC; --border-strong: #C6C2BA; --border-control: #8C877E;
+  --text: #1E1C19; --text-secondary: #504C47; --text-tertiary: #68635C; --text-disabled: #7E7971;
+  --action: #1E1C19; --action-text: #FDFCFB; --action-hover: #3B3733; --action-pressed: #514D48;
+  --accent: #1E1C19; --accent-bg: #EDEAE5;
+  --mark: #FFD93B; --mark-text: #1E1C19; --mark-pressed: #F2C81C; --mark-line: #FFE36E;
   --attention: #AA4D00; --attention-bg: #FFF6DE;
   --danger: #D8001B; --danger-bg: #FFEEEF; --danger-text-on: #FFFFFF;
   --ok: #107D32; --ok-bg: #EBF7EE; --ok-dot: #28A948;
@@ -117,13 +118,13 @@
 }
 
 [data-theme='dark'] {
-  --canvas: #121212; --side: #181818; --surface: #121212; --surface-raised: #1D1D1D;
-  --surface-hover: #1F1F1F; --surface-selected: #2E2E2E; --field: #242424;
-  --border: #333333; --border-strong: #555555; --border-control: #F2F2F2;
-  --text: #F2F2F2; --text-secondary: #BDBDBD; --text-tertiary: #A0A0A0; --text-disabled: #7A7A7A;
-  --action: #F2F2F2; --action-text: #111111; --action-hover: #D4D4D4; --action-pressed: #BDBDBD;
-  --accent: #F2F2F2; --accent-bg: #2E2E2E;
-  --mark: #FFD93B; --mark-text: #111111; --mark-pressed: #E8C22A; --mark-line: #5C4B00;
+  --canvas: #171615; --side: #121110; --surface: #171615; --surface-raised: #22211F;
+  --surface-hover: #201F1D; --surface-selected: #2D2B29; --field: #242321;
+  --border: #32302D; --border-strong: #4F4C48; --border-control: #7F7A73;
+  --text: #F0EEEA; --text-secondary: #BCB8B1; --text-tertiary: #9F9A93; --text-disabled: #7A756E;
+  --action: #F0EEEA; --action-text: #1E1C19; --action-hover: #D5D1CB; --action-pressed: #BCB8B1;
+  --accent: #F0EEEA; --accent-bg: #2D2B29;
+  --mark: #FFD93B; --mark-text: #1E1C19; --mark-pressed: #E8C22A; --mark-line: #5C4B00;
   --attention: #F2A60D; --attention-bg: #30230D;
   --danger: #FF6166; --danger-bg: #37161A; --danger-text-on: #0A0A0A;
   --ok: #62C073; --ok-bg: #0F2617; --ok-dot: #62C073;
@@ -138,17 +139,17 @@
   --face-mono: 'Geist Mono', ui-monospace, Menlo, monospace;
   --gutter: 20px;
   --fs-button: 16px;
-  --fs-statement: 46px; --fs-md: 16px; --lh-md: 24px; --fs-lg: 20px; --lh-lg: 26px;
+  --fs-statement: 32px; --fs-md: 16px; --lh-md: 24px; --fs-lg: 20px; --lh-lg: 26px;
   --motion-fast: 120ms; --motion-base: 160ms; --motion-slow: 200ms;
   --z-bar: 10; --z-composer: 20; --z-overlay: 40; --z-sheet: 50; --z-toast: 60;
   /* Old names, kept until A6 is finished. */
   --tab-bar: 52px; --tap: 44px; --reading-column: 720px;
-  --r-control: 10px; --r-card: 6px; --r-sheet: 24px; --r-pill: 9999px;
+  --r-control: 7px; --r-card: 9px; --r-sheet: 16px; --r-pill: 9999px;
   --link: var(--accent); --focus: var(--accent);
 }
 
 @media (min-width: 64rem) {
-  :root { --gutter: 32px; --fs-button: 14px; --fs-statement: 32px; --fs-md: 15px; --lh-md: 22px; --fs-lg: 18px; --lh-lg: 24px; }
+  :root { --gutter: 32px; --fs-button: 14px; --fs-statement: 26px; --fs-md: 15px; --lh-md: 22px; --fs-lg: 18px; --lh-lg: 24px; }
 }
 
 @media (prefers-reduced-motion: reduce) {

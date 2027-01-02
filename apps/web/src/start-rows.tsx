@@ -1,8 +1,7 @@
 // The rows of the start, of an empty Chat and of an empty Projects: one look and one behaviour for all three.
-import { CalendarDays, Check, ChevronRight, Compass, FileUp, KeyRound, MessageSquare, PenLine } from "lucide-react";
-import type { LucideIcon } from "lucide-react";
+import { Check, ChevronRight } from "lucide-react";
 import { FIRST_DAY_OPTIONAL_LABEL } from "./first-day-model.ts";
-import type { FirstDayAction, FirstDayKey, FirstDayRow } from "./first-day-model.ts";
+import type { FirstDayAction, FirstDayRow } from "./first-day-model.ts";
 import type { SampleLoad } from "./sample.tsx";
 import { SAMPLE_LOADING_LINE } from "./sample-model.ts";
 import { ListGroup, Ring, cx } from "./ui.tsx";
@@ -10,24 +9,13 @@ import { ListGroup, Ring, cx } from "./ui.tsx";
 /** What only the shell can open: its sheets for a note, for bringing notes in and for a passkey. */
 export type StartGo = "capture" | "bring-in" | "passkey";
 
-const ICONS: Record<FirstDayKey, LucideIcon> = {
-  "first-note": PenLine,
-  "bring-in": FileUp,
-  sample: Compass,
-  "first-question": MessageSquare,
-  passkey: KeyRound,
-  calendar: CalendarDays,
-};
-
 const LOOK = "relative flex min-h-14 w-full items-center gap-3 px-4 py-3 text-left";
 
 function StartRow({ row, onGo, waiting }: { row: FirstDayRow; onGo: (go: FirstDayAction) => void; waiting: boolean }) {
-  const Icon = ICONS[row.key];
   // A step that is done needs no more words than its title.
   const line = waiting ? SAMPLE_LOADING_LINE : row.done ? undefined : row.line;
   const body = (
     <>
-      <Icon aria-hidden className={cx("size-5 shrink-0", row.done || row.go === null ? "text-text-tertiary" : "text-text-secondary")} strokeWidth={1.75} />
       <span className="flex min-w-0 flex-1 flex-col">
         <span className={cx("break-words text-md", row.done || row.go === null ? "text-text-secondary" : "text-text")}>
           {row.title}{row.done && <span className="sr-only">, done</span>}

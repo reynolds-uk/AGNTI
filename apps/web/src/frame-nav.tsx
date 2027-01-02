@@ -24,7 +24,7 @@ function NavBadge({ badge, className }: { badge: string; className?: string }) {
   return (
     <span aria-hidden
       className={cx(
-        "pointer-events-none inline-flex h-5 min-w-5 items-center justify-center rounded-pill bg-action px-1 font-mono tabular text-xs text-action-text",
+        "pointer-events-none inline-flex h-5 min-w-4 items-center justify-end tabular text-sm font-medium text-text",
         className,
       )}>
       {badge}
@@ -59,7 +59,7 @@ export function FrameTabs({ items, onGo, working = 0, typing = false, inline = f
               <button type="button" onClick={() => onGo(item.tab)} aria-current={item.ariaCurrent ?? undefined}
                 aria-label={item.ariaLabel}
                 className={cx("relative flex h-full min-h-tap w-full items-center justify-center gap-1 rounded-control text-md transition-colors duration-fast ease-out active:bg-surface-selected",
-                  item.current ? "font-bold text-text" : "font-medium text-text-tertiary active:text-text-secondary")}>
+                  item.current ? "font-semibold text-text" : "font-medium text-text-tertiary active:text-text-secondary")}>
                 <span className={item.current ? "nav-here" : undefined}>{item.label}</span>
                 {item.badge !== null && <NavBadge badge={item.badge} />}
                 {item.tab === "work" && working > 0 && <AtWork count={working} />}
@@ -91,7 +91,7 @@ export function FrameSideNav({ items, onGo, working = 0, quiet = [], onQuiet }: 
                 aria-label={item.ariaLabel} title={`${item.label} (${item.shortcutHint})`}
                 className={cx("btn relative flex h-11 w-full items-center gap-2 rounded-control px-3 text-md transition-colors duration-fast ease-out pointer-fine:side:h-9 side:text-sm",
                   "justify-center side:justify-start",
-                  item.current ? "font-bold text-text" : "font-medium text-text-secondary hover:bg-surface-hover hover:text-text active:bg-surface-selected")}>
+                  item.current ? "font-semibold text-text" : "font-medium text-text-secondary hover:bg-surface-hover hover:text-text active:bg-surface-selected")}>
                 <span className="relative inline-flex shrink-0 side:[&>svg]:size-4">
                   <Icon aria-hidden className="size-5" strokeWidth={item.current ? 2.25 : 1.75} />
                 </span>
@@ -115,7 +115,7 @@ export function FrameSideNav({ items, onGo, working = 0, quiet = [], onQuiet }: 
                   aria-label={item.ariaLabel ?? item.label}
                   className={cx("btn relative flex h-11 w-full items-center gap-2 rounded-control px-3 text-md transition-colors duration-fast ease-out pointer-fine:side:h-9 side:text-sm",
                     "justify-center side:justify-start",
-                    item.current ? "font-bold text-text" : "font-medium text-text-secondary hover:bg-surface-hover hover:text-text active:bg-surface-selected")}>
+                    item.current ? "font-semibold text-text" : "font-medium text-text-secondary hover:bg-surface-hover hover:text-text active:bg-surface-selected")}>
                   <span className="relative inline-flex shrink-0 side:[&>svg]:size-4">
                     <Icon aria-hidden className="size-5 shrink-0" strokeWidth={item.current ? 2.25 : 1.75} />
                   </span>

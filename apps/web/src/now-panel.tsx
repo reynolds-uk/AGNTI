@@ -24,7 +24,7 @@ export function NowPanel({ onOpen, onAll, tell }: { onOpen: (i: WorkItem) => voi
           <li key={i.key} className="group flex items-start gap-1">
             <button type="button" onClick={() => onOpen(i)} className="flex min-h-tap min-w-0 flex-1 items-start gap-2 rounded-control px-3 py-2 text-left transition-colors duration-fast ease-out hover:bg-surface-hover active:bg-surface-selected">
               <WorkMark item={i} />
-              <span className="flex min-w-0 flex-col"><span className="line-clamp-2 break-words text-sm text-text">{i.title}</span>{i.seconds !== null && <span className="font-mono text-xs tabular text-text-tertiary">{elapsed(i.seconds + since)}</span>}</span>
+              <span className="flex min-w-0 flex-col"><span className="line-clamp-2 break-words text-sm text-text">{i.title}</span>{i.seconds !== null && <span className="text-xs tabular text-text-tertiary">{elapsed(i.seconds + since)}</span>}</span>
             </button>
             {i.can.includes("pause") ? <IconButton icon={Pause} label={`Pause: ${i.title}`} side="right" disabled={busy.has(i.key)} onClick={() => act(i, "pause")} />
               : i.can.includes("stop") && <IconButton icon={Square} label={`Stop: ${i.title}`} side="right" disabled={busy.has(i.key)} onClick={() => act(i, "stop")} />}

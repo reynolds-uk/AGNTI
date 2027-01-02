@@ -110,7 +110,7 @@ export function SignIn({ onDone }: {
 
   return (
     <main className="mx-auto flex min-h-full w-full max-w-form flex-col px-gutter pb-16 pt-8 lg:justify-center lg:pb-16 lg:pt-0">
-      <p className="mb-10 flex items-center gap-3 text-lg font-bold"><img src="/icon.svg" alt="" width={36} height={36} />AGNTI</p>
+      <p className="mb-10 flex items-center gap-3 text-lg font-semibold"><img src="/icon.svg" alt="" width={36} height={36} />AGNTI</p>
       <h1 className="statement mb-8">{SIGN_IN_TITLE}</h1>
       {passkey === true && (
         <div className="flex flex-col gap-3">
@@ -141,7 +141,7 @@ export function SignIn({ onDone }: {
             onClick={button.disabled ? (e) => e.preventDefault() : undefined}
             className={cx(
               "btn relative inline-flex w-full shrink-0 items-center justify-center gap-2 whitespace-nowrap",
-              "h-tap rounded-pill px-4 text-md font-medium transition-colors duration-fast ease-out",
+              "h-tap rounded-control px-4 text-md font-medium transition-colors duration-fast ease-out",
               "lg:h-9 lg:px-3 lg:text-sm lg:font-medium",
               "bg-action text-action-text enabled:hover:bg-action-hover enabled:active:bg-action-pressed disabled:bg-surface-selected",
               "disabled:cursor-not-allowed disabled:text-text-disabled aria-disabled:cursor-not-allowed aria-disabled:text-text-disabled",

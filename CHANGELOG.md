@@ -21,6 +21,7 @@ The first release.
 - **Several things at once:** up to three answers in Chat, and changes to different projects side by side. A big change can go on by itself after a limit.
 - **Your mail and your calendars in one go,** for reading only: type your address, press the button that opens your company's page, and paste the password it gives you. From a mail to a draft of the answer, and from an event to what you need for it.
 - **Record a meeting:** AGNTI writes down what is said on your own computer, finds what was decided and who promised what, and keeps what you choose. A voice memo can be brought in as well.
+- **A look of its own:** ink on paper, and a yellow marker over the words that need you or come from your notes.
 - **Made for a computer's screen too:** your projects and conversations in the side bar, all your projects in one table, and your AI beside every page, one key away. One box finds or does anything.
 - **You decide who reads what,** one AI at a time, and one monthly limit covers every AI you pay by use.
 - **On your phone,** with Face ID, over your own private network.

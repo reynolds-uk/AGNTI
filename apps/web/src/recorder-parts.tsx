@@ -18,7 +18,7 @@ export function RecorderStrip({ here }: { here: string | null }) {
       <button type="button" onClick={openRecorder} className="flex min-h-tap min-w-0 flex-1 items-center gap-3 rounded-control text-left transition-colors duration-fast ease-out">
         <Mic aria-hidden className={cx("size-5 shrink-0", v.phase === "on" ? "pulse text-danger" : "text-text-tertiary")} strokeWidth={2} />
         <span className="flex min-w-0 flex-col">
-          <span className="truncate text-md font-medium text-text">{words}{v.file === null && v.phase !== "starting" && <span className="font-mono font-normal tabular"> {clockOf(v.seconds)}</span>}</span>
+          <span className="truncate text-md font-medium text-text">{words}{v.file === null && v.phase !== "starting" && <span className="font-normal tabular"> {clockOf(v.seconds)}</span>}</span>
           {line !== null && <span role={line.bad ? "alert" : "status"} className={cx("line-clamp-2 break-words text-sm", line.bad ? "text-danger" : "text-text-secondary")}>{line.words}</span>}
         </span>
       </button>
@@ -57,7 +57,7 @@ export function RecorderPanel() {
         </div>
       ) : (
         <>
-          <p className="statement font-mono tabular text-text" aria-label={`${lengthWords(v.seconds)} recorded`}>{clockOf(v.seconds)}</p>
+          <p className="statement tabular text-text" aria-label={`${lengthWords(v.seconds)} recorded`}>{clockOf(v.seconds)}</p>
           <Sound levels={v.levels} on={v.phase === "on"} />
         </>
       )}

@@ -119,7 +119,7 @@ export function WorkRow({ item, now, onOpen, onDo, order, selected = false, smal
           <button type="button" onClick={() => onOpen(item)} className="flex min-h-tap min-w-0 flex-1 flex-col gap-0.5 rounded-control text-left decoration-2 underline-offset-4 hover:underline active:text-text-secondary">{text}</button>
         ) : <div className="flex min-w-0 flex-1 flex-col gap-0.5">{text}</div>}
         <div className="flex shrink-0 items-center gap-2 empty:hidden">
-          {item.seconds !== null && <span className="min-w-16 text-sm font-mono tabular text-text-secondary sm:text-right">{elapsed(item.seconds + since)}</span>}
+          {item.seconds !== null && <span className="min-w-16 text-sm tabular text-text-secondary sm:text-right">{elapsed(item.seconds + since)}</span>}
           {looks && <Button look="secondary" onClick={() => onOpen(item)}>{openWords(item)}</Button>}
           {main.map((w) => <Button key={w} look={w === "stop" ? "quiet" : "secondary"} waiting={waiting} label={`${doWords(item, w)}: ${item.title}`} onClick={() => onDo(item, w)}>{doWords(item, w)}</Button>)}
         </div>

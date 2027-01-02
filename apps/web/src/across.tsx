@@ -94,7 +94,7 @@ export function ProjectRow({ line, stand, onOpen, selected }: { line: ProjectLin
         className={cx("stand relative min-h-tap w-full px-4 py-4 text-left transition-colors duration-fast ease-out hover:bg-surface-hover active:bg-surface-selected focus-visible:-outline-offset-2", selected && "row-selected bg-surface-selected")}>
         <span className="stand-name flex min-w-0 flex-col items-start gap-1.5">
           <span className="max-w-full break-words text-lg text-text">{line.title}</span>
-          {need !== "" && <span className="rounded-inner bg-mark px-2 py-0.5 text-sm font-medium text-mark-text">{need}</span>}
+          {need !== "" && <span className="text-sm font-medium"><span className="marked-line">{need}</span></span>}
           <span className="text-sm text-text-secondary">{stand?.lastChanged ? `${itemCountWords(line.project.total)}, ${lastChangedWords({ lastChanged: stand.lastChanged })}` : line.line}</span>
         </span>
         {parts.map((p) => (

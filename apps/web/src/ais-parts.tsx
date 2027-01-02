@@ -1,9 +1,9 @@
 // The small pieces the AIs screen, its sheets and Chat share: an AI's mark, its state, one choice in a list, and what was tried.
 import { Fragment, useState } from "react";
 import type { ReactNode } from "react";
-import { Check, ChevronRight, CircleAlert, Cpu, ExternalLink } from "lucide-react";
+import { Check, ChevronRight, CircleAlert, ExternalLink } from "lucide-react";
 import type { Ai, AiTried } from "./ais-api.ts";
-import { aiState, markLetters, triedWords } from "./ais-model.ts";
+import { aiState, triedWords } from "./ais-model.ts";
 import type { AiTone } from "./ais-model.ts";
 import { clock, recentDay } from "./dates.ts";
 import { systemSectionHref } from "./system-hub-model.ts";
@@ -30,21 +30,12 @@ export function AisWords({ words }: { words: string }) {
   );
 }
 
-/** Two letters of its name, in a square. The local AI has a sign of its own: it is the one that stays home. */
-export function AiMark({ ai }: { ai: Pick<Ai, "kind" | "name"> }) {
-  return (
-    <span aria-hidden className="flex size-8 shrink-0 items-center justify-center rounded-control border border-border bg-canvas text-sm font-semibold text-text">
-      {ai.kind === "local" ? <Cpu className="size-4" strokeWidth={1.75} /> : markLetters(ai.name)}
-    </span>
-  );
-}
-
 const DOT: Record<AiTone, string> = { good: "bg-ok-dot", attention: "bg-attention", off: "bg-text-disabled" };
 
 export function AiStateWords({ ai, answers }: { ai: Ai; answers: boolean }) {
   const { words, tone } = aiState(ai);
-  // The one thing here that is live, so it is the one thing in blue. At its limit it answers nobody.
-  if (answers && !(ai.resting !== undefined && tone === "attention")) return <span className="inline-flex h-5 items-center whitespace-nowrap rounded-pill bg-accent-bg px-2 text-xs text-accent">Answers Chat</span>;
+  // At its limit it answers nobody.
+  if (answers && !(ai.resting !== undefined && tone === "attention")) return <span className="whitespace-nowrap text-sm font-medium text-text">Answers Chat</span>;
   return (
     <span className="flex items-center gap-2 whitespace-nowrap text-sm text-text-secondary">
       <span aria-hidden className={cx("size-2 shrink-0 rounded-pill", DOT[tone])} />{words}
@@ -169,7 +160,7 @@ export function Step({ n, title, children }: { n: number; title: string; childre
 export function PageButton({ href, children }: { href: string; children: ReactNode }) {
   return (
     <a href={href} target="_blank" rel="noreferrer"
-      className="inline-flex min-h-tap max-w-full items-center justify-center gap-2 rounded-pill border border-border-control bg-surface px-5 text-md font-medium text-text transition-colors duration-fast ease-out hover:bg-surface-hover active:bg-surface-selected lg:px-4 lg:text-sm">
+      className="inline-flex min-h-tap max-w-full items-center justify-center gap-2 rounded-control border border-border-control bg-surface px-5 text-md font-medium text-text transition-colors duration-fast ease-out hover:bg-surface-hover active:bg-surface-selected lg:px-4 lg:text-sm">
       <span className="min-w-0 truncate">{children}</span><ExternalLink aria-hidden className="size-4 shrink-0" strokeWidth={1.75} />
     </a>
   );

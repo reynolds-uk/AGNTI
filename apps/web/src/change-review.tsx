@@ -52,13 +52,13 @@ export function FileBlock({ file }: { file: ReviewFile }) {
           )}
           <span className="block break-words text-md font-medium text-text">{file.name}</span>
           {file.label && (
-            <span className="inline-block max-w-full self-start break-words rounded-pill bg-surface-selected px-2 py-1 text-xs text-text-secondary">
+            <span className="inline-block max-w-full self-start break-words rounded-control bg-surface-selected px-2 py-1 text-xs text-text-secondary">
               <PathText text={file.label} />
             </span>
           )}
         </span>
         <span className="flex shrink-0 flex-col items-end gap-1">
-          <span aria-hidden="true" className="font-mono tabular text-sm text-text-secondary">
+          <span aria-hidden="true" className="tabular text-sm text-text-secondary">
             {file.counts}
           </span>
           <span className="sr-only">{file.countsSpoken}</span>

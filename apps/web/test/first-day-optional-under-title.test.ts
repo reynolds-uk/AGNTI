@@ -165,9 +165,9 @@ test("the optional label sits under the title inside its column, not beside the 
   assert.ok(viewStart >= 0 && viewEnd > viewStart, "StartRow is in start-rows.tsx");
   const rowView = view.slice(viewStart, viewEnd);
 
-  const listStart = rowView.indexOf("<Icon ");
+  const listStart = rowView.indexOf("<span className=\"flex min-w-0 flex-1 flex-col\">");
   const listEnd = rowView.indexOf("    </>\n  );");
-  assert.ok(listStart >= 0 && listEnd > listStart, "StartRow draws its icon, its words and its mark");
+  assert.ok(listStart >= 0 && listEnd > listStart, "StartRow draws its words and its mark");
   const fragment = rowView.slice(listStart, listEnd);
   const root = parseJsx(fragment);
 

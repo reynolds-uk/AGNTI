@@ -1,5 +1,4 @@
 // A second opinion in Chat: who wrote which answer, and the sheet that asks who else to put the question to.
-import { AiMark } from "./ais-parts.tsx";
 import { notesWords } from "./ais-model.ts";
 import { capitalFirst } from "./capital-first.ts";
 import { ANOTHER_TITLE, anotherLine, isLocal, shut, shutWords } from "./chat-second-model.ts";
@@ -30,8 +29,8 @@ export function AnotherSheet({ first, others, onClose, onPick }: { first: Said |
         <ListGroup label={ANOTHER_TITLE}>
           {others.map((ai) => {
             const kind = isLocal(ai.id) ? "local" as const : "tool" as const, why = kept(ai.id);
-            if (why !== null) return <ListRow key={ai.id} title={ai.name} line={why} leading={<AiMark ai={{ kind, name: ai.name }} />} />;
-            return <ListRow key={ai.id} title={ai.name} line={shut(ai) ? shutWords(ai) : first?.web ? "Looks on the web" : notesWords({ kind, notes: ai.notes }).replace(/^./, (c) => c.toUpperCase())} leading={<AiMark ai={{ kind, name: ai.name }} />} onClick={() => onPick(ai)} />;
+            if (why !== null) return <ListRow key={ai.id} title={ai.name} line={why} />;
+            return <ListRow key={ai.id} title={ai.name} line={shut(ai) ? shutWords(ai) : first?.web ? "Looks on the web" : notesWords({ kind, notes: ai.notes }).replace(/^./, (c) => c.toUpperCase())} onClick={() => onPick(ai)} />;
           })}
         </ListGroup>
         {first !== null && <p className="break-words text-sm text-text-secondary">{anotherLine(first)}</p>}

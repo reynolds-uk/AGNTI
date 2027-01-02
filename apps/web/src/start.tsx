@@ -3,8 +3,7 @@
 import { RoutesComes } from "./plans.tsx";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
-import { ChevronRight, FileUp, Mail, MessageSquare, Repeat, Smartphone } from "lucide-react";
-import type { LucideIcon } from "lucide-react";
+import { ChevronRight } from "lucide-react";
 import { api } from "./api.ts";
 import type { Project } from "./api.ts";
 import { changeAi } from "./ais-api.ts";
@@ -23,7 +22,6 @@ import type { StartStep } from "./start-model.ts";
 import { Button, ErrorState, ListGroup, ListRow, SkeletonRows, cx } from "./ui.tsx";
 
 const CHEVRON = <ChevronRight aria-hidden className="size-4 shrink-0 text-text-tertiary" strokeWidth={1.75} />;
-const icon = (Icon: LucideIcon) => <Icon aria-hidden className="size-5 shrink-0 text-text-secondary" strokeWidth={1.75} />;
 
 /** The heading of a step, and what stands under it. */
 function StepWords({ title, children }: { title: string; children: ReactNode }) {
@@ -111,7 +109,7 @@ export function StartPage({ onLeave, first = "who" }: { /** Goes to Today, or to
           <textarea id="start-names" rows={6} value={typed} onChange={(e) => setTyped(e.target.value)} disabled={doing === "add"} placeholder={"Harbour Cafe\nThe lease for the workshop\nField guide, second edition"}
             className="w-full resize-y rounded-control border border-border-control bg-surface px-4 py-3 text-md text-text placeholder:text-text-tertiary" />
           <ListGroup label="Another way">
-            <ListRow title="Bring in notes you have" line="From another AI, or from files. Each venture in them becomes a project" leading={icon(FileUp)} trailing={CHEVRON} onClick={() => setBringing(true)} />
+            <ListRow title="Bring in notes you have" line="From another AI, or from files. Each venture in them becomes a project" trailing={CHEVRON} onClick={() => setBringing(true)} />
           </ListGroup>
         </div>
       </>
@@ -124,15 +122,15 @@ export function StartPage({ onLeave, first = "who" }: { /** Goes to Today, or to
         <div className="mt-8 flex flex-col gap-4">
           {chosen?.state === "failing" && chosen.tried !== null && <TriedLine tried={chosen.tried} />}
           <ListGroup label="What makes the most difference">
-            {chosen?.state === "failing" && <ListRow title="Look at who answers" line="Try it again, or choose another" leading={icon(MessageSquare)} trailing={CHEVRON} onClick={() => go("who")} />}
-            {chosen === null && <ListRow title="Choose who answers" line="It takes a minute" leading={icon(MessageSquare)} trailing={CHEVRON} onClick={() => go("who")} />}
-            {!brought && <ListRow title="Bring in what you have" line="From the AI you use now, or from files. Then it knows where things stand" leading={icon(FileUp)} trailing={CHEVRON} onClick={() => setBringing(true)} />}
-            {chosen !== null && <ListRow title="Ask your first question" line={brought && names0.length > 0 && (chosen.kind === "local" || chosen.notes) ? "For example: what should I look at first?" : "Anything at all"} leading={icon(MessageSquare)} trailing={CHEVRON} onClick={() => onLeave("/chat")} />}
-            <ListRow title="Connect your mail and calendar" line="Today then shows your day and who waits for an answer. For reading only" leading={icon(Mail)} trailing={CHEVRON} onClick={() => { onLeave(""); beginAt("account"); }} />
-            {chosen !== null && <ListRow title="Give it a job each morning" line="Such as what needs you today, before you start" leading={icon(Repeat)} trailing={CHEVRON} onClick={() => onLeave("/work")} />}
+            {chosen?.state === "failing" && <ListRow title="Look at who answers" line="Try it again, or choose another" trailing={CHEVRON} onClick={() => go("who")} />}
+            {chosen === null && <ListRow title="Choose who answers" line="It takes a minute" trailing={CHEVRON} onClick={() => go("who")} />}
+            {!brought && <ListRow title="Bring in what you have" line="From the AI you use now, or from files. Then it knows where things stand" trailing={CHEVRON} onClick={() => setBringing(true)} />}
+            {chosen !== null && <ListRow title="Ask your first question" line={brought && names0.length > 0 && (chosen.kind === "local" || chosen.notes) ? "For example: what should I look at first?" : "Anything at all"} trailing={CHEVRON} onClick={() => onLeave("/chat")} />}
+            <ListRow title="Connect your mail and calendar" line="Today then shows your day and who waits for an answer. For reading only" trailing={CHEVRON} onClick={() => { onLeave(""); beginAt("account"); }} />
+            {chosen !== null && <ListRow title="Give it a job each morning" line="Such as what needs you today, before you start" trailing={CHEVRON} onClick={() => onLeave("/work")} />}
             <li className="list-row">
               <a href={guide("phone")} target="_blank" rel="noreferrer" className="flex min-h-tap w-full items-center gap-3 px-4 py-3 text-left transition-colors duration-fast ease-out hover:bg-surface-hover active:bg-surface-selected focus-visible:-outline-offset-2">
-                {icon(Smartphone)}<span className="flex min-w-0 flex-1 flex-col"><span className="text-md text-text">Put it on your phone</span><span className="text-sm text-text-secondary">The guide has the steps</span></span>{CHEVRON}
+                <span className="flex min-w-0 flex-1 flex-col"><span className="text-md text-text">Put it on your phone</span><span className="text-sm text-text-secondary">The guide has the steps</span></span>{CHEVRON}
               </a>
             </li>
           </ListGroup>
@@ -152,7 +150,7 @@ export function StartPage({ onLeave, first = "who" }: { /** Goes to Today, or to
     <div className="min-h-dvh bg-canvas lg:flex">
       <div className="flex min-h-dvh min-w-0 flex-1 flex-col">
         <header className="flex h-top-bar shrink-0 items-center justify-between gap-3 px-gutter pt-[env(safe-area-inset-top)] lg:mt-4 lg:px-12">
-          <span className="flex items-center gap-3 text-lg font-bold"><img src="/icon.svg" alt="" width={32} height={32} />AGNTI</span>
+          <span className="flex items-center gap-3 text-lg font-semibold"><img src="/icon.svg" alt="" width={32} height={32} />AGNTI</span>
           {!last && <Button look="quiet" onClick={() => onLeave("/today")}>Leave it for now</Button>}
         </header>
         <main aria-label={START_TITLE} className="mx-auto w-full max-w-start flex-1 px-gutter pb-8 pt-6 lg:pt-[10vh]">

@@ -225,9 +225,3 @@ export function siteWords(address: string): string { try { return new URL(addres
 export function offersSignIn(ai: Pick<Ai, "state" | "signIn" | "signsOut">): boolean {
   return ai.signIn !== null && (ai.state === "sign-in" || (ai.signIn.how !== "code" && ai.signsOut !== true && (ai.state === "untried" || ai.state === "failing")));
 }
-
-/** Two letters for an AI in a list: its first two capitals, or the first two letters, so that two names that begin alike are told apart. */
-export function markLetters(name: string): string {
-  const capitals = name.match(/\p{Lu}/gu) ?? [];
-  return capitals.length > 1 ? capitals.slice(0, 2).join("") : [...name.trim()].slice(0, 2).join("").replace(/^./u, (c) => c.toUpperCase());
-}

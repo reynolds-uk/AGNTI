@@ -418,7 +418,7 @@ export function Today({
   };
 
   return (
-    <Page title={todayStatement(known && !untouched ? count : null, ready)} over={longDay(day)} wide="full" bottom="composer">
+    <Page title={longDay(day)} line={known && !untouched ? todayStatement(count, ready) : undefined} wide="full" bottom="composer">
       <p role="status" className="sr-only">{todayAnnouncement(surface)}</p>
       {staleLineText !== null && (
         <p role="status" className="mb-4 break-words text-md text-text-secondary">{staleLineText}</p>
@@ -437,7 +437,7 @@ export function Today({
             <ErrorState title={surface.title} reason={surface.reason} onRetry={() => void load()} />
           )}
           {known && count > 0 && (
-            <div className="needs-that-fit gap-3">
+            <div className="list-group max-w-reading">
               {needs.map((group) => (
                 <ul key={group.id} aria-label={group.title} className="contents">
                   {group.lines.map((line) => (

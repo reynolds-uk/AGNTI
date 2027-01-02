@@ -67,7 +67,7 @@ export function SpendSheet({ open, summary, offlineNote, onClose, onOpenJob, onC
                   <button type="button" onClick={() => onOpenJob(job.id)}
                     className="flex min-h-tap w-full items-center gap-3 rounded-control px-2 py-2 text-left transition-colors duration-fast ease-out hover:bg-surface-hover active:bg-surface-selected focus-visible:-outline-offset-2">
                     <span className="min-w-0 flex-1 break-words text-md text-text">{job.title}</span>
-                    <span className="shrink-0 font-mono tabular text-sm text-text-secondary">{money(job.spentPence)}</span>
+                    <span className="shrink-0 tabular text-sm text-text-secondary">{money(job.spentPence)}</span>
                   </button>
                 </li>
               ))}
@@ -75,7 +75,7 @@ export function SpendSheet({ open, summary, offlineNote, onClose, onOpenJob, onC
           )}
           {summary.ais.length > 0 && (
             <ul className="flex flex-col gap-2" aria-label="AIs that are paid by use">
-              {summary.ais.map((a) => <li key={a.name} className="flex items-baseline gap-3 text-md text-text"><span className="min-w-0 flex-1 break-words">{a.name}</span><span className="shrink-0 font-mono tabular text-sm text-text-secondary">{money(a.pence)}</span></li>)}
+              {summary.ais.map((a) => <li key={a.name} className="flex items-baseline gap-3 text-md text-text"><span className="min-w-0 flex-1 break-words">{a.name}</span><span className="shrink-0 tabular text-sm text-text-secondary">{money(a.pence)}</span></li>)}
             </ul>
           )}
           {summary.ceilingPence !== null && offlineNote === null && <LimitForm pence={summary.ceilingPence} onSaved={() => onChanged?.()} />}

@@ -61,7 +61,7 @@ export function AddFiles({ onAdd, disabled }: { onAdd: (files: File[]) => void; 
     <>
       <button type="button" aria-label={ADD_FILES_LABEL} title={ADD_FILES_LABEL} disabled={disabled}
         onClick={() => input.current?.click()} onMouseDown={(e) => e.preventDefault()}
-        className="btn relative flex size-11 shrink-0 items-center justify-center rounded-pill text-text transition-colors duration-fast ease-out enabled:hover:bg-surface-hover enabled:hover:text-text enabled:active:bg-surface-selected disabled:cursor-not-allowed disabled:text-text-disabled focus-visible:-outline-offset-2">
+        className="btn relative flex size-11 shrink-0 items-center justify-center rounded-control text-text transition-colors duration-fast ease-out enabled:hover:bg-surface-hover enabled:hover:text-text enabled:active:bg-surface-selected disabled:cursor-not-allowed disabled:text-text-disabled focus-visible:-outline-offset-2">
         <Paperclip aria-hidden className="size-5" strokeWidth={1.75} />
       </button>
       <input ref={input} type="file" multiple hidden tabIndex={-1} aria-label={ADD_FILES_LABEL}

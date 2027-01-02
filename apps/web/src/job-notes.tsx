@@ -32,9 +32,9 @@ import { ListGroup, SectionHeader, Segmented, cx } from "./ui.tsx";
 export function StepLabel({ n, children, figure }: { n: number; children: ReactNode; figure?: ReactNode }) {
   return (
     <div className="mb-2 flex items-baseline gap-2 text-sm font-medium text-text">
-      <span aria-hidden className="font-mono tabular text-text-tertiary">{n}</span>
+      <span aria-hidden className="tabular text-text-tertiary">{n}</span>
       <span className="min-w-0 flex-1">{children}</span>
-      {figure && <span className="shrink-0 font-mono tabular text-text-tertiary">{figure}</span>}
+      {figure && <span className="shrink-0 tabular text-text-tertiary">{figure}</span>}
     </div>
   );
 }
@@ -83,7 +83,7 @@ function ChosenRow({ note, disabled, onTakeOut }: {
       <span className="flex items-center gap-1 text-sm text-text-secondary">
         <span className="min-w-0 break-words">
           {note.kindWords !== "" && <>{note.kindWords} · </>}
-          <span className="font-mono tabular">item {note.id}</span>
+          <span className="tabular">item {note.id}</span>
         </span>
         {!note.gone && (
           <ChevronDown aria-hidden strokeWidth={1.75}
@@ -225,12 +225,12 @@ export function GivenNotes({ given, quotes = [] }: { given: readonly GivenNote[]
               </span>
               <span className="block break-words text-sm text-text-secondary">
                 {row.kindWords !== "" && <>{row.kindWords} · </>}
-                <span className="font-mono tabular">{row.name}</span>
+                <span className="tabular">{row.name}</span>
               </span>
               {row.since !== null && <span className="block break-words text-sm text-text-secondary">{row.since}</span>}
               {quotes.filter((quote) => quote.itemId === row.id).map((quote) => (
                 <span key={quote.n} className="mt-2 flex items-baseline gap-2 text-sm text-text-secondary">
-                  <span className="shrink-0 font-mono tabular text-text-tertiary">{quote.n}</span>
+                  <span className="shrink-0 tabular text-text-tertiary">{quote.n}</span>
                   <span className="min-w-0 break-words">“{quote.quote}”</span>
                 </span>
               ))}

@@ -113,7 +113,7 @@ function DetailSteps({ steps, now, fresh, onCheckAgain, folded }: {
         return (
           <li key={item.key} className="flex items-baseline gap-3 text-md">
             {item.time !== "" && (
-              <span className="shrink-0 font-mono tabular text-sm text-text-secondary">{item.time}</span>
+              <span className="shrink-0 tabular text-sm text-text-secondary">{item.time}</span>
             )}
             <span className={item.key === "earlier" ? "min-w-0 break-words text-text-secondary" : "min-w-0 break-words text-text"}>
               {item.line}
@@ -131,7 +131,7 @@ function DetailSteps({ steps, now, fresh, onCheckAgain, folded }: {
       <details>
         <summary className="flex min-h-tap cursor-pointer items-center gap-2 rounded-control px-2 text-sm font-medium text-text-secondary transition-colors duration-fast ease-out hover:bg-surface-hover active:bg-surface-selected focus-visible:-outline-offset-2">
           <span>Steps</span>
-          <span className="font-mono tabular text-text-tertiary">{count}</span>
+          <span className="tabular text-text-tertiary">{count}</span>
         </summary>
         <div className="mt-2">{body}</div>
       </details>

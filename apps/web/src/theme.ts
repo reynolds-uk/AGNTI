@@ -3,7 +3,7 @@ export type ThemeChoice = "system" | "light" | "dark";
 
 const SYSTEM = "(prefers-color-scheme: dark)";
 /** The browser bar's colour is the canvas token for each theme (DS1 A2). */
-const BAR = { light: "#FFFFFF", dark: "#121212" } as const;
+const BAR = { light: "#FDFCFB", dark: "#171615" } as const;
 
 function storedChoice(): ThemeChoice {
   try {

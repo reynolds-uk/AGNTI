@@ -4,7 +4,7 @@
 // And it shows the notices AGNTI sends, and opens the page one speaks of. Nothing of them is kept here either.
 // The end of the name is taken from what away.html holds: a phone fetches that page again only when this file changes. Never take
 // this file away. Phones would keep the last one they saw: put one in its place that ends itself (registration.unregister).
-var KEPT = "agnti-away-98b3d517";
+var KEPT = "agnti-away-d937f5aa";
 var PAGE = "/away.html";
 // A computer that sleeps does not refuse, it stays silent.
 var WAIT_MS = 12000;

@@ -213,7 +213,7 @@ export function Dialog({ open, title, body, action, danger, onAction, onCancel, 
       <div className="mt-2 text-md text-text-secondary">{body}</div>
       <div className="mt-5 flex flex-col-reverse gap-2 lg:flex-row lg:justify-end">
         <button ref={safe} type="button" onClick={onCancel}
-          className="btn h-tap rounded-pill border border-border-control bg-surface px-5 text-md font-medium hover:bg-surface-hover active:bg-surface-selected lg:h-10 lg:px-4 lg:text-sm">
+          className="btn h-tap rounded-control border border-border-control bg-surface px-5 text-md font-medium hover:bg-surface-hover active:bg-surface-selected lg:h-10 lg:px-4 lg:text-sm">
           {cancel}
         </button>
         <Button look={danger ? "danger" : "primary"} onClick={onAction}>{action}</Button>
@@ -266,7 +266,7 @@ export function SourceCard({ source }: { source: SourceInfo }) {
     <div className="flex flex-col gap-1">
       <p className="text-sm font-medium text-text">{source.title}</p>
       {source.locator && <p className="text-sm text-text-secondary">{source.locator}</p>}
-      <p className="text-sm text-text-secondary">{ORIGIN[source.origin]} · <span className="font-mono tabular">{when(source.at)}</span></p>
+      <p className="text-sm text-text-secondary">{ORIGIN[source.origin]} · <span className="tabular">{when(source.at)}</span></p>
       {source.passage && <blockquote className="text-sm mt-2 border-l-2 border-border-strong pl-3 text-text-secondary">{source.passage}</blockquote>}
     </div>
   );

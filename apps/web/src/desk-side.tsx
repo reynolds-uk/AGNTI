@@ -61,10 +61,10 @@ export function useSideLists(on: boolean, chatOpen: boolean): Lists {
 export function FindButton({ mac, onPress }: { mac: boolean; onPress: () => void }) {
   return (
     <button type="button" onClick={onPress} title={FIND_LABEL} aria-keyshortcuts={mac ? "Meta+K" : "Control+K"}
-      className="btn flex h-11 w-full items-center justify-center gap-2 rounded-control border border-border-strong bg-canvas px-3 text-left text-sm text-text-tertiary transition-colors duration-fast ease-out hover:border-text-secondary hover:text-text active:bg-surface-selected side:h-9 side:justify-start">
+      className="btn flex h-11 w-full items-center justify-center gap-2 rounded-control border border-border bg-canvas px-3 text-left text-sm text-text-tertiary transition-colors duration-fast ease-out hover:border-text-secondary hover:text-text active:bg-surface-selected side:h-9 side:justify-start">
       <Search aria-hidden className="size-4 shrink-0" strokeWidth={2} />
       <span className="sr-only min-w-0 flex-1 truncate side:not-sr-only">{FIND_LABEL}</span>
-      <kbd aria-hidden className="hidden shrink-0 font-sans text-xs text-text-tertiary side:inline">{mac ? "⌘K" : "Ctrl K"}</kbd>
+      <kbd aria-hidden className="-mr-1 hidden h-5 shrink-0 items-center rounded-inner border border-border px-1 font-sans text-xs font-normal text-text-tertiary side:inline-flex">{mac ? "⌘K" : "Ctrl K"}</kbd>
     </button>
   );
 }

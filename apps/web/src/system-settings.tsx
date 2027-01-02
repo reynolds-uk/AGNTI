@@ -406,7 +406,7 @@ function SettingGroupCard({ group, previewEdit, targetName }: {
         <summary className="flex min-h-tap cursor-pointer list-none items-center justify-between gap-3 rounded-control py-3 text-md font-semibold text-text transition-colors duration-fast ease-out hover:bg-surface-hover active:bg-surface-selected focus-visible:-outline-offset-2">
           <span className="min-w-0 break-words">{group.title}</span>
           <span className="flex shrink-0 items-center gap-2 text-sm font-normal text-text-tertiary">
-            <span className="font-mono tabular">{group.settings.length}</span>
+            <span className="tabular">{group.settings.length}</span>
             <ChevronDown aria-hidden className="size-4" strokeWidth={1.75} />
           </span>
         </summary>

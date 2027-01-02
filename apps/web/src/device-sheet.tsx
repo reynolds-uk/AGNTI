@@ -43,9 +43,9 @@ export function DeviceSheet({ device, onClose }: { device?: AccountSheetDevice; 
     <Sheet open title="This device and sign out" onClose={onClose}>
       <div className="flex flex-col gap-6">
         {code !== null && (
-          <section aria-label="Code for another device" className="on-mark flex flex-col gap-2 rounded-card bg-mark p-4 text-mark-text">
+          <section aria-label="Code for another device" className="flex flex-col gap-2 rounded-card bg-field p-4">
             <p className="text-md">Type this on the other device:</p>
-            <p className="font-mono text-2xl font-bold" aria-label={code.code.split("").join(" ")}>{code.code}</p>
+            <p className="font-mono text-2xl font-medium" aria-label={code.code.split("").join(" ")}>{code.code}</p>
             <p className="text-sm">It works once, until {clock(new Date(code.until))}.</p>
           </section>
         )}

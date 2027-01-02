@@ -367,7 +367,7 @@ export function NewJobSheet({ open, onClose, onStart, initial, again = false }: 
                   <p className="text-sm font-medium text-text">Most it may spend</p>
                   <p className="mt-1 break-words text-sm text-text-secondary">{NOTES_SPEND_LINE}</p>
                 </div>
-                <span className="shrink-0 font-mono tabular text-md text-text">{money(0)}</span>
+                <span className="shrink-0 tabular text-md text-text">{money(0)}</span>
               </div>
             ) : (
               <div className="flex flex-col gap-1">

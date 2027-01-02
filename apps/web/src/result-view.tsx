@@ -330,12 +330,12 @@ export function ResultView({ job, now = new Date(), onStartAgain, startedAgain =
                 ) : detail ? <span className="break-words">{detail}</span> : undefined;
                 return source.canOpen && source.id !== null ? (
                   <ListRow key={source.key}
-                    leading={<span className="font-mono tabular text-sm text-text-tertiary">{source.n}</span>}
+                    leading={<span className="tabular text-sm text-text-tertiary">{source.n}</span>}
                     title={title} line={detailLine}
                     onClick={() => openItem(source.id as number)} />
                 ) : (
                   <ListRow key={source.key}
-                    leading={<span className="font-mono tabular text-sm text-text-tertiary">{source.n}</span>}
+                    leading={<span className="tabular text-sm text-text-tertiary">{source.n}</span>}
                     title={title} line={detailLine} />
                 );
               })}

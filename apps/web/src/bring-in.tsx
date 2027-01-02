@@ -507,7 +507,7 @@ export function BringInSheet({ open, onClose, projectId = null, onSaved, files }
                   title={<span className="block whitespace-normal break-words">{from === "ai" ? M.titleIn(file.name) || M.OTHER_AI_TAB : file.name}</span>}
                   line={M.fileWords(file)}
                   trailing={(
-                    <span className={cx("font-mono tabular text-md", file.notes > 0 ? "text-text" : "text-text-tertiary")}>
+                    <span className={cx("tabular text-md", file.notes > 0 ? "text-text" : "text-text-tertiary")}>
                       {file.notes.toLocaleString("en-GB")}<span className="sr-only">{file.notes === 1 ? " note" : " notes"}</span>
                     </span>
                   )} />

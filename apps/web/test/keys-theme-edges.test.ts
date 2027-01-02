@@ -425,7 +425,7 @@ test("a stored theme that is not Light, Dark or System falls back to System", ()
   assert.doesNotThrow(() => theme.applyChoice("sepia" as ThemeChoice));
   assert.equal(doc.documentElement.getAttribute("data-theme-choice"), "system");
   assert.equal(doc.documentElement.getAttribute("data-theme"), "dark");
-  assert.equal(doc.meta.getAttribute("content"), "#121212");
+  assert.equal(doc.meta.getAttribute("content"), "#171615");
   assert.equal(storage.items.get("agnti.theme"), "system");
 });
 
@@ -434,14 +434,14 @@ test("storage that refuses still lets the theme be applied and read", () => {
   assert.doesNotThrow(() => theme.applyChoice("dark"));
   assert.equal(doc.documentElement.getAttribute("data-theme"), "dark");
   assert.equal(doc.documentElement.getAttribute("data-theme-choice"), "dark");
-  assert.equal(doc.meta.getAttribute("content"), "#121212");
+  assert.equal(doc.meta.getAttribute("content"), "#171615");
   assert.equal(theme.readChoice(), "dark");
 
   setGlobal("localStorage", undefined);
   assert.doesNotThrow(() => theme.applyChoice("light"));
   assert.equal(doc.documentElement.getAttribute("data-theme"), "light");
   assert.equal(doc.documentElement.getAttribute("data-theme-choice"), "light");
-  assert.equal(doc.meta.getAttribute("content"), "#FFFFFF");
+  assert.equal(doc.meta.getAttribute("content"), "#FDFCFB");
 });
 
 test("the system changing its theme while the app is open repaints only while System is chosen", () => {
@@ -453,17 +453,17 @@ test("the system changing its theme while the app is open repaints only while Sy
   media.setDark(true);
   assert.equal(doc.documentElement.getAttribute("data-theme"), "light");
   assert.equal(doc.documentElement.getAttribute("data-theme-choice"), "light");
-  assert.equal(doc.meta.getAttribute("content"), "#FFFFFF");
+  assert.equal(doc.meta.getAttribute("content"), "#FDFCFB");
 
   theme.applyChoice("system");
   assert.equal(doc.documentElement.getAttribute("data-theme"), "dark");
   assert.equal(doc.documentElement.getAttribute("data-theme-choice"), "system");
-  assert.equal(doc.meta.getAttribute("content"), "#121212");
+  assert.equal(doc.meta.getAttribute("content"), "#171615");
 
   media.setDark(false);
   assert.equal(doc.documentElement.getAttribute("data-theme"), "light");
   assert.equal(doc.documentElement.getAttribute("data-theme-choice"), "system");
-  assert.equal(doc.meta.getAttribute("content"), "#FFFFFF");
+  assert.equal(doc.meta.getAttribute("content"), "#FDFCFB");
 
   stop();
   stop();

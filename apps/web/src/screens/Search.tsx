@@ -82,14 +82,14 @@ function FilterChip({ label, count, pressed, onSelect }: {
   return (
     <button type="button" aria-pressed={pressed} disabled={off} onClick={onSelect}
       className={cx(
-        "inline-flex min-h-tap min-w-tap max-w-full shrink-0 items-center gap-2 rounded-pill border px-3 text-sm transition-colors duration-fast ease-out focus-visible:-outline-offset-2",
+        "inline-flex min-h-tap min-w-tap max-w-full shrink-0 items-center gap-2 rounded-control border px-3 text-sm transition-colors duration-fast ease-out focus-visible:-outline-offset-2",
         pressed
           ? "border-border-strong bg-surface-selected text-text"
           : "border-border bg-surface text-text-secondary enabled:hover:bg-surface-hover enabled:hover:text-text enabled:active:bg-surface-selected",
         "disabled:cursor-not-allowed disabled:border-border disabled:text-text-disabled",
       )}>
       <span className="min-w-0 truncate">{label}</span>
-      {count !== null && <span className="shrink-0 font-mono tabular text-xs text-text-tertiary">{count}</span>}
+      {count !== null && <span className="shrink-0 tabular text-xs text-text-tertiary">{count}</span>}
     </button>
   );
 }
@@ -373,7 +373,7 @@ export function SearchPanel({ open, onClose, project = null, ask = null, onOpenP
   const projectFilter = projectVisible ? (
     <div key="project" role="group" aria-label="Filter by project" className="shrink-0">
       <div className={cx(
-        "inline-flex items-stretch rounded-pill border transition-colors duration-fast ease-out",
+        "inline-flex items-stretch rounded-control border transition-colors duration-fast ease-out",
         row.project.selected
           ? "border-border-strong bg-surface-selected text-text"
           : "border-border bg-surface text-text-secondary",
@@ -382,7 +382,7 @@ export function SearchPanel({ open, onClose, project = null, ask = null, onOpenP
           aria-haspopup={desk ? "menu" : "dialog"} aria-expanded={projectOpen}
           onClick={() => setProjectOpen((open) => !open)}
           className={cx(
-            "inline-flex min-h-tap min-w-tap items-center gap-1 rounded-pill px-3 text-sm transition-colors duration-fast ease-out focus-visible:-outline-offset-2 enabled:hover:bg-surface-hover enabled:hover:text-text enabled:active:bg-surface-selected",
+            "inline-flex min-h-tap min-w-tap items-center gap-1 rounded-control px-3 text-sm transition-colors duration-fast ease-out focus-visible:-outline-offset-2 enabled:hover:bg-surface-hover enabled:hover:text-text enabled:active:bg-surface-selected",
             row.project.selected ? "text-text" : "text-text-secondary",
           )}>
           <span className="min-w-0 max-w-48 truncate">{row.project.label}</span>
@@ -390,7 +390,7 @@ export function SearchPanel({ open, onClose, project = null, ask = null, onOpenP
         </button>
         {row.project.selected && (
           <button type="button" aria-label={row.project.clearLabel} onClick={clearProject}
-            className="inline-flex min-h-tap min-w-tap items-center justify-center rounded-pill px-2 text-text-secondary transition-colors duration-fast ease-out focus-visible:-outline-offset-2 enabled:hover:bg-surface-hover enabled:hover:text-text enabled:active:bg-surface-selected">
+            className="inline-flex min-h-tap min-w-tap items-center justify-center rounded-control px-2 text-text-secondary transition-colors duration-fast ease-out focus-visible:-outline-offset-2 enabled:hover:bg-surface-hover enabled:hover:text-text enabled:active:bg-surface-selected">
             <X aria-hidden className="size-4" strokeWidth={1.75} />
           </button>
         )}
@@ -440,7 +440,7 @@ export function SearchPanel({ open, onClose, project = null, ask = null, onOpenP
                       : "text-text-secondary",
                   )}>
                   <span className="min-w-0 truncate">{option.name}</span>
-                  <span className="shrink-0 font-mono tabular text-xs text-text-tertiary">{option.count}</span>
+                  <span className="shrink-0 tabular text-xs text-text-tertiary">{option.count}</span>
                 </button>
               ))}
             </div>
@@ -530,7 +530,7 @@ export function SearchPanel({ open, onClose, project = null, ask = null, onOpenP
         <ListGroup label="Filter by project">
           {projectOptions.map((option) => (
             <ListRow key={option.id} title={option.name} selected={option.id === row.project.selectedId}
-              trailing={<span className="font-mono tabular text-xs text-text-tertiary">{option.count}</span>}
+              trailing={<span className="tabular text-xs text-text-tertiary">{option.count}</span>}
               onClick={() => chooseProject(option.id)} />
           ))}
         </ListGroup>

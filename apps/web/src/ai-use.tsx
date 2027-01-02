@@ -1,8 +1,8 @@
 // Your AIs: how much each was used and for what, what to do about it, and the share AGNTI may take by itself.
 import { useEffect, useState } from "react";
-import { ChevronRight, Gauge, PiggyBank } from "lucide-react";
+import { ChevronRight } from "lucide-react";
 import { getUse, setUseShare } from "./ais-api.ts";
-import { AiMark, ChoiceRow, Choices, Part, useWork, Wrong } from "./ais-parts.tsx";
+import { ChoiceRow, Choices, Part, useWork, Wrong } from "./ais-parts.tsx";
 import { LOCAL_AI_NAME } from "./ais-model.ts";
 import { openAddress } from "./address.ts";
 import { useKeptPage } from "./kept-page.ts";
@@ -28,7 +28,7 @@ function LimitRow() {
   if (spend === null) return null;
   return (
     <>
-      <ListRow title="Monthly limit" line={spend.line} leading={<span className="flex size-8 items-center justify-center"><PiggyBank aria-hidden className="size-5 text-text-secondary" strokeWidth={1.75} /></span>} trailing={CHEVRON} onClick={() => setOpen(true)} />
+      <ListRow title="Monthly limit" line={spend.line} trailing={CHEVRON} onClick={() => setOpen(true)} />
       <SpendSheet open={open} summary={spend} offlineNote={null} onClose={() => setOpen(false)} onChanged={look} onOpenJob={(id) => openAddress(workJobAddress(id))} />
     </>
   );
@@ -52,9 +52,9 @@ export function UseSection({ first = false, billed = false }: { first?: boolean;
       {use.advice.length > 0 && <ul aria-label="What to do" className="mb-4 flex flex-col gap-2">{use.advice.map((a) => <li key={a} className="break-words rounded-card border border-border bg-attention-bg px-4 py-3 text-md text-text">{a}</li>)}</ul>}
       {ais.length === 0 && <p className="mb-3 text-md text-text-secondary">{M.USE_NONE}</p>}
       <ListGroup label={M.USE_TITLE}>
-        {ais.map((a) => <ListRow key={a.id} title={a.name} line={a.rest !== null ? M.restWords(a.rest) : M.useLine(a)} leading={<AiMark ai={{ kind: "tool", name: a.name }} />}
+        {ais.map((a) => <ListRow key={a.id} title={a.name} line={a.rest !== null ? M.restWords(a.rest) : M.useLine(a)}
           trailing={<span className="whitespace-nowrap text-sm tabular-nums text-text-secondary">{M.questionsWords(M.useTotal(a))}</span>} />)}
-        <ListRow title={M.SHARE_TITLE} line={M.shareWords(use.share)} leading={<span className="flex size-8 items-center justify-center"><Gauge aria-hidden className="size-5 text-text-secondary" strokeWidth={1.75} /></span>} trailing={CHEVRON} onClick={() => setOpen(true)} />
+        <ListRow title={M.SHARE_TITLE} line={M.shareWords(use.share)} trailing={CHEVRON} onClick={() => setOpen(true)} />
         {billed && <LimitRow />}
       </ListGroup>
       {ais.length > 0 && <p className="mt-2 text-sm text-text-secondary">{M.USE_WHAT}</p>}

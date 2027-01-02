@@ -59,7 +59,7 @@ export function SortedNotes({ sorting, groups, reports, onSorting, disabled }: {
             onClick={() => { setOpenKey(isOpen ? null : home.key); setAll(false); }}
             trailing={(
               <>
-                <span className="font-mono tabular text-md text-text">{count.toLocaleString("en-GB")}<span className="sr-only">{`${count === 1 ? " note" : " notes"}, ${isOpen ? "open" : "closed"}`}</span></span>
+                <span className="tabular text-md text-text">{count.toLocaleString("en-GB")}<span className="sr-only">{`${count === 1 ? " note" : " notes"}, ${isOpen ? "open" : "closed"}`}</span></span>
                 {isOpen ? <ChevronDown aria-hidden className="size-4 text-text-tertiary" strokeWidth={1.75} /> : <ChevronRight aria-hidden className="size-4 text-text-tertiary" strokeWidth={1.75} />}
               </>
             )} />,

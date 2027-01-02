@@ -926,12 +926,12 @@ export function Chat({ open = null, onOpened, showSources = false, onStart, onWe
                 <QuestionFiles files={s.files} held={chatStore.held.get(s.key)} chatId={conversationId} turnId={s.turnId} onOpen={setOpened} />
               )}
               {s.picked !== undefined && <p className="mb-1 text-sm text-text-tertiary">{withPicked(s.picked)}</p>}
-              {/* A question heads its answer. A kept note is the owner's own, so it is on the marker's yellow. */}
+              {/* A question heads its answer. A kept note is the owner's own, so the marker is over it. */}
               <div className={cx("max-w-full whitespace-pre-wrap break-words",
                 asked ? (s.text.length <= SHORT_QUESTION ? "asked text-balance" : "text-md font-semibold")
-                  : "rounded-card bg-mark px-4 py-3 text-md font-medium text-mark-text",
-                s.state === "undone" && "bg-surface-selected text-text-tertiary line-through")}>
-                {s.text}
+                  : "text-md font-medium",
+                s.state === "undone" && "text-text-tertiary line-through")}>
+                {asked || s.state === "undone" ? s.text : <span className="marked-line">{s.text}</span>}
               </div>
               {!asked && (
                 <div className="text-md mt-1 flex min-h-6 w-fit flex-wrap items-center gap-2 text-text-tertiary lg:text-sm">

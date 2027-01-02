@@ -77,14 +77,14 @@ function NoteList({ items, by, listed }: { items: ShownSource[]; by: string; lis
   // Room for two figures, for all of them alike, so that the notes stand in one line.
   const many = items.some((item) => item.n > 9);
   return (
-    <div className="mt-6 border-t-2 border-text pt-3">
+    <div className="mt-6 border-t border-border-strong pt-3">
       <p className="text-sm text-text-secondary">Marked words rest on your notes. The rest is {by}.</p>
       {listed && <ul aria-label="Sources" className="list-group mt-1">
         {items.map((item) => (
           <li key={item.n} className="list-row">
             <button type="button" onClick={() => openItem(item.id)}
               className="flex min-h-tap w-full items-baseline gap-3 px-4 py-2.5 text-left transition-colors duration-fast ease-out hover:bg-surface-hover active:bg-surface-selected focus-visible:-outline-offset-2">
-              <span className={cx("shrink-0 whitespace-nowrap font-mono tabular text-sm font-bold", many ? "w-5" : "w-4")}>{item.n}</span>
+              <span className={cx("shrink-0 whitespace-nowrap tabular text-sm font-semibold", many ? "w-5" : "w-4")}>{item.n}</span>
               <span className="line-clamp-2 min-w-0 flex-1 break-words text-md">{item.words}</span>
               <span className="shrink-0 text-sm text-text-tertiary">{shortDay(item.info.at)}</span>
             </button>

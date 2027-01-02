@@ -270,7 +270,7 @@ export function SendButton({ label, why, offline }: { label: "Ask" | "Keep"; why
       <button type="submit" aria-label={label} title={label} aria-describedby={off ? id : undefined}
         aria-disabled={off ? true : undefined}
         onClick={off ? (e) => e.preventDefault() : undefined} onMouseDown={(e) => e.preventDefault()}
-        className={cx("btn relative flex h-11 shrink-0 items-center justify-center rounded-pill transition-colors duration-fast ease-out focus-visible:-outline-offset-2", label === "Keep" ? "px-4 text-sm font-medium" : "w-11",
+        className={cx("btn relative flex h-11 shrink-0 items-center justify-center rounded-control transition-colors duration-fast ease-out focus-visible:-outline-offset-2", label === "Keep" ? "px-4 text-sm font-medium" : "w-11",
           off ? "cursor-not-allowed bg-border text-text-disabled"
             : "bg-action text-action-text enabled:hover:bg-action-hover enabled:active:bg-action-pressed")}>
         {offline ? <CloudOff aria-hidden className="size-5" strokeWidth={2} /> : label === "Keep" ? label : <ArrowUp aria-hidden className="size-5" strokeWidth={2} />}

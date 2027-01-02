@@ -210,7 +210,7 @@ function EarlierVersions({ view, online, now }: {
         <span className="flex items-center gap-2 text-sm font-medium text-text-secondary">
           <span>{surface.title}</span>
           {surface.count !== null && (
-            <span className="font-mono tabular text-text-tertiary">{surface.count}</span>
+            <span className="tabular text-text-tertiary">{surface.count}</span>
           )}
         </span>
         <ChevronDown aria-hidden

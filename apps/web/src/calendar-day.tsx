@@ -32,7 +32,7 @@ export function EventLink({ link, near }: { link: NonNullable<DayEvent["link"]>;
   return (
     <a href={link.url} target="_blank" rel="noopener noreferrer" className={cx(
       "mt-1 inline-flex min-h-tap max-w-full items-center gap-2 text-sm font-medium transition-colors duration-fast ease-out focus-visible:-outline-offset-2",
-      near && link.join ? "my-2 rounded-pill bg-action px-4 py-1 text-action-text hover:bg-action-hover active:bg-action-pressed" : "text-link underline underline-offset-2 hover:text-text active:text-text-secondary",
+      near && link.join ? "my-2 rounded-control bg-action px-4 py-1 text-action-text hover:bg-action-hover active:bg-action-pressed" : "text-link underline underline-offset-2 hover:text-text active:text-text-secondary",
     )}>
       <span className={cx("min-w-0", link.join ? "break-words" : "break-all")}>{link.join ? "Join at " : "Open "}<bdi>{link.join ? link.host : link.url}</bdi></span>
       <ExternalLink aria-hidden className="size-4 shrink-0" strokeWidth={1.75} />

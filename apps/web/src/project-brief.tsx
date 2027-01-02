@@ -57,18 +57,18 @@ export function ProjectBrief({ projectId, brief: given, why, onOpenItem }: {
     <section aria-label={BRIEF_TITLE} className="mb-10 flex flex-col gap-6">
       {goal && <p className="text-lg font-medium text-text break-words">{goal.text}</p>}
       {empty && (
-        <div className="border-t-2 border-text pt-3">
+        <div className="border-t border-border-strong pt-3">
           <SectionHeader title={BRIEF_TITLE} />
           <p className="text-md text-text-secondary">{BRIEF_OFFER}</p>
         </div>
       )}
       {clash.length > 0 && (
-        <div className="on-mark rounded-card bg-mark p-4 text-mark-text">
+        <div className="rounded-card border border-border-strong p-4">
           <h2 className="text-md font-semibold">These do not agree</h2>
           <ul className="mt-1 flex flex-col gap-2">
             {clash.map((l, i) => (
-              <li key={i} className="text-md break-words">{l.text}{l.items.length > 0 && onOpenItem && (
-                <span className="mt-1 flex flex-wrap gap-2">{l.items.map((id, n) => <Button key={id} look="secondary" label={`Open note ${n + 1} of ${l.items.length}`} onClick={() => onOpenItem(id)}>{l.items.length === 1 ? "Open the note" : `Note ${n + 1}`}</Button>)}</span>
+              <li key={i} className="text-md break-words"><span className="marked-line">{l.text}</span>{l.items.length > 0 && onOpenItem && (
+                <span className="mt-3 flex flex-wrap gap-2">{l.items.map((id, n) => <Button key={id} look="secondary" label={`Open note ${n + 1} of ${l.items.length}`} onClick={() => onOpenItem(id)}>{l.items.length === 1 ? "Open the note" : `Note ${n + 1}`}</Button>)}</span>
               )}</li>
             ))}
           </ul>

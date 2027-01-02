@@ -172,7 +172,7 @@ export function ChooseNotesSheet({ open, chosen, onAdd, onTakeOut, onClose, init
     <Sheet open={open} title={CHOOSE_TITLE} onClose={onClose}
       footer={(
         <div className="flex w-full items-center justify-between gap-3">
-          <p role="status" className="font-mono tabular text-sm text-text-secondary">{chosenWords(chosen.length)}</p>
+          <p role="status" className="tabular text-sm text-text-secondary">{chosenWords(chosen.length)}</p>
           <Button onClick={onClose}>{CHOOSE_DONE_LABEL}</Button>
         </div>
       )}>

@@ -2,13 +2,13 @@
 // one result made from the best of them.
 // Design: on a wide screen the answers stand beside each other. On a phone one is shown at a time, under the letters.
 import { useEffect, useId, useRef, useState } from "react";
-import { Check, ChevronLeft, ChevronRight, Plus, X } from "lucide-react";
+import { Check, ChevronLeft, ChevronRight, X } from "lucide-react";
 import { AnswerText, CopyButton } from "./answer.tsx";
 import { openAddress, replaceAddress } from "./address.ts";
 import { AIS_LOADING, modelLine } from "./ais-model.ts";
 import { aiModels, compareAway, compareBest, compareOne, comparePick, compareStart, compareStop, comparedAll, getAis } from "./ais-api.ts";
 import type { Ai, Ais } from "./ais-api.ts";
-import { AiMark, ChoiceRow, Choices, Wrong, useWork } from "./ais-parts.tsx";
+import { ChoiceRow, Choices, Wrong, useWork } from "./ais-parts.tsx";
 import { capitalFirst } from "./capital-first.ts";
 import { recentDay } from "./dates.ts";
 import { Dialog, Sheet } from "./overlays.tsx";
@@ -37,7 +37,7 @@ function AddEntrant({ open, ais, onClose, onAdd }: { open: boolean; ais: Ais; on
     <Sheet open={open} title={ai === null ? "Add an AI" : `${ai.name}: model`} onClose={() => { if (ai !== null) setAi(null); else onClose(); }}>
       <div className="flex flex-col gap-3">
         {ai === null
-          ? <ListGroup label="Your AIs">{M.canAdd(ais).map((a) => <ListRow key={a.id} title={a.name} line={M.otherModels(a) ? "Choose a model" : M.modelName(a, a.model)} leading={<AiMark ai={a} />} trailing={doing === a.id ? <Ring /> : CHEVRON} onClick={() => { void pick(a); }} />)}</ListGroup>
+          ? <ListGroup label="Your AIs">{M.canAdd(ais).map((a) => <ListRow key={a.id} title={a.name} line={M.otherModels(a) ? "Choose a model" : M.modelName(a, a.model)} trailing={doing === a.id ? <Ring /> : CHEVRON} onClick={() => { void pick(a); }} />)}</ListGroup>
           : <ModelPicker models={models} value={null} own={ai.kind === "tool" && ai.needsModel !== true} busy={null} named={ai.kind === "key"} line={(m) => modelLine(ai, m)} onPick={(model) => onAdd({ ai: ai.id, model })} />}
         {wrong !== null && <Wrong words={wrong} />}
       </div>
@@ -69,10 +69,10 @@ function Begin({ ais, before, online }: { ais: Ais; before: ComparedRow[]; onlin
           <ListGroup label="Who gets it">
             {who.map((e) => {
               const a = of(e);
-              return <ListRow key={M.entrantKey(e)} title={a?.name ?? e.ai} line={M.modelName(a, e.model)} leading={<AiMark ai={a ?? { kind: "tool", name: e.ai }} />}
+              return <ListRow key={M.entrantKey(e)} title={a?.name ?? e.ai} line={M.modelName(a, e.model)}
                 trailing={<IconButton icon={X} label={`Leave ${a?.name ?? "it"} out`} onClick={() => setWho((w) => w.filter((x) => x !== e))} />} />;
             })}
-            {who.length < M.COMPARE_MOST && <ListRow title="Add an AI or another model" leading={<span aria-hidden className="flex size-8 items-center justify-center"><Plus className="size-5" strokeWidth={1.75} /></span>} onClick={() => setAdding(true)} />}
+            {who.length < M.COMPARE_MOST && <ListRow title="Add an AI or another model" onClick={() => setAdding(true)} />}
           </ListGroup>
           {paid !== null && <p className="mt-2 break-words text-sm text-text-secondary">{paid}</p>}
         </div>
@@ -175,7 +175,7 @@ function Result({ id, ais, online }: { id: string; ais: Ais | null; online: bool
         <Sheet open={combining} title="Who puts them together?" onClose={() => setCombining(false)}>
           <div className="flex flex-col gap-4">
             <p className="text-md text-text-secondary">It reads what you asked and every answer, without the names, and writes one result from the best of them.</p>
-            <Choices label="Who puts them together">{M.combiners(ais, c.took).map((a) => <ChoiceRow key={a.id} on={false} title={a.name} line={c.took.includes(a.id) ? "Took part itself" : capitalFirst(M.modelName(a, a.model))} mark={<AiMark ai={a} />} onPick={() => { setCombining(false); act("best", () => compareBest(c.id, a.id)); }} />)}</Choices>
+            <Choices label="Who puts them together">{M.combiners(ais, c.took).map((a) => <ChoiceRow key={a.id} on={false} title={a.name} line={c.took.includes(a.id) ? "Took part itself" : capitalFirst(M.modelName(a, a.model))} onPick={() => { setCombining(false); act("best", () => compareBest(c.id, a.id)); }} />)}</Choices>
           </div>
         </Sheet>
       )}

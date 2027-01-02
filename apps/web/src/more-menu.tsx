@@ -22,7 +22,7 @@ export function MoreMenu({ items, label = "More", button }: { items: readonly Mo
         </button>
       ) : (
         <button type="button" popoverTarget={id} aria-haspopup="menu"
-          className={cx("btn inline-flex shrink-0 items-center justify-center whitespace-nowrap rounded-pill font-medium transition-colors duration-fast ease-out", button.quiet === true
+          className={cx("btn inline-flex shrink-0 items-center justify-center whitespace-nowrap rounded-control font-medium transition-colors duration-fast ease-out", button.quiet === true
             ? "min-h-tap gap-1.5 px-2.5 text-sm text-text-secondary hover:bg-surface-hover hover:text-text active:bg-surface-selected pointer-fine:min-h-9"
             : "h-tap min-h-tap gap-2 bg-action px-5 text-md text-action-text hover:bg-action-hover active:bg-action-pressed lg:h-10 lg:min-h-10 lg:px-4 lg:text-sm")}>
           <Icon aria-hidden className={button.quiet === true ? "size-4" : "size-5 lg:size-4"} strokeWidth={1.75} />{button.words}

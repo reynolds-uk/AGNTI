@@ -65,7 +65,7 @@ export function CalendarPage() {
             const { name, more } = dayHeading(day.date, today);
             const empty = day.events.length === 0;
             return (
-              <section key={day.date} aria-label={more === "" ? name : `${name}, ${more}`} className="min-w-0 border-t-2 border-text pt-3">
+              <section key={day.date} aria-label={more === "" ? name : `${name}, ${more}`} className="min-w-0 border-t border-text pt-3">
                 <h2 className="flex flex-wrap items-baseline gap-x-2 text-md font-semibold text-text">
                   {name}{more !== "" && <span className="font-normal text-text-secondary">{more}</span>}
                   {empty && <span className="ml-auto font-normal text-text-tertiary">Nothing</span>}

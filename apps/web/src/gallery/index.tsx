@@ -365,7 +365,7 @@ export function Gallery() {
                   <Button look="secondary" icon={ChevronLeft} onClick={() => step(-1)}>
                     {PICKER_PREVIOUS_LABEL}
                   </Button>
-                  <span className="font-mono tabular text-sm text-text-secondary">
+                  <span className="tabular text-sm text-text-secondary">
                     {walk.position} of {walk.total}
                   </span>
                   <Button look="secondary" icon={ChevronRight} onClick={() => step(1)}>

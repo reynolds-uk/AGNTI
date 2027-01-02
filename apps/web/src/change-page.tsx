@@ -166,7 +166,7 @@ export function ChangePage({ id }: { id: string }) {
             <div className="flex flex-col items-start gap-6">
               <div className="flex w-full flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
                 <p role="status" className="text-lg text-text">{change.resting ? "Coming to rest." : `${M.stepWords(change)}.`}</p>
-                <span className="font-mono text-md tabular text-text-secondary">{elapsed(change.seconds + since)}</span>
+                <span className="text-md tabular text-text-secondary">{elapsed(change.seconds + since)}</span>
               </div>
               <Way change={change} />
               <div className="flex flex-wrap gap-2">

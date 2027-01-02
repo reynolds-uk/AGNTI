@@ -843,7 +843,7 @@ function MainApp({ path, installHint, searchFirst }: { path: string; installHint
       {/* B8: the side bar, desk only. A 64 px rail from 1024 to 1279 px. */}
       <aside aria-label="Main" className="sticky top-0 z-10 hidden h-dvh shrink-0 flex-col border-r border-border bg-side lg:flex lg:w-side-bar-rail side:w-side-bar">
         <div className={cx("flex shrink-0 items-center justify-center side:h-top-bar side:flex-row side:justify-between side:pl-6 side:pr-3", sideAway ? "h-top-bar xl:h-auto xl:flex-col xl:gap-1 xl:pb-1 xl:pt-3.5" : "h-top-bar")}>
-          <span className="flex items-center gap-2.5 text-lg font-bold"><img src="/icon.svg" alt="" width={26} height={26} /><span className="hidden side:inline">AGNTI</span></span>
+          <span className="flex items-center gap-2.5 text-lg font-semibold"><img src="/icon.svg" alt="" width={26} height={26} /><span className="hidden side:inline">AGNTI</span></span>
           <button type="button" onClick={() => pressSide.current()} aria-label={sideTitle(sideAway)} title={`${sideTitle(sideAway)} (${/Mac/.test(userAgent) ? "⌘B" : "Ctrl+B"})`} aria-expanded={!sideAway}
             className="btn hidden size-11 items-center justify-center rounded-control text-text-tertiary transition-colors duration-fast ease-out hover:bg-surface-selected hover:text-text pointer-fine:size-9 xl:inline-flex">
             <PanelLeft aria-hidden className="size-4" strokeWidth={1.75} />
@@ -898,7 +898,7 @@ function MainApp({ path, installHint, searchFirst }: { path: string; installHint
               <Button look="quiet" icon={Mic} onClick={() => { closeCapture(); setRecordFor(pageProject === null ? {} : { project: pageProject }); frontPanel("Record a meeting"); }}>Record</Button>
               <Button look="quiet" icon={Plus} label={frame.header.addNote.label} onClick={() => openCapture()}>Note</Button>
               {isBeside && <button type="button" onClick={() => pressBeside.current()} aria-pressed={besideShown} title={`${besideTitle(besideShown)} (${/Mac/.test(userAgent) ? "⌘J" : "Ctrl+J"})`}
-                className={cx("btn inline-flex h-11 items-center gap-2 rounded-pill px-4 pointer-fine:h-9 text-sm font-medium transition-colors duration-fast ease-out", besideShown ? "bg-surface-selected text-text hover:bg-surface-hover" : "bg-action text-action-text hover:bg-action-hover active:bg-action-pressed")}>
+                className={cx("btn inline-flex h-11 items-center gap-2 rounded-control px-4 pointer-fine:h-9 text-sm font-medium transition-colors duration-fast ease-out", besideShown ? "bg-surface-selected text-text hover:bg-surface-hover" : "bg-action text-action-text hover:bg-action-hover active:bg-action-pressed")}>
                 <MessageSquare aria-hidden className="size-4 shrink-0" strokeWidth={1.75} />{BESIDE_LABEL}
               </button>}
             </>

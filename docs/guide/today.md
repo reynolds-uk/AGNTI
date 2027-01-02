@@ -1,10 +1,10 @@
 # Today
 
-Today opens with one sentence that says how things stand, such as "Two things need you today."
+Under the date, Today says in one sentence how things stand, such as "Two things need you today."
 
 | Part | What is in it |
 |---|---|
-| **On yellow** | What needs you: a promise that is due, or something that waits for your yes |
+| **Marked in yellow** | What needs you: a promise that is due, or something that waits for your yes |
 | **Your day** | What is on now, what comes next and the rest of the day, once you [connect a calendar](calendar.md). Press an event, and **Prepare me** gets you ready for it |
 | **Ready to read** | Anything else that finished since you last looked |
 | **Work** | What is ready to look at or stuck, which stays until you have done something with it, what is being done now, and what is paused. The rest is on [Work](work.md) |

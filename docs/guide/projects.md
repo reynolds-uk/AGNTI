@@ -4,7 +4,7 @@ A project is anything you want to keep track of: a venture, a client, an investm
 
 ## All of them at once
 
-The Projects screen says how many need you, and shows three lines for each: **Now**, **Stuck** and **Next**. On yellow is what asks for you: a promise that is due, or two notes that don't agree. Those projects come first. Until an AI has read a project, its line shows the last thing you kept and the next promise.
+The Projects screen says how many need you, and shows three lines for each: **Now**, **Stuck** and **Next**. What asks for you is marked in yellow: a promise that is due, or two notes that don't agree. Those projects come first. Until an AI has read a project, its line shows the last thing you kept and the next promise.
 
 - AGNTI has an AI read each project once there are four things or more in it, one project after another. **Read them all** asks for it at once. Later the button is **Bring up to date**, and it reads those that have something new.
 - **Ask about all** opens Chat across everything.

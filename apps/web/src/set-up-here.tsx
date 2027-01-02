@@ -7,7 +7,7 @@ import { changeAi, chooseForChat, tryAi } from "./ais-api.ts";
 import type { Ai, Ais } from "./ais-api.ts";
 import { AIS_DOOR, MODELS_WHAT, modelLine, offersSignIn } from "./ais-model.ts";
 import { InstallPart, LocalPart, SignInPart } from "./ais-connect.tsx";
-import { AiMark, TriedLine, Wrong, useWork } from "./ais-parts.tsx";
+import { TriedLine, Wrong, useWork } from "./ais-parts.tsx";
 import { ModelPicker } from "./ais-sheets.tsx";
 import { connectSteps, connectWord, inOrder, isConnected, moreTitle, readyLine, readyTitle, startAiLine } from "./start-model.ts";
 import { Button, Ring, SectionHeader, cx } from "./ui.tsx";
@@ -18,7 +18,6 @@ function ReadyRow({ ai, on, busy, trying, onPick }: { ai: Ai; on: boolean; busy:
   return (
     <button type="button" role="radio" aria-checked={on} aria-busy={busy || undefined} onClick={busy ? undefined : onPick}
       className="flex min-h-tap w-full items-center gap-3 border-t border-border px-4 py-3 text-left transition-colors duration-fast ease-out first:border-t-0 hover:bg-surface-hover active:bg-surface-selected focus-visible:-outline-offset-2 lg:py-2">
-      <AiMark ai={ai} />
       <span className="min-w-0 flex-1">
         <span className="block break-words text-md text-text">{ai.name}</span>
         <span className={cx("block break-words text-sm", bad ? "text-danger" : "text-text-secondary")}>{words}</span>
@@ -32,8 +31,8 @@ function ReadyRow({ ai, on, busy, trying, onPick }: { ai: Ai; on: boolean; busy:
 }
 
 /** One that can be connected, with what it takes under it once it is open. */
-export function ConnectRow({ mark, name, line, bad = false, word, open, busy = false, onToggle, children }: {
-  mark: ReactNode; name: string; line: string; bad?: boolean; word: string; open: boolean; busy?: boolean; onToggle: () => void; children?: ReactNode;
+export function ConnectRow({ name, line, bad = false, word, open, busy = false, onToggle, children }: {
+  name: string; line: string; bad?: boolean; word: string; open: boolean; busy?: boolean; onToggle: () => void; children?: ReactNode;
 }) {
   const id = useId(), part = useRef<HTMLDivElement>(null);
   // What it takes opens where the row is, which can be behind the foot of the page.
@@ -42,13 +41,12 @@ export function ConnectRow({ mark, name, line, bad = false, word, open, busy = f
     <li className="list-row">
       <button type="button" aria-expanded={children === undefined ? undefined : open} aria-controls={open ? id : undefined} onClick={onToggle}
         className="group flex min-h-tap w-full items-center gap-3 px-4 py-3 text-left transition-colors duration-fast ease-out hover:bg-surface-hover active:bg-surface-selected focus-visible:-outline-offset-2 lg:py-2">
-        {mark}
         <span className="min-w-0 flex-1">
           <span className="block break-words text-md text-text">{name}</span>
           <span className={cx("block break-words text-sm", bad ? "text-danger" : "text-text-secondary")}>{line}</span>
         </span>
         {busy && <Ring />}
-        <span className="inline-flex h-9 shrink-0 items-center rounded-pill border border-border-control px-4 text-sm font-medium text-text">{word}</span>
+        <span className="inline-flex h-9 shrink-0 items-center rounded-control border border-border-control px-4 text-sm font-medium text-text">{word}</span>
       </button>
       {open && children !== undefined && <div ref={part} id={id} className="flex scroll-mb-28 flex-col gap-5 px-4 pb-6 pt-2 lg:pl-15">{children}</div>}
     </li>
@@ -61,7 +59,7 @@ function Steps({ ai, trying }: { ai: Ai; trying: boolean }) {
     <ol className="flex flex-wrap gap-x-6 gap-y-2 text-sm">
       {connectSteps(ai, trying).map((s, i) => (
         <li key={s.words} aria-current={s.now ? "step" : undefined} className={cx("flex items-center gap-2", s.now ? "font-medium text-text" : "text-text-secondary")}>
-          <span aria-hidden className={cx("flex size-5 items-center justify-center rounded-pill border text-xs", s.done ? "border-text bg-text text-canvas" : s.now ? "border-text" : "border-border-control")}>{s.done ? <Check className="size-3" strokeWidth={3} /> : i + 1}</span>
+          <span aria-hidden className={cx("flex size-5 items-center justify-center rounded-control border text-xs", s.done ? "border-text bg-text text-canvas" : s.now ? "border-text" : "border-border-control")}>{s.done ? <Check className="size-3" strokeWidth={3} /> : i + 1}</span>
           {s.words}{s.done && <span className="sr-only">, done</span>}
         </li>
       ))}
@@ -172,12 +170,12 @@ export function WhoAnswers({ ais, chosen, onChanged, onOpenKey, onAddKey }: {
         <SectionHeader title={moreTitle(ready.length)} />
         <ul className="list-group">
           {more.map((ai) => (
-            <ConnectRow key={ai.id} mark={<AiMark ai={ai} />} name={ai.name} line={startAiLine(ai)} bad={ai.state === "failing" && open !== ai.id} word={open === ai.id ? "Close" : connectWord(ai)} open={open === ai.id}
+            <ConnectRow key={ai.id} name={ai.name} line={startAiLine(ai)} bad={ai.state === "failing" && open !== ai.id} word={open === ai.id ? "Close" : connectWord(ai)} open={open === ai.id}
               busy={ai.installing === true && open !== ai.id} onToggle={() => { setNews(""); if (ai.kind === "key") onOpenKey(ai.id); else setOpen(open === ai.id ? null : ai.id); }}>
               {ai.kind === "key" ? undefined : <SetUpHere ai={ai} ais={ais} trying={trying === ai.id} onTry={() => void tryOne(ai).then(onChanged)} onChanged={onChanged} />}
             </ConnectRow>
           ))}
-          <ConnectRow mark={<AiMark ai={{ kind: "key", name: "+" }} />} name="Another AI, with a key" line="From any company that gives you one. Billed for each use" word="Add" open={false} onToggle={onAddKey} />
+          <ConnectRow name="Another AI, with a key" line="From any company that gives you one. Billed for each use" word="Add" open={false} onToggle={onAddKey} />
         </ul>
       </section>
     </div>

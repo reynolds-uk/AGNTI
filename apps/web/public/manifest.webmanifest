@@ -19,8 +19,8 @@
     { "name": "Record a meeting", "short_name": "Record", "url": "/recordings" },
     { "name": "Ask in Chat", "short_name": "Chat", "url": "/chat" }
   ],
-  "background_color": "#FFFFFF",
-  "theme_color": "#FFFFFF",
+  "background_color": "#FDFCFB",
+  "theme_color": "#FDFCFB",
   "icons": [
     {
       "src": "/icon.svg",

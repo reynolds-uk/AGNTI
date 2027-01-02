@@ -6,7 +6,7 @@
 // Design: saving a note to the project reads the page again without leaving it.
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ChevronLeft, MessageSquare, Plus, Search } from "lucide-react";
-import { ChevronRight, FileUp } from "lucide-react";
+import { ChevronRight } from "lucide-react";
 import { signedOut } from "./signed-out.ts";
 import { ProjectBrief } from "./project-brief.tsx";
 import { ProjectCalendar } from "./calendar-project.tsx";
@@ -504,7 +504,7 @@ export function ProjectPage({ id, onBack, onAsk, onNewJob, onAddNote, onShown, o
       {state.kind === "empty" && (
         <ListGroup label="Project">
           <ListRow title={PROJECT_PAGE_EMPTY_TITLE} line={PROJECT_PAGE_EMPTY_BODY} />
-          <ListRow title={BRING_IN_TITLE} leading={<FileUp aria-hidden className="size-5" strokeWidth={1.75} />}
+          <ListRow title={BRING_IN_TITLE}
             onClick={canAct ? () => onBringIn?.(state.project) : undefined}
             trailing={<ChevronRight aria-hidden className="size-4 text-text-tertiary" strokeWidth={1.75} />} />
         </ListGroup>

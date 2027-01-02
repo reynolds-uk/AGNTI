@@ -44,7 +44,7 @@ function SpeechNeeds({ speech, language, onChanged }: { speech: SpeechView; lang
   if (tongue === undefined || tongue.ready) return null;
   const now = speech.fetching;
   return (
-    <section aria-label="What AGNTI needs to listen" className="flex max-w-reading flex-col items-start gap-3 border-t-2 border-text pt-3">
+    <section aria-label="What AGNTI needs to listen" className="flex max-w-reading flex-col items-start gap-3 border-t border-border-strong pt-3">
       <p className="text-md text-text">{now !== null ? `Fetching ${speech.name}, ${Math.floor(now.done * 100)}%. The words come by themselves when it is here.` : `To write down what is said, AGNTI needs ${speech.name}, an open program that runs on your own computer. It is ${tongue.size} MB from ${speech.site}, and is fetched once.`}</p>
       {now !== null ? <><HowFar done={now.done} /><Button look="secondary" waiting={doing === "stop"} onClick={() => { void run("stop", async () => { await stopSpeech(); onChanged(); }); }}>Stop</Button></>
         : <Button waiting={doing === "get"} disabled={!online} why={online ? undefined : "You are offline"} onClick={() => { void run("get", async () => { await fetchSpeech(language); onChanged(); }); }}>Get it</Button>}
@@ -99,7 +99,7 @@ function Said({ paragraphs, live, at, find, onFind }: { paragraphs: readonly Par
       <ol className="flex flex-col gap-5">
         {found.map((p) => (
           <li key={p.n} ref={(el) => { if (el === null) rows.current.delete(p.n); else rows.current.set(p.n, el); }} tabIndex={-1} className={cx("flex gap-3 rounded-control outline-none focus-visible:outline-2 focus-visible:outline-accent", at?.n === p.n && "bg-surface-selected")}>
-            <span className="w-14 shrink-0 pt-0.5 font-mono text-sm tabular text-text-tertiary">{clockOf(p.at)}</span>
+            <span className="w-14 shrink-0 pt-0.5 text-sm tabular text-text-tertiary">{clockOf(p.at)}</span>
             <p className="min-w-0 max-w-reading break-words text-md text-text">{M.markedParts(p.text, find).map((x, i) => (x.found ? <mark key={i} className="marked">{x.text}</mark> : <span key={i}>{x.text}</span>))}</p>
           </li>
         ))}
@@ -113,7 +113,7 @@ function Said({ paragraphs, live, at, find, onFind }: { paragraphs: readonly Par
 function OutcomeRow({ o, r, on, text, busy, onMark, onText, onGo }: { o: Outcome; r: RecordingView; on: boolean; text: string; busy: boolean; onMark: () => void; onText: (t: string) => void; onGo: (n: number) => void }) {
   const box = useRef<HTMLTextAreaElement>(null), [editing, setEditing] = useState(false), kept = o.item !== null, first = r.paragraphs[o.on[0] ?? -1];
   useEffect(() => { if (editing) box.current?.focus(); }, [editing]);
-  const time = first !== undefined && <button type="button" onClick={() => onGo(o.on[0]!)} aria-label={`Show what was said at ${clockOf(first.at)}`} className="answer-action min-h-tap min-w-tap shrink-0 px-2 font-mono text-sm tabular">{clockOf(first.at)}</button>;
+  const time = first !== undefined && <button type="button" onClick={() => onGo(o.on[0]!)} aria-label={`Show what was said at ${clockOf(first.at)}`} className="answer-action min-h-tap min-w-tap shrink-0 px-2 text-sm tabular">{clockOf(first.at)}</button>;
   if (editing) return (
     <li className="flex flex-col gap-2 py-2">
       <textarea aria-label="Say it better" ref={box} rows={3} value={text} maxLength={2_000} onChange={(e) => onText(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); setEditing(false); } }} className={cx(fieldBase, "border-border-control py-2")} />
@@ -252,7 +252,7 @@ function One({ id }: { id: string }) {
           {r.outcomes.length > 0 && <CameOfIt r={r} online={online} onGo={go} put={put} say={setToast} />}
           <div className="flex min-w-0 flex-col gap-6">
             {r.state === "ready" && said && r.outcomes.length === 0 && r.problem === null && (
-              <div className="flex max-w-reading flex-col items-start gap-3 border-t-2 border-text pt-3"><SectionHeader title="What came of it" />
+              <div className="flex max-w-reading flex-col items-start gap-3 border-t border-border-strong pt-3"><SectionHeader title="What came of it" />
                 {r.writer !== null && !r.confidential ? <><p className="text-md text-text-secondary">{M.writerLine(r.writer, r.off, false)}</p><Button waiting={doing === "write"} disabled={!online} why={why} onClick={() => act("write", () => recordingDo(id, "write"))}>Find what was decided and promised</Button></> : <p className="text-md text-text-secondary">{r.off ?? "No AI can write it now."}</p>}
               </div>
             )}

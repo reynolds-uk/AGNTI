@@ -100,7 +100,7 @@ function Line({ text, writing, sources, onCite, links, numbers, sites }: LinePro
           {...(date === "" ? { "aria-label": `Source ${part.cite}: ${kind}, ${source.source.title}` } : {})}
           onClickCapture={(e) => { e.preventDefault(); e.stopPropagation(); onCite?.(part.cite); openItem(source.id); }}
           onFocus={() => show(id)} onClick={() => show(id)}
-          className="relative -my-4 ml-1 inline-flex min-h-tap items-center justify-center align-super rounded-inner font-mono tabular text-xs font-bold leading-none text-link transition-colors duration-fast ease-out hover:text-text active:text-text-secondary focus-visible:-outline-offset-2 before:absolute before:-inset-x-5 before:inset-y-0 before:content-['']">
+          className="relative -my-4 ml-1 inline-flex min-h-tap items-center justify-center align-super rounded-inner tabular text-xs font-semibold leading-none text-link transition-colors duration-fast ease-out hover:text-text active:text-text-secondary focus-visible:-outline-offset-2 before:absolute before:-inset-x-5 before:inset-y-0 before:content-['']">
           {part.cite}
         </button>
         <div id={id} popover="auto" className="source-pop">

@@ -1,14 +1,13 @@
 // The AIs screen: who does what, the plans the owner already pays for, and any AI added with a key.
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ChevronRight, CloudOff, Columns3, Hammer, MessageSquare, Plus } from "lucide-react";
-import type { LucideIcon } from "lucide-react";
+import { ChevronRight, CloudOff } from "lucide-react";
 import { getAis } from "./ais-api.ts";
 import type { Ai, Ais } from "./ais-api.ts";
 import {
   AIS_ADD, AIS_ADD_LINE, AIS_BUILDS, AIS_DAMAGED, AIS_DOCS_HREF, AIS_DOCS_LABEL, AIS_DOOR, AIS_ERROR_TITLE, AIS_LOADING, AIS_MINE, AIS_MORE, AIS_WHO,
   aiLine, aiUsable, chatLine, isMine,
 } from "./ais-model.ts";
-import { AiMark, AiStateWords, TextLink, Wrong } from "./ais-parts.tsx";
+import { AiStateWords, TextLink, Wrong } from "./ais-parts.tsx";
 import { UseSection } from "./ai-use.tsx";
 import { PlansSection, usePlans } from "./plans.tsx";
 import type { PlansOpen } from "./plans.tsx";
@@ -54,7 +53,6 @@ export function useAis(active = true, anew = false) {
 }
 
 const CHEVRON = <ChevronRight aria-hidden className="size-4 shrink-0 text-text-tertiary" strokeWidth={1.75} />;
-const icon = (Icon: LucideIcon) => <Icon aria-hidden className="size-5 shrink-0 text-text-secondary" strokeWidth={1.75} />;
 
 export type AisOpen = { what: "choose" } | { what: "add"; company?: string } | { what: "ai"; id: string } | null;
 
@@ -68,12 +66,12 @@ export function AisView({ ais, onChanged, first = null, firstPlans = null, stale
   const left = (ai: Ai): string | null => { const l = plans?.left[ai.id]; return l === undefined || ai.state !== "ready" ? null : leftWords(l); };
   const open1 = (ai: Ai): void => setOpen({ what: "ai", id: ai.id });
   const row = (ai: Ai) => (
-    <ListRow key={ai.id} title={ai.name} line={left(ai) ?? aiLine(ai)} leading={<AiMark ai={ai} />} selected={open?.what === "ai" && open.id === ai.id}
+    <ListRow key={ai.id} title={ai.name} line={left(ai) ?? aiLine(ai)} selected={open?.what === "ai" && open.id === ai.id}
       trailing={<><AiStateWords ai={ai} answers={ai.id === ais.chat && aiUsable(ai)} />{CHEVRON}</>} onClick={() => open1(ai)} />
   );
   /** One that is not connected says what it is and what it costs, and its button says what comes next. */
   const offer = (ai: Ai) => (
-    <ListRow key={ai.id} title={ai.name} line={ai.only !== undefined ? aiLine(ai) : ai.kind === "local" ? "Free, on your own computer" : ai.facts !== undefined && ai.facts.costs !== "" ? ai.facts.costs : ai.by} leading={<AiMark ai={ai} />} selected={open?.what === "ai" && open.id === ai.id}
+    <ListRow key={ai.id} title={ai.name} line={ai.only !== undefined ? aiLine(ai) : ai.kind === "local" ? "Free, on your own computer" : ai.facts !== undefined && ai.facts.costs !== "" ? ai.facts.costs : ai.by} selected={open?.what === "ai" && open.id === ai.id}
       trailing={<><span className="text-sm font-medium text-text">{ai.installing === true ? "Being put in" : ai.state === "sign-in" ? "Sign in" : ai.state === "off" && ai.kind === "tool" ? "Not set up" : "Set up"}</span>{CHEVRON}</>} onClick={() => open1(ai)} />
   );
   const mine = ais.ais.filter(isMine), more = ais.ais.filter((a) => !isMine(a));
@@ -94,7 +92,7 @@ export function AisView({ ais, onChanged, first = null, firstPlans = null, stale
         <SectionHeader title={AIS_MORE} />
         <ListGroup label={AIS_MORE}>
           {more.map(offer)}
-          <ListRow title={AIS_ADD} line={AIS_ADD_LINE} leading={<span aria-hidden className="flex size-8 items-center justify-center"><Plus className="size-5" strokeWidth={1.75} /></span>}
+          <ListRow title={AIS_ADD} line={AIS_ADD_LINE}
             trailing={CHEVRON} onClick={() => setOpen({ what: "add" })} />
         </ListGroup>
         {ais.door !== "open" && <p className="mt-2 text-sm text-text-secondary">{AIS_DOOR[ais.door]}</p>}
@@ -102,9 +100,9 @@ export function AisView({ ais, onChanged, first = null, firstPlans = null, stale
       <section className="flex min-w-0 flex-col">
         <SectionHeader title={AIS_WHO} />
         <ListGroup label={AIS_WHO}>
-          <ListRow title="Everyday chat" line={chatLine(ais)} leading={icon(MessageSquare)} trailing={CHEVRON} onClick={() => setOpen({ what: "choose" })} />
-          <ListRow title="Building software" line={AIS_BUILDS} leading={icon(Hammer)} trailing={CHEVRON} onClick={() => openAddress("/work")} />
-          <ListRow title={COMPARE_TITLE} line={COMPARE_LINE} leading={icon(Columns3)} trailing={CHEVRON} onClick={() => openAddress(COMPARE_PATH)} />
+          <ListRow title="Everyday chat" line={chatLine(ais)} trailing={CHEVRON} onClick={() => setOpen({ what: "choose" })} />
+          <ListRow title="Building software" line={AIS_BUILDS} trailing={CHEVRON} onClick={() => openAddress("/work")} />
+          <ListRow title={COMPARE_TITLE} line={COMPARE_LINE} trailing={CHEVRON} onClick={() => openAddress(COMPARE_PATH)} />
         </ListGroup>
       </section>
       <div className="flex min-w-0 flex-col gap-4">

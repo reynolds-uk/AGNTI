@@ -9,7 +9,7 @@ import {
   PLANS_WITH_KEY, PROOF_TITLE, PROOF_WHAT, blindWords, companiesBy, notesQuestion, notesQuestionBody, planRead, proofWords, notesSentence, notesWords, priceWords, readTypedPrice, siteWords, offersSignIn,
 } from "./ais-model.ts";
 import { InstallPart, LocalPart, SignInPart, SignOutPart } from "./ais-connect.tsx";
-import { AiMark, ChoiceRow, Choices, DoneThis, More, Part, TextLink, TriedLine, Wrong, useWork } from "./ais-parts.tsx";
+import { ChoiceRow, Choices, DoneThis, More, Part, TextLink, TriedLine, Wrong, useWork } from "./ais-parts.tsx";
 import { Dialog, Sheet } from "./overlays.tsx";
 import { Button, Field, ListGroup, ListRow, Segmented } from "./ui.tsx";
 
@@ -35,7 +35,7 @@ export function ChooseSheet({ open, ais, onClose, onChanged, onMore }: {
         <Choices label="Who answers Chat">
           {ready.map((ai) => (
             <ChoiceRow key={ai.id} on={ai.id === ais.chat} waiting={doing === ai.id} disabled={doing !== null && doing !== ai.id} title={ai.name}
-              line={aiUsable(ai) ? notesWords(ai).replace(/^./, (c) => c.toUpperCase()) : aiState(ai).words} mark={<AiMark ai={ai} />} onPick={() => void pick(ai)} />
+              line={aiUsable(ai) ? notesWords(ai).replace(/^./, (c) => c.toUpperCase()) : aiState(ai).words} onPick={() => void pick(ai)} />
           ))}
         </Choices>
         {wrong !== null && <Wrong words={wrong} />}
@@ -356,8 +356,8 @@ export function AddSheet({ open, companies, onClose, onAdded, start = null }: {
           {companiesBy(companies).map((g) => (
             <Part key={g.title} title={g.title}>
               <ListGroup label={g.title}>
-                {g.all.map((c) => <ListRow key={c.id} title={c.name} line={c.plan === undefined ? undefined : c.plan.not !== null ? "Can't be used from AGNTI" : c.plan.costs} leading={<AiMark ai={{ kind: "key", name: c.name }} />} trailing={CHEVRON} onClick={() => setCompany(c.id)} />)}
-                {g.other && <ListRow title="Another AI" line="Any with a key and an address" leading={<AiMark ai={{ kind: "key", name: "+" }} />} trailing={CHEVRON} onClick={() => setCompany("other")} />}
+                {g.all.map((c) => <ListRow key={c.id} title={c.name} line={c.plan === undefined ? undefined : c.plan.not !== null ? "Can't be used from AGNTI" : c.plan.costs} trailing={CHEVRON} onClick={() => setCompany(c.id)} />)}
+                {g.other && <ListRow title="Another AI" line="Any with a key and an address" trailing={CHEVRON} onClick={() => setCompany("other")} />}
               </ListGroup>
             </Part>
           ))}

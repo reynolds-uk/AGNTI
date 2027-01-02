@@ -56,7 +56,7 @@ export function SectionHeader({ title, count }: { title: string; count?: number 
   return (
     <h2 className="mb-1 flex items-baseline gap-2 text-md font-semibold text-text">
       {title}
-      {count !== undefined && <span className="font-mono tabular font-normal text-text-tertiary">{count}</span>}
+      {count !== undefined && <span className="tabular font-normal text-text-tertiary">{count}</span>}
     </h2>
   );
 }
@@ -97,7 +97,7 @@ export function Button({ children, onClick, type = "button", disabled, waiting, 
       style={width ? { width } : undefined}
       className={cx(
         "btn relative inline-flex shrink-0 items-center justify-center gap-2 whitespace-nowrap",
-        "h-tap rounded-pill px-5 text-md font-medium transition-colors duration-fast ease-out",
+        "h-tap rounded-control px-5 text-md font-medium transition-colors duration-fast ease-out",
         "lg:h-10 lg:px-4 lg:text-sm",
         "disabled:cursor-not-allowed disabled:text-text-disabled aria-disabled:cursor-not-allowed aria-disabled:text-text-disabled",
         waiting && "cursor-progress overflow-hidden",
@@ -107,7 +107,7 @@ export function Button({ children, onClick, type = "button", disabled, waiting, 
       {waiting ? <Ring /> : Icon && <Icon aria-hidden className="size-5 lg:size-4" strokeWidth={1.75} />}
       <span className={waiting ? "min-w-0 truncate" : undefined}>{children}</span>
       {hint && (
-        <kbd className="hidden lg:inline-flex h-5 items-center rounded-inner border border-border px-1 font-mono text-xs text-text-tertiary">
+        <kbd className="hidden lg:inline-flex h-5 items-center rounded-inner border border-border px-1 text-xs text-text-tertiary">
           {hint}
         </kbd>
       )}
@@ -135,7 +135,7 @@ export function IconButton({ icon: Icon, label, onClick, pressed, disabled, look
         disabled={off && !why} aria-disabled={off && why ? true : undefined}
         onClick={off ? undefined : onClick}
         className={cx(
-          "btn relative inline-flex size-tap shrink-0 items-center justify-center rounded-pill transition-colors duration-fast ease-out lg:size-10",
+          "btn relative inline-flex size-tap shrink-0 items-center justify-center rounded-control transition-colors duration-fast ease-out lg:size-10",
           look === "primary"
             ? "bg-action text-action-text enabled:hover:bg-action-hover enabled:active:bg-action-pressed disabled:bg-surface-selected disabled:text-text-disabled aria-disabled:bg-surface-selected aria-disabled:text-text-disabled"
             : "text-text enabled:hover:bg-surface-hover enabled:active:bg-surface-selected disabled:text-text-disabled aria-disabled:text-text-disabled",
@@ -189,7 +189,7 @@ export function Field({ label, hint, error, code, ...input }: {
 export function Card({ children, onClick, current, className, label }: {
   children: ReactNode; onClick?: () => void; current?: boolean; className?: string; label?: string;
 }) {
-  const look = "block w-full border-t-2 border-text pb-2 pt-3 text-left";
+  const look = "block w-full border-t border-border-strong pb-2 pt-3 text-left";
   if (!onClick) return <section aria-label={label} className={cx(look, className)}>{children}</section>;
   return (
     <button type="button" onClick={onClick} aria-current={current || undefined}
@@ -233,33 +233,33 @@ export function ListRow({ title, line, leading, trailing, onClick, selected }: {
   );
 }
 
-// ---------------------------------------------------------------- B13 status pill
+// ---------------------------------------------------------------- B13 status
 
 export type Status = "running" | "needs-you" | "queued" | "passed" | "failed" | "stopped" | "stopping" | "refused";
 
 const PILLS: Record<Status, { word: string; look: string; dot: string }> = {
-  running: { word: "Running", look: "bg-accent-bg text-accent", dot: "size-2 rounded-pill bg-accent pulse" },
-  "needs-you": { word: "Needs you", look: "bg-attention-bg text-attention", dot: "size-2 rounded-pill bg-attention" },
-  queued: { word: "Queued", look: "bg-surface-selected text-text-secondary", dot: "size-2 rounded-pill border border-text-tertiary" },
-  passed: { word: "Passed", look: "bg-ok-bg text-ok", dot: "size-2 rounded-pill bg-ok-dot" },
-  failed: { word: "Failed", look: "bg-danger-bg text-danger", dot: "size-2 rounded-pill bg-danger" },
-  stopped: { word: "Stopped", look: "bg-surface-selected text-text-secondary", dot: "size-2 bg-text-tertiary" },
-  stopping: { word: "Stopping", look: "bg-surface-selected text-text-secondary", dot: "size-2 bg-text-tertiary pulse" },
-  refused: { word: "Refused", look: "bg-danger-bg text-danger", dot: "size-2 rounded-pill bg-danger" },
+  running: { word: "Running", look: "text-text", dot: "size-2 rounded-pill bg-accent pulse" },
+  "needs-you": { word: "Needs you", look: "text-attention", dot: "size-2 rounded-pill bg-attention" },
+  queued: { word: "Queued", look: "text-text-secondary", dot: "size-2 rounded-pill border border-text-tertiary" },
+  passed: { word: "Passed", look: "text-ok", dot: "size-2 rounded-pill bg-ok-dot" },
+  failed: { word: "Failed", look: "text-danger", dot: "size-2 rounded-pill bg-danger" },
+  stopped: { word: "Stopped", look: "text-text-secondary", dot: "size-2 bg-text-tertiary" },
+  stopping: { word: "Stopping", look: "text-text-secondary", dot: "size-2 bg-text-tertiary pulse" },
+  refused: { word: "Refused", look: "text-danger", dot: "size-2 rounded-pill bg-danger" },
 };
 
 export function StatusPill({ status }: { status: Status }) {
   const p = PILLS[status];
   return (
-    <span className={cx("inline-flex h-5 shrink-0 items-center gap-1 rounded-pill px-2 text-xs", p.look)}>
+    <span className={cx("inline-flex h-5 shrink-0 items-center gap-1.5 text-sm", p.look)}>
       <span aria-hidden className={p.dot} />{p.word}
     </span>
   );
 }
 
-/** A pill for a kind of record item: Note, Decision, Fact, Promise. */
+/** The kind of a record item: Note, Decision, Fact, Promise. */
 export function Tag({ children }: { children: ReactNode }) {
-  return <span className="inline-flex h-5 items-center rounded-pill bg-surface-selected px-2 text-xs text-text-secondary">{children}</span>;
+  return <span className="inline-flex h-5 items-center text-sm text-text-secondary">{children}</span>;
 }
 
 // ---------------------------------------------------------------- B14 segmented control
@@ -296,9 +296,9 @@ export function Segmented<T extends string>({ options, value, onChange, label, s
   };
   return (
     <div role="radiogroup" aria-label={label} onKeyDown={move}
-      className="segmented relative grid rounded-pill p-0.5"
+      className="segmented relative grid rounded-control p-0.5"
       style={{ gridTemplateColumns: `repeat(${options.length}, minmax(0, 1fr))` }}>
-      <span aria-hidden className={cx("segmented-thumb absolute inset-y-0.5 left-0.5 rounded-pill transition-transform duration-base ease-out", at < 0 && "opacity-0")}
+      <span aria-hidden className={cx("segmented-thumb absolute inset-y-0.5 left-0.5 rounded-control transition-transform duration-base ease-out", at < 0 && "opacity-0")}
         style={{ width: `calc((100% - 4px) / ${options.length})`, transform: `translateX(${Math.max(0, at) * 100}%)` }} />
       {options.map((o, i) => {
         const on = i === at;
@@ -308,11 +308,11 @@ export function Segmented<T extends string>({ options, value, onChange, label, s
             aria-label={Icon ? o.label : undefined} title={Icon ? o.label : undefined}
             tabIndex={i === tabAt ? 0 : -1} onClick={() => send(allowNone && on ? null : o.value)}
             onMouseDown={keepFocus ? (e) => e.preventDefault() : undefined}
-            className={cx("relative inline-flex items-center justify-center gap-1 rounded-pill px-3 font-medium",
+            className={cx("relative inline-flex items-center justify-center gap-1 rounded-control px-3 font-medium",
               "transition-colors duration-fast ease-out focus-visible:-outline-offset-2",
               "before:absolute before:inset-x-0 before:-inset-y-1.5 before:content-['']",
               small ? "h-9 text-sm" : "h-10 text-sm",
-              on ? "text-action-text" : "text-text-secondary hover:text-text")}>
+              on ? "text-text" : "text-text-secondary hover:text-text")}>
             {Icon ? <Icon aria-hidden className="size-4" strokeWidth={on ? 2 : 1.75} /> : o.label}
           </button>
         );
@@ -375,9 +375,8 @@ export function Empty({ icon: Icon, title, children, action }: {
   icon?: LucideIcon; title: string; children?: ReactNode; action?: ReactNode;
 }) {
   return (
-    <section className="border-t-2 border-text pt-5">
+    <section className="border-t border-border-strong pt-5">
       <div className="max-w-form">
-        {Icon && <Icon aria-hidden className="mb-3 size-6 text-text" strokeWidth={2} />}
         <h2 className="text-xl">{title}</h2>
         {children && <div className="mt-2 text-md text-text-secondary">{children}</div>}
         {action && <div className="mt-5 flex">{action}</div>}
@@ -388,9 +387,8 @@ export function Empty({ icon: Icon, title, children, action }: {
 
 export function ErrorState({ title, reason, onRetry }: { title: string; reason: string; onRetry?: () => void }) {
   return (
-    <section role="alert" className="border-t-2 border-danger pt-5">
+    <section role="alert" className="border-t border-danger pt-5">
       <div className="max-w-form">
-        <CircleAlert aria-hidden className="mb-3 size-6 text-danger" strokeWidth={2} />
         <h2 className="text-xl">{title}</h2>
         <p className="mt-2 text-md text-text-secondary">{reason}</p>
         {onRetry && <div className="mt-5 flex"><Button look="secondary" onClick={onRetry}>Try again</Button></div>}

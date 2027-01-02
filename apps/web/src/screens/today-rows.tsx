@@ -69,7 +69,7 @@ export function TodayRow({ line, isNew, onOpen, onDone, busy, offline }: {
   const detail = (
     <span className="mt-0.5 flex min-w-0 items-center gap-2 text-sm text-text-secondary">
       {line.overdue && (
-        <span className="inline-flex h-5 shrink-0 items-center rounded-pill bg-danger-bg px-2 text-xs text-danger">
+        <span className="shrink-0 text-danger">
           Overdue
         </span>
       )}
@@ -84,12 +84,12 @@ export function TodayRow({ line, isNew, onOpen, onDone, busy, offline }: {
         {(line.detail || line.overdue || isNew) && detail}
       </span>
       {line.figure && (
-        <span className="ml-auto shrink-0 text-right font-mono tabular text-md text-text">{line.figure}</span>
+        <span className="ml-auto shrink-0 text-right tabular text-md text-text">{line.figure}</span>
       )}
     </>
   );
   const openClass = cx(
-    "relative flex min-w-0 flex-1 items-center gap-3 py-3 pl-4 pr-2 text-left",
+    "relative flex min-w-0 flex-1 items-center gap-3 py-3 pr-4 text-left", line.promiseId === undefined ? "pl-4" : "pl-0",
     "transition-colors duration-fast ease-out hover:bg-surface-hover active:bg-surface-selected focus-visible:-outline-offset-2",
   );
   const openButton = (
@@ -102,25 +102,23 @@ export function TodayRow({ line, isNew, onOpen, onDone, busy, offline }: {
   const why = offline ? PROMISE_OFFLINE_WHY : busy ? PROMISE_WORKING_WHY : undefined;
   return (
     <li className="list-row">
-      <div className="flex min-h-tap items-center gap-2">
+      <div className="flex min-h-tap items-stretch rounded-control transition-colors duration-fast ease-out hover:bg-surface-hover">
+        <button type="button"
+          aria-label={promiseDoneLabel(line.title)}
+          disabled={off && !why}
+          aria-disabled={off && why ? true : undefined}
+          title={off ? why : undefined}
+          onClick={off ? undefined : onDone}
+          className={cx(
+            "group flex min-h-tap w-12 shrink-0 items-start pl-4 pt-3",
+            "focus-visible:-outline-offset-2 disabled:text-text-disabled aria-disabled:text-text-disabled",
+            "disabled:cursor-not-allowed aria-disabled:cursor-not-allowed",
+          )}>
+          <span className="flex size-5 items-center justify-center rounded-pill border border-border-control text-transparent transition-colors duration-fast ease-out group-hover:border-text group-hover:text-text group-active:bg-surface-selected">
+            <Check aria-hidden className="size-3" strokeWidth={2.5} />
+          </span>
+        </button>
         {openButton}
-        <span className="flex shrink-0 items-center pr-2">
-          <button type="button"
-            aria-label={promiseDoneLabel(line.title)}
-            disabled={off && !why}
-            aria-disabled={off && why ? true : undefined}
-            title={off ? why : undefined}
-            onClick={off ? undefined : onDone}
-            className={cx(
-              "btn inline-flex size-11 shrink-0 items-center justify-center rounded-pill text-text-secondary",
-              "transition-colors duration-fast ease-out",
-              "enabled:hover:bg-surface-hover enabled:active:bg-surface-selected",
-              "focus-visible:-outline-offset-2 disabled:text-text-disabled aria-disabled:text-text-disabled",
-              "disabled:cursor-not-allowed aria-disabled:cursor-not-allowed",
-            )}>
-            <Check aria-hidden className="size-5" strokeWidth={1.75} />
-          </button>
-        </span>
       </div>
     </li>
   );
@@ -141,7 +139,7 @@ export function PromiseGroupHeader({ group, more, open, onToggle }: {
           "enabled:hover:bg-surface-hover enabled:hover:text-text enabled:active:bg-surface-selected",
           "focus-visible:-outline-offset-2")}>
         {group.title}
-        <span className="font-mono tabular font-normal text-text-tertiary">{group.lines.length + more}</span>
+        <span className="tabular font-normal text-text-tertiary">{group.lines.length + more}</span>
         <span className="sr-only">{open ? TODAY_GROUP_HIDE : TODAY_GROUP_SHOW}</span>
         <ChevronDown aria-hidden className={cx("size-4 text-text-tertiary transition-transform duration-fast", open && "rotate-180")} strokeWidth={1.75} />
       </button>
@@ -177,16 +175,13 @@ export function CachedBriefCard({ brief, now, groupTitles }: { brief: Brief; now
   );
 }
 
-const BLOCK = "flex min-h-tap min-w-0 flex-1 flex-col gap-1 p-4 text-left";
 const OVERDUE = "Overdue.";
 /** Under what needs the owner: when a promise is due, or how much a job asks for and by when. */
 function needDetail(line: TodayLine): string {
   if (line.figure) return [`Asks for ${line.figure}`, line.detail].filter(Boolean).join(". ") + ".";
   return [line.overdue ? OVERDUE : null, line.detail ?? null].filter(Boolean).join(" ");
 }
-const BLOCK_TITLE = "line-clamp-3 break-words text-lg";
-
-/** One thing that needs the owner, on the marker's yellow. Nothing else on Today is, or stands in a box. */
+/** One thing that needs the owner: its words under the marker, and a ring to tick when it is a promise. */
 export function NeedBlock({ line, onOpen, onDone, busy, offline }: {
   line: TodayLine; onOpen: () => void; onDone?: () => void; busy?: boolean; offline?: boolean;
 }) {
@@ -194,21 +189,21 @@ export function NeedBlock({ line, onOpen, onDone, busy, offline }: {
   const off = Boolean(offline || busy);
   const why = offline ? PROMISE_OFFLINE_WHY : busy ? PROMISE_WORKING_WHY : undefined;
   return (
-    <li className={cx("flex min-w-0 items-stretch overflow-hidden rounded-card", "bg-mark text-mark-text transition-colors duration-fast ease-out hover:bg-mark-pressed")}>
-      <button type="button" onClick={onOpen}
-        className={cx("min-h-tap", BLOCK, "active:bg-mark-pressed focus-visible:-outline-offset-4")}>
-        <span className={BLOCK_TITLE}>{line.title}</span>
-        <span className="break-words text-md">{needDetail(line)}</span>
-      </button>
+    <li className="list-row flex min-w-0 items-stretch rounded-control transition-colors duration-fast ease-out hover:bg-surface-hover">
       {promise && (
         <button type="button" aria-label={promiseDoneLabel(line.title)} title={off ? why : "Done"}
           disabled={off && !why} aria-disabled={off && why ? true : undefined} onClick={off ? undefined : onDone}
-          className="flex min-h-tap w-14 shrink-0 items-center justify-center active:bg-mark-pressed focus-visible:-outline-offset-4 aria-disabled:cursor-not-allowed">
-          <span className="flex size-8 items-center justify-center rounded-pill border-2 border-mark-text">
-            <Check aria-hidden className="size-4" strokeWidth={2.5} />
+          className="group flex min-h-tap w-12 shrink-0 items-start pl-4 pt-3.5 focus-visible:-outline-offset-4 aria-disabled:cursor-not-allowed">
+          <span className="flex size-5 items-center justify-center rounded-pill border border-border-control text-transparent transition-colors duration-fast ease-out group-hover:border-text group-hover:text-text group-active:bg-surface-selected">
+            <Check aria-hidden className="size-3" strokeWidth={2.5} />
           </span>
         </button>
       )}
+      <button type="button" onClick={onOpen}
+        className={cx("flex min-h-tap min-w-0 flex-1 flex-col gap-1 py-3 pr-4 text-left focus-visible:-outline-offset-4", promise ? "pl-0" : "pl-4")}>
+        <span className="line-clamp-3 break-words text-lg"><span className="marked-line">{line.title}</span></span>
+        <span className="break-words text-sm text-text-secondary">{needDetail(line)}</span>
+      </button>
     </li>
   );
 }
@@ -242,8 +237,8 @@ export function WeekStrip({ days, onOpen }: { days: readonly WeekDay[]; onOpen: 
     <section aria-label={WEEK_TITLE}>
       <ol className="grid grid-cols-7 gap-3">
         {days.map((d) => (
-          <li key={d.key} className={cx("flex min-w-0 flex-col gap-1 border-t-2 pt-3", d.today ? "border-text" : "border-border")}>
-            <span className={cx("text-sm", d.today ? "font-bold text-text" : "font-medium text-text-tertiary")}>{d.day}</span>
+          <li key={d.key} className={cx("flex min-w-0 flex-col gap-1 border-t pt-3", d.today ? "border-text" : "border-border")}>
+            <span className={cx("text-sm", d.today ? "font-semibold text-text" : "font-medium text-text-tertiary")}>{d.day}</span>
             {d.above > 0 && <span className="text-sm text-text-tertiary">{d.above} above</span>}
             {d.items.map((item) => (
               <button key={item.id} type="button" onClick={() => onOpen(item.id)}
@@ -264,9 +259,9 @@ export function AskBar({ onAsk }: { onAsk: () => void }) {
   return (
     <div className="ask-bar mt-auto w-full max-w-content">
       <button type="button" onClick={onAsk}
-        className="flex min-h-tap w-full items-center justify-between gap-3 rounded-pill bg-field py-1.5 pl-6 pr-2 text-left text-md text-text-tertiary transition-colors duration-fast ease-out hover:bg-surface-selected active:bg-surface-selected">
+        className="flex min-h-tap w-full items-center justify-between gap-3 rounded-control bg-field py-1.5 pl-6 pr-2 text-left text-md text-text-tertiary transition-colors duration-fast ease-out hover:bg-surface-selected active:bg-surface-selected">
         {CHAT_COMPOSER_HINT}
-        <span aria-hidden className="flex size-11 shrink-0 items-center justify-center rounded-pill bg-action text-action-text"><ArrowUp className="size-5" strokeWidth={2.25} /></span>
+        <span aria-hidden className="flex size-11 shrink-0 items-center justify-center rounded-control bg-action text-action-text"><ArrowUp className="size-5" strokeWidth={2.25} /></span>
       </button>
     </div>
   );

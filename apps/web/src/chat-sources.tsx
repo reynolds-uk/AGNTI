@@ -23,7 +23,7 @@ export function ChatSources({ rows, selectedId, onSelect, onClose, panelRef }: {
       <div className="flex h-top-bar shrink-0 items-center justify-between gap-2 pl-4 pr-1">
         <div className="flex min-w-0 items-center gap-2">
           <h2 className="text-lg truncate">{CHAT_SOURCES_TITLE}</h2>
-          <span className="font-mono tabular text-sm text-text-tertiary">{rows.length}</span>
+          <span className="tabular text-sm text-text-tertiary">{rows.length}</span>
         </div>
         <IconButton icon={X} label={CHAT_SOURCES_CLOSE_LABEL} onClick={onClose} />
       </div>
@@ -32,7 +32,7 @@ export function ChatSources({ rows, selectedId, onSelect, onClose, panelRef }: {
           {rows.map((row) => (
             <ListRow key={row.id}
               selected={row.id === selectedId}
-              leading={<span className="font-mono tabular text-sm text-text-secondary">{row.n}</span>}
+              leading={<span className="tabular text-sm text-text-secondary">{row.n}</span>}
               title={<span className="line-clamp-2 whitespace-normal break-words">{row.words || row.name}</span>}
               line={[row.kindLabel, row.name, row.date].filter(Boolean).join(" · ")}
               trailing={<ChevronRight aria-hidden className="size-4 shrink-0 text-text-tertiary" strokeWidth={1.75} />}
