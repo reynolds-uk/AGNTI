@@ -21,13 +21,13 @@ import {
 const IDS = [
   "today", "chat", "projects", "work", "later", "change",
   "search", "account", "record", "recordings", "calendar", "mail", "compare", "marked-wrong", "system",
-  "system-ais", "system-calendars", "system-mail", "system-setup", "system-settings", "system-health", "system-workers", "system-parts", "system-apps",
+  "system-ais", "system-accounts", "system-notes", "system-settings",
   "shortcuts", "gallery",
 ];
 /** With nothing typed: what there is to do, then the screens, then AGNTI itself. The gallery is for developers and waits for its name. */
 const OPENED = ["add-note", "later", "change", "search", "record", "compare",
   "today", "chat", "projects", "work", "recordings", "calendar", "mail", "marked-wrong",
-  "account", "system", "system-ais", "system-calendars", "system-mail", "system-setup", "system-settings", "system-health", "system-workers", "system-parts", "system-apps", "shortcuts"];
+  "account", "system", "system-ais", "system-accounts", "system-notes", "system-settings", "shortcuts"];
 
 test("the fixed list names every screen, what can be begun, Search, Account, Compare, System and its pages, Shortcuts and the gallery", () => {
   assert.deepEqual(PALETTE_COMMANDS.map((command) => command.id), IDS);
@@ -68,7 +68,7 @@ test("typing filters commands by words in any order", () => {
   assert.deepEqual(filterPalette("go to work").map((command) => command.id), ["work"]);
   assert.deepEqual(filterPalette("keyboard").map((command) => command.id).slice(0, 1), ["shortcuts"]);
   assert.deepEqual(filterPalette("theme").map((command) => command.id).slice(0, 1), ["account"]);
-  assert.deepEqual(filterPalette("workers").map((command) => command.id).slice(0, 2), ["system-workers", "system"]);
+  assert.deepEqual(filterPalette("workers").map((command) => command.id).slice(0, 1), ["system"]);
   assert.deepEqual(filterPalette("     ").map((command) => command.id), ["add-note", ...IDS]);
   assert.deepEqual(filterPalette("zzzz-not-a-command"), []);
 });
@@ -107,7 +107,7 @@ test("the best match comes first and the fixed order breaks ties", () => {
   assert.equal(filterPalette("new job", { otherComputer: true }).some((command) => command.id === "new-job"), true);
   assert.equal(filterPalette("new job").some((command) => command.id === "new-job"), false, "only where another computer runs jobs");
   assert.equal(filterPalette("work")[0]?.id, "work");
-  assert.deepEqual(filterPalette("settings").map((command) => command.id), ["system-settings", "account", "system"]);
+  assert.deepEqual(filterPalette("settings").map((command) => command.id), ["system-settings", "account"]);
   assert.deepEqual(filterPalette("").map((command) => command.id), ["add-note", ...IDS]);
   assert.deepEqual(filterPalette("!!!"), []);
 });

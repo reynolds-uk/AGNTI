@@ -1,6 +1,6 @@
 {
  "version": 2,
- "built": "2026-12-30",
+ "built": "2027-01-01",
  "credit": "Facts from Routes (https://routes.sh), CC BY 4.0. Only a part of them is here; what is here was not changed.",
  "endings": [
   {
@@ -11,7 +11,7 @@
    "instead": [ "openai/gpt-5.6-sol"
    ],
    "source": "https://developers.openai.com/api/docs/deprecations",
-   "read": "2026-12-30"
+   "read": "2027-01-01"
   },
   {
    "model": "openai/gpt-5.1-codex",
@@ -21,7 +21,7 @@
    "instead": [ "openai/gpt-5.6-sol"
    ],
    "source": "https://developers.openai.com/api/docs/deprecations",
-   "read": "2026-12-30"
+   "read": "2027-01-01"
   },
   {
    "model": "openai/gpt-5.1-codex-max",
@@ -31,7 +31,7 @@
    "instead": [ "openai/gpt-5.6-sol"
    ],
    "source": "https://developers.openai.com/api/docs/deprecations",
-   "read": "2026-12-30"
+   "read": "2027-01-01"
   },
   {
    "model": "openai/gpt-5.1-codex-mini",
@@ -41,7 +41,7 @@
    "instead": [ "openai/gpt-5.6-terra"
    ],
    "source": "https://developers.openai.com/api/docs/deprecations",
-   "read": "2026-12-30"
+   "read": "2027-01-01"
   },
   {
    "model": "openai/gpt-5.2-codex",
@@ -51,7 +51,7 @@
    "instead": [ "openai/gpt-5.6-sol"
    ],
    "source": "https://developers.openai.com/api/docs/deprecations",
-   "read": "2026-12-30"
+   "read": "2027-01-01"
   },
   {
    "model": "anthropic/claude-opus-4-1",
@@ -59,7 +59,7 @@
    "on": "2026-08-05",
    "is": "set",
    "source": "https://platform.claude.com/docs/en/about-claude/model-deprecations",
-   "read": "2026-12-30",
+   "read": "2027-01-01",
    "instead": [ "anthropic/claude-opus-4-8"
    ]
   },
@@ -80,7 +80,7 @@
    "on": "2026-10-15",
    "is": "not_before",
    "source": "https://platform.claude.com/docs/en/about-claude/model-deprecations",
-   "read": "2026-12-30"
+   "read": "2027-01-01"
   },
   {
    "model": "google/gemini-omni-flash-preview",
@@ -90,7 +90,7 @@
    "instead": [ "google/gemini-omni-1.2-flash"
    ],
    "source": "https://ai.google.dev/gemini-api/docs/deprecations",
-   "read": "2026-12-30"
+   "read": "2027-01-01"
   },
   {
    "model": "openai/gpt-4.1-nano",
@@ -100,7 +100,7 @@
    "instead": [ "openai/gpt-5.6-luna"
    ],
    "source": "https://developers.openai.com/api/docs/deprecations",
-   "read": "2026-12-30"
+   "read": "2027-01-01"
   },
   {
    "model": "openai/gpt-4o-2024-05-13",
@@ -110,7 +110,7 @@
    "instead": [ "openai/gpt-5.6-sol"
    ],
    "source": "https://developers.openai.com/api/docs/deprecations",
-   "read": "2026-12-30"
+   "read": "2027-01-01"
   },
   {
    "model": "openai/o3-mini",
@@ -120,7 +120,7 @@
    "instead": [ "openai/gpt-5.6-sol"
    ],
    "source": "https://developers.openai.com/api/docs/deprecations",
-   "read": "2026-12-30"
+   "read": "2027-01-01"
   },
   {
    "model": "anthropic/claude-opus-4-8",
@@ -139,7 +139,7 @@
    "on": "2026-11-30",
    "is": "set",
    "source": "https://platform.claude.com/docs/en/about-claude/model-deprecations",
-   "read": "2026-12-30",
+   "read": "2027-01-01",
    "instead": [ "anthropic/claude-sonnet-5-6"
    ]
   },
@@ -151,7 +151,7 @@
    "instead": [ "google/gemini-3.5-flash-lite", "google/gemini-2.5-flash"
    ],
    "source": "https://ai.google.dev/gemini-api/docs/deprecations",
-   "read": "2026-12-30"
+   "read": "2027-01-01"
   },
   {
    "model": "google/gemini-2.5-pro",
@@ -161,7 +161,7 @@
    "instead": [ "google/gemini-3.8-flash", "google/gemini-2.5-pro"
    ],
    "source": "https://ai.google.dev/gemini-api/docs/deprecations",
-   "read": "2026-12-30"
+   "read": "2027-01-01"
   },
   {
    "model": "google/gemini-omni-1.1-flash",
@@ -171,7 +171,7 @@
    "instead": [ "google/gemini-omni-1.2-flash", "google/gemini-omni-1.1-flash"
    ],
    "source": "https://ai.google.dev/gemini-api/docs/deprecations",
-   "read": "2026-12-30"
+   "read": "2027-01-01"
   },
   {
    "model": "openai/gpt-5",
@@ -181,7 +181,7 @@
    "instead": [ "openai/gpt-6.2-sol"
    ],
    "source": "https://developers.openai.com/api/docs/deprecations",
-   "read": "2026-12-30"
+   "read": "2027-01-01"
   },
   {
    "model": "openai/gpt-5-mini",
@@ -191,7 +191,7 @@
    "instead": [ "openai/gpt-6.1-terra"
    ],
    "source": "https://developers.openai.com/api/docs/deprecations",
-   "read": "2026-12-30"
+   "read": "2027-01-01"
   },
   {
    "model": "openai/gpt-5-nano",
@@ -201,7 +201,7 @@
    "instead": [ "openai/gpt-6-luna"
    ],
    "source": "https://developers.openai.com/api/docs/deprecations",
-   "read": "2026-12-30"
+   "read": "2027-01-01"
   },
   {
    "model": "google/gemini-4-argon",
@@ -211,7 +211,7 @@
    "instead": [ "google/gemini-4-carbon", "google/gemini-4-argon", "google/gemini-4-neon"
    ],
    "source": "https://ai.google.dev/gemini-api/docs/deprecations",
-   "read": "2026-12-30"
+   "read": "2027-01-01"
   },
   {
    "model": "openai/gpt-4.1",
@@ -221,7 +221,7 @@
    "instead": [ "openai/gpt-6-luna"
    ],
    "source": "https://developers.openai.com/api/docs/deprecations",
-   "read": "2026-12-30"
+   "read": "2027-01-01"
   },
   {
    "model": "openai/gpt-4.1-mini",
@@ -231,7 +231,7 @@
    "instead": [ "openai/gpt-6-luna"
    ],
    "source": "https://developers.openai.com/api/docs/deprecations",
-   "read": "2026-12-30"
+   "read": "2027-01-01"
   },
   {
    "model": "openai/gpt-4o",
@@ -241,7 +241,7 @@
    "instead": [ "openai/gpt-6-luna"
    ],
    "source": "https://developers.openai.com/api/docs/deprecations",
-   "read": "2026-12-30"
+   "read": "2027-01-01"
   },
   {
    "model": "openai/gpt-4o-2024-08-06",
@@ -251,7 +251,7 @@
    "instead": [ "openai/gpt-6-luna"
    ],
    "source": "https://developers.openai.com/api/docs/deprecations",
-   "read": "2026-12-30"
+   "read": "2027-01-01"
   },
   {
    "model": "openai/gpt-4o-2024-11-20",
@@ -261,7 +261,7 @@
    "instead": [ "openai/gpt-6-luna"
    ],
    "source": "https://developers.openai.com/api/docs/deprecations",
-   "read": "2026-12-30"
+   "read": "2027-01-01"
   },
   {
    "model": "openai/gpt-4o-mini",
@@ -271,7 +271,7 @@
    "instead": [ "openai/gpt-6-luna"
    ],
    "source": "https://developers.openai.com/api/docs/deprecations",
-   "read": "2026-12-30"
+   "read": "2027-01-01"
   },
   {
    "model": "openai/gpt-audio",
@@ -279,7 +279,7 @@
    "on": "2027-01-20",
    "is": "set",
    "source": "https://developers.openai.com/api/docs/deprecations",
-   "read": "2026-12-30",
+   "read": "2027-01-01",
    "instead": [ "openai/gpt-audio-1.5"
    ]
   },
@@ -289,7 +289,7 @@
    "on": "2027-01-20",
    "is": "set",
    "source": "https://developers.openai.com/api/docs/deprecations",
-   "read": "2026-12-30"
+   "read": "2027-01-01"
   },
   {
    "model": "anthropic/claude-opus-4-5",
@@ -297,7 +297,7 @@
    "on": "2027-01-22",
    "is": "set",
    "source": "https://platform.claude.com/docs/en/about-claude/model-deprecations",
-   "read": "2026-12-30",
+   "read": "2027-01-01",
    "instead": [ "anthropic/claude-opus-5-6", "anthropic/claude-opus-5-5"
    ]
   },
@@ -307,7 +307,7 @@
    "on": "2027-02-05",
    "is": "not_before",
    "source": "https://platform.claude.com/docs/en/about-claude/model-deprecations",
-   "read": "2026-12-30"
+   "read": "2027-01-01"
   },
   {
    "model": "openai/gpt-image-2",
@@ -315,7 +315,7 @@
    "on": "2027-02-10",
    "is": "set",
    "source": "https://developers.openai.com/api/docs/deprecations",
-   "read": "2026-12-30",
+   "read": "2027-01-01",
    "instead": [ "openai/gpt-image-2.6-sunburst"
    ]
   },
@@ -325,7 +325,7 @@
    "on": "2027-02-17",
    "is": "not_before",
    "source": "https://platform.claude.com/docs/en/about-claude/model-deprecations",
-   "read": "2026-12-30"
+   "read": "2027-01-01"
   },
   {
    "model": "google/gemini-2.5-flash-image",
@@ -335,7 +335,7 @@
    "instead": [ "google/gemini-3.1-flash-lite-image"
    ],
    "source": "https://ai.google.dev/gemini-api/docs/deprecations",
-   "read": "2026-12-30"
+   "read": "2027-01-01"
   },
   {
    "model": "openai/gpt-5.1",
@@ -345,7 +345,7 @@
    "instead": [ "openai/gpt-6.2-sol"
    ],
    "source": "https://developers.openai.com/api/docs/deprecations",
-   "read": "2026-12-30"
+   "read": "2027-01-01"
   },
   {
    "model": "openai/gpt-5.3-codex",
@@ -355,7 +355,7 @@
    "instead": [ "openai/gpt-6.2-sol"
    ],
    "source": "https://developers.openai.com/api/docs/deprecations",
-   "read": "2026-12-30"
+   "read": "2027-01-01"
   },
   {
    "model": "openai/gpt-5.4-nano",
@@ -365,7 +365,7 @@
    "instead": [ "openai/gpt-6-luna"
    ],
    "source": "https://developers.openai.com/api/docs/deprecations",
-   "read": "2026-12-30"
+   "read": "2027-01-01"
   },
   {
    "model": "anthropic/claude-opus-4-7",
@@ -373,7 +373,7 @@
    "on": "2027-04-16",
    "is": "not_before",
    "source": "https://platform.claude.com/docs/en/about-claude/model-deprecations",
-   "read": "2026-12-30"
+   "read": "2027-01-01"
   },
   {
    "model": "google/gemini-3.1-flash-lite",
@@ -383,7 +383,7 @@
    "instead": [ "google/gemini-3.5-flash-lite"
    ],
    "source": "https://ai.google.dev/gemini-api/docs/deprecations",
-   "read": "2026-12-30"
+   "read": "2027-01-01"
   },
   {
    "model": "anthropic/claude-opus-4-8",
@@ -391,7 +391,7 @@
    "on": "2027-05-28",
    "is": "not_before",
    "source": "https://platform.claude.com/docs/en/about-claude/model-deprecations",
-   "read": "2026-12-30"
+   "read": "2027-01-01"
   },
   {
    "model": "anthropic/claude-fable-5",
@@ -399,7 +399,7 @@
    "on": "2027-06-09",
    "is": "not_before",
    "source": "https://platform.claude.com/docs/en/about-claude/model-deprecations",
-   "read": "2026-12-30"
+   "read": "2027-01-01"
   },
   {
    "model": "anthropic/claude-sonnet-5",
@@ -407,7 +407,7 @@
    "on": "2027-06-30",
    "is": "not_before",
    "source": "https://platform.claude.com/docs/en/about-claude/model-deprecations",
-   "read": "2026-12-30"
+   "read": "2027-01-01"
   },
   {
    "model": "anthropic/claude-opus-5",
@@ -415,7 +415,7 @@
    "on": "2027-07-24",
    "is": "not_before",
    "source": "https://platform.claude.com/docs/en/about-claude/model-deprecations",
-   "read": "2026-12-30"
+   "read": "2027-01-01"
   },
   {
    "model": "anthropic/claude-fable-5-1",
@@ -423,7 +423,7 @@
    "on": "2027-09-01",
    "is": "not_before",
    "source": "https://platform.claude.com/docs/en/about-claude/model-deprecations",
-   "read": "2026-12-30"
+   "read": "2027-01-01"
   },
   {
    "model": "anthropic/claude-opus-5-5",
@@ -431,7 +431,7 @@
    "on": "2027-09-22",
    "is": "not_before",
    "source": "https://platform.claude.com/docs/en/about-claude/model-deprecations",
-   "read": "2026-12-30"
+   "read": "2027-01-01"
   },
   {
    "model": "anthropic/claude-sonnet-5-5",
@@ -439,7 +439,7 @@
    "on": "2027-09-28",
    "is": "not_before",
    "source": "https://platform.claude.com/docs/en/about-claude/model-deprecations",
-   "read": "2026-12-30"
+   "read": "2027-01-01"
   },
   {
    "model": "anthropic/claude-haiku-5-5",
@@ -447,7 +447,7 @@
    "on": "2027-10-07",
    "is": "not_before",
    "source": "https://platform.claude.com/docs/en/about-claude/model-deprecations",
-   "read": "2026-12-30"
+   "read": "2027-01-01"
   },
   {
    "model": "anthropic/claude-fable-5-2",
@@ -455,7 +455,7 @@
    "on": "2027-11-09",
    "is": "not_before",
    "source": "https://platform.claude.com/docs/en/about-claude/model-deprecations",
-   "read": "2026-12-30"
+   "read": "2027-01-01"
   },
   {
    "model": "anthropic/claude-opus-5-6",
@@ -463,7 +463,7 @@
    "on": "2027-12-21",
    "is": "not_before",
    "source": "https://platform.claude.com/docs/en/about-claude/model-deprecations",
-   "read": "2026-12-30"
+   "read": "2027-01-01"
   },
   {
    "model": "anthropic/claude-sonnet-5-6",
@@ -471,7 +471,7 @@
    "on": "2027-12-21",
    "is": "not_before",
    "source": "https://platform.claude.com/docs/en/about-claude/model-deprecations",
-   "read": "2026-12-30"
+   "read": "2027-01-01"
   }
  ],
  "plans": [
@@ -489,7 +489,7 @@
    },
    "rules": { "own_software": { "is": "no", "text": "Not for the back end of a custom application. Only coding and agent tools.", "source": "https://docs.modelstudio.console.alibabacloud.com/en/model-studio/token-plan-faq", "read": "2026-12-30" }, "unattended": { "is": "no", "text": "Interactive use only: no scripts and no batches.", "source": "https://docs.modelstudio.console.alibabacloud.com/en/model-studio/token-plan-faq", "read": "2026-12-30" }, "business": { "is": "not_said", "source": "https://www.alibabacloud.com/help/en/model-studio/token-plan-personal-overview", "read": "2026-12-28" }, "sharing": { "is": "no", "text": "Your own devices only.", "source": "https://docs.modelstudio.console.alibabacloud.com/en/model-studio/token-plan-faq", "read": "2026-12-30" }
    },
-   "tiers": [ { "id": "alibaba-token-lite", "name": "Lite", "price": { "amount": 6, "currency": "USD", "per": "month", "tax": "not_said" } }, { "id": "alibaba-token-essential", "name": "Essential", "price": { "amount": 10, "currency": "USD", "per": "month", "tax": "not_said" } }, { "id": "alibaba-token-standard", "name": "Standard", "price": { "amount": 18, "currency": "USD", "per": "month", "tax": "not_said" } }, { "id": "alibaba-token-pro", "name": "Pro", "price": { "amount": 43, "currency": "USD", "per": "month", "tax": "not_said" } }
+   "tiers": [ { "id": "alibaba-token-lite", "name": "Lite", "price": { "amount": 6, "currency": "USD", "per": "month", "tax": "not_said", "secondhand": { "source": "https://github.com/aetw-labs/coding-plans", "read": "2027-01-01", "checked": "2026-12-06" } } }, { "id": "alibaba-token-essential", "name": "Essential", "price": { "amount": 10, "currency": "USD", "per": "month", "tax": "not_said", "secondhand": { "source": "https://github.com/aetw-labs/coding-plans", "read": "2027-01-01", "checked": "2026-12-06" } } }, { "id": "alibaba-token-standard", "name": "Standard", "price": { "amount": 18, "currency": "USD", "per": "month", "tax": "not_said", "secondhand": { "source": "https://github.com/aetw-labs/coding-plans", "read": "2027-01-01", "checked": "2026-12-06" } } }, { "id": "alibaba-token-pro", "name": "Pro", "price": { "amount": 43, "currency": "USD", "per": "month", "tax": "not_said", "secondhand": { "source": "https://github.com/aetw-labs/coding-plans", "read": "2027-01-01", "checked": "2026-12-06" } } }
    ],
    "routes": [ { "id": "alibaba-token-plan/key", "name": "Token Plan key, in a coding or agent tool", "spending": { "at_limit": "stops", "fact": { "is": "stated", "text": "Stops until the next month. Extra bundles are a separate purchase, $15 for 20,000 credits.", "source": "https://www.alibabacloud.com/help/en/model-studio/token-plan-personal-overview", "read": "2026-12-28" } } }
    ]
@@ -498,57 +498,38 @@
    "id": "anthropic-claude",
    "name": "Claude",
    "company": "Anthropic",
-   "price": { "is": "stated", "text": "Pro is $200 when paid by the year. Tax is extra.", "source": "https://claude.com/pricing", "read": "2026-12-30"
+   "price": { "is": "stated", "text": "Paid by the month. Pro can be paid by the year for less. Tax is extra.", "source": "https://claude.com/pricing", "read": "2026-12-31"
    },
-   "allowance": { "is": "stated", "text": "No fixed number is published. Chat, Claude Code and the rest share one pool. The top model, Fable, is limited to half the week on Max and Ultra, and paid for separately on Pro.", "source": "https://claude.com/pricing", "read": "2026-12-30"
+   "allowance": { "is": "stated", "text": "No fixed number is published. Chat, Claude Code and the rest share one pool. The top model, Fable, is limited to half the week on Max and Ultra, and paid for separately on Pro.", "source": "https://claude.com/pricing", "read": "2026-12-31"
    },
-   "resets": { "is": "stated", "text": "Rolling 5 hours, and weekly.", "source": "https://claude.com/pricing", "read": "2026-12-30"
+   "resets": { "is": "stated", "text": "Rolling 5 hours, and weekly.", "source": "https://claude.com/pricing", "read": "2026-12-31"
    },
-   "data": { "is": "stated", "text": "Training on chats can be turned off by the person.", "source": "https://claude.com/pricing", "read": "2026-12-30"
+   "data": { "is": "stated", "text": "What you send may be used for training unless you opt out in your account settings. Feedback, and what is flagged for a safety review, may be used all the same.", "source": "https://www.anthropic.com/legal/consumer-terms", "read": "2026-12-30"
    },
-   "rules": { "own_software": { "is": "no", "text": "Other makers' apps may not offer Claude sign-in or send requests on a person's plan. A person may sign in to Anthropic's own unmodified Claude Code, also where another product runs it. Other programs need an API key.", "source": "https://code.claude.com/docs/en/legal-and-compliance", "read": "2026-12-30" }, "unattended": { "is": "not_said", "text": "Anthropic's own 'claude -p' and Agent SDK draw on the plan when the person is signed in. Limits assume ordinary, individual use.", "source": "https://support.claude.com/en/articles/15036540-use-the-claude-agent-sdk-with-your-claude-plan", "read": "2026-12-30" }, "business": { "is": "not_said", "source": "https://code.claude.com/docs/en/legal-and-compliance", "read": "2026-12-30", "text": "Personal plans fall under the consumer terms, which were not read." }, "sharing": { "is": "not_checked" }
+   "rules": { "own_software": { "is": "no", "text": "Other makers' apps may not offer Claude sign-in or send requests on a person's plan. A person may sign in to Anthropic's own unmodified Claude Code, also where another product runs it. Other programs need an API key.", "source": "https://code.claude.com/docs/en/legal-and-compliance", "read": "2026-12-30" }, "unattended": { "is": "not_said", "text": "Anthropic's own 'claude -p' and Agent SDK draw on the plan when the person is signed in. Limits assume ordinary, individual use.", "source": "https://support.claude.com/en/articles/15036540-use-the-claude-agent-sdk-with-your-claude-plan", "read": "2027-01-01" }, "business": { "is": "not_said", "text": "Anthropic's consumer terms hold no general ban on work use, and no plain yes either. An account under an employer's email may be joined to the employer's own.", "source": "https://www.anthropic.com/legal/consumer-terms", "read": "2026-12-30" }, "sharing": { "is": "no", "text": "The account and its sign-in are for one person.", "source": "https://www.anthropic.com/legal/consumer-terms", "read": "2026-12-30" }
    },
-   "tiers": [ { "id": "anthropic-claude-pro", "name": "Pro", "price": { "amount": 20, "currency": "USD", "per": "month", "tax": "extra" } }, { "id": "anthropic-claude-max", "name": "Max", "price": { "amount": 100, "currency": "USD", "per": "month", "tax": "extra" } }, { "id": "anthropic-claude-ultra", "name": "Ultra", "price": { "amount": 200, "currency": "USD", "per": "month", "tax": "extra" } }
+   "tiers": [ { "id": "anthropic-claude-pro", "name": "Pro", "price": { "amount": 20, "currency": "USD", "per": "month", "tax": "extra", "secondhand": { "source": "https://github.com/whichaiplan/whichaiplan-data", "read": "2027-01-01", "checked": "2026-12-29" } } }, { "id": "anthropic-claude-max", "name": "Max", "price": { "amount": 100, "currency": "USD", "per": "month", "tax": "extra", "secondhand": { "source": "https://github.com/whichaiplan/whichaiplan-data", "read": "2027-01-01", "checked": "2026-12-29" } } }, { "id": "anthropic-claude-ultra", "name": "Ultra", "price": { "amount": 200, "currency": "USD", "per": "month", "tax": "extra", "secondhand": { "source": "https://github.com/whichaiplan/whichaiplan-data", "read": "2027-01-01", "checked": "2026-12-29" } } }
    ],
-   "routes": [ { "id": "anthropic-claude/claude-code", "name": "Anthropic's own Claude Code", "rules": { "unattended": { "is": "limited", "text": "Anthropic's own 'claude -p' and Agent SDK draw on the plan when the person is signed in. Limits assume ordinary, individual use.", "source": "https://support.claude.com/en/articles/15036540-use-the-claude-agent-sdk-with-your-claude-plan", "read": "2026-12-30", "needs": [ "use:ordinary-individual" ] } }, "spending": { "at_limit": "stops", "fact": { "is": "stated", "text": "Wait, move up, or turn on usage credits, which are charged at API prices.", "source": "https://claude.com/pricing", "read": "2026-12-30" }, "prevent": [ { "by": "person", "where": "Claude, Settings, Usage", "setting": "Usage credits", "value": "off", "code": "set:claude-usage-credits-off", "ask": "In Claude's settings, are usage credits off?" } ] } }
-   ]
-  },
-  {
-   "id": "github-copilot",
-   "name": "GitHub Copilot",
-   "company": "GitHub",
-   "price": { "is": "stated", "text": "Individual plans.", "source": "https://docs.github.com/en/copilot/get-started/plans", "read": "2026-12-30"
-   },
-   "allowance": { "is": "stated", "text": "Credits are spent at each model's price for tokens. Part of the amount is fixed and part GitHub may change.", "source": "https://docs.github.com/en/copilot/concepts/billing-and-usage/individuals/billing", "read": "2026-12-30"
-   },
-   "resets": { "is": "stated", "text": "The 1st of each calendar month, 00:00 UTC, whatever the billing day. Nothing carries over.", "source": "https://docs.github.com/en/copilot/concepts/billing-and-usage/individuals/billing", "read": "2026-12-30"
-   },
-   "data": { "is": "not_checked"
-   },
-   "rules": { "unattended": { "is": "yes", "text": "The SDK's sign-in table lists automation as a use that needs a subscription.", "source": "https://docs.github.com/en/copilot/how-tos/copilot-sdk/auth/authenticate", "read": "2026-12-30" }, "business": { "is": "not_checked", "text": "Business and Enterprise plans exist." }, "sharing": { "is": "not_checked" }
-   },
-   "tiers": [ { "id": "github-copilot-pro", "name": "Pro", "price": { "amount": 10, "currency": "USD", "per": "month", "tax": "not_said" } }, { "id": "github-copilot-pro-plus", "name": "Pro+", "price": { "amount": 39, "currency": "USD", "per": "month", "tax": "not_said" } }, { "id": "github-copilot-max", "name": "Max", "price": { "amount": 100, "currency": "USD", "per": "month", "tax": "not_said" } }
-   ],
-   "routes": [ { "id": "github-copilot/sdk", "name": "Copilot SDK or command line", "rules": { "own_software": { "is": "limited", "text": "Through GitHub's Copilot SDK, including apps where each person signs in with GitHub and uses their own subscription.", "source": "https://docs.github.com/en/copilot/how-tos/copilot-sdk/auth/authenticate", "read": "2026-12-30", "needs": [ "app:uses-copilot-sdk" ] } }, "spending": { "at_limit": "stops", "fact": { "is": "stated", "text": "Carrying on needs a budget the person sets. Use beyond the plan is billed afterwards, even after cancelling.", "source": "https://docs.github.com/en/copilot/concepts/billing-and-usage/individuals/billing", "read": "2026-12-30" }, "prevent": [ { "by": "person", "where": "GitHub, billing, budgets", "setting": "Additional usage budget", "value": "$0", "code": "set:copilot-extra-budget-zero", "ask": "Is GitHub Copilot's additional usage budget $0?" } ] } }
+   "routes": [ { "id": "anthropic-claude/claude-code", "name": "Anthropic's own Claude Code", "rules": { "unattended": { "is": "limited", "text": "Anthropic's own 'claude -p' and Agent SDK draw on the plan when the person is signed in. Limits assume ordinary, individual use.", "source": "https://support.claude.com/en/articles/15036540-use-the-claude-agent-sdk-with-your-claude-plan", "read": "2027-01-01", "needs": [ "use:ordinary-individual" ] } }, "spending": { "at_limit": "stops", "fact": { "is": "stated", "text": "Wait, move up, or turn on usage credits, which are charged at API prices.", "source": "https://claude.com/pricing", "read": "2026-12-31" }, "prevent": [ { "by": "person", "where": "https://claude.ai/settings/usage", "setting": "Usage credits", "value": "off", "code": "set:claude-usage-credits-off", "ask": "In Claude's settings, are usage credits off?" } ] } }
    ]
   },
   {
    "id": "google-ai",
-   "name": "Google AI Ultra",
+   "name": "Google AI",
    "company": "Google",
-   "price": { "is": "stated", "text": "Two sizes, 5x and 20x. In the UK they are £79.99 and £189.99 a month. Billed monthly only.", "source": "https://one.google.com/about/google-ai-plans/", "read": "2026-12-30"
+   "price": { "is": "stated", "text": "Paid by the month. Pro can be paid by the year. Prices differ by country.", "source": "https://one.google.com/about/google-ai-plans/", "read": "2026-12-30"
    },
-   "allowance": { "is": "secondhand", "text": "In other apps: one monthly allowance shared by all the Gemini models, separate from the limits in Google's own apps. Said by OpenCode, which offers it.", "source": "https://opencode.ai/docs/providers/", "read": "2026-12-30"
+   "allowance": { "is": "stated", "text": "Google gives no numbers. In Antigravity the limit refreshes every 5 hours, up to one for the week; Ultra's is the highest.", "source": "https://antigravity.google/docs/plans", "read": "2026-12-30"
    },
-   "resets": { "is": "secondhand", "text": "Monthly. Said by OpenCode, which offers it.", "source": "https://opencode.ai/docs/providers/", "read": "2026-12-30"
+   "resets": { "is": "stated", "text": "In Antigravity every 5 hours, up to a weekly limit. On Plus, weekly.", "source": "https://antigravity.google/docs/plans", "read": "2026-12-30"
    },
-   "data": { "is": "secondhand", "text": "In other apps Google logs prompts, code, tool calls and answers to improve its models, and people may read them. Said by OpenCode, which offers it. A paid Gemini key has other terms.", "source": "https://opencode.ai/docs/providers/", "read": "2026-12-30"
+   "data": { "is": "stated", "text": "What you do in Antigravity is used to improve Google's products and models, unless you change that in its settings. Some other makers' models need it left on.", "source": "https://antigravity.google/terms", "read": "2026-12-30"
    },
-   "rules": { "unattended": { "is": "not_checked" }, "business": { "is": "not_checked" }, "sharing": { "is": "not_checked" }
+   "rules": { "unattended": { "is": "not_said", "text": "Google lets Antigravity's own command line run without a window, and also says you must supervise its agents. Whether nobody need be there isn't said.", "source": "https://antigravity.google/terms", "read": "2026-12-30" }, "business": { "is": "not_said", "text": "Only a personal Google Account that you manage yourself can sign up. Google's terms for it say nothing of work use.", "source": "https://one.google.com/about/google-ai-plans/", "read": "2026-12-30" }, "sharing": { "is": "no", "text": "The allowance in Antigravity may not be shared or pooled. A Google family group can share storage, and some AI benefits on Pro.", "source": "https://antigravity.google/terms", "read": "2026-12-30" }
    },
-   "tiers": [ { "id": "google-ai-ultra", "name": "Ultra 5x", "price": { "amount": 99.99, "currency": "USD", "per": "month", "tax": "not_said", "note": "£79.99 in the UK" } }, { "id": "google-ai-ultra-20x", "name": "Ultra 20x", "price": { "amount": null, "currency": "USD", "per": "month", "tax": "not_said", "note": "£189.99 in the UK" } }
+   "tiers": [ { "id": "google-ai-plus", "name": "Plus", "price": { "amount": 4.99, "currency": "USD", "per": "month", "tax": "not_said", "secondhand": { "source": "https://github.com/allaiprice/open-data", "read": "2027-01-01", "checked": "2027-01-01" } } }, { "id": "google-ai-pro", "name": "Pro", "price": { "amount": 19.99, "currency": "USD", "per": "month", "tax": "not_said", "secondhand": { "source": "https://github.com/whichaiplan/whichaiplan-data", "read": "2027-01-01", "checked": "2026-12-29" } } }, { "id": "google-ai-ultra", "name": "Ultra 5x", "price": { "amount": 99.99, "currency": "USD", "per": "month", "tax": "not_said", "secondhand": { "source": "https://github.com/whichaiplan/whichaiplan-data", "read": "2027-01-01", "checked": "2026-12-29" } } }, { "id": "google-ai-ultra-20x", "name": "Ultra 20x", "price": { "amount": 199.99, "currency": "USD", "per": "month", "tax": "not_said", "secondhand": { "source": "https://github.com/whichaiplan/whichaiplan-data", "read": "2027-01-01", "checked": "2026-12-29" } } }
    ],
-   "routes": [ { "id": "google-ai/sign-in-with-google", "name": "Google plan, inside another app", "rules": { "own_software": { "is": "limited", "text": "A 30-day trial, to the 9th of January 2027, lets Ultra subscribers use their plan in eligible outside apps. Second-hand: Google's own page would not open without signing in.", "source": "https://github.com/anomalyco/models.dev/blob/dev/providers/google-ai-plan/provider.toml", "read": "2026-12-30", "needs": [ "app:google-eligible" ], "via": "secondhand" } }, "spending": { "at_limit": "unknown", "fact": { "is": "not_checked" } } }
+   "routes": [ { "id": "google-ai/antigravity", "name": "Google's own Antigravity", "rules": { "own_software": { "is": "no", "text": "Antigravity's sign-in may not be used in other software. Running the unmodified program through its own command line, or in an editor that supports it, is allowed.", "source": "https://antigravity.google/terms", "read": "2026-12-30" }, "sharing": { "is": "no", "text": "Sharing or pooling one person's allowance is forbidden.", "source": "https://antigravity.google/terms", "read": "2026-12-30" } }, "spending": { "at_limit": "stops", "fact": { "is": "stated", "text": "Requests wait until the limit refreshes, unless AI credit overages are on. Then AI credits are used by themselves.", "source": "https://antigravity.google/docs/plans", "read": "2026-12-30" }, "prevent": [ { "by": "person", "where": "Antigravity, Settings, Usage, Model Credits", "setting": "Enable AI credit overages", "value": "off", "code": "set:antigravity-overages-off", "ask": "In Antigravity, are AI credit overages off?" } ] } }, { "id": "google-ai/antigravity-plus", "name": "Google's own Antigravity, on Plus", "rules": { "own_software": { "is": "no", "text": "Antigravity's sign-in may not be used in other software. Running the unmodified program through its own command line, or in an editor that supports it, is allowed.", "source": "https://antigravity.google/terms", "read": "2026-12-30" }, "sharing": { "is": "no", "text": "Sharing or pooling one person's allowance is forbidden.", "source": "https://antigravity.google/terms", "read": "2026-12-30" } }, "spending": { "at_limit": "stops", "fact": { "is": "stated", "text": "Requests wait until the week's limit refreshes. Overages aren't sold on this size.", "source": "https://antigravity.google/docs/plans", "read": "2026-12-30" } } }, { "id": "google-ai/sign-in-with-google", "name": "Google plan, inside another app", "rules": { "own_software": { "is": "limited", "text": "A 30-day trial, to the 9th of January 2027, lets Ultra subscribers use their plan in eligible outside apps. Second-hand: Google's own page would not open without signing in.", "source": "https://github.com/anomalyco/models.dev/blob/dev/providers/google-ai-plan/provider.toml", "read": "2026-12-30", "needs": [ "app:google-eligible" ], "via": "secondhand" }, "business": { "is": "not_checked" } }, "spending": { "at_limit": "unknown", "fact": { "is": "not_checked" } } }
    ]
   },
   {
@@ -565,100 +546,43 @@
    },
    "rules": { "unattended": { "is": "not_said", "source": "https://kilo.ai/terms", "read": "2026-12-30" }, "business": { "is": "not_said", "source": "https://kilo.ai/terms", "read": "2026-12-30", "text": "Plans are issued to people and to organisations." }, "sharing": { "is": "no", "text": "A personal plan is for one person; an organisation pays per seat.", "source": "https://kilo.ai/terms", "read": "2026-12-30" }
    },
-   "tiers": [ { "id": "kilo-pass-starter", "name": "Starter", "price": { "amount": 19, "currency": "USD", "per": "month", "tax": "not_said" } }, { "id": "kilo-pass-pro", "name": "Pro", "price": { "amount": 49, "currency": "USD", "per": "month", "tax": "not_said" } }, { "id": "kilo-pass-expert", "name": "Expert", "price": { "amount": 199, "currency": "USD", "per": "month", "tax": "not_said" } }
+   "tiers": [ { "id": "kilo-pass-starter", "name": "Starter", "price": { "amount": 19, "currency": "USD", "per": "month", "tax": "not_said", "secondhand": { "source": "https://github.com/whichaiplan/whichaiplan-data", "read": "2027-01-01", "checked": "2026-12-29" } } }, { "id": "kilo-pass-pro", "name": "Pro", "price": { "amount": 49, "currency": "USD", "per": "month", "tax": "not_said", "secondhand": { "source": "https://github.com/whichaiplan/whichaiplan-data", "read": "2027-01-01", "checked": "2026-12-29" } } }, { "id": "kilo-pass-expert", "name": "Expert", "price": { "amount": 199, "currency": "USD", "per": "month", "tax": "not_said", "secondhand": { "source": "https://github.com/whichaiplan/whichaiplan-data", "read": "2027-01-01", "checked": "2026-12-29" } } }
    ],
    "routes": [ { "id": "kilo-pass/key", "name": "Kilo Gateway key", "rules": { "own_software": { "is": "limited", "text": "The API may be used to bring the service to your own end users, within the terms.", "source": "https://kilo.ai/terms", "read": "2026-12-30", "needs": [ "terms:kilo-end-users" ] } }, "spending": { "at_limit": "unknown", "fact": { "is": "stated", "text": "More credit can be added at any time. Whether that can happen by itself is not said.", "source": "https://kilo.ai/pricing/kilo-pass", "read": "2026-12-30" }, "needs": [ "no-auto-top-up" ] } }
-   ]
-  },
-  {
-   "id": "kimi-code",
-   "name": "Kimi Code (Kimi membership)",
-   "company": "Moonshot AI",
-   "price": { "is": "stated", "text": "Paid by the year: Plus $180, Pro $372, Max $948, Ultra $1,908.", "source": "https://www.kimi.com/membership/pricing", "read": "2026-12-30"
-   },
-   "allowance": { "is": "stated", "text": "One monthly amount shared with Kimi on the web, and a rolling 5-hour limit. The weekly limit has been removed. The size is not given on the pages read.", "source": "https://www.kimi.com/code/docs/en/kimi-code/membership.html", "read": "2026-12-30"
-   },
-   "resets": { "is": "stated", "text": "Rolling 5 hours, and monthly.", "source": "https://www.kimi.com/code/docs/en/kimi-code/membership.html", "read": "2026-12-30"
-   },
-   "data": { "is": "not_checked"
-   },
-   "rules": { "unattended": { "is": "not_said", "source": "https://www.kimi.com/code/docs/en/", "read": "2026-12-30" }, "business": { "is": "not_said", "source": "https://www.kimi.com/code/docs/en/", "read": "2026-12-30" }, "sharing": { "is": "not_checked" }
-   },
-   "tiers": [ { "id": "kimi-plus", "name": "Plus", "price": { "amount": 19, "currency": "USD", "per": "month", "tax": "not_said" } }, { "id": "kimi-pro", "name": "Pro", "price": { "amount": 39, "currency": "USD", "per": "month", "tax": "not_said" } }, { "id": "kimi-max", "name": "Max", "price": { "amount": 99, "currency": "USD", "per": "month", "tax": "not_said" } }, { "id": "kimi-ultra", "name": "Ultra", "price": { "amount": 199, "currency": "USD", "per": "month", "tax": "not_said" } }
-   ],
-   "routes": [ { "id": "kimi-code/key", "name": "Kimi Code key, in another coding tool", "rules": { "own_software": { "is": "no", "text": "For your own product Kimi says to use its paid platform instead.", "source": "https://www.kimi.com/code/docs/en/", "read": "2026-12-30" } }, "spending": { "at_limit": "stops", "fact": { "is": "stated", "text": "Stops, unless 'Extra Usage' is on. Without a monthly cap there is no limit to what it spends.", "source": "https://www.kimi.com/code/docs/en/kimi-code/membership.html", "read": "2026-12-30" }, "prevent": [ { "by": "person", "where": "Kimi, Subscription", "setting": "Extra Usage", "value": "off, or a monthly cap", "code": "set:kimi-extra-usage-off", "ask": "Is Kimi's 'Extra Usage' off?" } ] } }
-   ]
-  },
-  {
-   "id": "minimax-m-plan",
-   "name": "M Plan",
-   "company": "MiniMax",
-   "price": { "is": "stated", "text": "The regular monthly prices of Go, Explore and Build. Scale isn't on this page, so its price is from the open dataset named beside it.", "source": "https://platform.minimax.io/docs/m-plan/monthly-offer", "read": "2026-12-30"
-   },
-   "allowance": { "is": "stated", "text": "Tiers are given only as multiples of the smallest. All models share one weekly amount.", "source": "https://platform.minimax.io/docs/m-plan/intro", "read": "2026-12-30"
-   },
-   "resets": { "is": "stated", "text": "Each window starts at first use and lasts 5 hours or 7 days.", "source": "https://platform.minimax.io/docs/m-plan/faq", "read": "2026-12-30"
-   },
-   "data": { "is": "not_checked"
-   },
-   "rules": { "unattended": { "is": "not_said", "text": "Described as for individual, interactive use; not stated as a ban.", "source": "https://platform.minimax.io/docs/m-plan/faq", "read": "2026-12-30" }, "business": { "is": "not_said", "source": "https://platform.minimax.io/docs/m-plan/faq", "read": "2026-12-30" }, "sharing": { "is": "not_checked" }
-   },
-   "tiers": [ { "id": "minimax-m-go", "name": "Go", "price": { "amount": 22, "currency": "USD", "per": "month", "tax": "not_said" } }, { "id": "minimax-m-explore", "name": "Explore", "price": { "amount": 55, "currency": "USD", "per": "month", "tax": "not_said" } }, { "id": "minimax-m-build", "name": "Build", "price": { "amount": 132, "currency": "USD", "per": "month", "tax": "not_said" } }, { "id": "minimax-m-scale", "name": "Scale", "price": { "amount": 200, "currency": "USD", "per": "month", "tax": "not_said", "secondhand": { "source": "https://github.com/asecond001/ai-subscription-catalog", "read": "2026-12-30" } } }
-   ],
-   "routes": [ { "id": "minimax-m-plan/key", "name": "M Plan key", "rules": { "own_software": { "is": "not_said", "text": "Any AI tool that speaks the two common styles. Pay-as-you-go is advised for a product in production.", "source": "https://platform.minimax.io/docs/m-plan/faq", "read": "2026-12-30" }, "unattended": { "is": "limited", "text": "Described as for individual, interactive use; not stated as a ban.", "source": "https://platform.minimax.io/docs/m-plan/faq", "read": "2026-12-30", "needs": [ "person:present" ] } }, "spending": { "at_limit": "spends", "fact": { "is": "stated", "text": "If you hold bought Credits, they are spent by default. The plan's key never touches the account balance.", "source": "https://platform.minimax.io/docs/m-plan/faq", "read": "2026-12-30" }, "prevent": [ { "by": "person", "where": "MiniMax, Settings", "setting": "Automatic Credit use", "value": "off", "code": "set:minimax-auto-credits-off", "ask": "Is MiniMax's automatic Credit use off?" } ] } }
-   ]
-  },
-  {
-   "id": "mistral-vibe",
-   "name": "Mistral Vibe",
-   "company": "Mistral",
-   "price": { "is": "stated", "text": "Excludes tax.", "source": "https://mistral.ai/pricing/", "read": "2026-12-30"
-   },
-   "allowance": { "is": "stated", "text": "No number is given for coding. Max is 5 times Pro.", "source": "https://mistral.ai/pricing/", "read": "2026-12-30"
-   },
-   "resets": { "is": "not_said", "source": "https://mistral.ai/pricing/", "read": "2026-12-30"
-   },
-   "data": { "is": "stated", "text": "Training can be turned off.", "source": "https://mistral.ai/pricing/", "read": "2026-12-30"
-   },
-   "rules": { "own_software": { "is": "not_said", "source": "https://mistral.ai/pricing/", "read": "2026-12-30", "text": "Vibe's own command line, editor add-on, web and phone apps are listed. Nothing about other programs." }, "unattended": { "is": "not_checked" }, "business": { "is": "not_checked" }, "sharing": { "is": "not_checked" }
-   },
-   "tiers": [ { "id": "mistral-pro", "name": "Pro", "price": { "amount": 14.99, "currency": "USD", "per": "month", "tax": "extra" } }, { "id": "mistral-max", "name": "Max", "price": { "amount": 74.99, "currency": "USD", "per": "month", "tax": "extra" } }
-   ],
-   "routes": [ { "id": "mistral-vibe/vibe", "name": "Mistral's own Vibe", "spending": { "at_limit": "unknown", "fact": { "is": "stated", "text": "Use can be extended with pay-as-you-go credits.", "source": "https://mistral.ai/pricing/", "read": "2026-12-30" } } }
    ]
   },
   {
    "id": "nanogpt",
    "name": "NanoGPT Pro",
    "company": "NanoGPT",
-   "price": { "is": "stated", "text": "Monthly.", "source": "https://nano-gpt.com/pricing", "read": "2026-12-29"
+   "price": { "is": "stated", "text": "Monthly.", "source": "https://nano-gpt.com/pricing", "read": "2026-12-31"
    },
-   "allowance": { "is": "stated", "text": "60 million tokens sent a week. Tokens received are free on included models. Twenty models count double, GLM 5.4 and MiniMax M4 among them. Repeated (cached) text counts in full. 100 images a day.", "source": "https://nano-gpt.com/pricing", "read": "2026-12-29"
+   "allowance": { "is": "stated", "text": "60 million tokens sent a week. Tokens received are free on included models. Twenty models count double, GLM 5.4 and MiniMax M4 among them. Repeated (cached) text counts in full. 100 images a day.", "source": "https://nano-gpt.com/pricing", "read": "2026-12-31"
    },
-   "resets": { "is": "stated", "text": "Monday 00:00 UTC, whatever day you subscribed.", "source": "https://nano-gpt.com/legal/terms-of-service", "read": "2026-12-30"
+   "resets": { "is": "stated", "text": "Monday 00:00 UTC, whatever day you subscribed.", "source": "https://nano-gpt.com/legal/terms-of-service", "read": "2026-12-31"
    },
    "data": { "is": "not_checked", "text": "Depends on the company behind each model; NanoGPT lists them in its terms."
    },
-   "rules": { "unattended": { "is": "not_said", "source": "https://nano-gpt.com/legal/terms-of-service", "read": "2026-12-30" }, "business": { "is": "no", "text": "Subscriptions are personal, non-commercial use only. NanoGPT's permission for commercial use, on the same page, covers pay-as-you-go.", "source": "https://nano-gpt.com/legal/terms-of-service", "read": "2026-12-30" }, "sharing": { "is": "no", "text": "One person, one subscription.", "source": "https://nano-gpt.com/legal/terms-of-service", "read": "2026-12-30" }
+   "rules": { "unattended": { "is": "not_said", "source": "https://nano-gpt.com/legal/terms-of-service", "read": "2026-12-30" }, "business": { "is": "no", "text": "Subscriptions are personal, non-commercial use only. NanoGPT's permission for commercial use, on the same page, covers pay-as-you-go.", "source": "https://nano-gpt.com/legal/terms-of-service", "read": "2026-12-31" }, "sharing": { "is": "no", "text": "One person, one subscription.", "source": "https://nano-gpt.com/legal/terms-of-service", "read": "2026-12-31" }
    },
    "tiers": [ { "id": "nanogpt-pro", "name": "Pro", "price": { "amount": 12, "currency": "USD", "per": "month", "tax": "not_said" } }
    ],
-   "routes": [ { "id": "nanogpt/subscription-key", "name": "Key limited to the subscription", "rules": { "own_software": { "is": "limited", "text": "The API may be used, but a subscription may not be used to build commercial products.", "source": "https://nano-gpt.com/legal/terms-of-service", "read": "2026-12-30", "needs": [ "use:personal" ] } }, "spending": { "at_limit": "stops", "fact": { "is": "stated", "text": "Stops until the reset, unless the overage option has been turned on. Models outside the plan are always charged to the balance.", "source": "https://nano-gpt.com/legal/terms-of-service", "read": "2026-12-30" }, "prevent": [ { "by": "person", "where": "NanoGPT, the key's settings", "setting": "Subscription only", "value": "on", "code": "set:nanogpt-subscription-only", "ask": "Is your NanoGPT key set to 'Subscription only'?" }, { "by": "person", "where": "NanoGPT, subscription", "setting": "Overage", "value": "off", "code": "set:nanogpt-overage-off", "ask": "Is overage off on your NanoGPT subscription?" } ] } }
+   "routes": [ { "id": "nanogpt/subscription-key", "name": "Key limited to the subscription", "rules": { "own_software": { "is": "limited", "text": "The API may be used, but a subscription may not be used to build commercial products.", "source": "https://nano-gpt.com/legal/terms-of-service", "read": "2026-12-31", "needs": [ "use:personal" ] } }, "spending": { "at_limit": "stops", "fact": { "is": "stated", "text": "Stops until the reset, unless the overage option has been turned on. Models outside the plan are always charged to the balance.", "source": "https://nano-gpt.com/legal/terms-of-service", "read": "2026-12-31" }, "prevent": [ { "by": "person", "where": "NanoGPT, the key's settings", "setting": "Subscription only", "value": "on", "code": "set:nanogpt-subscription-only", "ask": "Is your NanoGPT key set to 'Subscription only'?" }, { "by": "person", "where": "NanoGPT, subscription", "setting": "Overage", "value": "off", "code": "set:nanogpt-overage-off", "ask": "Is overage off on your NanoGPT subscription?" } ] } }
    ]
   },
   {
    "id": "ollama-cloud",
    "name": "Ollama",
    "company": "Ollama",
-   "price": { "is": "stated", "text": "Pro is $200 when paid by the year.", "source": "https://ollama.com/pricing", "read": "2026-12-30"
+   "price": { "is": "stated", "text": "Pro is $200 when paid by the year.", "source": "https://ollama.com/pricing", "read": "2026-12-31"
    },
-   "allowance": { "is": "stated", "text": "Credits at Ollama's listed price for each model. DeepSeek V4.1 Flash and V4 Pro cost half outside 12:00 to 18:00 UTC on weekdays. Pro runs 3 requests at once, Max 10.", "source": "https://ollama.com/pricing", "read": "2026-12-30", "quiet_hours": { "multiplier": 0.5, "peak_utc": "Mon-Fri 12:00-18:00", "only": [ "deepseek-v4.1-flash", "deepseek-v4-pro" ] }
+   "allowance": { "is": "stated", "text": "Credits at Ollama's listed price for each model. DeepSeek V4.1 Flash and V4 Pro cost half outside 12:00 to 18:00 UTC on weekdays. Pro runs 3 requests at once, Max 10.", "source": "https://ollama.com/pricing", "read": "2026-12-31", "quiet_hours": { "multiplier": 0.5, "peak_utc": "Mon-Fri 12:00-18:00", "only": [ "deepseek-v4.1-flash", "deepseek-v4-pro" ] }
    },
    "resets": { "is": "stated", "text": "Monthly, on the day the subscription began. Nothing carries over.", "source": "https://ollama.com/pricing", "read": "2026-12-30"
    },
    "data": { "is": "stated", "text": "Not kept and never trained on. Hosted mainly in the United States, sometimes Europe.", "source": "https://docs.ollama.com/cloud/faq", "read": "2026-12-30"
    },
-   "rules": { "own_software": { "is": "yes", "text": "A key is offered for programs that call the service directly.", "source": "https://docs.ollama.com/api/authentication", "read": "2026-12-30" }, "unattended": { "is": "not_said", "source": "https://docs.ollama.com/api/authentication", "read": "2026-12-30", "text": "The terms forbid automated access without permission, in general words; the API is itself for programs." }, "business": { "is": "not_said", "source": "https://ollama.com/terms", "read": "2026-12-30" }, "sharing": { "is": "no", "text": "One account for each person. A Team plan exists.", "source": "https://ollama.com/pricing", "read": "2026-12-30" }
+   "rules": { "own_software": { "is": "yes", "text": "A key is offered for programs that call the service directly.", "source": "https://docs.ollama.com/api/authentication", "read": "2026-12-30" }, "unattended": { "is": "not_said", "source": "https://docs.ollama.com/api/authentication", "read": "2026-12-30", "text": "The terms forbid automated access without permission, in general words; the API is itself for programs." }, "business": { "is": "not_said", "source": "https://ollama.com/terms", "read": "2026-12-31" }, "sharing": { "is": "no", "text": "One account for each person. A Team plan exists.", "source": "https://ollama.com/pricing", "read": "2026-12-30" }
    },
    "tiers": [ { "id": "ollama-pro", "name": "Pro", "price": { "amount": 20, "currency": "USD", "per": "month", "tax": "not_said", "note": "monthly billing; $200 a year" } }, { "id": "ollama-max", "name": "Max", "price": { "amount": 100, "currency": "USD", "per": "month", "tax": "not_said" } }
    ],
@@ -669,36 +593,36 @@
    "id": "openai-chatgpt",
    "name": "ChatGPT",
    "company": "OpenAI",
-   "price": { "is": "stated", "text": "Pro is sold at $100, $200 and $500. Business costs less when billed by the year.", "source": "https://learn.chatgpt.com/docs/pricing", "read": "2026-12-30"
+   "price": { "is": "stated", "text": "Pro comes in more than one size, and this is where it starts. Business costs less when billed by the year.", "source": "https://learn.chatgpt.com/docs/pricing", "read": "2026-12-30"
    },
    "allowance": { "is": "stated", "text": "OpenAI gives ranges, not promises. An app using the plan can also have a limit of its own, set by the person in ChatGPT.", "source": "https://learn.chatgpt.com/docs/pricing", "read": "2026-12-30"
    },
    "resets": { "is": "stated", "text": "The usage page shows when.", "source": "https://learn.chatgpt.com/docs/pricing", "read": "2026-12-30"
    },
-   "data": { "is": "not_checked"
+   "data": { "is": "stated", "text": "What you send may be used to improve OpenAI's models. You can opt out.", "source": "https://openai.com/policies/terms-of-use/", "read": "2026-12-30"
    },
-   "rules": { "unattended": { "is": "not_said", "source": "https://developers.openai.com/siwc/token-sharing-open-source", "read": "2026-12-30", "text": "Running on a self-hosted machine is documented, and the token renews itself there. Nothing says whether work with no person present is allowed." }, "business": { "is": "not_said", "source": "https://developers.openai.com/siwc/token-sharing-open-source", "read": "2026-12-30" }, "sharing": { "is": "not_checked" }
+   "rules": { "unattended": { "is": "not_said", "source": "https://developers.openai.com/siwc/token-sharing-open-source", "read": "2026-12-30", "text": "Running on a self-hosted machine is documented, and the token renews itself there. Nothing says whether work with no person present is allowed." }, "business": { "is": "not_said", "text": "OpenAI's terms for individuals don't forbid work use, and don't plainly allow it. An account under an employer's email may be moved into the employer's own.", "source": "https://openai.com/policies/terms-of-use/", "read": "2026-12-30" }, "sharing": { "is": "no", "text": "The account and its sign-in are for one person.", "source": "https://openai.com/policies/terms-of-use/", "read": "2026-12-30" }
    },
-   "tiers": [ { "id": "openai-chatgpt-go", "name": "Go", "price": { "amount": 8, "currency": "USD", "per": "month", "tax": "not_said" } }, { "id": "openai-chatgpt-plus", "name": "Plus", "price": { "amount": 20, "currency": "USD", "per": "month", "tax": "not_said" } }, { "id": "openai-chatgpt-pro", "name": "Pro", "price": { "amount": 100, "currency": "USD", "per": "month", "tax": "not_said", "note": "from; also $200 and $500" } }
+   "tiers": [ { "id": "openai-chatgpt-go", "name": "Go", "price": { "amount": 8, "currency": "USD", "per": "month", "tax": "not_said", "secondhand": { "source": "https://github.com/allaiprice/open-data", "read": "2027-01-01", "checked": "2027-01-01" } } }, { "id": "openai-chatgpt-plus", "name": "Plus", "price": { "amount": 20, "currency": "USD", "per": "month", "tax": "not_said", "secondhand": { "source": "https://github.com/whichaiplan/whichaiplan-data", "read": "2027-01-01", "checked": "2026-12-29" } } }, { "id": "openai-chatgpt-pro", "name": "Pro", "price": { "amount": 100, "currency": "USD", "per": "month", "tax": "not_said", "note": "from", "secondhand": { "source": "https://github.com/whichaiplan/whichaiplan-data", "read": "2027-01-01", "checked": "2026-12-29" } } }, { "id": "openai-chatgpt-pro-200", "name": "Pro 200", "price": { "amount": 200, "currency": "USD", "per": "month", "tax": "not_said", "secondhand": { "source": "https://github.com/whichaiplan/whichaiplan-data", "read": "2027-01-01", "checked": "2026-12-29" } } }, { "id": "openai-chatgpt-pro-500", "name": "Pro 500", "price": { "amount": 500, "currency": "USD", "per": "month", "tax": "not_said", "secondhand": { "source": "https://github.com/allaiprice/open-data", "read": "2027-01-01", "checked": "2027-01-01" } } }
    ],
-   "routes": [ { "id": "openai-chatgpt/codex", "name": "OpenAI's own Codex", "rules": { "own_software": { "is": "no", "text": "This route is OpenAI's own program. For another program use the sign-in route, or a key.", "source": "https://learn.chatgpt.com/docs/pricing", "read": "2026-12-30" }, "unattended": { "is": "yes", "text": "Codex SDK, 'codex exec' and scripted workflows are listed for Plus and Pro. Access tokens for trusted automation are for Business and up.", "source": "https://learn.chatgpt.com/docs/pricing", "read": "2026-12-30" } }, "spending": { "at_limit": "unknown", "fact": { "is": "stated", "text": "Plus and Pro can automatically use ChatGPT credits the person already holds. Whether credits can top themselves up was not found.", "source": "https://learn.chatgpt.com/docs/pricing", "read": "2026-12-30" }, "needs": [ "no-credits-held" ] } }, { "id": "openai-chatgpt/sign-in-with-chatgpt", "name": "Sign in with ChatGPT, inside another app", "rules": { "own_software": { "is": "limited", "text": "Official route in preview, 'Sign in with ChatGPT', for open-source and locally hosted apps. Paid or remotely hosted apps must ask OpenAI. The person can see and limit each app.", "source": "https://developers.openai.com/siwc/token-sharing-open-source", "read": "2026-12-30", "needs": [ "app:open-source", "app:runs-locally" ] } }, "spending": { "at_limit": "stops", "fact": { "is": "stated", "text": "Through Sign in with ChatGPT the request stops with an error and is never moved to another way of paying. Separately, Plus and Pro can use ChatGPT credits the person already holds.", "source": "https://developers.openai.com/siwc/token-sharing-open-source/errors-and-recovery", "read": "2026-12-30" }, "needs": [ "no-credits-held" ] } }
+   "routes": [ { "id": "openai-chatgpt/codex", "name": "OpenAI's own Codex", "rules": { "own_software": { "is": "no", "text": "This route is OpenAI's own program. For another program use the sign-in route, or a key.", "source": "https://learn.chatgpt.com/docs/pricing", "read": "2026-12-30" }, "unattended": { "is": "yes", "text": "Codex SDK, 'codex exec' and scripted workflows are listed for Plus and Pro. Access tokens for trusted automation are for Business and up.", "source": "https://learn.chatgpt.com/docs/pricing", "read": "2026-12-30" } }, "spending": { "at_limit": "stops", "fact": { "is": "stated", "text": "Plus and Pro can automatically use credits the person already holds. New ones are bought only when they confirm it, or when they have turned on automatic reload, which keeps the balance above a level they chose.", "source": "https://help.openai.com/en/articles/12642688", "read": "2026-12-31" }, "needs": [ "no-credits-held" ] } }, { "id": "openai-chatgpt/sign-in-with-chatgpt", "name": "Sign in with ChatGPT, inside another app", "rules": { "own_software": { "is": "limited", "text": "Official route in preview, 'Sign in with ChatGPT', for open-source and locally hosted apps. Paid or remotely hosted apps must ask OpenAI. The person can see and limit each app.", "source": "https://developers.openai.com/siwc/token-sharing-open-source", "read": "2026-12-30", "needs": [ "app:open-source", "app:runs-locally" ] } }, "spending": { "at_limit": "stops", "fact": { "is": "stated", "text": "Through Sign in with ChatGPT the request stops with an error and is never moved to another way of paying. Separately, Plus and Pro can use ChatGPT credits the person already holds.", "source": "https://developers.openai.com/siwc/token-sharing-open-source/errors-and-recovery", "read": "2026-12-30" }, "needs": [ "no-credits-held" ] } }
    ]
   },
   {
    "id": "opencode-go",
    "name": "OpenCode Go",
    "company": "OpenCode",
-   "price": { "is": "stated", "text": "3, 6 and 12 month terms cost 5%, 7.5% and 10% less. Teams is per member.", "source": "https://opencode.ai/docs/console/go/", "read": "2026-12-30"
+   "price": { "is": "stated", "text": "3, 6 and 12 month terms cost 5%, 7.5% and 10% less. Teams is per member.", "source": "https://opencode.ai/docs/console/go/", "read": "2027-01-01"
    },
-   "allowance": { "is": "stated", "text": "One allowance shared by all paid models. Each model has its own monthly dollar limit, so the same dollar uses a different share on different models.", "source": "https://opencode.ai/docs/console/go/", "read": "2026-12-30"
+   "allowance": { "is": "stated", "text": "One allowance shared by all paid models. Each model has its own monthly dollar limit, so the same dollar uses a different share on different models.", "source": "https://opencode.ai/docs/console/go/", "read": "2027-01-01"
    },
-   "resets": { "is": "stated", "text": "5 hours from first use; Monday 00:00 UTC; monthly on the billing day.", "source": "https://opencode.ai/docs/console/go/", "read": "2026-12-30"
+   "resets": { "is": "stated", "text": "5 hours from first use; Monday 00:00 UTC; monthly on the billing day.", "source": "https://opencode.ai/docs/console/go/", "read": "2027-01-01"
    },
    "data": { "is": "stated", "text": "Differs by model: most keep nothing, some keep 30 or 55 days. By default, paid models that train on requests are blocked. The free Beam Contributor and Iceman Contributor models use what is sent.", "source": "https://opencode.ai/docs/console/go/", "read": "2026-12-30"
    },
-   "rules": { "unattended": { "is": "not_said", "source": "https://opencode.ai/docs/console/go/", "read": "2026-12-30" }, "business": { "is": "not_said", "source": "https://opencode.ai/docs/console/go/", "read": "2026-12-30" }, "sharing": { "is": "no", "text": "Go and Plus cover the member who subscribes. Teams gives each member their own limits.", "source": "https://opencode.ai/docs/console/go/", "read": "2026-12-30" }
+   "rules": { "unattended": { "is": "not_said", "source": "https://opencode.ai/legal/terms-of-service", "read": "2026-12-30", "text": "OpenCode's terms bar anything that runs while you aren't signed in, and don't say whether a job may run with nobody there while you are." }, "business": { "is": "not_said", "source": "https://opencode.ai/legal/terms-of-service", "read": "2026-12-30", "text": "OpenCode's terms allow only your own internal use, not work done for anybody else, and don't say whether a business may use it." }, "sharing": { "is": "no", "text": "One person's use only. The terms bar sharing keys or access, and more than one account to get round a limit. Teams gives each member their own limits.", "source": "https://opencode.ai/legal/terms-of-service", "read": "2026-12-30" }
    },
-   "tiers": [ { "id": "opencode-go", "name": "Go", "price": { "amount": 10, "currency": "USD", "per": "month", "tax": "not_said" } }, { "id": "opencode-go-plus", "name": "Go Plus", "price": { "amount": 40, "currency": "USD", "per": "month", "tax": "not_said" } }, { "id": "opencode-go-teams", "name": "Go Teams", "price": { "amount": 20, "currency": "USD", "per": "month", "tax": "not_said", "note": "per member" } }
+   "tiers": [ { "id": "opencode-go", "name": "Go", "price": { "amount": 10, "currency": "USD", "per": "month", "tax": "not_said", "secondhand": { "source": "https://github.com/whichaiplan/whichaiplan-data", "read": "2027-01-01", "checked": "2026-12-29" } }, "by_model": { "deepseek/deepseek-v4.1-flash-1214": { "amount": 100 }, "deepseek/deepseek-v4-pro": { "amount": 15 }, "zhipuai/glm-5.3": { "amount": 200 }, "xai/grok-4.7": { "amount": 15 }, "zhipuai/glm-5.3-flash": { "amount": 60 }, "openai/gpt-5.6-luna": { "amount": 15 }, "openai/gpt-6-luna": { "amount": 15 }, "anthropic/claude-haiku-5-5": { "amount": 15 }, "moonshotai/kimi-k3": { "amount": 15 }, "xiaomi/mimo-v2.6-flash": { "amount": 60 }, "xiaomi/mimo-v2.6-pro": { "amount": 15 }, "minimax/MiniMax-M3": { "amount": 60 }, "minimax/MiniMax-M3.1-Flash": { "amount": 20 }, "alibaba/qwen3.8-max": { "amount": 15 }, "alibaba/qwen3.8-flash": { "amount": 30 }, "alibaba/qwen3.7-plus": { "amount": 60 }, "moonshotai/kimi-k3.1-pro": { "amount": 60 }, "google/gemini-4-argon": { "amount": 15 }, "tencent/hy4": { "amount": 60 }, "alibaba/qwen4-max": { "amount": 15 }, "meituan/longcat-2.5": { "amount": 60 }, "stepfun/step-5": { "amount": 15 }, "tencent/hy4-flash": { "amount": 100 }, "zhipuai/glm-5.4": { "amount": 15 }, "minimax/MiniMax-M4": { "amount": 15 }, "meta/muse-ember-1.1": { "amount": 60 }, "moonshotai/kimi-k3.2-flash": { "amount": 15 }, "subquadratic/subq-savant-1.4": { "amount": 60 }, "subquadratic/subq-savant-1.5": { "amount": 60 } } }, { "id": "opencode-go-plus", "name": "Go Plus", "price": { "amount": 40, "currency": "USD", "per": "month", "tax": "not_said", "secondhand": { "source": "https://github.com/whichaiplan/whichaiplan-data", "read": "2027-01-01", "checked": "2026-12-29" } }, "by_model": { "deepseek/deepseek-v4.1-flash-1214": { "amount": 200 }, "deepseek/deepseek-v4-pro": { "amount": 60 }, "zhipuai/glm-5.3": { "amount": 400 }, "xai/grok-4.7": { "amount": 60 }, "zhipuai/glm-5.3-flash": { "amount": 180 }, "openai/gpt-5.6-luna": { "amount": 60 }, "openai/gpt-6-luna": { "amount": 60 }, "anthropic/claude-haiku-5-5": { "amount": 60 }, "moonshotai/kimi-k3": { "amount": 60 }, "xiaomi/mimo-v2.6-flash": { "amount": 120 }, "xiaomi/mimo-v2.6-pro": { "amount": 60 }, "minimax/MiniMax-M3": { "amount": 180 }, "minimax/MiniMax-M3.1-Flash": { "amount": 80 }, "alibaba/qwen3.8-max": { "amount": 60 }, "alibaba/qwen3.8-flash": { "amount": 90 }, "alibaba/qwen3.7-plus": { "amount": 180 }, "moonshotai/kimi-k3.1-pro": { "amount": 120 }, "google/gemini-4-argon": { "amount": 60 }, "tencent/hy4": { "amount": 240 }, "alibaba/qwen4-max": { "amount": 60 }, "meituan/longcat-2.5": { "amount": 240 }, "stepfun/step-5": { "amount": 60 }, "tencent/hy4-flash": { "amount": 200 }, "zhipuai/glm-5.4": { "amount": 60 }, "minimax/MiniMax-M4": { "amount": 60 }, "meta/muse-ember-1.1": { "amount": 240 }, "moonshotai/kimi-k3.2-flash": { "amount": 60 }, "subquadratic/subq-savant-1.4": { "amount": 240 }, "subquadratic/subq-savant-1.5": { "amount": 240 } } }, { "id": "opencode-go-teams", "name": "Go Teams", "price": { "amount": 20, "currency": "USD", "per": "month", "tax": "not_said", "note": "per member" }, "by_model": { "deepseek/deepseek-v4.1-flash-1214": { "amount": 105 }, "deepseek/deepseek-v4-pro": { "amount": 20 }, "zhipuai/glm-5.3": { "amount": 205 }, "xai/grok-4.7": { "amount": 20 }, "zhipuai/glm-5.3-flash": { "amount": 65 }, "openai/gpt-5.6-luna": { "amount": 20 }, "openai/gpt-6-luna": { "amount": 20 }, "anthropic/claude-haiku-5-5": { "amount": 20 }, "moonshotai/kimi-k3": { "amount": 20 }, "xiaomi/mimo-v2.6-flash": { "amount": 65 }, "xiaomi/mimo-v2.6-pro": { "amount": 20 }, "minimax/MiniMax-M3": { "amount": 65 }, "minimax/MiniMax-M3.1-Flash": { "amount": 25 }, "alibaba/qwen3.8-max": { "amount": 20 }, "alibaba/qwen3.8-flash": { "amount": 35 }, "alibaba/qwen3.7-plus": { "amount": 65 }, "moonshotai/kimi-k3.1-pro": { "amount": 65 }, "google/gemini-4-argon": { "amount": 20 }, "tencent/hy4": { "amount": 65 }, "alibaba/qwen4-max": { "amount": 20 }, "meituan/longcat-2.5": { "amount": 65 }, "stepfun/step-5": { "amount": 20 }, "tencent/hy4-flash": { "amount": 105 }, "zhipuai/glm-5.4": { "amount": 20 }, "minimax/MiniMax-M4": { "amount": 20 }, "meta/muse-ember-1.1": { "amount": 65 }, "moonshotai/kimi-k3.2-flash": { "amount": 20 }, "subquadratic/subq-savant-1.4": { "amount": 65 }, "subquadratic/subq-savant-1.5": { "amount": 65 } } }
    ],
    "routes": [ { "id": "opencode-go/opencode", "name": "OpenCode itself", "rules": { "own_software": { "is": "no", "text": "This route is OpenCode's own program. For another program use the key.", "source": "https://opencode.ai/docs/console/go/", "read": "2026-12-30" } }, "spending": { "at_limit": "stops", "fact": { "is": "stated", "text": "Stops, unless 'Use balance' is on, when it spends the pay-as-you-go balance. Go Teams starts with it ON.", "source": "https://opencode.ai/docs/console/go/", "read": "2026-12-30" }, "prevent": [ { "by": "person", "where": "OpenCode Console, Go subscription", "setting": "Use balance (also shown as Extra Usage)", "value": "off", "code": "set:opencode-use-balance-off", "ask": "In the OpenCode Console, is 'Use balance' (or 'Extra Usage') off?" } ] } }, { "id": "opencode-go/key", "name": "Go key, in another coding agent", "rules": { "own_software": { "is": "limited", "text": "For coding agents and programs that send the same kind of request. The program must name itself and send a steady session number. Traffic is watched for abuse.", "source": "https://opencode.ai/docs/console/go/", "read": "2026-12-30", "needs": [ "app:coding-agent-traffic", "app:sends-session-id" ] } }, "spending": { "at_limit": "stops", "fact": { "is": "stated", "text": "Stops, unless 'Use balance' is on, when it spends the pay-as-you-go balance. Go Teams starts with it ON.", "source": "https://opencode.ai/docs/console/go/", "read": "2026-12-30" }, "prevent": [ { "by": "person", "where": "OpenCode Console, Go subscription", "setting": "Use balance (also shown as Extra Usage)", "value": "off", "code": "set:opencode-use-balance-off", "ask": "In the OpenCode Console, is 'Use balance' (or 'Extra Usage') off?" } ] } }
    ]
@@ -736,35 +660,16 @@
    },
    "rules": { "own_software": { "is": "yes", "text": "Any application connected to AI Gateway, including ones you build.", "source": "https://vercel.com/docs/ai-gateway/token-pass", "read": "2026-12-30" }, "unattended": { "is": "yes", "text": "Vercel gives scheduled summaries and high-volume automation as uses.", "source": "https://vercel.com/i/token-pass-use-cases", "read": "2026-12-30" }, "sharing": { "is": "limited", "text": "Shared inside one team. Reselling, pooling or proxying it to others can end it without refund.", "source": "https://vercel.com/docs/ai-gateway/token-pass", "read": "2026-12-30", "needs": [ "share:inside-one-team" ] }
    },
-   "tiers": [ { "id": "vercel-token-pass", "name": "Token Pass", "price": { "amount": 5, "currency": "USD", "per": "month", "tax": "extra" } }, { "id": "vercel-token-pass-plus", "name": "Token Pass Plus", "price": { "amount": 20, "currency": "USD", "per": "month", "tax": "extra" } }
+   "tiers": [ { "id": "vercel-token-pass", "name": "Token Pass", "price": { "amount": 5, "currency": "USD", "per": "month", "tax": "extra" }, "by_model": { "zhipuai/glm-5.3": { "amount": 100 }, "zhipuai/glm-5.4": { "amount": 75 }, "zhipuai/glm-5.3-flash": { "amount": 25 }, "moonshotai/kimi-k3": { "amount": 25 }, "moonshotai/kimi-k3.1-pro": { "amount": 25 }, "amazon/ergo-1.0": { "amount": 25 }, "deepseek/deepseek-v4.1-flash": { "amount": 50 }, "deepseek/deepseek-v4.1-flash-1017": { "amount": 50 }, "deepseek/deepseek-v4.1-flash-1214": { "amount": 50 } } }, { "id": "vercel-token-pass-plus", "name": "Token Pass Plus", "price": { "amount": 20, "currency": "USD", "per": "month", "tax": "extra" }, "by_model": { "zhipuai/glm-5.3": { "amount": 200 }, "zhipuai/glm-5.4": { "amount": 150 }, "zhipuai/glm-5.3-flash": { "amount": 50 }, "moonshotai/kimi-k3": { "amount": 50 }, "moonshotai/kimi-k3.1-pro": { "amount": 50 }, "amazon/ergo-1.0": { "amount": 50 }, "deepseek/deepseek-v4.1-flash": { "amount": 100 }, "deepseek/deepseek-v4.1-flash-1017": { "amount": 100 }, "deepseek/deepseek-v4.1-flash-1214": { "amount": 100 } } }
    ],
    "routes": [ { "id": "vercel-token-pass/restricted-key", "name": "Key restricted to Token Pass", "rules": { "business": { "is": "limited", "text": "The free Hobby plan is for personal or non-commercial use, so business use needs a paid Pro plan as well.", "source": "https://vercel.com/legal/terms", "read": "2026-12-30", "needs": [ "plan:vercel-pro" ] } }, "spending": { "at_limit": "stops", "fact": { "is": "stated", "text": "An ordinary key carries on and spends AI Gateway credits. A key restricted to Token Pass stops with an error instead.", "source": "https://vercel.com/docs/ai-gateway/token-pass", "read": "2026-12-30" }, "prevent": [ { "by": "person", "where": "AI Gateway, create an API key, Advanced Configuration", "setting": "Restrict to Token Pass only", "value": "on", "code": "set:vercel-token-pass-only", "ask": "Was your Vercel key made with 'Restrict to Token Pass only' turned on?" } ] } }, { "id": "vercel-token-pass/ordinary-key", "name": "Ordinary AI Gateway key", "rules": { "business": { "is": "limited", "text": "The free Hobby plan is for personal or non-commercial use, so business use needs a paid Pro plan as well.", "source": "https://vercel.com/legal/terms", "read": "2026-12-30", "needs": [ "plan:vercel-pro" ] } }, "spending": { "at_limit": "spends", "fact": { "is": "stated", "text": "An ordinary key carries on and spends AI Gateway credits. A key restricted to Token Pass stops with an error instead.", "source": "https://vercel.com/docs/ai-gateway/token-pass", "read": "2026-12-30" } } }
-   ]
-  },
-  {
-   "id": "x-subscription",
-   "name": "Grok (The X Subscription)",
-   "company": "SpaceXSI",
-   "price": { "is": "stated", "text": "Grok, Grok Build (which was Cursor until November 2026) and X on one plan. Older Cursor, SuperGrok and X Premium plans carry on, but are no longer sold.", "source": "https://docs.grok.com/x-subscription/pricing", "read": "2026-12-30"
-   },
-   "allowance": { "is": "stated", "text": "One weekly amount shared by Grok, Grok Build and Grok Bot. Its size is given only as a multiple of Plus. It covers SpaceXSI's own models. Claude, GPT and Gemini are always paid for on top.", "source": "https://docs.grok.com/x-subscription/usage-limits", "read": "2026-12-30"
-   },
-   "resets": { "is": "stated", "text": "Weekly. The usage page shows the day.", "source": "https://docs.grok.com/x-subscription/usage-limits", "read": "2026-12-30"
-   },
-   "data": { "is": "stated", "text": "With Privacy Mode on, code is never used for training. For one person's plan, turn it on in Grok Build's settings.", "source": "https://docs.grok.com/build/agents-window/help/security-and-privacy/privacy", "read": "2026-12-30"
-   },
-   "rules": { "business": { "is": "not_said", "text": "The consumer terms speak of personal and commercial use, but give no rule. There are team seats.", "source": "https://spacexsi.com/legal/terms-of-service", "read": "2026-12-30" }, "sharing": { "is": "no", "text": "An account may not be shared or made available to anybody else. Teams pay for each seat.", "source": "https://spacexsi.com/legal/terms-of-service", "read": "2026-12-30" }
-   },
-   "tiers": [ { "id": "x-plus", "name": "Plus", "price": { "amount": 8, "currency": "USD", "per": "month", "tax": "extra", "note": "$80 a year" } }, { "id": "x-premium", "name": "Premium", "price": { "amount": 30, "currency": "USD", "per": "month", "tax": "extra", "note": "$300 a year" } }, { "id": "x-super", "name": "Super", "price": { "amount": 100, "currency": "USD", "per": "month", "tax": "extra", "note": "$1,000 a year" } }, { "id": "x-ultra", "name": "Ultra", "price": { "amount": 200, "currency": "USD", "per": "month", "tax": "extra", "note": "$2,000 a year" } }
-   ],
-   "routes": [ { "id": "x-subscription/grok-build", "name": "Grok Build itself", "rules": { "own_software": { "is": "yes", "text": "Your program can run Grok Build for you, from a script or over the Agent Client Protocol. It uses the sign-in Grok Build already has.", "source": "https://docs.grok.com/build/cli/headless-scripting", "read": "2026-12-30" }, "unattended": { "is": "yes", "text": "A mode for scripts, bots and builds is documented ('grok -p'). It needs Grok Build signed in on that machine.", "source": "https://docs.grok.com/build/cli/headless-scripting", "read": "2026-12-30" } }, "spending": { "at_limit": "stops", "fact": { "is": "stated", "text": "At the weekly limit it goes on only with bought credit. Automatic top-up is off until you turn it on. Models from other companies spend credit from the first request.", "source": "https://docs.grok.com/build/agents-window/help/account-and-billing/overages", "read": "2026-12-30" }, "needs": [ "no-credits-held" ] } }
    ]
   },
   {
    "id": "zai-glm-coding-plan",
    "name": "GLM Coding Plan",
    "company": "Z.ai",
-   "price": { "is": "stated", "text": "Lite starts at $18 a month. The pages read do not give Pro or Max; those two prices are from the open dataset named beside them.", "source": "https://docs.z.ai/devpack/overview", "read": "2026-12-30"
+   "price": { "is": "stated", "text": "Paid by the month.", "source": "https://docs.z.ai/devpack/overview", "read": "2026-12-30"
    },
    "allowance": { "is": "stated", "text": "Credits are worked out from tokens and a multiplier for each model: GLM 5.4 costs less per token than GLM 5.3. Outside peak hours, use costs half. Peak is 06:00 to 10:00 UTC, Monday to Friday.", "source": "https://docs.z.ai/devpack/overview", "read": "2026-12-30", "quiet_hours": { "multiplier": 0.5, "peak_utc": "Mon-Fri 06:00-10:00" }
    },
@@ -774,7 +679,7 @@
    },
    "rules": { "own_software": { "is": "no", "text": "Only inside the tools Z.ai officially supports.", "source": "https://docs.z.ai/devpack/usage-policy", "read": "2026-12-30" }, "unattended": { "is": "not_said", "source": "https://docs.z.ai/devpack/usage-policy", "read": "2026-12-30", "text": "Only the tool is restricted; nothing is said about running without a person there." }, "business": { "is": "not_said", "source": "https://docs.z.ai/devpack/usage-policy", "read": "2026-12-30" }, "sharing": { "is": "no", "text": "Account sharing and several users are prohibited.", "source": "https://docs.z.ai/devpack/usage-policy", "read": "2026-12-30" }
    },
-   "tiers": [ { "id": "zai-glm-coding-lite", "name": "Lite", "price": { "amount": 18, "currency": "USD", "per": "month", "tax": "not_said", "note": "starting at" } }, { "id": "zai-glm-coding-pro", "name": "Pro", "price": { "amount": 80, "currency": "USD", "per": "month", "tax": "not_said", "secondhand": { "source": "https://github.com/aetw-labs/coding-plans", "read": "2026-12-30" } } }, { "id": "zai-glm-coding-max", "name": "Max", "price": { "amount": 168, "currency": "USD", "per": "month", "tax": "not_said", "secondhand": { "source": "https://github.com/aetw-labs/coding-plans", "read": "2026-12-30" } } }
+   "tiers": [ { "id": "zai-glm-coding-lite", "name": "Lite", "price": { "amount": 18, "currency": "USD", "per": "month", "tax": "not_said", "note": "starting at", "secondhand": { "source": "https://github.com/aetw-labs/coding-plans", "read": "2027-01-01", "checked": "2026-12-06" } } }, { "id": "zai-glm-coding-pro", "name": "Pro", "price": { "amount": 80, "currency": "USD", "per": "month", "tax": "not_said", "secondhand": { "source": "https://github.com/aetw-labs/coding-plans", "read": "2027-01-01", "checked": "2026-12-06" } } }, { "id": "zai-glm-coding-max", "name": "Max", "price": { "amount": 168, "currency": "USD", "per": "month", "tax": "not_said", "secondhand": { "source": "https://github.com/aetw-labs/coding-plans", "read": "2027-01-01", "checked": "2026-12-06" } } }
    ],
    "routes": [ { "id": "zai-glm-coding-plan/listed-tools", "name": "Key, inside a supported tool", "spending": { "at_limit": "stops", "fact": { "is": "stated", "text": "The plan does not spend the account balance. Extra credits are a separate purchase.", "source": "https://docs.z.ai/devpack/faq", "read": "2026-12-30" } } }
    ]

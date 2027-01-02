@@ -1,11 +1,11 @@
-// The Status page's block on taking everything out: its words, its steps, how the file is handed over, and the command beside it.
+// Taking everything out: its words, its steps, and how the file is handed over.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import * as M from "../src/record-out-model.ts";
 import { saveFile } from "../src/record-out-save.ts";
 import type { Place } from "../src/record-out-save.ts";
-import { states } from "../src/gallery/system-data.ts";
+import { notesStates, states } from "../src/gallery/system-data.ts";
 
 function read(path: string): string {
   return readFileSync(new URL(path, import.meta.url), "utf8");
@@ -14,10 +14,10 @@ function read(path: string): string {
 const out = (size: number, holds: M.Holds | null): M.TakenOut => ({ file: new Blob([new Uint8Array(size)]), name: "agnti-2027-01-03.zip", holds });
 
 test("the block says what is in the file and what is not", () => {
-  for (const what of ["projects", "notes", "decisions", "promises", "conversations"]) assert.ok(M.RECORD_OUT_IN.includes(what), what);
-  for (const what of ["keys", "calendars", "mail"]) assert.ok(M.RECORD_OUT_NOT_IN.includes(what), what);
-  assert.match(M.RECORD_OUT_CLOSED_OFF, /leaves out your confidential notes/);
-  assert.match(M.RECORD_OUT_CLOSED_ON, /holds your confidential notes too/);
+  for (const what of ["projects", "notes", "decisions", "promises", "conversations"]) assert.ok(M.RECORD_OUT_LEAD.includes(what), what);
+  for (const what of ["keys", "calendars", "mail"]) assert.ok(M.RECORD_OUT_LEAD.split(". ").at(-1)!.includes(what), what);
+  assert.match(M.RECORD_OUT_CLOSED_OFF, /left out/);
+  assert.match(M.RECORD_OUT_CLOSED_ON, /in the file/);
   assert.equal(M.RECORD_OUT_DOCS_HREF, "https://agnti.ai/docs/export");
 });
 
@@ -61,32 +61,14 @@ test("a browser saves from a link, and an app on an iPhone's Home Screen gives t
   }
 });
 
-test("the command shown keeps the export command's own usage and confidential words", () => {
-  const cli = read("../../../apps/server/src/record/export-all-cli.ts");
-  const usage = /const USAGE =\s*"([^"]+)"/.exec(cli);
-  assert.ok(usage && usage[1] !== undefined, "export-all-cli.ts must declare its usage line");
-  assert.ok(usage[1].startsWith("usage: "));
-  assert.ok(M.RECORD_OUT_COMMAND.endsWith(usage[1].slice("usage: ".length)), "the block's command must end with the CLI's own usage");
-  assert.match(M.RECORD_OUT_CONFIDENTIAL, /left out, unless/);
-});
-
 test("nothing is asked of the server until the button is pressed, and leaving the page ends it", () => {
   const block = read("../src/record-out.tsx");
   assert.equal(block.match(/api\.takeOut\(/g)?.length, 1);
   assert.match(block, /useEffect\(\(\) => \(\) => running\.current\?\.abort\(\), \[\]\)/);
   assert.match(block, /useState\(false\)/, "confidential notes are left out unless the owner says so");
-  assert.match(block, /<details[\s\S]*RECORD_OUT_COMMAND_TITLE[\s\S]*<code[^>]*>\{M\.RECORD_OUT_COMMAND\}<\/code>/, "the command is folded away");
 });
 
-test("the Status page ends with the block and the gallery's Status state shows it", () => {
-  const system = read("../src/system.tsx");
-  const healthStart = system.indexOf('{section === "health" &&');
-  assert.ok(healthStart >= 0, "the Status page branch must exist");
-  const health = system.slice(healthStart, system.indexOf('{section === "workers"', healthStart));
-  const diagnostics = health.indexOf("<Diagnostics />");
-  assert.ok(diagnostics >= 0, "the Status page keeps Copy diagnostics");
-  assert.ok(health.indexOf("<RecordOutBlock />") > diagnostics, "the record-out block comes after everything else on Status");
-  const status = states.find((state) => state.state === "Status");
-  assert.ok(status, "the gallery has a Status state");
-  assert.equal(status.section, "health");
+test("it stands on Your notes, and the gallery shows that page", () => {
+  assert.match(read("../src/system-notes.tsx"), /<RecordOutBlock \/>/);
+  assert.equal(states.concat(notesStates).find((state) => state.state === "Your notes")?.section, "notes");
 });

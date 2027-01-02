@@ -6,7 +6,7 @@ Start with:
 ~/agnti/setup look
 ```
 
-It says what is running. **System** in the app says the same in more detail, with what to do.
+It says what is running. **System** in the app says what needs a look, and each line leads to where you put it right.
 
 | What you see | What to do |
 |---|---|
@@ -23,9 +23,9 @@ It says what is running. **System** in the app says the same in more detail, wit
 | Chat says that an AI can't be reached | Open it under **Your AIs** and press **Try it**. The words there come from the company's own program |
 | "tried to do something on the computer" | A company's program reached for a tool while it should only answer, and AGNTI stopped it. The message names the tool. Ask again, and if it goes on, [open an issue](https://github.com/reynolds-uk/AGNTI/issues) with that name |
 | "limit is reached", or "says a limit has been reached" | Your plan's own limit. The button under it asks another AI the same question. Or wait: AGNTI says when it opens, if the company told it |
-| "could pass your monthly limit" | Raise it on **Work**, or choose a plan or a local AI. See [Your monthly limit](limit.md) |
+| "could pass your monthly limit" | Raise it under **Your AIs**, or choose a plan or a local AI. See [Your monthly limit](limit.md) |
 | An answer knows nothing of your work | Look under your question. "Without your notes" means that the AI [may not read them](privacy.md) |
-| No notices come | Press **Send a test notice** under **System**, **Status**, on the phone. See [Notices](phone.md#notices) |
+| No notices come | Press **Send a test notice** under **System**, **Settings**, on the phone. See [Notices](phone.md#notices) |
 | A standing job did not run | Open it on **Work**. It says why, and **Run now** tries again |
 | Nothing starts | See if Work says "Everything is paused", and press **Carry on** |
 

@@ -29,7 +29,6 @@ import {
   SYSTEM_ERROR_TITLE,
   systemAnnouncement,
   systemSurface,
-  systemSummary,
   systemView,
 } from "../src/system-model.ts";
 import {
@@ -488,8 +487,8 @@ test("search ignores blank queries, treats regex characters as plain text and wo
 
 test("dates show calendar days through midnight, a clock-change night and a far future day", () => {
   const at = (iso: string | null, now: Date = NOW) => {
-    const view = systemView(replyOf([], { status: status({ lastBackup: iso }) }), now);
-    return view.rows.find((row) => row.key === "last-backup");
+    const view = systemView(replyOf([], { status: status({ startedAt: iso as string }) }), now);
+    return view.rows.find((row) => row.key === "started");
   };
   const springNoon = new Date(2026, 2, 29, 12, 0);
   assert.equal(
@@ -517,9 +516,6 @@ test("dates show calendar days through midnight, a clock-change night and a far 
     assert.equal(row?.value, "not known", bad);
     assert.equal(row?.tone, "unknown", bad);
   }
-  const none = at(null);
-  assert.equal(none?.value, "none yet");
-  assert.equal(none?.tone, "attention");
   const unknownNow = at(
     new Date(2026, 9, 25, 8, 0).toISOString(),
     new Date(NaN),
@@ -527,7 +523,7 @@ test("dates show calendar days through midnight, a clock-change night and a far 
   assert.equal(unknownNow?.value, "25th October 2026 at 08:00");
 });
 
-test("status counts read plainly for zero and one, and a 1,500-row summary stays quick", () => {
+test("status counts read plainly for zero and one", () => {
   const zero = systemView(replyOf([], {
     status: status({
       notices: { configured: true, devices: 0 },
@@ -535,7 +531,6 @@ test("status counts read plainly for zero and one, and a 1,500-row summary stays
     }),
   }), NOW);
   const zeroRows = new Map(zero.rows.map((row) => [row.key, row.value]));
-  assert.equal(zeroRows.get("notices"), "on", "sent through another app, AGNTI does not know to how many");
   assert.equal(zeroRows.get("workshop"), "on, nothing running");
 
   const one = systemView(replyOf([], {
@@ -545,30 +540,7 @@ test("status counts read plainly for zero and one, and a 1,500-row summary stays
     }),
   }), NOW);
   const oneRows = new Map(one.rows.map((row) => [row.key, row.value]));
-  assert.equal(oneRows.get("notices"), "1 device");
   assert.equal(oneRows.get("workshop"), "on, 1 running");
-
-  const rows = Array.from({ length: 1500 }, () => ({
-    key: "record",
-    label: "Record",
-    value: "has a problem",
-    tone: "attention" as const,
-  }));
-  const summary = systemSummary(rows);
-  assert.equal(summary.needsLook, 1500);
-  assert.equal(summary.items.length, 1500);
-  assert.match(summary.sentence, /^1500 things need a look: /);
-  assert.match(summary.sentence, /and 1497 more\.$/);
-  assert.equal(systemSummary([]).sentence, "Everything is working.");
-  assert.equal(
-    systemSummary([{
-      key: "record",
-      label: "Record",
-      value: "has a problem",
-      tone: "attention",
-    }]).sentence,
-    "One thing needs a look: your notes have a problem.",
-  );
 });
 
 // Was wrong once: systemView passes a negative workshop running count straight into the row as "on, -2 running" instead of treating it as no running jobs, unlike the phone device count.
@@ -630,7 +602,6 @@ test("a record problem keeps the server's reason exactly as sent", () => {
   assert.equal(row?.value, "has a problem");
   assert.equal(row?.tone, "attention");
   assert.equal(row?.detail, reason);
-  assert.equal(view.summary.items.includes("your notes have a problem"), true);
   const ok = systemView(replyOf([], {
     status: status({ record: "ok", recordReason: reason }),
   }), NOW);
@@ -661,7 +632,7 @@ test("the System surface prefers offline, falls back to plain error words and re
   assert.equal(systemSurface({ ...base, loading: true, reply: null }).kind, "loading");
   const ready = systemSurface(base);
   assert.equal(ready.kind, "ready");
-  if (ready.kind === "ready") assert.equal(ready.view.rows.length, 8);
+  if (ready.kind === "ready") assert.equal(ready.view.rows.length, 6);
   assert.equal(
     systemAnnouncement({
       kind: "error",

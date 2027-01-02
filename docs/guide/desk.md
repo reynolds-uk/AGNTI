@@ -12,7 +12,7 @@ On a computer's screen AGNTI keeps three things in view: where you can go, the p
 | **Conversations** | The last ones. A turning mark says that one is being answered, and a dot that its answer is new. The rest are behind the clock in Chat |
 | **System** and **Account** | How it is set up, and this device |
 
-What you type in **Find or do anything** can also be a question or a note. Choose **Ask**, and it stands in the box for you to send. Choose **Keep**, and **Add a note** opens with it. Before you type, what waits for you stands at the top.
+What you type in **Find or do anything** can also be a question or a note. Choose **Ask**, and it is asked at once, in the conversation beside the page. The line says which AI answers. Choose **Keep**, and **Add a note** opens with it. Before you type, what waits for you stands at the top.
 
 **⌘B** (**Ctrl+B**), or the button at its top, puts it away and leaves the icons: for more room, or when others see your screen and need not see what you run. On a narrow window it is always icons.
 

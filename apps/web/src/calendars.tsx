@@ -1,19 +1,14 @@
-// The calendars under System: the list, adding one by its private address, and one of them on its own: how it was read, who may
-// see it, its name, and taking it away.
-import { useEffect, useRef, useState } from "react";
+// One calendar on its own, and adding one by its private address: how it was read, who may see it, its name, and taking it away.
+import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
-import { CalendarDays, ChevronRight, CloudOff, Plus } from "lucide-react";
+import { ChevronRight } from "lucide-react";
 import { api } from "./api.ts";
 import { ChoiceRow, Choices, Part, Wrong, useWork } from "./ais-parts.tsx";
-import { beginsHere, begun } from "./begin.ts";
 import * as M from "./calendar-model.ts";
 import type { CalendarRow, CalendarsView } from "./calendar-model.ts";
 import { Dialog, Sheet } from "./overlays.tsx";
-import { frontPanel } from "./panel-room.ts";
-import { SYSTEM_OFFLINE_BODY, SYSTEM_OFFLINE_TITLE } from "./system-model.ts";
-import { Button, Empty, ErrorState, Field, ListGroup, ListRow, SkeletonRows, cx, useOnline, useShowSkeleton } from "./ui.tsx";
+import { Button, Field, ListGroup, ListRow, cx } from "./ui.tsx";
 
-const LOOK_MS = 30_000;
 const CHEVRON = <ChevronRight aria-hidden className="size-4 shrink-0 text-text-tertiary" strokeWidth={1.75} />;
 
 /** Where the three most used calendars show the address. */
@@ -25,7 +20,7 @@ function Where({ where }: { where: CalendarsView["where"] }) {
   );
 }
 
-function AddSheet({ open, where, onClose, onView, onMade }: { open: boolean; where: CalendarsView["where"]; onClose: () => void; onView: (v: CalendarsView) => void; onMade: (id: string) => void }) {
+export function AddByAddress({ open, where, onClose, onView, onMade }: { open: boolean; where: CalendarsView["where"]; onClose: () => void; onView: (v: CalendarsView) => void; onMade: (id: string) => void }) {
   const { doing, wrong, run, setWrong } = useWork();
   const [address, setAddress] = useState("");
   const [name, setName] = useState("");
@@ -37,7 +32,7 @@ function AddSheet({ open, where, onClose, onView, onMade }: { open: boolean; whe
     await run("add", async () => { const v = await api.calendarAdd({ address: address.trim(), name: name.trim() }); setAddress(""); onView(v); if (v.made !== null) onMade(v.made); });
   };
   return (
-    <Sheet open={open} title={M.CALENDARS_ADD} onClose={onClose}>
+    <Sheet open={open} title={M.BY_ADDRESS} onClose={onClose}>
       <form onSubmit={(e) => void add(e)} className="flex flex-col gap-6">
         <Field label="Its private address" value={address} inputMode="url" autoComplete="off" autoCapitalize="none" autoCorrect="off" spellCheck={false} placeholder="https://" maxLength={2000}
           onChange={(e) => { setAddress(e.target.value); setWrong(null); }} hint={M.ADDRESS_HINT} />
@@ -53,7 +48,7 @@ function AddSheet({ open, where, onClose, onView, onMade }: { open: boolean; whe
   );
 }
 
-function OneSheet({ one, allowed, online, onClose, onView }: { one: CalendarRow | null; allowed: readonly string[]; online: boolean; onClose: () => void; onView: (v: CalendarsView) => void }) {
+export function CalendarSheet({ one, allowed, online, onClose, onView }: { one: CalendarRow | null; allowed: readonly string[]; online: boolean; onClose: () => void; onView: (v: CalendarsView) => void }) {
   const { doing, wrong, run, setWrong } = useWork();
   const [asking, setAsking] = useState<"share" | "away" | null>(null);
   const [name, setName] = useState<string | null>(null);
@@ -99,58 +94,5 @@ function OneSheet({ one, allowed, online, onClose, onView }: { one: CalendarRow 
         body="Its address and what was read from it are taken off AGNTI's computer. The calendar itself stays as it is. What an AI said about it stays in Chat."
         onCancel={() => setAsking(null)} onAction={() => { setAsking(null); void act("away", () => api.calendarAway(one.id)).then((ok) => { if (ok) onClose(); }); }} />
     </>
-  );
-}
-
-export function CalendarsScreen() {
-  const online = useOnline();
-  const [view, setView] = useState<CalendarsView | null>(null);
-  const [lost, setLost] = useState<string | null>(null);
-  const [adding, setAdding] = useState(() => beginsHere("calendars"));
-  useEffect(begun, []);
-  const [chosen, setChosen] = useState<string | null>(null);
-  const live = useRef(true);
-  useEffect(() => { live.current = true; return () => { live.current = false; }; }, []);
-  const look = (): void => { void api.calendars().then((v) => { if (live.current) { setView(v); setLost(null); } }).catch((e: unknown) => { if (live.current) setLost(e instanceof Error && e.message !== "" ? e.message : "Your calendars could not be read. Try again."); }); };
-  useEffect(() => {
-    if (!online) return;
-    look();
-    const timer = setInterval(() => { if (!document.hidden) look(); }, LOOK_MS);
-    return () => clearInterval(timer);
-  }, [online]);
-  const skeleton = useShowSkeleton(view === null && lost === null && online);
-  if (view === null) {
-    if (!online) return <Empty icon={CloudOff} title={SYSTEM_OFFLINE_TITLE}>{SYSTEM_OFFLINE_BODY}</Empty>;
-    return lost !== null ? <ErrorState title="Couldn't load your calendars" reason={lost} onRetry={look} /> : skeleton ? <SkeletonRows rows={3} label="Loading your calendars" /> : null;
-  }
-  const begin = (): void => { setChosen(null); setAdding(true); frontPanel(M.CALENDARS_ADD); };
-  const full = view.calendars.length >= view.most;
-  const why = !online ? "You are offline" : view.damaged ? "The list can't be read" : full ? `There can be ${view.most} calendars` : undefined;
-  const add = <Button icon={Plus} look={view.calendars.length === 0 ? "primary" : "secondary"} disabled={why !== undefined} why={why} onClick={begin}>{M.CALENDARS_ADD}</Button>;
-  return (
-    <div className="flex min-w-0 flex-col gap-8">
-      {view.damaged && <p role="alert" className="rounded-card border border-border bg-attention-bg px-4 py-3 text-md text-text">{M.CALENDARS_DAMAGED}</p>}
-      {view.calendars.length === 0 ? (
-        <>
-          <div className="flex flex-col items-start gap-5"><div className="flex max-w-reading flex-col gap-2"><p className="text-lg text-text">{M.CALENDARS_OFFER_FIRST}</p><p className="text-md text-text-secondary">{M.CALENDARS_OFFER_REST}</p></div>{add}</div>
-          <Part title="Where to find the address"><Where where={view.where} /></Part>
-        </>
-      ) : (
-        <>
-          <ListGroup label={M.CALENDARS_TITLE}>
-            {view.calendars.map((c) => {
-              const read = M.readWords(c, new Date());
-              return (
-                <ListRow key={c.id} title={c.name} line={<span className={cx("break-words", read.bad && "text-danger")}>{c.reading ? "Reading it now." : read.words}</span>} leading={<CalendarDays aria-hidden className="size-5" strokeWidth={1.75} />}
-                  trailing={CHEVRON} selected={chosen === c.id} onClick={() => { setAdding(false); setChosen(c.id); frontPanel(c.name); }} />
-              );
-            })}
-          </ListGroup>
-          <div className="flex">{add}</div>
-        </>
-      )}
-      <AddSheet open={adding} where={view.where} onClose={() => setAdding(false)} onView={setView} onMade={(id) => { setAdding(false); setChosen(id); }} />
-      <OneSheet one={view.calendars.find((c) => c.id === chosen) ?? null} allowed={view.allowed} online={online} onClose={() => setChosen(null)} onView={setView} />
-    </div>
   );
 }

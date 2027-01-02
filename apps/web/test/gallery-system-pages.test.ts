@@ -28,19 +28,14 @@ const PAGE_STATES: Record<string, SystemSection> = {
   "Many workers": "workers",
   "Long names": "workers",
   Workers: "workers",
-  "Large numbers": "health",
-  Status: "health",
-  "Set-up checklist": "setup",
   Settings: "settings",
   "Nothing found": "settings",
-  "How this is put together": "parts",
 };
 
 const OVERVIEW_STATES = [
   "Loading",
   "All well",
   "Two problems",
-  "Checklist half done",
   "Workshop not set up",
   "Chat model unreachable",
   "No chat model",
@@ -48,6 +43,7 @@ const OVERVIEW_STATES = [
   "Record problem",
   "Overview, needs a look",
   "Many things to look at",
+  "Nothing turned on yet",
   "Error",
   "Offline",
 ];

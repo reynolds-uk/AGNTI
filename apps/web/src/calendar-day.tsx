@@ -118,7 +118,7 @@ export function CalendarNotes({ view, now }: { view: DaysView; now: Date }) {
   return (
     <div className="flex flex-col items-start gap-1 text-sm text-text-secondary">
       {clock !== null && <p>{clock}</p>}
-      {old !== null && <p role="status" className="break-words">{old} <button type="button" onClick={() => openAddress(systemSectionHref("calendars"))} className="inline-flex min-h-tap items-center font-medium text-link underline underline-offset-2 transition-colors duration-fast ease-out hover:text-text active:text-text-secondary">See why</button></p>}
+      {old !== null && <p role="status" className="break-words">{old} <button type="button" onClick={() => openAddress(systemSectionHref("accounts"))} className="inline-flex min-h-tap items-center font-medium text-link underline underline-offset-2 transition-colors duration-fast ease-out hover:text-text active:text-text-secondary">See why</button></p>}
     </div>
   );
 }

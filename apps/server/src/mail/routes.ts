@@ -2,7 +2,8 @@
 // comes out again. Nothing here sends, answers, moves or deletes a mail, because nothing in AGNTI can.
 import type { AiStore } from "../ais/store.ts";
 import { allowedAis } from "../ais/allowed.ts";
-import { NOT_POSSIBLE, WHERE } from "./adapters/providers.ts";
+import type { DavPlace } from "../calendar/dav.ts";
+import { NOT_POSSIBLE, WHERE, calendarOf } from "./adapters/providers.ts";
 import { REFUSED_NOW } from "./errors.ts";
 import { PORT, findProvider, readMailAddress, readServer } from "./net.ts";
 import type { MailReader } from "./reader.ts";
@@ -14,7 +15,11 @@ import { MAIL_GONE } from "./told.ts";
 import { firstOf, together, waitingIn } from "./waiting.ts";
 import type { Box } from "./waiting.ts";
 
-export interface MailDeps { store: RecordStore; mail: MailStore; reader: MailReader; ais: AiStore; now: () => string }
+export interface MailDeps {
+  store: RecordStore; mail: MailStore; reader: MailReader; ais: AiStore; now: () => string;
+  /** The calendars of the same accounts: how many of a mailbox are here, bringing them in, and letting them go with it. */
+  calendars?: { of: (box: string) => number; connect: (box: string, place: DavPlace) => Promise<{ ok: true; names: string[]; left: string[] } | { ok: false; problem: string }>; /** Reads them once more, with a new password. */ again: (box: string) => void; share: (box: string, shared: boolean) => void; gone: (box: string) => void };
+}
 export interface MailReply { status: number; body: unknown }
 const no = (error: string, status = 400): MailReply => ({ status, body: { error } });
 const DAMAGED = "The list of your mailboxes can't be read, so nothing was changed. The guide says how to mend it.";
@@ -25,7 +30,7 @@ const WAIT_MS = 20_000;
 
 function view(d: MailDeps, b: Mailbox): Record<string, unknown> {
   const h = d.mail.how(b.id), r = d.mail.read(b.id);
-  return { id: b.id, address: b.address, host: b.host, shared: b.shared, reading: d.reader.isReading(b.id), readAt: h.readAt, problem: h.problem, wantsPassword: h.refused || d.mail.password(b.id) === null, more: h.more, noSent: r.noSent && h.readAt !== null, mails: r.mails.length };
+  return { id: b.id, address: b.address, host: b.host, shared: b.shared, reading: d.reader.isReading(b.id), readAt: h.readAt, problem: h.problem, wantsPassword: h.refused || d.mail.password(b.id) === null, more: h.more, noSent: r.noSent && h.readAt !== null, mails: r.mails.length, ...(d.calendars === undefined || calendarOf(b.host, b.address) === null ? {} : { calendars: d.calendars.of(b.id) }) };
 }
 function list(d: MailDeps, more: Record<string, unknown> = {}): Record<string, unknown> {
   const ais = allowedAis(d.ais);
@@ -51,6 +56,14 @@ function waiting(d: MailDeps, query: URLSearchParams): MailReply {
   } };
 }
 
+/** Brings in the calendars of the same account. That it did not work never undoes the mailbox. */
+async function bringCalendars(d: MailDeps, box: Mailbox): Promise<Record<string, unknown>> {
+  const place = calendarOf(box.host, box.address);
+  if (place === null || d.calendars === undefined) return {};
+  const got = await d.calendars.connect(box.id, place);
+  return { brought: got.ok ? { names: got.names, left: got.left, problem: null } : { names: [], left: [], problem: got.problem } };
+}
+
 /** Answers a request about mail, or null when the address is not one of these. */
 export async function mailRoute(d: MailDeps, method: string, path: string, query: URLSearchParams, body: (keys: string[]) => Promise<Record<string, unknown> | string>): Promise<MailReply | null> {
   if (path === "/api/mail") return method === "GET" ? waiting(d, query) : null;
@@ -72,7 +85,7 @@ export async function mailRoute(d: MailDeps, method: string, path: string, query
     const address = readMailAddress(b.address);
     if (address === null) return no(NOT_AN_ADDRESS);
     const found = await findProvider(d.reader.net, address);
-    return { status: 200, body: found === null ? { found: null, refused: null } : "refused" in found ? { found: null, refused: found.refused } : { found: { name: found.provider.name, line: found.provider.line }, refused: null } };
+    return { status: 200, body: found === null ? { found: null, refused: null } : "refused" in found ? { found: null, refused: found.refused } : { found: { name: found.provider.name, line: found.provider.line, page: found.provider.page, steps: found.provider.steps, ...(found.provider.first === undefined ? {} : { first: found.provider.first }), ...(found.provider.looks === undefined ? {} : { looks: found.provider.looks }), calendar: found.provider.calendar !== undefined && d.calendars !== undefined }, refused: null } };
   }
   if (path === "/api/mailboxes" && method === "POST") {
     const b = await body(["address", "password", "host", "port", "user", "keeper"]);
@@ -112,10 +125,10 @@ export async function mailRoute(d: MailDeps, method: string, path: string, query
     if (after !== null) return after;
     const made = d.mail.add({ address, user, ...door, addedAt: d.now() }, password);
     void d.reader.read(made.id);
-    return { status: 201, body: list(d, { made: made.id }) };
+    return { status: 201, body: list(d, { made: made.id, ...(await bringCalendars(d, made)) }) };
   }
 
-  const one = /^\/api\/mailboxes\/(mbx-[a-z2-7]{10})(\/read)?$/.exec(path);
+  const one = /^\/api\/mailboxes\/(mbx-[a-z2-7]{10})(\/read|\/calendars)?$/.exec(path);
   if (!one) return null;
   const id = one[1]!;
   if (one[2] !== undefined ? method !== "POST" : method !== "PUT" && method !== "DELETE") return null;
@@ -124,6 +137,7 @@ export async function mailRoute(d: MailDeps, method: string, path: string, query
   if (d.mail.damaged) return no(DAMAGED, 409);
   const box = d.mail.get(id);
   if (box === null) return no(GONE, 404);
+  if (one[2] === "/calendars") return { status: 200, body: list(d, await bringCalendars(d, box)) };
   if (method === "POST") {
     // The first reading of a full mailbox can take minutes, and nobody waits for that with a page open.
     await Promise.race([d.reader.read(id), new Promise((ok) => { setTimeout(ok, WAIT_MS).unref(); })]);
@@ -131,6 +145,7 @@ export async function mailRoute(d: MailDeps, method: string, path: string, query
   }
   if (method === "DELETE") {
     d.reader.halt(id);
+    d.calendars?.gone(id);
     d.mail.remove(id);
     return { status: 200, body: list(d) };
   }
@@ -142,7 +157,12 @@ export async function mailRoute(d: MailDeps, method: string, path: string, query
     if (problem !== null) return no(problem, 409);
     d.mail.changePassword(id, password);
     void d.reader.read(id);
+    d.calendars?.again(id);
   }
-  if (b.shared !== undefined) d.mail.share(id, b.shared);
+  if (b.shared !== undefined) {
+    d.mail.share(id, b.shared);
+    // One choice for the account. Each calendar still has its own, for whoever wants them apart.
+    d.calendars?.share(id, b.shared);
+  }
   return d.mail.get(id) === null ? no(GONE, 404) : { status: 200, body: list(d) };
 }

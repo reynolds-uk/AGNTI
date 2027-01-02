@@ -2,15 +2,24 @@
 
 A backup is a whole copy of your notes and conversations in one file.
 
-**AGNTI makes one every night,** after four in the morning, and keeps the last seven. They are in `~/.agnti-data/backups`, and their names begin with `nightly`. If the computer slept, the copy is made during the day. AGNTI checks each one before it counts. **System**, **Status** shows the last **Nightly copy**, and apart from it the **Last backup** you made yourself.
+**AGNTI makes one every night,** after four in the morning, checks that it is whole, and keeps the last seven. If the computer slept, the copy is made during the day. Open **System**, then **Your notes**, to see when the last one was made. **Make one now** there makes one at once.
 
-These copies help when your notes are damaged. They do not help when the disk breaks or the computer is stolen, so **keep a copy somewhere else as well:** another disk, or a folder that your own backup program or cloud drive takes care of. What you delete in AGNTI stays in these copies for a week.
+They are files in `~/.agnti-data/backups`. They help when your notes are damaged. They don't help when the computer breaks or is stolen, so **have a copy on another disk too.**
 
-A backup is not encrypted by AGNTI, and does not hold your AIs' keys, the key to GitHub, your calendars and their addresses, your mailboxes and what was read from them, or changes to your software that still wait for you.
+A backup is not encrypted by AGNTI. It does not hold your AIs' keys, the key to GitHub, your calendars and mailboxes and what was read from them, or changes to your software that still wait for you. What you delete in AGNTI stays in these copies until they are replaced.
 
-## Make one yourself
+## On another disk too
 
-AGNTI can go on running while it is made. Give the folder where you want it, for example on another disk:
+1. Connect a disk to the computer AGNTI runs on.
+2. Under **Backups**, choose it in the list. If it isn't there, press **Look again**.
+
+AGNTI makes a folder **AGNTI backups** on that disk, puts a copy in it each night, and keeps the last 14. When the disk isn't connected, AGNTI says so and goes on when it is back. macOS may ask whether the program may use the disk: allow it. This is new, and has been tested with folders that stand in for a disk, not with a real one yet.
+
+Copies on that disk are yours. **Stop, or choose another** leaves them where they are.
+
+## With a command
+
+For any other place, such as a folder that your cloud drive takes care of:
 
 ```
 cd ~/agnti
@@ -18,17 +27,7 @@ mkdir -p ~/agnti-backups
 node apps/server/src/record/backup-cli.ts ~/.agnti-data ~/agnti-backups
 ```
 
-The command checks the copy before it says that it worked.
-
-## Somewhere else, every night
-
-On a Mac, copy [the example job](../../deploy/record/agnti-backup.plist.example) to `~/Library/LaunchAgents/ai.agnti.backup.plist`. In the copy, change each `/Users/example/` to your own folder, and `/usr/local/bin/node` if `command -v node` gives another place. Then start it:
-
-```
-launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/ai.agnti.backup.plist
-```
-
-It runs at 02:30. On Linux, `cron` can run the command above. Old backups are not taken away, so clear them out now and then.
+AGNTI can go on running. The command checks the copy before it says that it worked. To have it run by itself on a Mac, change the folders in [the example job](../../deploy/record/agnti-backup.plist.example). On Linux, `cron` can run it. Old copies made this way are not taken away.
 
 ## Restore
 

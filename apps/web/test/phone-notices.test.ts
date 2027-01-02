@@ -6,8 +6,7 @@ import { fileURLToPath } from "node:url";
 import { onNoticePressed, turnNoticesOff, turnNoticesOn } from "../src/phone-notices-here.ts";
 import { NOTICES_ARE_ON, NOTICES_NOT_ALLOWED, NOTICES_NO_SERVICE, NOTICES_SAY, alsoWords, anyNotices, keyBytes, noticePath, noticesState, parseNotices } from "../src/phone-notices-model.ts";
 import type { NoticesHere, NoticesView } from "../src/phone-notices-model.ts";
-import { systemView } from "../src/system-model.ts";
-import type { SystemReply } from "../src/system-model.ts";
+import { runningView } from "../src/system-parts-model.ts";
 
 const IPHONE = "Mozilla/5.0 (iPhone; CPU iPhone OS 26_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.1 Mobile/15E148 Safari/604.1";
 const ANDROID = "Mozilla/5.0 (Linux; Android 16; Pixel 9) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Mobile Safari/537.36";
@@ -103,17 +102,11 @@ test("the page says that it hears a pressed notice, and goes there", () => {
   assert.equal(b.heard.message, undefined);
 });
 
-test("Status and the account sheet offer it, and the button that tests it is one that can be seen", () => {
-  assert.match(source("system.tsx"), /row\.key === "notices" && <PhoneNotices /);
-  assert.match(source("account-sheet.tsx"), /<PhoneNotices \/>/);
+test("Settings is the one page that offers it, System leads there, and the button that tests it is one that can be seen", () => {
+  assert.match(source("settings-page.tsx"), /<PhoneNotices /);
+  for (const other of ["system.tsx", "system-parts.tsx", "account-sheet.tsx"]) assert.doesNotMatch(source(other), /<PhoneNotices/, other);
+  const [row] = runningView([{ key: "notices", title: "Notices", state: "off", line: "Off" }]);
+  assert.deepEqual([row?.href, row?.next], ["/system?show=settings", "Turn on"]);
   // Fault: the quiet look is grey words with no edge, so nobody could tell that it was a button.
   assert.match(source("notice-test.tsx"), /look="secondary"/);
-  const tone = (configured: boolean) => systemView({
-    status: {
-      version: null, schema: 1, record: "ok", recordReason: null, chatModel: { name: null, reachable: null }, workshop: { configured: false, reachable: null, running: null },
-      notices: { configured, devices: configured ? 1 : 0 }, lastBackup: null, factory: { configured: false }, workers: [], startedAt: "2026-12-28T08:00:00.000Z",
-    },
-    settings: [], parts: [],
-  } as SystemReply, new Date(2026, 11, 28, 12, 0)).rows.find((row) => row.key === "notices")?.tone;
-  assert.deepEqual([tone(false), tone(true)], ["off", "good"]);
 });

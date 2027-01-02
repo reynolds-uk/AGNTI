@@ -28,8 +28,6 @@ const FACTORY_READY: FactoryReply = {
 
 const REQUIRED_ACCOUNT_TITLES = [
   "System",
-  "Appearance",
-  "Notices",
   "Schedules",
   "Model rules",
   "Workers",
@@ -157,7 +155,7 @@ test("the Account sheet lists every row in one written order with a line of what
   );
   assert.deepEqual(
     accountSheetRows({ desk: true, install: true }).map((row) => row.title),
-    REQUIRED_ACCOUNT_TITLES,
+    REQUIRED_ACCOUNT_TITLES.filter((title) => title !== "System"),
   );
   const phone = accountSheetRows({ desk: false, install: true });
   assert.deepEqual(
@@ -167,7 +165,7 @@ test("the Account sheet lists every row in one written order with a line of what
   const noInstall = accountSheetRows({ desk: true, install: false });
   assert.deepEqual(
     noInstall.map((row) => row.title),
-    REQUIRED_ACCOUNT_TITLES.filter((title) => title !== "Put AGNTI on your home screen"),
+    REQUIRED_ACCOUNT_TITLES.filter((title) => !["System", "Put AGNTI on your home screen"].includes(title)),
   );
   assert.deepEqual(accountRows({ desk: true, install: true }), accountSheetRows({ desk: true, install: true }));
 });
@@ -192,23 +190,23 @@ test("only shortcuts is desk only and only the home screen row waits for its con
   }
   assert.deepEqual(
     accountSheetRows({ desk: false, install: false }).map((row) => row.id),
-    ["system", "appearance", "notices", "schedules", "model-rules", "workers", "device"],
+    ["system", "schedules", "model-rules", "workers", "device"],
   );
   assert.deepEqual(
     accountSheetRows({ desk: true, install: true }).map((row) => row.id),
-    FRAME_ACCOUNT_ROWS.map((row) => row.id),
+    FRAME_ACCOUNT_ROWS.map((row) => row.id).filter((id) => id !== "system"),
   );
   assert.deepEqual(
     accountSheetRows({ desk: false, install: true }).map((row) => row.title),
     [
-      "System", "Appearance", "Notices", "Schedules", "Model rules", "Workers",
+      "System", "Schedules", "Model rules", "Workers",
       "Put AGNTI on your home screen", "This device and sign out",
     ],
   );
 });
 
 test("what is about jobs has a row only where a second computer runs them", () => {
-  assert.deepEqual(accountSheetRows({ jobs: false }).map((row) => row.id), ["system", "appearance", "notices", "device"]);
+  assert.deepEqual(accountSheetRows({ jobs: false }).map((row) => row.id), ["system", "device"]);
   assert.deepEqual(accountSheetRows({ jobs: true }), accountSheetRows({}));
 });
 
@@ -217,7 +215,7 @@ test("wrong shapes and missing conditions give the same safe Account rows and ne
   for (const shape of shapes) {
     assert.deepEqual(
       accountSheetRows(shape).map((row) => row.id),
-      ["system", "appearance", "notices", "schedules", "model-rules", "workers", "device"],
+      ["system", "schedules", "model-rules", "workers", "device"],
     );
   }
   const throwing = {
@@ -226,11 +224,11 @@ test("wrong shapes and missing conditions give the same safe Account rows and ne
   };
   assert.deepEqual(
     accountSheetRows(throwing).map((row) => row.id),
-    ["system", "appearance", "notices", "schedules", "model-rules", "workers", "device"],
+    ["system", "schedules", "model-rules", "workers", "device"],
   );
   // Rows handed to a screen are copies, so one screen cannot change the shared list.
-  const first = accountSheetRows({ desk: true, install: true });
+  const first = accountSheetRows({ desk: false, install: true });
   first[0].title = "Changed elsewhere";
   assert.equal(FRAME_ACCOUNT_ROWS[0].title, "System");
-  assert.equal(accountSheetRows({ desk: true, install: true })[0].title, "System");
+  assert.equal(accountSheetRows({ desk: false, install: true })[0].title, "System");
 });

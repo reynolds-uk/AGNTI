@@ -1,9 +1,9 @@
 // The account sheet: its rows and the small sheets each row opens.
 import type { ReactNode } from "react";
-import { Sun, Monitor, Moon, ChevronRight } from "lucide-react";
+import { ChevronRight } from "lucide-react";
 import { ListGroup, ListRow, Segmented, SkeletonRows, ErrorState } from "./ui.tsx";
 import { Sheet } from "./overlays.tsx";
-import { ModelRules, PhoneNotices, SchedulesSection, Workers, MarkedWrong } from "./lazy.tsx";
+import { ModelRules, SchedulesSection, Workers, MarkedWrong } from "./lazy.tsx";
 import { accountRowsWithMarkedWrong } from "./account-rows-model.ts";
 import { aboutLine } from "./about-model.ts";
 import { DeviceSheet } from "./device-sheet.tsx";
@@ -11,9 +11,9 @@ import type { AccountRowId, FrameAccountRow } from "./frame-model.ts";
 import type { ThemeChoice } from "./theme.ts";
 
 const THEMES = [
-  { value: "system" as const, label: "System", icon: Monitor },
-  { value: "light" as const, label: "Light", icon: Sun },
-  { value: "dark" as const, label: "Dark", icon: Moon },
+  { value: "system" as const, label: "As the device" },
+  { value: "light" as const, label: "Light" },
+  { value: "dark" as const, label: "Dark" },
 ];
 
 export interface AccountSheetFactory {
@@ -88,7 +88,11 @@ export function AccountSheet({
   return (
     <>
       <Sheet open={open} title={title} onClose={onClose}>
-        <div className="flex flex-col gap-4">
+        <div className="flex flex-col gap-6">
+          <div>
+            <p className="mb-2 text-sm font-medium text-text">Theme</p>
+            <Segmented label="Theme" value={theme} onChange={onTheme} options={THEMES} />
+          </div>
           <ListGroup label="Account">
             {sheetRows.map((item) => (
               <ListRow key={item.id} title={wrapTitle(item.title)} line={wrapLine(item.line)}
@@ -109,35 +113,10 @@ export function AccountSheet({
           ) : factory !== undefined && factory.skeleton ? (
             <SkeletonRows rows={1} label="Checking what's being built" />
           ) : null}
+          {versionLine !== null ? <p className="break-words text-sm text-text-tertiary">{versionLine}</p> : aboutSkeleton ? <SkeletonRows rows={1} label="Checking the version" /> : null}
         </div>
         {open && <div aria-hidden className="sheet-foot -mb-4 lg:hidden" />}
       </Sheet>
-      {row === "appearance" && (
-        <Sheet open title="Appearance" onClose={onCloseRow}>
-          <div className="flex flex-col gap-4">
-            <div>
-              <p className="mb-2 text-sm font-medium text-text">Theme</p>
-              <Segmented label="Theme" value={theme} onChange={onTheme}
-                options={THEMES.map(({ value, label }) => ({ value, label }))} />
-            </div>
-            {versionLine !== null ? (
-              <p className="break-words text-sm text-text-secondary">{versionLine}</p>
-            ) : aboutSkeleton ? (
-              <SkeletonRows rows={1} label="Checking the version" />
-            ) : null}
-          </div>
-          <div aria-hidden className="sheet-foot -mb-4 lg:hidden" />
-        </Sheet>
-      )}
-      {row === "notices" && (
-        <Sheet open title="Notices" onClose={onCloseRow}>
-          <div className="flex flex-col gap-2">
-            <p className="break-words text-md text-text-secondary">AGNTI can tell you when a job is done or did not work, or something waits for your yes.</p>
-            <PhoneNotices />
-          </div>
-          <div aria-hidden className="sheet-foot -mb-4 lg:hidden" />
-        </Sheet>
-      )}
       {row === "schedules" && (
         <Sheet open title="Schedules" onClose={onCloseRow}>
           <SchedulesSection />

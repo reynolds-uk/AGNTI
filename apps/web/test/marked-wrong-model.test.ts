@@ -234,16 +234,16 @@ test("settling one note removes only that note and leaves the rest in order", ()
   assert.equal(MARKED_WRONG_SETTLED_STATUS, "Settled.");
 });
 
-test("the account row sits after Workers and keeps the sheet's exact line", () => {
+test("the account row sits before what is about this device and keeps the sheet's exact line", () => {
   assert.equal(MARKED_WRONG_ROW.title, "Marked wrong");
   assert.equal(MARKED_WRONG_ROW.line, "What you said was wrong, until it is settled.");
   assert.equal(MARKED_WRONG_ROW.id, "marked-wrong");
   const rows = accountRowsWithMarkedWrong(accountSheetRows({ desk: false, install: false }));
   assert.deepEqual(
     rows.map((row) => row.id),
-    ["system", "appearance", "notices", "schedules", "model-rules", "workers", "marked-wrong", "device"],
+    ["system", "schedules", "model-rules", "workers", "marked-wrong", "device"],
   );
-  assert.deepEqual(accountRowsWithMarkedWrong(accountSheetRows({ jobs: false })).map((row) => row.id), ["system", "appearance", "notices", "marked-wrong", "device"], "and after Notices where there are none");
+  assert.deepEqual(accountRowsWithMarkedWrong(accountSheetRows({ jobs: false })).map((row) => row.id), ["system", "marked-wrong", "device"], "before what is about this device");
   const sheet = source("account-sheet.tsx");
   assert.match(sheet, /row === "marked-wrong"/);
   assert.match(sheet, /accountRowsWithMarkedWrong\(rows\)/);

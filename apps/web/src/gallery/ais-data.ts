@@ -16,11 +16,11 @@ const today = (h: number, m: number): string => { const d = new Date(); d.setHou
 const SAID = { resets: "Each Monday.", atLimit: "It stops until the plan starts again.", data: "Not kept, and not used for training.", alone: { is: "not-said", words: "", page: null }, business: { is: "yes", words: "", page: null } } as const;
 const FACTS: AiFacts = { ...SAID, costs: "$20 or $200 a month", gives: "One allowance for all its models. The company gives no number.", page: "https://northlight.example/plans", read: "2026-12-30" };
 export const LOCAL = ai({ id: "local", kind: "local", name: "Local AI", by: "Your own computer", outside: false, notes: true, model: "small-model:4b", billed: "free", signIn: null });
-const NORTHLIGHT = ai({ id: "tool:northlight", name: "Northlight", by: "Northlight Labs", models: ["swift", "steady", "deep"], tried: { at: today(9, 41), ok: true, ms: 2140, words: "" }, facts: FACTS });
-const HARBOUR = ai({ id: "tool:harbour", name: "Harbour", by: "Harbour AI", state: "sign-in", billed: null });
+const NORTHLIGHT = ai({ id: "tool:northlight", name: "Northlight", by: "Northlight Labs", models: ["swift", "steady", "deep"], tried: { at: today(9, 41), ok: true, ms: 2140, words: "" }, facts: FACTS, builds: true });
+const HARBOUR = ai({ id: "tool:harbour", name: "Harbour", by: "Harbour AI", state: "sign-in", billed: null, facts: { ...FACTS, costs: "$10 or $40 a month" } });
 const BEACON = ai({ id: "tool:beacon", name: "Beacon", by: "Beacon", state: "sign-in", billed: null, signIn: { how: "code" } });
 const QUARRY = ai({ id: "tool:quarry", name: "Quarry Code", by: "Quarry", state: "not-installed", billed: null, page: "https://quarry.example/docs", note: "This plan is made for building software. A lot of everyday chat on it may be seen as the wrong use." });
-const HERON = ai({ id: "tool:heron", name: "Heron", by: "The Heron Project", only: "building", outside: false, billed: "free", signIn: null, state: "ready", needsModel: true, model: "small-model:4b", models: ["small-model:4b", "large-model:35b"], note: "A small model gets less right than the companies' own, so look closely at what it changed." });
+const HERON = ai({ id: "tool:heron", name: "Heron", by: "The Heron Project", only: "building", outside: false, billed: "free", signIn: null, state: "ready", needsModel: true, model: "small-model:4b", models: ["small-model:4b", "large-model:35b"], builds: true, suggests: { model: "large-model:35b", why: "largest" }, note: "A small model gets less right than the companies' own, so look closely at what it changed." });
 const SALTMARSH = ai({ id: "key-aaaaaaaaaa", kind: "key", name: "Saltmarsh", by: "api.saltmarsh.example", billed: "use", signIn: null, model: "saltmarsh-large-2", tried: { at: today(8, 5), ok: false, ms: null, words: "Saltmarsh says you have reached its limit, or have no credit. Look at your account there." }, state: "failing" });
 const COMPANIES = [
   { id: "northlight", name: "Northlight", keyPage: "https://console.northlight.example/keys" },
@@ -87,7 +87,6 @@ export const states: AisState[] = [
   { surface: "Your AIs", state: "Routes, coming with the first plan", plans: "routes", replies: with_(MANY, { "GET /api/plans": ok({ ...PLANS, routes: { ...PLANS.routes, on: true, waits: true } }) }) },
   { surface: "Your AIs", state: "Routes, being put in", plans: "routes", replies: with_(MANY, { "GET /api/plans": ok({ ...PLANS, routes: { ...PLANS.routes, on: true, installing: true } }) }) },
   { surface: "Your AIs", state: "Routes, in use", plans: "routes", replies: with_(MANY, { "GET /api/plans": ok(PLANS_ON) }) },
-  { surface: "Your AIs", state: "Another AI may take over", plans: "take-over", replies: with_(MANY, { "GET /api/plans": ok(PLANS_ON) }) },
   { surface: "Your AIs", state: "Nothing used yet", replies: with_(MANY, { "GET /api/use": ok({ ...USE, advice: [], ais: [], jobs: [] }) }) },
   { surface: "Your AIs", state: "Adding a plan", first: { what: "add", company: "tidewater" }, replies: with_(MANY) },
   { surface: "Your AIs", state: "A plan that can't be used", first: { what: "add", company: "quayplan" }, replies: with_(MANY) },
@@ -106,6 +105,7 @@ export const states: AisState[] = [
   { surface: "Your AIs", state: "The local AI, fetching a model", first: { what: "ai", id: "local" }, replies: with_(MANY, { "GET /api/ais/local/models": ok({ ...LOCAL_MODELS, fetching: { model: "middle-model:9b", done: 40, step: "fetch" } }) }) },
   { surface: "Your AIs", state: "The local AI, a model did not arrive", first: { what: "ai", id: "local" }, replies: with_(MANY, { "GET /api/ais/local/models": ok({ ...LOCAL_MODELS, wrong: "middle-model:9b could not be fetched. There is not enough room on the disk." }) }) },
   { surface: "Your AIs", state: "One that only builds", first: { what: "ai", id: "tool:heron" }, replies: with_(MANY) },
+  { surface: "Your AIs", state: "Choosing a model in a plan of many", first: { what: "ai", id: "tool:harbour" }, press: ["gull-5"], replies: with_(one({ state: "ready", billed: "plan", needsModel: true, model: "harbour/gull-5", models: ["harbour/gull-5", "harbour/tern-2", "harbour/heron-9", "harbour/new-one"], goes: { "harbour/gull-5": 1, "harbour/tern-2": 0.7, "harbour/heron-9": 0.08 }, suggests: { model: "harbour/gull-5", why: "furthest" } }, HARBOUR)) },
   { surface: "Your AIs", state: "One that only builds, without a model", first: { what: "ai", id: "tool:heron" }, replies: with_(one({ state: "needs-model", model: null, models: [] }, HERON)) },
   { surface: "Your AIs", state: "What the plan gives, and its rules", first: { what: "ai", id: "tool:northlight" }, press: ["What the plan gives, and its rules"], replies: with_(one({ proof: proof({}) }, NORTHLIGHT)) },
   { surface: "Your AIs", state: "A model that ends soon", first: { what: "ai", id: "tool:northlight" }, replies: with_(one({ model: "steady", ends: { on: "2099-01-23", instead: ["northlight/deep"], page: null } }, NORTHLIGHT)) },

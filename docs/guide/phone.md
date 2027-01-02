@@ -44,12 +44,12 @@ On another device, open **This device and sign out** and press **Sign out the ot
 AGNTI can tell you when a job is done or did not work, when something waits for your yes, and in the morning when there is something in your brief. A notice only says that there is something to see. It never says what.
 
 1. On the phone, open AGNTI. On an iPhone, open it from the Home Screen: Safari itself can't show notices from a page.
-2. Open **System**, then **Status**, and press **Turn on notices**. Allow them when the phone asks.
+2. Open **System**, then **Settings**, and press **Turn on notices**. Allow them when the phone asks.
 3. Press **Send a test notice**.
 
 Press a notice, and the page it speaks of opens. Each device is turned on by itself, up to ten of them, and a computer can be one too. An iPhone needs iOS 16.4 or newer.
 
-Which notices you get, and quiet hours, are under **System**, **Settings**.
+What you are told of, and quiet at night, are chosen in the same place.
 
 - **To stop them,** press **Turn off** in the same place. A device that is signed out, by itself or from another one, gets no more.
 - **If you refused them,** the phone does not ask again. On an iPhone, open its **Settings**, then **Notifications**, then **AGNTI**, and allow them.

@@ -1,12 +1,16 @@
 // The owner's mail: what the server says of it, and the words on the screen. Pure functions.
 import { seenWords } from "./calendar-model.ts";
+import type { CalendarRow } from "./calendar-model.ts";
 import { clock, longDay, recentDay } from "./dates.ts";
 import { readProject } from "./read-project.ts";
 
-export interface MailboxRow { id: string; address: string; host: string; shared: boolean; reading: boolean; readAt: string | null; problem: string | null; wantsPassword: boolean; /** Words of mails are still to come. */ more: boolean; noSent: boolean }
-export interface MailboxesView { mailboxes: MailboxRow[]; damaged: boolean; most: number; where: { name: string; line: string }[]; notPossible: string; /** The AIs of companies that may read notes. */ allowed: string[]; /** Those of them that are not told of mail, whatever is chosen. */ notTold: string[]; made: string | null }
+export interface MailboxRow { id: string; address: string; host: string; shared: boolean; reading: boolean; readAt: string | null; problem: string | null; wantsPassword: boolean; /** Words of mails are still to come. */ more: boolean; noSent: boolean; /** How many calendars of the same account are here. Null when AGNTI can read none of them this way. */ calendars: number | null }
+export interface MailboxesView { mailboxes: MailboxRow[]; damaged: boolean; most: number; where: { name: string; line: string }[]; notPossible: string; /** The AIs of companies that may read notes. */ allowed: string[]; /** Those of them that are not told of mail, whatever is chosen. */ notTold: string[]; made: string | null; /** What came of looking for its calendars. */ brought: Brought | null }
+export interface Brought { names: string[]; /** There was no room for these. */ left: string[]; problem: string | null }
 /** Who keeps the mail of an address, or why no program is let in. Neither when it is not known. */
-export interface FoundMail { found: { name: string; line: string } | null; refused: string | null }
+export interface FoundMail { found: Keeper | null; refused: string | null }
+/** The company that keeps the mail, and how an app password is made there. */
+export interface Keeper { name: string; line: string; page: string | null; steps: string; first: { line: string; page: string } | null; looks: string | null; /** Its calendars come with the same password. */ calendar: boolean }
 
 export interface Waiter { key: string; name: string; address: string; about: string; since: number; times: number; known: boolean }
 export interface WaitingView { waiting: Waiter[]; all: number; mailboxes: { id: string; address: string; readAt: string | null; problem: string | null }[]; /** There was no room for the mail of everybody. */ cut: boolean }
@@ -20,15 +24,24 @@ const moment = (v: unknown): number | null => { const ms = typeof v === "string"
 export function parseMailboxes(v: unknown): MailboxesView | null {
   if (!isObj(v) || !Array.isArray(v.mailboxes)) return null;
   const mailboxes = v.mailboxes.flatMap((b: unknown) => (isObj(b) && text(b.id) && text(b.address) ? [{
-    id: String(b.id), address: String(b.address), host: text(b.host) ?? "", shared: b.shared === true, reading: b.reading === true, readAt: text(b.readAt), problem: text(b.problem), wantsPassword: b.wantsPassword === true, more: b.more === true, noSent: b.noSent === true,
+    id: String(b.id), address: String(b.address), host: text(b.host) ?? "", shared: b.shared === true, reading: b.reading === true, readAt: text(b.readAt), problem: text(b.problem), wantsPassword: b.wantsPassword === true, more: b.more === true, noSent: b.noSent === true, calendars: typeof b.calendars === "number" ? count(b.calendars) : null,
   }] : []));
   const where = (Array.isArray(v.where) ? v.where : []).flatMap((w: unknown) => (isObj(w) && text(w.name) && text(w.line) ? [{ name: String(w.name), line: String(w.line) }] : []));
-  return { mailboxes, where, notPossible: text(v.notPossible) ?? "", damaged: v.damaged === true, most: count(v.most) || 5, allowed: Array.isArray(v.allowed) ? v.allowed.filter((n): n is string => text(n) !== null) : [], notTold: Array.isArray(v.notTold) ? v.notTold.filter((n): n is string => text(n) !== null) : [], made: text(v.made) };
+  return { mailboxes, where, notPossible: text(v.notPossible) ?? "", damaged: v.damaged === true, most: count(v.most) || 5, allowed: Array.isArray(v.allowed) ? v.allowed.filter((n): n is string => text(n) !== null) : [], notTold: Array.isArray(v.notTold) ? v.notTold.filter((n): n is string => text(n) !== null) : [], made: text(v.made), brought: readBrought(v.brought) };
 }
+const names = (v: unknown): string[] => (Array.isArray(v) ? v.filter((n): n is string => text(n) !== null) : []);
+const readBrought = (v: unknown): Brought | null => (isObj(v) ? { names: names(v.names), left: names(v.left), problem: text(v.problem) } : null);
+/** Only a page that is https is opened from here. */
+const page = (v: unknown): string | null => { const p = text(v); return p !== null && p.startsWith("https://") ? p : null; };
 export function parseFound(v: unknown): FoundMail | null {
   if (!isObj(v) || !("found" in v) || !("refused" in v)) return null;
   const f = v.found;
-  return { found: isObj(f) && text(f.name) ? { name: String(f.name), line: text(f.line) ?? "" } : null, refused: text(v.refused) };
+  if (!isObj(f) || !text(f.name)) return { found: null, refused: text(v.refused) };
+  const first = isObj(f.first) ? { line: text(f.first.line), page: page(f.first.page) } : null;
+  return { found: {
+    name: String(f.name), line: text(f.line) ?? "", page: page(f.page), steps: text(f.steps) ?? "", looks: text(f.looks), calendar: f.calendar === true,
+    first: first !== null && first.line !== null && first.page !== null ? { line: first.line, page: first.page } : null,
+  }, refused: text(v.refused) };
 }
 export function parseWaiting(v: unknown): WaitingView | null {
   if (!isObj(v) || !Array.isArray(v.waiting) || !Array.isArray(v.mailboxes)) return null;
@@ -45,10 +58,8 @@ export function parseMail(v: unknown): OneMail | null {
   return { key: String(m.key), name: text(m.name) ?? String(m.address), address: String(m.address), about: text(m.about) ?? "", at: moment(m.at) ?? 0, text: typeof m.text === "string" ? m.text : null, quoted: m.quoted === true, cut: m.cut === true, files: m.files === true, forged: m.forged === true, away: m.away === true, project: readProject(m.project) };
 }
 
-export const MAIL_TITLE = "Your mail";
-export const MAIL_DOOR_LINE = "For reading only. Who waits for you is on Today.";
-export const MAIL_ADD = "Connect a mailbox";
-export const MAIL_OFFER_FIRST = "Connect a mailbox, and Today shows who is waiting for an answer from you.";
+export const MAIL_ADD = "Connect an account";
+export const MAIL_OFFER_FIRST = "Connect an account, and Today shows your day and who is waiting for an answer from you.";
 export const MAIL_OFFER_REST = "AGNTI can only read. It never sends, answers, moves or deletes a mail, and never marks one as read.";
 export const MAIL_OFFER = `${MAIL_OFFER_FIRST} ${MAIL_OFFER_REST}`;
 export const MAIL_DAMAGED = "The list of your mailboxes can't be read, so nothing here can be changed. The guide says how to mend it.";
@@ -73,8 +84,8 @@ const and = (names: readonly string[]): string => (names.length < 2 ? names.join
 /** Who sees a mailbox as it is now, and which AI does not, whatever is chosen. */
 export const mailSeenWords = (shared: boolean, allowed: readonly string[], notTold: readonly string[]): string =>
   [shared && allowed.length === 0 && notTold.length > 0 ? null : seenWords(shared, allowed), notToldWords(notTold)].filter((w) => w !== null).join(" ");
-export const mailShareBody = (allowed: readonly string[]): string =>
-  `Every AI you allowed to read your notes is then told, with each question, who is waiting for you and about what. When a question names a person or a subject, it is also sent the words of up to five mails, and with Draft an answer those of that one mail${allowed.length === 0 ? "" : `. For now that is ${and(allowed)}`}. Mails marked private are never sent. You can turn this off, but not take back what was sent.`;
+export const mailShareBody = (allowed: readonly string[], calendars = 0): string =>
+  `${calendars === 0 ? "" : "Its calendars go with it: what is on from yesterday to a week ahead is told too. "}Every AI you allowed to read your notes is then told, with each question, who is waiting for you and about what. When a question names a person or a subject, it is also sent the words of up to five mails, and with Draft an answer those of that one mail${allowed.length === 0 ? "" : `. For now that is ${and(allowed)}`}. Mails marked private are never sent. You can turn this off, but not take back what was sent.`;
 
 /** What a mail is about, without the "Re:" that says nothing to the reader. */
 export function aboutWords(about: string): string {
@@ -126,4 +137,26 @@ export function oldMailWords(view: Pick<WaitingView, "mailboxes">, now: Date): s
   const last = old.map((b) => b.readAt).filter((at) => at !== null).sort()[0];
   const names = old.length === view.mailboxes.length && old.length > 1 ? "Your mail" : and(old.map((b) => b.address));
   return `${names} can't be read now.${last === undefined ? "" : ` What you see is from ${cameWords(Date.parse(last), now)}.`}`;
+}
+
+export const SHARE_SHORT = "If you let them, they are told with each question who waits for you, and what is on from yesterday to a week ahead. When a question is about a mail, they are sent its words. You can change this later, but not take back what was sent.";
+// Connecting an account: its mail and its calendars, with one password made for AGNTI.
+export const ACCOUNT_LINE = "AGNTI reads the mail and the calendars of this account. It can't send, answer, change or delete anything.";
+/** Whether what was pasted is a whole app password of this company, so that nobody has to press anything after it. */
+export function isWhole(looks: string | null, pasted: string): boolean {
+  const t = pasted.trim();
+  if (looks === "four fours") return /^[a-z]{4}(?:-[a-z]{4}){3}$/i.test(t);
+  return looks === "sixteen letters" && (/^[a-z]{16}$/i.test(t) || /^[a-z]{4}(?:[ \u00a0][a-z]{4}){3}$/i.test(t));
+}
+/** What came of its calendars, in a line. Null when this company's are not read this way. */
+export function broughtWords(b: Brought | null): string | null {
+  if (b === null) return null;
+  if (b.problem !== null) return `Its calendars did not come with it. ${b.problem}`;
+  const got = b.names.length === 0 ? (b.left.length === 0 ? "No new calendar was found in it." : "") : `${b.names.length === 1 ? "One calendar" : `${b.names.length} calendars`} too: ${and(b.names)}.`;
+  return [got, b.left.length === 0 ? "" : `There was no room for ${and(b.left)}.`].filter((w) => w !== "").join(" ");
+}
+/** Each account with the calendars that came with it, and the calendars that came by an address of their own. */
+export function accountsOf(boxes: readonly MailboxRow[], calendars: readonly CalendarRow[]): { accounts: { box: MailboxRow; its: CalendarRow[] }[]; apart: CalendarRow[] } {
+  const ids = new Set(boxes.map((b) => b.id));
+  return { accounts: boxes.map((box) => ({ box, its: calendars.filter((c) => c.box === box.id) })), apart: calendars.filter((c) => c.box === null || !ids.has(c.box)) };
 }

@@ -188,7 +188,7 @@ test("the chat find action and the project add action follow the tab", () => {
   const chat = appFrame(frameModel(input({ tab: "chat" })));
   assert.deepEqual(chat.header.phoneAction, { kind: "chat-search", label: FRAME_SEARCH_LABEL });
   assert.deepEqual(chat.header.deskAction, { kind: "none" });
-  assert.equal(FRAME_SEARCH_LABEL, "Find in your notes");
+  assert.equal(FRAME_SEARCH_LABEL, "Find or do anything");
   assert.equal(FRAME_SEARCH_HINT, "⌘K");
   assert.deepEqual(chat.header.search, { label: FRAME_SEARCH_LABEL, hint: FRAME_SEARCH_HINT });
   assert.equal(chat.header.accountLabel, FRAME_ACCOUNT_LABEL);

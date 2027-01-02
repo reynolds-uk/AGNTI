@@ -82,7 +82,7 @@ Under an answer, press **More** and **Ask this again regularly**. Under the newe
 
 ## Keep
 
-- **What you say:** choose **Note**, **Decision**, **Fact** or **Promise** under the box, and press **Keep**.
+- **What you say:** open **Keep it instead** under the box, and choose what it is: a note, a decision, a fact or a promise. Then no AI is asked. Without that, everything you type is a question.
 - **What you told it:** when you say something and ask nothing, such as "The landlord said yes", press **Keep what you said** under the answer. It goes to the project it names. "Remind me to call the bank by Friday" is kept as a promise with its day.
 - **What an AI said:** press **Keep as a note**, the notebook under the answer. Cut the words to what matters, and save.
 

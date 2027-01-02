@@ -5,15 +5,15 @@
 | The question you ask it | Yes | Yes | Yes |
 | Your notes and projects | Yes | What bears on the question | No |
 | Notes marked confidential | No | No | No |
-| [Your calendar](calendar.md), a week of it | Yes | Only a calendar you switched on for that | No |
-| [Your mail](mail.md): who waits, and a few mails you ask about | Yes | Only a mailbox you switched on for that | No |
+| [Your calendar](calendar.md), a week of it | Yes | Only an account you switched on for that | No |
+| [Your mail](mail.md): who waits, and a few mails you ask about | Yes | Only an account you switched on for that | No |
 | [A recording](recordings.md): the words, never the sound | Yes | The one you have it read | No |
 | What it said before in the conversation | Yes | Yes | Yes, unless it rests on notes |
 | What another AI said before | Yes | No | No |
 
 ## Allow one
 
-Open the AI under **Your AIs** and choose **It may read them**. AGNTI asks once more and says how much can go: up to 6,000 words with each question, and up to 20,000 words of a project when it writes where that project stands. **Read them all** does that for every project that has something new. Choose **Keep private** to stop. What was sent can't be taken back.
+Open the AI under **Your AIs** and choose **It may read them**. AGNTI asks once more and says how much can go: up to 6,000 words with each question, and up to 20,000 words of a project when it writes where that project stands. It does that for each project with enough in it, one after another, and **Read them all** asks for it at once. Choose **Keep private** to stop. What was sent can't be taken back.
 
 ## What it looks up
 
@@ -23,7 +23,7 @@ Later questions without the web can be answered from those pages and your notes 
 
 ## Your calendar and your mail
 
-Allowing an AI to read your notes doesn't show it these. You switch them on one by one, under **System**, **Your calendars** and **Your mail**. The AI is then told a little [of the calendar](calendar.md#who-may-see-it) or [of the mail](mail.md#who-may-see-it) with each question. What is marked as private is left out, and Google AI is never told of your mail. When you switch one off again, what was said with it is no longer passed on to that AI either.
+Allowing an AI to read your notes doesn't show it these. You switch them on account by account, under **System**, **Mail and calendars**. The AI is then told a little [of the calendar](calendar.md#who-may-see-it) or [of the mail](mail.md#who-may-see-it) with each question. What is marked as private is left out, and Google AI is never told of your mail. When you switch one off again, what was said with it is no longer passed on to that AI either.
 
 ## Between one AI and another
 
@@ -45,7 +45,7 @@ That is between you and the company, under the terms of your plan or key. Some f
 
 ## What AGNTI itself sends
 
-Nothing. There is no usage data and no account with us. It connects to the AIs you chose, to the service that brings your notices if you turned them on, to GitHub and the places your project's packages come from if you have software built, to the addresses of the calendars you added, and to the servers of the mailboxes you connected. Once a day it fetches the list of facts about AI plans from routes.sh: it asks for one file, the same for everyone, and says nothing of you. `AGNTI_PLAN_FACTS=off` in the settings file turns that off. When you connect ChatGPT or Claude, AGNTI fetches the program [Routes](proof.md#see-what-is-left-with-routes) from routes.sh, unless you leave it out. It asks the programs of your plans what is left, on that computer, and they ask their companies. It is told nothing of your notes. When you install a program or fetch a model, it comes from the address that is shown.
+Nothing. There is no usage data and no account with us. It connects to the AIs you chose, to the service that brings your notices if you turned them on, to GitHub and the places your project's packages come from if you have software built, to the addresses of the calendars you added, and to the mail and calendar servers of the accounts you connected. Once a day it fetches the list of facts about AI plans from routes.sh: it asks for one file, the same for everyone, and says nothing of you. `AGNTI_PLAN_FACTS=off` in the settings file turns that off. When you connect ChatGPT or Claude, AGNTI fetches the program [Routes](proof.md#see-what-is-left-with-routes) from routes.sh, unless you leave it out. It asks the programs of your plans what is left, on that computer, and they ask their companies. It is told nothing of your notes. When you install a program or fetch a model, it comes from the address that is shown.
 
 [A notice](phone.md#notices) is carried by the maker of the phone or the browser: Apple for an iPhone, Google for Chrome. It is encrypted on your computer, and only your device can open it. The maker learns that a notice was sent, when, and from which internet connection, and not what it says. Inside is one of a few fixed titles, such as "A job finished", and which page to open. There is never a word of a note, a project or a job.
 

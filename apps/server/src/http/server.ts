@@ -7,7 +7,9 @@ import { randomBytes, createHash, timingSafeEqual } from "node:crypto";
 import { readFileSync, writeFileSync, chmodSync, existsSync, mkdirSync, statSync, realpathSync } from "node:fs";
 import { join, resolve, extname, sep, relative } from "node:path";
 import { RecordStore } from "../record/record.ts";
-import { NightlyBackup } from "../record/nightly.ts";
+import { NightlyBackup, lastNightly } from "../record/nightly.ts";
+import { DiskCopy } from "../record/disk-copy.ts";
+import type { Disk } from "../record/disk-copy.ts";
 import { Downloads } from "../record/download.ts";
 import { dbWords, fromDb } from "../record/db-words.ts";
 import { keepBeforeChange } from "../record/keep-before-change.ts";
@@ -33,7 +35,7 @@ import type { WorkDeps } from "../work/routes.ts";
 import { CodeHost } from "../building/adapters/code-host.ts";
 import { CodeReader } from "../building/to-read.ts";
 import { connected, costsNothingMore, howPaid, lastFailed, webAis } from "../ais/answerer.ts";
-import { CalendarStore } from "../calendar/store.ts";
+import { CalendarStore, MOST_CALENDARS } from "../calendar/store.ts";
 import { CalendarReader } from "../calendar/reader.ts";
 import { calendarRoute } from "../calendar/routes.ts";
 import { eventPicked, toldTo } from "../calendar/told.ts";
@@ -42,6 +44,7 @@ import type { Net } from "../calendar/fetch.ts";
 import { MailStore } from "../mail/store.ts";
 import { MailReader } from "../mail/reader.ts";
 import { mailRoute } from "../mail/routes.ts";
+import { calendarOf } from "../mail/adapters/providers.ts";
 import { mailPicked, mailToldTo } from "../mail/told.ts";
 import { pickedRoute } from "../chat/picked.ts";
 import { closedProjects, dayOf } from "../chat/whole-picture.ts";
@@ -130,6 +133,7 @@ import {
 } from "../settings/store.ts";
 import { buildStatus } from "../settings/status.ts";
 import { buildParts } from "../settings/parts.ts";
+import { runningParts } from "../settings/running.ts";
 import { diagnosticsSummary } from "../settings/diagnostics.ts";
 import { projectName, recordText, searchQuery, contextWords, projectFilter, kindsFilter, SEARCH_SHOWN, hasWords } from "./input-limits.ts";
 import { projectPage } from "../record/project-page.ts";
@@ -143,7 +147,9 @@ import { CompareBook, compareRoute } from "../ais/compare.ts";
 import { useRoute } from "../ais/use-routes.ts";
 import { PlansNow, plansRoute } from "../ais/plans-now.ts";
 import { TELL_IDS } from "../ais/adapters/routes-names.ts";
-import { createMcpMeter, mcpSettings, originAllowed, tokenMatches } from "../mcp/gate.ts";
+import { createMcpMeter, originAllowed } from "../mcp/gate.ts";
+import { OFFERS, OtherApps } from "../mcp/own.ts";
+import type { McpOffers } from "../mcp/tools.ts";
 import { handleMcp } from "../mcp/protocol.ts";
 import { AiStore, LOCAL_ID } from "../ais/store.ts";
 import { DoorClient } from "../ais/door-client.ts";
@@ -195,6 +201,8 @@ export interface ServerOptions {
   factories?: string | null;
   /** T88-02: the three AGNTI_MCP settings, for tests. Optional: unset comes from the environment. */
   mcpEnv?: Record<string, string | undefined>;
+  /** The other disks of this computer, for tests. */
+  disks?: () => Disk[];
   /** Where the code host answers, for tests. Optional: unset is its real address. */
   codeHostApi?: string;
   /** How a calendar's address is looked up and fetched, for tests. Optional: unset is the real network. */
@@ -391,12 +399,15 @@ export function startServer(opts: ServerOptions): Promise<Running> {
   use.plan = (ai) => plans.may(ai);
   const calendars = new CalendarStore(dataDir);
   if (calendars.damaged) console.error("the list of calendars cannot be read: calendars/calendars.json in the data folder");
-  const calendarReader = new CalendarReader({ store: calendars, net: opts.calendarNet, now: () => new Date(now()) });
+  const calendarReader = new CalendarReader({ store: calendars, net: opts.calendarNet, now: () => new Date(now()),
+    login: (id) => { const box = mail.get(id), password = mail.how(id).refused ? null : mail.password(id), place = box === null ? null : calendarOf(box.host, box.address); return box === null || password === null || place === null ? null : { user: box.address, password, ends: place.ends }; } });
   chat.calendar = (outside, at) => toldTo(calendars, outside, at);
   const mail = new MailStore(dataDir);
   if (mail.damaged) console.error("the list of mailboxes cannot be read: mail/mailboxes.json in the data folder");
   const mailReader = new MailReader({ store: mail, net: opts.mailNet, now: () => new Date(now()) });
   chat.mail = (outside, at) => mailToldTo(mail, outside, at);
+  const copying = { dataDir, now: () => new Date(now()), busy: () => chat.running.size > 0 || chat.standing !== undefined };
+  const nightly = new NightlyBackup(copying), disk = new DiskCopy({ ...copying, disks: opts.disks });
   const recordings = new RecordingStore(store.db, dataDir, () => new Date(now()));
   chat.recorded = (loose) => (loose ? [] : recordings.open().map((id) => `${RECORDED}${id}`));
   chat.picked = (p, by, at) => (p.kind === "mail" ? mailPicked(mail, p.id, by, at, dayOf) : p.kind === "recording" ? recordingPicked((id) => recordings.get(id), p, by, (iso) => fullDay(new Date(iso))) : eventPicked(calendars, p.id, by, at));
@@ -861,6 +872,7 @@ export function startServer(opts: ServerOptions): Promise<Running> {
   const systemStatus = async () => {
     const effectiveModel = effectiveSetting("AGNTI_MODEL", store.db, process.env);
     return buildStatus({
+      clock: () => Date.parse(now()),
       release,
       startedAt,
       db: store.db,
@@ -878,10 +890,16 @@ export function startServer(opts: ServerOptions): Promise<Running> {
   };
 
   // T88-02: the record, read-only, for other AI apps (the Model Context Protocol), at POST /mcp.
-  // Off unless the owner has switched it on in the configuration file and named a key file of its own.
+  // Off unless the owner has switched it on, in the app or in the configuration file with a key file of its own.
   // The owner's sign-in cookie is not looked at here, so no web page can read through it.
-  const mcp = mcpSettings(opts.mcpEnv ?? process.env);
+  const mcp = new OtherApps(dataDir, opts.mcpEnv ?? process.env);
   const mcpMeter = createMcpMeter(() => new Date(now()));
+  const appsNow = (): Record<string, unknown> => ({ on: mcp.on, reason: mcp.reason, offers: mcp.offers, byFile: mcp.byFile, path: "/mcp", ...mcpMeter.status() });
+  const copyAges = (): { age: number | null; disk: string | null; diskAge: number | null } => {
+    const at = Date.parse(now()), days = (iso: string | null): number | null => (iso === null ? null : Math.max(0, at - Date.parse(iso)) / 86_400_000), other = disk.state();
+    return { age: days(lastNightly(dataDir, at)), disk: other.name, diskAge: days(other.lastAt) };
+  };
+  const copiesNow = (): Record<string, unknown> => { const disks = disk.disks(); return { lastAt: lastNightly(dataDir, Date.parse(now())), copies: nightly.count(), other: disk.state(disks), disks }; };
   const MCP_MAX_BODY = 64 * 1024;
   const readMcpBody = (req: IncomingMessage): Promise<{ ok: boolean; value: unknown }> => new Promise((done) => {
     let size = 0;
@@ -911,7 +929,7 @@ export function startServer(opts: ServerOptions): Promise<Running> {
       req.resume();
       return mcpError(res, 403, "This address is not for web pages");
     }
-    if (!tokenMatches(req.headers.authorization, mcp.token)) {
+    if (!mcp.matches(req.headers.authorization)) {
       req.resume();
       return mcpError(res, 401, "A key is needed", { "WWW-Authenticate": "Bearer" });
     }
@@ -1067,7 +1085,14 @@ export function startServer(opts: ServerOptions): Promise<Running> {
         new Map([["AGNTI_MODEL", listedModels]]),
       );
       const parts = buildParts(status, settings);
-      return send(res, 200, { status, settings, parts });
+      const how = (all: { problem: string | null }[]) => ({ count: all.length, bad: all.filter((x) => x.problem !== null).length });
+      const running = runningParts({
+        record: status.record, notes: status.record === "ok" ? store.count() : 0, door: aiDeps.door.known(), own: { model: chat.settings?.model ?? null, answers: status.chatModel.reachable },
+        routes: plans.brief, calendars: how(calendars.list().map((c) => calendars.state(c.id))), mailboxes: how(mail.list().map((b) => mail.how(b.id))),
+        code: { key: builds.key() !== null, projects: builds.allCode().length }, speech: listener.speech.view().languages.some((l) => l.ready), recordings: recordings.list().length, copies: copyAges(), devices: status.notices.devices, otherApps: mcp.on,
+        second: { configured: status.workshop.configured, reachable: status.workshop.reachable },
+      });
+      return send(res, 200, { status, settings, parts, running });
     }
 
     if (path === "/api/system/diagnostics" && method === "GET") {
@@ -1204,7 +1229,7 @@ export function startServer(opts: ServerOptions): Promise<Running> {
       const answer = await aiRoute(aiDeps, method, path, async (keys) => {
         const body = await readJson(req);
         return onlyKeys(body, keys) ?? body;
-      });
+      }, url.searchParams.get("quick") === "1");
       // A plan may have been connected just now.
       if (method !== "GET" && answer !== null && answer.status < 300) void plans.begin();
       return answer === null ? send(res, 404, { error: "not found" }) : send(res, answer.status, answer.body);
@@ -1304,7 +1329,12 @@ export function startServer(opts: ServerOptions): Promise<Running> {
     }
 
     if (path === "/api/mail" || path === "/api/mailboxes" || path.startsWith("/api/mail/") || path.startsWith("/api/mailboxes/")) {
-      const answer = await mailRoute({ store, mail, reader: mailReader, ais: aiStore, now }, method, path, url.searchParams, async (keys) => {
+      const answer = await mailRoute({ store, mail, reader: mailReader, ais: aiStore, now, calendars: {
+        of: (box) => calendars.list().filter((c) => c.box === box).length, connect: (box, place) => calendarReader.connect(box, place, MOST_CALENDARS),
+        again: (box) => { for (const c of calendars.list()) if (c.box === box) void calendarReader.read(c.id); },
+        share: (box, shared) => { for (const c of calendars.list()) if (c.box === box) calendars.change(c.id, { shared }); },
+        gone: (box) => { for (const c of calendars.list()) if (c.box === box) { calendarReader.halt(c.id); calendars.remove(c.id); } },
+      } }, method, path, url.searchParams, async (keys) => {
         const body = await readJson(req);
         return onlyKeys(body, keys) ?? body;
       });
@@ -1804,7 +1834,31 @@ export function startServer(opts: ServerOptions): Promise<Running> {
     // T88-02: whether other AI apps may read the record, for the owner's System screen.
     // The key itself is never part of this, nor anything that was asked.
     if (path === "/api/mcp/status" && method === "GET") {
-      return send(res, 200, { on: mcp.on, reason: mcp.reason, offers: mcp.offers, path: "/mcp", ...mcpMeter.status() });
+      return send(res, 200, appsNow());
+    }
+    // Turned on with a key that is said once, here. Nothing else gives it out, and no log has it.
+    if (path === "/api/mcp" && method === "PUT") {
+      const b = await readBody(req, 1_000), { on, offers, key } = b;
+      if (Object.keys(b).some((k) => !["on", "offers", "key"].includes(k)) || (on !== undefined && typeof on !== "boolean") || (offers !== undefined && !OFFERS.includes(offers as McpOffers)) || (key !== undefined && key !== "new")) return send(res, 400, { error: "say on, offers or a new key" });
+      if (mcp.byFile) return send(res, 409, { error: "This is set in the settings file on the computer AGNTI runs on. Take AGNTI_MCP out of it to change it here." });
+      let made: string | null = null;
+      if (on === false) mcp.turnOff();
+      else if (key === "new" || (on === true && !mcp.on)) made = mcp.newKey(offers as McpOffers | undefined);
+      else if (offers !== undefined) mcp.offer(offers as McpOffers);
+      return send(res, 200, { ...appsNow(), ...(made === null ? {} : { key: made }) });
+    }
+    if (path === "/api/backups" && method === "GET") return send(res, 200, copiesNow());
+    if (path === "/api/backups" && method === "PUT") {
+      const b = await readBody(req, 8_000);
+      if (Object.keys(b).some((k) => k !== "disk") || (b.disk !== null && typeof b.disk !== "string")) return send(res, 400, { error: "say which disk" });
+      if (!disk.choose(b.disk as string | null)) return send(res, 409, { error: "That disk isn't connected to the computer AGNTI runs on." });
+      if (b.disk !== null) await disk.make();
+      return send(res, 200, copiesNow());
+    }
+    if (path === "/api/backups/now" && method === "POST") {
+      try { await nightly.make(); } catch (e) { return send(res, 409, { error: e instanceof Error && /not whole|free space/.test(e.message) ? `${e.message.replace(/^n/, "N").replace(/\.?$/, "")}.` : "The copy could not be made. Look whether there is room on the disk." }); }
+      await disk.make();
+      return send(res, 200, copiesNow());
     }
 
     if (path === "/api/search" && method === "GET") {
@@ -2102,10 +2156,9 @@ export function startServer(opts: ServerOptions): Promise<Running> {
         return true;
       };
       briefTimer = setInterval(safely("The morning brief could not be looked at", briefTick), 60_000);
-      keeperTimer = setInterval(() => { if (line.held === null) void keeper.daily().catch(() => { /* tried again in an hour */ }); }, 60 * 60_000);
+      keeperTimer = setInterval(() => { if (line.held === null) void keeper.daily().catch(() => { /* looked at again later */ }); }, 10 * 60_000);
       keeperTimer.unref();
-      const nightly = new NightlyBackup({ dataDir, now: () => new Date(now()), busy: () => chat.running.size > 0 || chat.standing !== undefined });
-      nightlyTimer = setInterval(() => { void nightly.tick().catch((e: unknown) => { console.error(`The nightly copy of your notes was not made, and is tried again in an hour: ${dbWords(e)?.error ?? (e instanceof Error ? e.message : "not known why")}`); }); }, 60_000);
+      nightlyTimer = setInterval(() => { void nightly.tick().then(() => disk.tick()).catch((e: unknown) => { console.error(`The nightly copy of your notes was not made, and is tried again in an hour: ${dbWords(e)?.error ?? (e instanceof Error ? e.message : "not known why")}`); }); }, 60_000);
       nightlyTimer.unref();
       standingTimer = setInterval(safely("The standing jobs could not be looked at", () => { standing.tick(); builder.next(); }), opts.scheduleEveryMs ?? 60_000);
       builder.wake();

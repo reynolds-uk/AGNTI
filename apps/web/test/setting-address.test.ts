@@ -4,7 +4,6 @@ import {
   isSettingName,
   settingFromAddress,
   settingHref,
-  settingName,
 } from "../src/system-hub-model.ts";
 
 test("a setting address names a variable made of AGNTI_, capitals, digits and underscores", () => {
@@ -19,7 +18,7 @@ test("a setting address names a variable made of AGNTI_, capitals, digits and un
   ]) {
     assert.equal(isSettingName(name), true, name);
     assert.equal(settingFromAddress(`?show=settings&setting=${name}`), name, name);
-    assert.equal(settingName(`?setting=${name}`), name, name);
+    assert.equal(settingFromAddress(`?setting=${name}`), name, name);
   }
   assert.equal(`AGNTI_${"A".repeat(58)}`.length, 64);
 });

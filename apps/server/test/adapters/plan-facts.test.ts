@@ -110,3 +110,14 @@ test("what a company forbids is not allowed again by a list from outside, and no
   assert.deepEqual(book.forbids(never), before);
   assert.ok(book.of("tool:claude")!.costs!.length < 200);
 });
+
+test("how far a plan goes with a model and what a model costs by use are known from the files, and nothing is made up", () => {
+  const book = new PlanFactBook(dir(), () => NOW);
+  const goes = book.goes("tool:opencode", ["opencode-go/glm-5.3", "opencode-go/nobody-knows-this"]);
+  assert.ok(goes !== null && !("opencode-go/nobody-knows-this" in goes));
+  for (const id of ["tool:claude", "constructor", "local"]) assert.equal(book.goes(id, ["x"]), null, id);
+  const haiku = book.price("anthropic", "Claude-Haiku-4-5");
+  assert.ok(haiku !== null && haiku.in > 0 && haiku.out > haiku.in);
+  for (const [company, model] of [["constructor", "x"], [null, "claude-haiku-4-5"], ["anthropic", "nobody-knows-this"], ["openai", "claude-haiku-4-5"]] as const) assert.equal(book.price(company, model), null);
+  assert.match(book.pricesRead, /^\d{4}-\d\d-\d\d$/);
+});

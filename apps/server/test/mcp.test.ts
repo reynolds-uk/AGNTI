@@ -125,7 +125,7 @@ test("switched on without a good key file it stays off, and the owner is told wh
         });
         const cookie = (signIn.headers.get("set-cookie") ?? "").split(";")[0];
         const status = await (await fetch(`${url}/api/mcp/status`, { headers: { cookie } })).text();
-        assert.deepEqual(JSON.parse(status), { on: false, reason: why, offers: "work", path: "/mcp", readsToday: 0, lastReadAt: null });
+        assert.deepEqual(JSON.parse(status), { on: false, reason: why, offers: "work", byFile: true, path: "/mcp", readsToday: 0, lastReadAt: null });
         assert.doesNotMatch(status, /kkkk|short-key|aaaa/);
       });
     }
@@ -514,13 +514,13 @@ test("the owner sees that it is on, what is offered and how much was read; never
     });
     const cookie = (signIn.headers.get("set-cookie") ?? "").split(";")[0];
     const status = async () => (await fetch(`${url}/api/mcp/status`, { headers: { cookie } })).text();
-    assert.deepEqual(JSON.parse(await status()), { on: true, reason: null, offers: "all", path: "/mcp", readsToday: 0, lastReadAt: null });
+    assert.deepEqual(JSON.parse(await status()), { on: true, reason: null, offers: "all", byFile: true, path: "/mcp", readsToday: 0, lastReadAt: null });
     at("2026-12-24T10:15:00.000Z");
     await call(url, "search_record", { query: "roof zqx-asked-words" });
     await call(url, "list_projects");
     await modern(url, "tools/list");
     const after = await status();
-    assert.deepEqual(JSON.parse(after), { on: true, reason: null, offers: "all", path: "/mcp", readsToday: 2, lastReadAt: "2026-12-24T10:15:00.000Z" });
+    assert.deepEqual(JSON.parse(after), { on: true, reason: null, offers: "all", byFile: true, path: "/mcp", readsToday: 2, lastReadAt: "2026-12-24T10:15:00.000Z" });
     assert.doesNotMatch(after, new RegExp(`${KEY}|zqx-asked-words`));
     const system = await (await fetch(`${url}/api/system`, { headers: { cookie } })).text();
     assert.doesNotMatch(system, new RegExp(KEY));

@@ -146,7 +146,7 @@ export function firstDayRows(facts: FirstDayFacts, { canAsk = null, canUsePasske
       ? [{ key: "passkey" as const, title: "Set up Face ID or Touch ID", go: "passkey" as const, done: hasPasskey, optional: true }]
       : []),
     ...(typeof facts.hasCalendar === "boolean"
-      ? [{ key: "calendar" as const, title: "Connect your calendar", go: "calendar" as const, done: facts.hasCalendar, optional: true }]
+      ? [{ key: "calendar" as const, title: "Connect your mail and calendar", go: "calendar" as const, done: facts.hasCalendar, optional: true }]
       : []),
   ];
 }

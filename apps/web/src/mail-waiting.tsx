@@ -17,6 +17,7 @@ import type { ToastMessage } from "./overlays.tsx";
 import { frontPanel } from "./panel-room.ts";
 import { DRAFT, REMIND, draftWords, remindWords } from "./picked-model.ts";
 import { askFrom } from "./picked-start.ts";
+import { useKeptPage } from "./kept-page.ts";
 import { systemSectionHref } from "./system-hub-model.ts";
 import { Button, SectionHeader, SkeletonRows, cx, useOnline, useShowSkeleton } from "./ui.tsx";
 
@@ -26,7 +27,7 @@ const wordsOf = (e: unknown, otherwise: string): string => (e instanceof Error &
 /** Those who are waiting, looked at again every minute while the page is in sight. */
 export function useWaiting(most: number | null) {
   const online = useOnline();
-  const [view, setView] = useState<WaitingView | null>(null);
+  const [view, setView] = useKeptPage<WaitingView>(`waiting ${most}`);
   const [lost, setLost] = useState<string | null>(null);
   const live = useRef(true);
   useEffect(() => { live.current = true; return () => { live.current = false; }; }, []);
@@ -146,7 +147,7 @@ export function MailSheet({ waiter, online, onClose, onAway, onSaid }: { waiter:
 export function MailNotes({ view, now }: { view: WaitingView; now: Date }) {
   const old = oldMailWords(view, now);
   return old === null ? null : (
-    <p role="status" className="break-words text-sm text-text-secondary">{old} <button type="button" onClick={() => openAddress(systemSectionHref("mail"))} className="inline-flex min-h-tap items-center font-medium text-link underline underline-offset-2 transition-colors duration-fast ease-out hover:text-text active:text-text-secondary">See why</button></p>
+    <p role="status" className="break-words text-sm text-text-secondary">{old} <button type="button" onClick={() => openAddress(systemSectionHref("accounts"))} className="inline-flex min-h-tap items-center font-medium text-link underline underline-offset-2 transition-colors duration-fast ease-out hover:text-text active:text-text-secondary">See why</button></p>
   );
 }
 

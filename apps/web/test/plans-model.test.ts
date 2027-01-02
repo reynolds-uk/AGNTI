@@ -20,7 +20,7 @@ test("what is left is said with the time it starts again", () => {
 test("the row says how Routes stands, in every state", () => {
   assert.equal(routesLine(PLANS, now), "Routes is left out");
   assert.equal(routesLine({ ...PLANS, routes: { ...PLANS.routes, on: true, waits: true } }, now), "Comes with your first plan");
-  assert.equal(routesLine({ ...PLANS_ON, routes: { ...PLANS_ON.routes, at: at(31, 9) } }, now), "Routes looked at 09:00. You keep 20%");
+  assert.equal(routesLine({ ...PLANS_ON, routes: { ...PLANS_ON.routes, at: at(31, 9) } }, now), "Looked at 09:00");
   assert.equal(routesLine({ ...PLANS_ON, routes: { ...PLANS_ON.routes, installing: true } }, now), "Routes is being put in");
   assert.equal(routesLine({ ...PLANS_ON, routes: { ...PLANS_ON.routes, reached: false } }, now), "Routes could not be asked");
   assert.equal(routesLine({ ...PLANS_ON, routes: { ...PLANS_ON.routes, at: null } }, now), "Routes has not been asked yet");

@@ -1,12 +1,12 @@
 // How a company's own tool is put on the computer and signed in, in as few steps as the company allows, and signed out again.
 // Used by an AI's own sheet and by the first set-up, so that both do it in one way.
 import { useEffect, useRef, useState } from "react";
-import type { FormEvent, ReactNode } from "react";
-import { Check, Download, ExternalLink } from "lucide-react";
+import type { FormEvent } from "react";
+import { Check, Download } from "lucide-react";
 import { bringSignIn, changeAi, fetchModel, installAi, localAi, signInAi, signOutAi, stopFetching, stopSignIn, tryAi } from "./ais-api.ts";
 import type { Ai, LocalAi, LocalStep } from "./ais-api.ts";
 import { signOutBody, siteWords, toolMissing } from "./ais-model.ts";
-import { ChoiceRow, Choices, CopyRow, DoneThis, More, Part, TextLink, Wrong, useWork } from "./ais-parts.tsx";
+import { ChoiceRow, Choices, CopyRow, DoneThis, More, PageButton, Part, Step, TextLink, Wrong, useWork } from "./ais-parts.tsx";
 import { Dialog } from "./overlays.tsx";
 import { Button, Field, ListGroup, ListRow, Ring, cx } from "./ui.tsx";
 
@@ -49,29 +49,6 @@ export function InstallPart({ ai, onChanged }: { ai: Ai; onChanged: () => void }
   );
 }
 
-/** One step of a few. The number says how far along it is. */
-function Step({ n, title, children }: { n: number; title: string; children?: ReactNode }) {
-  return (
-    <li className="flex gap-3">
-      <span aria-hidden className="flex size-6 shrink-0 items-center justify-center rounded-pill border border-border-strong text-xs font-medium text-text">{n}</span>
-      <div className="flex min-w-0 flex-1 flex-col items-start gap-3">
-        <p className="text-md text-text"><span className="sr-only">{n}. </span>{title}</p>
-        {children}
-      </div>
-    </li>
-  );
-}
-
-/** The company's page as the step that has to be taken now. */
-function PageButton({ href, children }: { href: string; children: ReactNode }) {
-  return (
-    <a href={href} target="_blank" rel="noreferrer"
-      className="inline-flex min-h-tap max-w-full items-center justify-center gap-2 rounded-pill border border-border-control bg-surface px-5 text-md font-medium text-text transition-colors duration-fast ease-out hover:bg-surface-hover active:bg-surface-selected lg:px-4 lg:text-sm">
-      <span className="min-w-0 truncate">{children}</span><ExternalLink aria-hidden className="size-4 shrink-0" strokeWidth={1.75} />
-    </a>
-  );
-}
-
 /** For whoever would rather do it on the computer itself, or has to. */
 function InTerminal({ command, onChanged, open = false }: { command: string; onChanged: () => void; open?: boolean }) {
   const body = (
@@ -86,7 +63,8 @@ function InTerminal({ command, onChanged, open = false }: { command: string; onC
 
 /** Whoever has just signed in wants to know that it works, so it is asked one word without another press. */
 async function signedIn(ai: Ai, onChanged: () => void): Promise<void> {
-  if (ai.needsModel !== true) await tryAi(ai.id).catch(() => { /* its page says how it went */ });
+  // Where a model has to be named, AGNTI has just named the one it suggests.
+  await tryAi(ai.id).catch(() => { /* its page says how it went */ });
   onChanged();
 }
 

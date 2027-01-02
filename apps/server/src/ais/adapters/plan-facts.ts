@@ -6,12 +6,16 @@
 // stands in companies.ts and tools.ts, and whether an AI is good enough is for AGNTI's own test to say.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { readPrivate, writePrivate } from "../store.ts";
+import { readPrice, readPrivate, writePrivate } from "../store.ts";
+import type { Price } from "../store.ts";
 
 export const FACTS_FROM = "https://routes.sh/v2/registry.json";
 const MOST_BYTES = 4 * 1024 * 1024;
 const DAY_MS = 86_400_000;
 const WAIT_MS = 20_000;
+
+/** What each model costs by use, for the companies whose own lists don't say so. */
+const PRICES = JSON.parse(readFileSync(new URL("./model-prices.json", import.meta.url), "utf8")) as { read: string; sellers: Record<string, { models: Record<string, [name: string, sent: number, written: number]> }> };
 
 /** What a plan's own rules say: yes, no, only in some cases, or nothing. */
 export interface Rule { is: "yes" | "no" | "limited" | "not-said"; words: string; page: string | null }
@@ -23,13 +27,15 @@ export interface PlanFact {
 }
 export interface Ending { on: string; instead: string[]; page: string | null }
 
-interface Plan { fact: Omit<PlanFact, "alone" | "business" | "atLimit">; rules: Obj; routes: Map<string, { rules: Obj; atLimit: string | null }> }
+/** By the last part of a model's name: how far the plan goes with it, beside the one it goes furthest with, which is 1. */
+type Goes = Map<string, number>;
+interface Plan { goes: Goes; fact: Omit<PlanFact, "alone" | "business" | "atLimit">; rules: Obj; routes: Map<string, { rules: Obj; atLimit: string | null }> }
 interface Book { built: string; plans: Map<string, Plan>; endings: Map<string, Ending> }
 type Obj = Record<string, unknown>;
 
 /** Which plan, and which way of using it, an AI here stands for. */
 const WAYS: Record<string, [plan: string, way: string]> = {
-  "tool:chatgpt": ["openai-chatgpt", "codex"], "tool:claude": ["anthropic-claude", "claude-code"], "tool:google": ["google-ai", ""], "tool:opencode": ["opencode-go", "opencode"],
+  "tool:chatgpt": ["openai-chatgpt", "codex"], "tool:claude": ["anthropic-claude", "claude-code"], "tool:google": ["google-ai", "antigravity"], "tool:opencode": ["opencode-go", "opencode"],
   "alibaba-token-plan": ["alibaba-token-plan", "key"], kilo: ["kilo-pass", "key"], "nano-gpt": ["nanogpt", "subscription-key"], "ollama-cloud": ["ollama-cloud", "key"],
   synthetic: ["synthetic", "key"], "vercel-token-pass": ["vercel-token-pass", "restricted-key"], "zai-coding": ["zai-glm-coding-plan", "listed-tools"],
 };
@@ -110,6 +116,15 @@ export function upToDate(own: unknown, next: unknown): unknown {
   return { version: 2, built: theirs.built, plans, endings: list(theirs.endings).filter((e) => isModel(e.model)).map((e) => ({ model: e.model, at: e.at, is: e.is, on: e.on, source: pages.get(e.model), instead: (Array.isArray(e.instead) ? e.instead : []).filter((m) => isModel(m) && names.has(m)) })) };
 }
 
+/** A plan that is one pot of money for many models gives more of some than of others. The sizes differ in how much, and hardly in this. */
+function goesOf(tiers: Obj[]): Goes {
+  const by = tiers.map((t) => Object.entries(obj(t.by_model)).flatMap(([m, a]) => { const n = obj(a).amount; return isModel(m) && typeof n === "number" && n > 0 && Number.isFinite(n) ? [[lastPart(m), n] as const] : []; })).find((all) => all.length > 1) ?? [];
+  const most = Math.max(...by.map(([, n]) => n));
+  return new Map(by.map(([m, n]) => [m, n / most]));
+}
+/** A model's own name, however the one that offers it writes it: "z-ai/glm-5.3" and "opencode-go/glm-5.3" are one model. */
+const lastPart = (model: string): string => model.toLowerCase().split("/").at(-1)!.replace(/(?<=\d)-(?=\d)/g, ".");
+
 /** The facts in what was fetched, or null when it is not such a list. One plan that can't be read is left out, and not the rest. */
 export function readFacts(v: unknown): Book | null {
   const all = obj(v), built = day(all.built);
@@ -120,6 +135,7 @@ export function readFacts(v: unknown): Book | null {
     const read = [p.price, p.allowance].map((f) => day(obj(f).read)).filter((d) => d !== null).sort()[0];
     if (id === null || name === null || read === undefined) continue;
     plans.set(id, {
+      goes: goesOf(list(p.tiers)),
       fact: { name, company: words(p.company, 80) ?? name, costs: costs(list(p.tiers)), gives: stated(p.allowance), resets: stated(p.resets), data: stated(p.data), page: page(obj(p.price).source) ?? page(obj(p.allowance).source), read, changed: p.changed === true },
       rules: obj(p.rules),
       routes: new Map(list(p.routes).flatMap((r) => (typeof r.id === "string" ? [[r.id.split("/").at(-1)!, { rules: obj(r.rules), atLimit: stated(obj(r.spending).fact) }] as const] : []))),
@@ -187,6 +203,22 @@ export class PlanFactBook {
     const its = (name: string): Rule => rule(route !== undefined && Object.hasOwn(route.rules, name) ? route.rules[name] : plan.rules[name]);
     return { ...plan.fact, alone: its("unattended"), business: its("business"), atLimit: route?.atLimit ?? null };
   }
+
+  /** How far the plan behind this AI goes with each of these models, or null where its company gives no such numbers. */
+  goes(id: string, models: readonly string[]): Record<string, number> | null {
+    const way = Object.hasOwn(WAYS, id) ? WAYS[id] : undefined, goes = way === undefined ? undefined : this.book.plans.get(way[0])?.goes;
+    if (goes === undefined || goes.size === 0) return null;
+    return Object.fromEntries(models.flatMap((m) => { const n = goes.get(lastPart(m)); return n === undefined ? [] : [[m, n]]; }));
+  }
+
+  /** What a model costs by use at the company itself, as it was read on `pricesRead`. Second-hand, so the owner is told where it is from and can change it. */
+  price(company: string | null, model: string): Price | null {
+    const sold = company === null || !Object.hasOwn(PRICES.sellers, company) ? undefined : PRICES.sellers[company]!.models;
+    if (sold === undefined) return null;
+    const row = Object.values(sold).find(([name]) => name.toLowerCase() === model.toLowerCase());
+    return row === undefined ? null : readPrice({ in: row[1], out: row[2] });
+  }
+  get pricesRead(): string { return PRICES.read; }
 
   /** When its maker ends this model, however the AI that offers it writes its name. */
   ends(model: string | null): Ending | null {

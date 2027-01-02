@@ -72,8 +72,8 @@ test("each state's query and replies are what its name says", async () => {
   const several = stateNamed("A word that finds several commands");
   assert.equal(several.query, "settings");
   const severalRows = paletteRows(several.query);
-  assert.equal(filterPalette(several.query).length, 3);
-  assert.deepEqual(severalRows.map((row) => row.label), ["Settings", "Account", "System", "Search your notes for 'settings'", "Ask 'settings'"]);
+  assert.equal(filterPalette(several.query).length, 2);
+  assert.deepEqual(severalRows.map((row) => row.label), ["Settings", "Account", "Search your notes for 'settings'", "Ask 'settings'"]);
 
   const one = stateNamed("A word that finds one command");
   assert.equal(one.query, "shortcuts");

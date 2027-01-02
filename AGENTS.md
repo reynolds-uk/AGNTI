@@ -23,12 +23,12 @@ AGNTI is an app that one person runs on their own computer and opens from their 
 | Where each project stands | `brief/` | `project-brief.tsx`, `across.tsx` |
 | Standing jobs | `standing/` | `standing.tsx` |
 | Building software | `building/`, and `ai-door/build.ts` in the AI door | `building.tsx`, `change-page.tsx` |
-| Calendar and mail, for reading only | `calendar/`, `mail/` | `calendar-page.tsx`, `mail-page.tsx` |
+| Calendar and mail, for reading only | `calendar/`, `mail/` | `connect-account.tsx`, `accounts.tsx`, `calendar-page.tsx`, `mail-page.tsx` |
 | Today and phone notices | `attention/`, `notify/` | `screens/Today.tsx`, `phone-notices.tsx`, `public/sw.js` |
 | Jobs on a second computer | `jobs/` | `work.tsx`, `new-job.tsx` |
-| Letting another AI app read notes | `mcp/` | `system-apps.tsx` |
+| Letting another AI app read notes | `mcp/` | `system-notes.tsx` |
 | Signing in | `auth/`, `http/sign-in.ts`, `http/sessions.ts` | `screens/SignIn.tsx` |
-| Settings | `settings/` | `system-settings.tsx` |
+| Settings | `settings/` | `settings-page.tsx`, `system-settings.tsx` |
 
 Most files say what they are for in their first lines. [How a question is answered](docs/CHAT.md), [How AGNTI runs an agent](docs/ENGINES.md) and [apps/server](apps/server/README.md) say more.
 

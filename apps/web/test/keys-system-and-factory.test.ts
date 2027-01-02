@@ -9,7 +9,7 @@ const FILES = [
   "system.tsx",
   "system-hub.tsx",
   "system-parts.tsx",
-  "system-apps.tsx",
+  "system-notes.tsx",
   "ais.tsx",
   "ais-parts.tsx",
   "ais-sheets.tsx",

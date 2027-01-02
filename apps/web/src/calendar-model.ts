@@ -3,7 +3,7 @@ import { clock, longDay, recentDay, timeWords } from "./dates.ts";
 import { readProject } from "./read-project.ts";
 
 export interface CalendarRow {
-  id: string; name: string; host: string; shared: boolean; reading: boolean; readAt: string | null; problem: string | null;
+  id: string; name: string; host: string; /** The mailbox whose account it came with, and whose password it is read with. */ box: string | null; shared: boolean; reading: boolean; readAt: string | null; problem: string | null;
   unread: { repeating: number; single: number }; cut: boolean;
 }
 export interface CalendarsView { calendars: CalendarRow[]; damaged: boolean; most: number; where: { name: string; line: string }[]; /** The AIs of companies that may read notes. */ allowed: string[]; made: string | null }
@@ -39,7 +39,7 @@ function how(v: Record<string, unknown>): Pick<CalendarRow, "readAt" | "problem"
 
 export function parseCalendars(v: unknown): CalendarsView | null {
   if (!isObj(v) || !Array.isArray(v.calendars)) return null;
-  const calendars = v.calendars.flatMap((c: unknown) => (isObj(c) && text(c.id) && text(c.name) ? [{ id: String(c.id), name: String(c.name), host: text(c.host) ?? "", shared: c.shared === true, reading: c.reading === true, ...how(c) }] : []));
+  const calendars = v.calendars.flatMap((c: unknown) => (isObj(c) && text(c.id) && text(c.name) ? [{ id: String(c.id), name: String(c.name), host: text(c.host) ?? "", box: text(c.box), shared: c.shared === true, reading: c.reading === true, ...how(c) }] : []));
   const where = (Array.isArray(v.where) ? v.where : []).flatMap((w: unknown) => (isObj(w) && text(w.name) && text(w.line) ? [{ name: String(w.name), line: String(w.line) }] : []));
   return { calendars, where, damaged: v.damaged === true, most: count(v.most) || 10, allowed: Array.isArray(v.allowed) ? v.allowed.filter((n): n is string => text(n) !== null) : [], made: text(v.made) };
 }
@@ -70,11 +70,10 @@ export function parseEvent(v: unknown): OneEvent | null {
 }
 
 export const UNTITLED = "No title";
-export const CALENDARS_TITLE = "Your calendars";
-export const CALENDARS_DOOR_LINE = "For reading only. They show on Today.";
-export const CALENDARS_ADD = "Add a calendar";
-export const CALENDARS_OFFER_FIRST = "Give AGNTI the private address of a calendar, and Today shows your day.";
-export const CALENDARS_OFFER_REST = "AGNTI can only read it. It never changes an event or answers an invitation.";
+export const CALENDARS_ADD = "Connect an account";
+export const BY_ADDRESS = "Add a calendar by its address";
+export const CALENDARS_OFFER_FIRST = "Connect an account, and Today shows your day.";
+export const CALENDARS_OFFER_REST = "AGNTI can only read. It never changes an event or answers an invitation.";
 export const CALENDARS_OFFER = `${CALENDARS_OFFER_FIRST} ${CALENDARS_OFFER_REST}`;
 export const CALENDARS_DAMAGED = "The list of your calendars can't be read, so nothing here can be changed. The guide says how to mend it.";
 export const ADDRESS_HINT = "It often ends in .ics. Whoever has it can read your calendar, so AGNTI keeps it in a file only you can read and never shows it again.";

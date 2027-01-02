@@ -67,7 +67,7 @@ export const CAPTURE_TEXT_LABEL = "Note";
 export const CAPTURE_PROJECT_LABEL = "Project";
 export const CAPTURE_CONFIDENTIAL_LABEL = "Confidential";
 export const CAPTURE_CONFIDENTIAL_LINE =
-  "When this is on, no AI ever sees it. It is left out of search too, and of exports unless you ask for it.";
+  "No AI ever sees it. It is left out of search too, and of exports unless you ask for it.";
 export const CAPTURE_CONFIDENTIAL_SAVED_LINE = "Saved as confidential";
 /** Under the switch when it can't be turned off. */
 export const CAPTURE_CLOSED_LINE = "This answer rests on a note that is confidential now or was taken back, so it can only be kept as confidential.";
@@ -125,6 +125,12 @@ export function withStart(draft: CaptureDraft, start: CaptureStart | null): Capt
 
 /** Said under what AGNTI filled in by itself. */
 export const CAPTURE_READ_LINE = "Chosen from your words. Change it if it is wrong.";
+export const CAPTURE_CHANGE_LABEL = "Change";
+/** What the note will be and where it goes, in a line. */
+export function captureSummary(draft: Pick<CaptureDraft, "kind" | "projectName">): string {
+  const project = draft.projectName.trim();
+  return `A ${draft.kind}, ${project === "" ? "in no project" : `in ${project}`}`;
+}
 /** What the owner chose himself on this sheet. It is never changed for him. */
 export interface CaptureChosen { kind: boolean; project: boolean }
 /**

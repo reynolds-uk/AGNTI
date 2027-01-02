@@ -203,7 +203,7 @@ test("GET /api/system carries the seven parts beside the status and settings", a
       settings: unknown[];
       parts: Array<Record<string, unknown>>;
     };
-    assert.deepEqual(Object.keys(reply).sort(), ["parts", "settings", "status"]);
+    assert.deepEqual(Object.keys(reply).sort(), ["parts", "running", "settings", "status"]);
     assert.equal(reply.parts.length, 7);
     for (const part of reply.parts) {
       assert.deepEqual(Object.keys(part).sort(), ["adds", "builtOn", "does", "role", "state"]);

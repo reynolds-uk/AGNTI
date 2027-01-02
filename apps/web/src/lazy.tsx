@@ -41,10 +41,17 @@ const loadStart = () => import("./start.tsx");
 const loadBuilding = () => import("./building.tsx");
 const loadMarkedWrong = () => import("./marked-wrong.tsx");
 
-/** What is opened by a key or a press in the first seconds is fetched while nothing else is going on, so that no letter is lost. */
+/** The parts that are here already. A page whose part is among them is drawn at once. */
+const HERE = new Map<unknown, unknown>();
+async function fetchPart<M>(load: () => Promise<M>): Promise<M> { const part = await load(); HERE.set(load, part); return part; }
+
+/** In the order they are likely to be wanted. What a key or the find box opens comes first. */
+const SOON: readonly (() => Promise<unknown>)[] = [loadPalette, loadItemReader, loadSystem, loadChooseAi, loadCalendarPage, loadMailPage, loadBuilding, loadSchedules, loadChats, loadRecordSheet, loadRecordings, loadBringIn, loadCompare, loadChangePage];
+/** The rest of the app is fetched one part after another once the first screen stands, so that no page opens with a wait. */
 export function loadSoon(): () => void {
-  const timer = setTimeout(() => { void loadPalette().catch(() => undefined); void loadItemReader().catch(() => undefined); }, 1_200);
-  return () => clearTimeout(timer);
+  let on = true;
+  const timer = setTimeout(() => { void (async () => { for (const load of SOON) { if (!on) return; await fetchPart(load).catch(() => undefined); } })(); }, 600);
+  return () => { on = false; clearTimeout(timer); };
 }
 
 type LazyState<M> =
@@ -55,13 +62,13 @@ type LazyState<M> =
 
 function useLazyModule<M>(load: () => Promise<M>, active: boolean) {
   const [attempt, setAttempt] = useState(0);
-  const [state, setState] = useState<LazyState<M>>({ status: "idle" });
+  const [state, setState] = useState<LazyState<M>>(() => (HERE.has(load) ? { status: "ready", module: HERE.get(load) as M } : { status: "idle" }));
 
   useEffect(() => {
     if (!active) return;
     let live = true;
     setState((previous) => (previous.status === "ready" ? previous : { status: "loading" }));
-    void load()
+    void fetchPart(load)
       .then((module) => {
         if (live) setState({ status: "ready", module });
       })
@@ -74,7 +81,9 @@ function useLazyModule<M>(load: () => Promise<M>, active: boolean) {
     };
   }, [active, attempt, load]);
 
-  return { state, retry: () => setAttempt((n) => n + 1) };
+  // One that is opened by a press was drawn shut before its part came.
+  const now: LazyState<M> = state.status !== "ready" && HERE.has(load) ? { status: "ready", module: HERE.get(load) as M } : state;
+  return { state: now, retry: () => setAttempt((n) => n + 1) };
 }
 
 /** The design system's skeleton, shown only when a load lasts long enough to see. */

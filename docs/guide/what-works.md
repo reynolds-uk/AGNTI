@@ -15,10 +15,10 @@
 | Bringing notes in from files | Works |
 | [Taking everything out](export.md) with a command | Works |
 | [Download everything](export.md#download-everything) as one file, with one press | Being proved. Tested in a browser on a phone's size and a desk's, not yet on a real iPhone |
-| [A backup every night](backups.md), made by AGNTI itself | Being proved. The command to make one yourself works |
+| [A backup every night](backups.md), made by AGNTI itself | Being proved. The command to make one yourself works. The copy on [another disk](backups.md#on-another-disk-too) has been tested with folders that stand in for one |
 | [Keeping something from another app](phone.md#keep-something-from-another-app) on your phone | Being proved. Tested in a browser, not yet from a real iPhone |
 | [Notices on your phone](phone.md#notices) from AGNTI itself | Being proved. Tested with a stand-in, not yet on a real phone |
-| Letting another AI app read your notes | Works. Off until you switch it on |
+| [Letting another AI app read your notes](other-apps.md) | Works. Off until you turn it on. Turning it on in the app is new |
 | [A second opinion](chat.md#ask-a-second-ai) from another AI, and [an answer kept as a note](notes.md#keep-an-answer) | Being proved: tested with stand-ins |
 | Where each project stands, written by an AI you choose | Being proved. ChatGPT has written one in the app with a real account, and two real AIs wrote twelve from made-up projects in a test outside it |
 | [Notes sorted into your projects](bring-in.md#agnti-sorts-them) as they come in | Being proved. On a real Mac, a small local model found the project for 15 of 22 made-up notes in under a minute, and ChatGPT for 5 of the other 7. Not yet tried with a large set of somebody's own notes |
@@ -26,7 +26,7 @@
 | Standing jobs from your notes | Being proved. ChatGPT has done one in the app with a real account. Two real AIs answered three in a test outside it |
 | Looking something up on the web from Chat, through ChatGPT | Being proved. It answers from the web with a real account, and names the pages |
 | Standing jobs from the web, through ChatGPT | Being proved. One has run at its time with a real account |
-| [Your calendar](calendar.md), for reading only, and **Prepare me** for an event | Being proved. Tested with files made for it, not with a real calendar yet. Two real AIs prepared a meeting well, in a test outside the app |
+| [Your calendar](calendar.md), for reading only, and **Prepare me** for an event | Being proved. Tested with files made for it, and with stand-ins for the ways in of Apple and Google, not with a real account yet. Two real AIs prepared a meeting well, in a test outside the app |
 | [Your mail](mail.md), for reading only: who waits for an answer, and **Draft an answer** | Being proved. Tested with a mail server made for it, not with a real mailbox yet. Two real AIs drafted four answers well in the same test, and did not follow an order hidden in a mail |
 | [The side bar, and asking beside any page](desk.md), on a computer | Being proved. Tested in a browser at six window sizes, not yet in daily use |
 | [Recording a meeting](recordings.md): the words, what was decided and promised, on your own computer | Being proved. Tested in a browser with recorded English speech and stand-ins for the AI. Not yet in a real meeting, or on a real iPhone |

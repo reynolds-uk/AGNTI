@@ -63,6 +63,8 @@ export class PlansNow {
     }
   }
 
+  /** Whether it is on, and was here when it was last looked at. Asks nothing. */
+  get brief(): { on: boolean; here: boolean; at: string | null } { return { on: this.kept.routes, here: this.here?.installed === true || this.kept.fetched, at: this.here?.now?.at ?? null }; }
   get takeOver(): boolean { return this.kept.takeOver; }
 
   set(o: { routes?: boolean; keep?: number; takeOver?: boolean }): void {
@@ -136,7 +138,8 @@ export class PlansNow {
     await this.begin();
     if (this.kept.routes) {
       let late: ReturnType<typeof setTimeout> | undefined;
-      await Promise.race([this.fresh(), new Promise<void>((ok) => { late = setTimeout(ok, this.pageMs); })]);
+      // What it said a while ago is shown while it is asked again.
+      await Promise.race([this.fresh(), new Promise<void>((ok) => { late = setTimeout(ok, this.said() === null ? this.pageMs : 0); })]);
       clearTimeout(late);
     }
     // Only whether it is there: that starts nothing.

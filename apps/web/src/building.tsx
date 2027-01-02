@@ -1,5 +1,6 @@
 // Changes to a project's code: asking for one, and where each project's code is. One change has a page of its own.
 // Design: the sentence comes first. What is needed only once (the code's address, a key) is asked for in the same place, when it is needed.
+import { useKeptPage } from "./kept-page.ts";
 import { useEffect, useId, useRef, useState } from "react";
 import { Check, ChevronRight, Plus } from "lucide-react";
 import { api } from "./api.ts";
@@ -7,7 +8,7 @@ import type { Project } from "./api.ts";
 import { openAddress } from "./address.ts";
 import { Dialog, Sheet } from "./overlays.tsx";
 import { Button, Field, ListGroup, ListRow, cx, fieldBase } from "./ui.tsx";
-import { AisWords, TextLink } from "./ais-parts.tsx";
+import { AisWords, PageButton } from "./ais-parts.tsx";
 import * as M from "./building-model.ts";
 import type { BuildingView, ProjectCode, WholeChange } from "./building-model.ts";
 import { CodeThere } from "./code-there.tsx";
@@ -33,8 +34,8 @@ function KeyPart({ host, value, onChange }: { host: BuildingView["host"]; value:
     <div className="flex flex-col gap-4">
       <div className="text-md text-text">
         <p>AGNTI needs a key to {host.name}, once.</p>
-        <TextLink out href={host.keyPage}>Make a key on {host.name}</TextLink>
-        <ol className="mt-2 list-decimal pl-5 text-text-secondary">{host.steps.map((s) => <li key={s} className="mt-1">{s}</li>)}</ol>
+        <div className="my-3"><PageButton href={host.keyPage}>Make a key on {host.name}</PageButton></div>
+        <ol className=" list-decimal pl-5 text-text-secondary">{host.steps.map((s) => <li key={s} className="mt-1">{s}</li>)}</ol>
       </div>
       <Field label="The key" type="password" value={value} autoComplete="off" autoCapitalize="none" spellCheck={false} onChange={(e) => onChange(e.target.value)} hint={`It is kept in a file on your own computer and sent to ${host.name} only.`} />
     </div>
@@ -243,7 +244,7 @@ export function CodeSheet({ open, view, into = null, onClose, onView, onAdded }:
 
 /** For Chat: where the code of a project is, when a question is about code that is not here yet. */
 export function CodeFromChat({ open, into, onClose, onView, onAdded }: { open: boolean; into: { id: number; name: string } | null; onClose: () => void; onView: (v: BuildingView) => void; onAdded: (project: { id: number; name: string }) => void }) {
-  const [view, setView] = useState<BuildingView | null>(null);
+  const [view, setView] = useKeptPage<BuildingView>("building");
   const [lost, setLost] = useState<string | null>(null);
   useEffect(() => { if (open) { setLost(null); void api.building().then(setView).catch((e: unknown) => setLost(failWords(e, "It could not be opened. Try again."))); } }, [open]);
   if (view === null) return <Dialog open={open && lost !== null} title="That did not open" body={lost ?? ""} action="Close" onAction={onClose} onCancel={onClose} />;
@@ -252,7 +253,7 @@ export function CodeFromChat({ open, into, onClose, onView, onAdded }: { open: b
 
 /** For Chat: what was typed, as a change to build. It reads the state itself, when it is opened. */
 export function BuildFromChat({ open, start, said, projectId, onClose }: { open: boolean; start: string; said: M.SaidBefore[]; projectId: number | null; onClose: () => void }) {
-  const [view, setView] = useState<BuildingView | null>(null);
+  const [view, setView] = useKeptPage<BuildingView>("building");
   const [lost, setLost] = useState<string | null>(null);
   useEffect(() => { if (open) { setLost(null); void api.building().then(setView).catch((e: unknown) => setLost(failWords(e, "It could not be opened. Try again."))); } }, [open]);
   if (view === null) return <Dialog open={open && lost !== null} title="That did not open" body={lost ?? ""} action="Close" onAction={onClose} onCancel={onClose} />;

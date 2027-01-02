@@ -7,6 +7,9 @@ import type { KeyboardEvent } from "react";
 import { Search, X } from "lucide-react";
 import { IconButton, cx, fieldBase } from "./ui.tsx";
 import { api } from "./api.ts";
+import { LOCAL_AI_NAME } from "./ais-model.ts";
+import { fetchChatStatus } from "./chat-status.ts";
+import { useKeptPage } from "./kept-page.ts";
 import { chatsApi } from "./chats-api.ts";
 import { chatLineWords } from "./chats-model.ts";
 import type { FreshList } from "./fresh-list.ts";
@@ -33,6 +36,7 @@ import type {
   PaletteState,
 } from "./palette-model.ts";
 import { paletteFactoriesLoader } from "./palette-settings-model.ts";
+import { takeKeys } from "./early-keys.ts";
 import { useBackCloses } from "./sheet-back.ts";
 import { usePaletteSettings } from "./system-hooks.ts";
 
@@ -75,6 +79,18 @@ function useFound(query: string, active: boolean): PaletteFound | undefined {
   return found;
 }
 
+/** Who would get a question that is typed here. */
+function useWhoAnswers(active: boolean): string | undefined {
+  const [who, setWho] = useKeptPage<string>("who answers");
+  useEffect(() => {
+    if (!active) return;
+    let live = true;
+    void fetchChatStatus().then((s) => { if (live && s.on !== "unknown") setWho(s.on ? s.ai?.name ?? LOCAL_AI_NAME : null); });
+    return () => { live = false; };
+  }, [active, setWho]);
+  return who ?? undefined;
+}
+
 function paletteStart(initialQuery?: string): PaletteState {
   if (initialQuery === undefined) return initialPaletteState();
   return changePaletteQuery(initialPaletteState(), initialQuery);
@@ -105,7 +121,8 @@ export function Palette({ open, onClose, onRun, initialQuery }: {
   const settings = usePaletteSettings(open && paletteNeedsSettings(state.query));
   const otherComputer = useWorkshopSetUp(open) === true;
   const found = useFound(state.query, open);
-  const options = useMemo(() => ({ factory: factoryReady, factories, settings, needsYou, otherComputer, projects, found }), [factoryReady, factories, settings, needsYou, otherComputer, projects, found]);
+  const answers = useWhoAnswers(open);
+  const options = useMemo(() => ({ factory: factoryReady, factories, settings, needsYou, otherComputer, projects, found, answers }), [factoryReady, factories, settings, needsYou, otherComputer, projects, found, answers]);
   const rows = useMemo(() => paletteRows(state.query, options), [state.query, options]);
   const active = clampPaletteActive(state.active, rows.length);
   const activeRow = rows[active] ?? null;
@@ -124,6 +141,8 @@ export function Palette({ open, onClose, onRun, initialQuery }: {
         dialog.showModal();
       }
       inputRef.current?.focus();
+      const early = takeKeys();
+      if (early !== "") setState((prev) => changePaletteQuery(prev, `${prev.query}${early}`));
     } else if (dialog.open) {
       dialog.close();
       const opener = openerRef.current;
@@ -196,7 +215,7 @@ export function Palette({ open, onClose, onRun, initialQuery }: {
           </div>
           <p role="status" className="sr-only">{paletteAnnouncement(rows, active)}</p>
           <ul id={listId} role="listbox" aria-label="Commands"
-            className="max-h-80 overflow-y-auto lg:max-h-[56dvh] border-t border-border p-1">
+            className="palette-list overflow-y-auto overscroll-contain border-t border-border p-1">
             {rows.map((row, index) => {
               const selected = index === active;
               const title = row.group !== undefined && row.group !== rows[index - 1]?.group ? row.group : null;

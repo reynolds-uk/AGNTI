@@ -45,8 +45,18 @@ export class NightlyBackup {
 
   /** Called every minute. Gives the name of the copy it made. */
   async tick(): Promise<string | null> {
-    if (!this.due() || this.d.busy()) return null;
+    return !this.due() || this.d.busy() ? null : this.make();
+  }
+
+  /** How many there are. */
+  count(): number { return nights(this.d.dataDir).length; }
+
+  /** Makes one now, and takes the oldest away. */
+  async make(): Promise<string> {
     const { dataDir } = this.d, now = this.d.now(), folder = folderOf(dataDir);
+    // A second one in the same minute would have the same name, and hold the same.
+    const same = nights(dataDir).find((n) => n.at <= now.getTime() && now.getTime() - n.at < 60_000);
+    if (same !== undefined) return same.file;
     this.tried = now.getTime();
     const { backupRecord } = await import("./backup-cli.ts");
     mkdirSync(folder, { recursive: true, mode: 0o700 });

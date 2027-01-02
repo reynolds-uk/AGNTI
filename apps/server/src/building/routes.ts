@@ -57,7 +57,7 @@ function whole(d: BuildingDeps, c: Change): Record<string, unknown> {
 }
 
 async function list(d: BuildingDeps, more: Record<string, unknown> = {}): Promise<Record<string, unknown>> {
-  const door = await d.door.look();
+  const { door } = await d.door.lately();
   return {
     changes: d.builds.list().filter((c) => c.state !== "thrown-away").map((c) => short(d, c)), ais: builders(d, door), chat: d.ais.get().chat, tools: door.state,
     code: d.builds.allCode().flatMap(([id, c]) => { const p = projectOf(d, id); return p === null ? [] : [{ project: p, ...c }]; }),

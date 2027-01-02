@@ -5,7 +5,7 @@ import type { ReactNode } from "react";
 import { Check } from "lucide-react";
 import { changeAi, chooseForChat, tryAi } from "./ais-api.ts";
 import type { Ai, Ais } from "./ais-api.ts";
-import { AIS_DOOR, offersSignIn } from "./ais-model.ts";
+import { AIS_DOOR, MODELS_WHAT, modelLine, offersSignIn } from "./ais-model.ts";
 import { InstallPart, LocalPart, SignInPart } from "./ais-connect.tsx";
 import { AiMark, TriedLine, Wrong, useWork } from "./ais-parts.tsx";
 import { ModelPicker } from "./ais-sheets.tsx";
@@ -85,7 +85,7 @@ function SetUpHere({ ai, ais, trying, onTry, onChanged }: { ai: Ai; ais: Ais; tr
           {ai.state === "not-installed" && <InstallPart ai={ai} onChanged={onChanged} />}
           {offersSignIn(ai) && <SignInPart key={ai.id} ai={ai} onChanged={onChanged} />}
           {ai.state === "needs-model" && (
-            <ModelPicker models={ai.models} value={ai.model} own={false} busy={doing} onPick={(m) => void run(`model:${m ?? ""}`, () => changeAi(ai.id, { model: m })).then(onChanged)} />
+            <ModelPicker models={ai.models} value={ai.model} own={false} busy={doing} line={(m) => modelLine(ai, m)} what={ai.suggests === undefined ? undefined : MODELS_WHAT[ai.suggests.why]} onPick={(m) => void run(`model:${m ?? ""}`, () => changeAi(ai.id, { model: m })).then(onChanged)} />
           )}
           {wrong !== null && <Wrong words={wrong} />}
         </>

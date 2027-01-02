@@ -23,8 +23,11 @@ export function readPlans(v: unknown): Plans | null {
   };
 }
 
-export const PLANS_TITLE = "When a plan runs low";
-export const LEFT_TITLE = "See what is left";
+export const PLANS_TITLE = "Routes";
+export const ROUTES_LINE = "Knows what is left of each plan, when it starts again, and who goes on when one runs out.";
+export const KEEP_SHORT = "Keep for me", OVER_SHORT = "When one runs out";
+export const OVER_OPTIONS = { over: "Another takes over", wait: "It waits for me" };
+export const LEFT_TITLE = "How Routes works here";
 export const TAKE_OVER_TITLE = "Let another AI take over";
 export const ROUTES_PAGE = "https://routes.sh";
 export const ROUTES_WHAT = "Routes is a free, open program of its own. It asks the programs of the plans you are signed in to how much is left, and uses up none of a plan.";
@@ -57,6 +60,8 @@ export const keepWords = (n: number): string => (n === 0 ? "Nothing. AGNTI may u
 
 /** "until 15:00", "until tomorrow at 09:00", "until the 4th of January at 09:00" */
 const untilWords = (iso: string, now: Date): string => `until ${whenWords(iso, now).replace(/^(at|on) /, "")}`;
+/** How full the bar beside a plan is, from 0 to 100. */
+export const leftShare = (l: PlanLeft): number => ("left" in l ? Math.round(Math.max(0, Math.min(1, l.left)) * 100) : 0);
 /** Under the name of a plan: "58% left until tomorrow at 09:00". */
 export function leftWords(l: PlanLeft, now = new Date()): string {
   if (!("left" in l)) return `At its limit${l.until === null ? "" : `. It opens ${whenWords(l.until, now)}`}`;
@@ -69,5 +74,5 @@ export function routesLine(p: Plans, now = new Date()): string {
   if (!p.routes.reached || !p.routes.installed) return "Routes could not be asked";
   if (p.routes.at === null && p.routes.asking) return "Routes is looking";
   if (p.routes.at === null) return p.routes.silent === null ? "Routes has not been asked yet" : "Routes gave no answer";
-  return `Routes looked ${whenWords(p.routes.at, now)}. You keep ${p.keep === 0 ? "nothing back" : `${p.keep}%`}`;
+  return `Looked ${whenWords(p.routes.at, now)}`;
 }

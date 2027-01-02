@@ -7,7 +7,6 @@ import {
   attentionFinish,
   attentionStart,
   attentionWaitMs,
-  changedRows,
   checkedWords,
   initialAttention,
   initialPulse,
@@ -18,18 +17,6 @@ import {
   pulseVisible,
   pulseWaitMs,
 } from "../src/system-pulse-model.ts";
-import type { SystemStatusRow } from "../src/system-model.ts";
-
-function row(
-  key: string,
-  value: string,
-  tone: SystemStatusRow["tone"],
-  detail?: string,
-): SystemStatusRow {
-  return detail === undefined
-    ? { key, label: key, value, tone }
-    : { key, label: key, value, tone, detail };
-}
 
 test("the System screen reads at once, then every 30 seconds, one at a time", () => {
   assert.equal(SYSTEM_PULSE_MS, 30_000);
@@ -111,44 +98,6 @@ test("checked words say how long ago in plain words and update with the clock", 
   assert.equal(checkedWords(checkedAt, checkedAt + 120_000), "Checked 2 minutes ago");
   assert.equal(checkedWords(checkedAt, checkedAt + 3_600_000), "Checked 1 hour ago");
   assert.equal(checkedWords(checkedAt, checkedAt + 90_000_000), "Checked 1 day ago");
-});
-
-test("a row changed since the last read is marked once and then settles", () => {
-  const first = [
-    row("record", "sound", "good"),
-    row("chat-model", "qwen-local answering", "good"),
-    row("last-backup", "yesterday at 04:15", "good"),
-  ];
-  assert.deepEqual(changedRows(null, first), []);
-
-  const second = [
-    row("record", "sound", "good"),
-    row("chat-model", "not reachable", "attention", "qwen-local"),
-    row("last-backup", "yesterday at 04:15", "good"),
-  ];
-  assert.deepEqual(changedRows(first, second), ["chat-model"]);
-
-  // The same read after that marks nothing, so the row is marked once.
-  assert.deepEqual(changedRows(second, second), []);
-
-  const third = [
-    row("record", "sound", "good"),
-    row("chat-model", "not reachable", "attention", "qwen-local"),
-    row("last-backup", "today at 04:15", "good"),
-  ];
-  assert.deepEqual(changedRows(second, third), ["last-backup"]);
-  assert.deepEqual(changedRows(third, third), []);
-});
-
-test("changed rows compare values, tones, labels and detail without throwing on odd input", () => {
-  const before = [row("record", "sound", "good", "first")];
-  const same = [row("record", "sound", "good", "first")];
-  assert.deepEqual(changedRows(before, same), []);
-  assert.deepEqual(changedRows(before, [row("record", "sound", "good", "second")]), ["record"]);
-  assert.deepEqual(changedRows(before, [row("record", "sound", "attention", "first")]), ["record"]);
-  assert.deepEqual(changedRows(before, [{ ...before[0], label: "Other" }]), ["record"]);
-  assert.deepEqual(changedRows([], before), []);
-  assert.deepEqual(changedRows(before, []), []);
 });
 
 test("the account status is read at most once a minute and never twice at once", () => {

@@ -36,6 +36,8 @@ export interface FirstDay {
   ready: boolean;
   rows: FirstDayRow[];
   untouched: boolean;
+  /** Whether an AI answers in Chat, or null until that is known. */
+  answers: boolean | null;
   hide: () => void;
 }
 
@@ -102,7 +104,7 @@ export function useFirstDay({ now, refreshKey = 0, given, hasCalendar }: {
     writeFirstDayHidden();
     setKept(FIRST_DAY_HIDDEN);
   };
-  return { state, ready, rows, untouched: firstDayUntouched(facts), hide };
+  return { state, ready, rows, untouched: firstDayUntouched(facts), answers: given?.canAsk ?? able.canAsk ?? null, hide };
 }
 
 export function FirstDaySection({ start, onStart }: { start: FirstDay; onStart?: (go: StartGo) => void }) {
@@ -124,13 +126,14 @@ export function FirstDaySection({ start, onStart }: { start: FirstDay; onStart?:
         <>
           <h2 className="text-lg">{title}</h2>
           <p className="mb-4 mt-1 break-words text-md text-text-secondary">{FIRST_DAY_LINE}</p>
-          <div className="mb-4"><Button look="primary" onClick={() => openAddress(START_PATH)}>{START_TITLE}</Button></div>
+          {/* With an AI that answers, the set-up was done, and the steps under this say what comes next. */}
+          {start.answers === false && <div className="mb-4"><Button look="primary" onClick={() => openAddress(START_PATH)}>{START_TITLE}</Button></div>}
         </>
       ) : <SectionHeader title={title} />}
-      <StartRows label={title} rows={start.rows} sample={sample} onGo={(go) => {
+      <StartRows label={title} rows={!start.untouched || start.answers ? start.rows : start.answers === null ? [] : start.rows.filter((r) => r.key === "sample")} sample={sample} onGo={(go) => {
         if (go === "chat") openAddress("/chat");
         else if (go === "system") openAddress(systemSectionHref("ais"));
-        else if (go === "calendar") beginAt("calendars");
+        else if (go === "calendar") beginAt("account");
         else onStart?.(go);
       }} />
       <div className="-ml-5 mt-1 lg:-ml-4">{hide}</div>

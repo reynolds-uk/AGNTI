@@ -88,7 +88,7 @@ The value of a setting marked **private** is never shown: not in the app, not in
 | `AGNTI_FACTORY_FILE` | **Factory status file.** The path of the file that shows what the factory is working on today. | a path on this computer | Where AGNTI is started |
 | `AGNTI_FACTORY_INBOX` | **Factory inbox folder.** The folder where task files queued for the factory wait to be collected. | a path on this computer | Where AGNTI is started |
 | `AGNTI_FACTORY_CHANGES` | **Factory changes folder.** The folder of changes waiting to be applied, read so you can review them. | a path on this computer | Where AGNTI is started |
-| `AGNTI_MCP` | **Other apps may read your notes.** Offers your notes, read-only, to other apps through the Model Context Protocol; off unless set to on. | text; `off` when it is not set | Where AGNTI is started |
+| `AGNTI_MCP` | **Other apps may read your notes.** Lets other AI apps read your notes and change nothing, as the press under System, Your notes does. | text; `off` when it is not set | Where AGNTI is started |
 | `AGNTI_MCP_KEY_PATH` | **Key file for other apps.** The path of the private file that lets another app read your notes. | a path on this computer; **private** | Where AGNTI is started |
 | `AGNTI_MCP_OFFERS` | **What other apps are offered.** Which projects other apps may read: work, personal or all; confidential items are never offered. | text; `work` when it is not set | Where AGNTI is started |
 | `AGNTI_FACTORIES` | **Factories folder.** A folder that holds one folder for each further factory, each with its status file, inbox and changes. | a path on this computer | Where AGNTI is started |

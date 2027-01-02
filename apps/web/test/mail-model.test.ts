@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { aboutWords, cameWords, mailParts, mailShareBody, moreWords, mailSeenWords, oldMailWords, oldestFirst, parseFound, parseMail, parseMailboxes, parseWaiting, sinceWords } from "../src/mail-model.ts";
+import { aboutWords, broughtWords, cameWords, isWhole, mailParts, mailShareBody, moreWords, mailSeenWords, oldMailWords, oldestFirst, parseFound, parseMail, parseMailboxes, parseWaiting, sinceWords } from "../src/mail-model.ts";
 import type { Waiter } from "../src/mail-model.ts";
 import { isKnownAddress, isMailLink, routeFromAddress, routeTab } from "../src/route-model.ts";
 
@@ -50,4 +50,17 @@ test("an AI that is never told of mail is named, whatever is chosen", () => {
 test("the page of those who are waiting has an address under Today", () => {
   for (const a of ["/mail", "/mail/"]) assert.deepEqual([isMailLink(a), isKnownAddress(a), routeTab(routeFromAddress(a))], [true, true, "today"]);
   assert.equal(isKnownAddress("/mail/x"), false);
+});
+
+test("the way to an app password is read with care, a whole one is known when it is pasted, and what came with it is said", () => {
+  const found = (f: object) => parseFound({ found: { name: "Post", line: "There", ...f }, refused: null })!.found!;
+  assert.deepEqual(found({}), { name: "Post", line: "There", page: null, steps: "", looks: null, calendar: false, first: null });
+  const whole = found({ page: "https://post.example/new", steps: "Press it", looks: "four fours", calendar: true, first: { line: "Turn it on", page: "https://post.example/2" } });
+  assert.deepEqual([whole.page, whole.calendar, whole.first], ["https://post.example/new", true, { line: "Turn it on", page: "https://post.example/2" }]);
+  for (const page of ["javascript:alert(1)", "http://post.example/", 7]) assert.deepEqual([found({ page }).page, found({ first: { line: "x", page } }).first], [null, null]);
+  for (const t of ["abcd efgh ijkl mnop", "abcdefghijklmnop", " ABCDefghijklmnop "]) assert.equal(isWhole("sixteen letters", t), true, t);
+  for (const t of ["abcd efgh ijkl", "abcdefghijklmno1", "my own password!"]) assert.equal(isWhole("sixteen letters", t), false, t);
+  assert.deepEqual([isWhole("four fours", "abcd-efgh-ijkl-mnop"), isWhole("four fours", "abcdefghijklmnop"), isWhole(null, "abcdefghijklmnop")], [true, false, false]);
+  const b = (names: string[], left: string[] = [], problem: string | null = null) => broughtWords({ names, left, problem });
+  assert.deepEqual([broughtWords(null), b(["Home"]), b(["Home", "Work"], ["Old"]), b([]), b([], ["Old"]), b([], [], "No.")], [null, "One calendar too: Home.", "2 calendars too: Home and Work. There was no room for Old.", "No new calendar was found in it.", "There was no room for Old.", "Its calendars did not come with it. No."]);
 });

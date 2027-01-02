@@ -30,6 +30,9 @@ export interface Ai {
   /** For a company's tool: whether it can be signed out here, the installer AGNTI can run, whether it runs now, and what went wrong. */
   /** All it does: it answers no questions. */
   only?: "building";
+  builds?: boolean;
+  /** Which of its models AGNTI would begin with, and why; and how far the plan goes with each, beside the best of them, which is 1. */
+  suggests?: { model: string; why: "furthest" | "largest" }; goes?: Record<string, number>;
   signsOut?: boolean; installer?: string | null; installing?: boolean; installWrong?: string | null;
   /** For the AI on the owner's own computer, while it can't answer: what AGNTI found there, and the program it is about. */
   found?: LocalFound; program?: string;
@@ -45,7 +48,7 @@ export interface AiProof {
   state: "none" | "testing" | "proven" | "failed" | "allowed"; at: string | null; did: number; of: number;
   tests: { shows: string; must: boolean; ok: boolean; said: string }[]; problem: string | null; picks: { won: number; of: number } | null;
 }
-export interface Ais { chat: string; ais: Ai[]; door: "open" | "closed" | "not-set-up"; companies: AiCompany[]; damaged: boolean }
+export interface Ais { chat: string; ais: Ai[]; door: "open" | "closed" | "not-set-up"; companies: AiCompany[]; damaged: boolean; /** What the companies' tools said before. They are being asked again. */ old?: boolean }
 
 export const AIS_UNREADABLE = "The answer from AGNTI could not be read. Try again.";
 export const AIS_UNREACHABLE = "Can't reach AGNTI. Check you're on your private network and try again.";
@@ -98,6 +101,11 @@ function readSignIn(v: unknown): AiSignIn | null {
   return v.how === "key" && page !== null ? { how: "key", page, command: v.command, first: orNull(v.first) ?? "" } : { how: "command", command: v.command };
 }
 
+function readSuggests(v: Record<string, unknown>): Pick<Ai, "suggests" | "goes"> {
+  const s = v.suggests, goes = isObj(v.goes) ? Object.fromEntries(Object.entries(v.goes).filter((e): e is [string, number] => typeof e[1] === "number" && e[1] > 0 && e[1] <= 1)) : {};
+  return { ...(isObj(s) && typeof s.model === "string" && (s.why === "furthest" || s.why === "largest") ? { suggests: { model: s.model, why: s.why } } : {}), ...(Object.keys(goes).length === 0 ? {} : { goes }) };
+}
+
 const FOUND = new Set<unknown>(["nothing", "closed", "no-model", "models"]);
 function readAi(v: unknown): Ai | null {
   if (!isObj(v) || typeof v.id !== "string" || typeof v.name !== "string" || !STATES.has(String(v.state))) return null;
@@ -108,7 +116,7 @@ function readAi(v: unknown): Ai | null {
     // Only a plain yes is a yes: the screen never says an AI is kept from the notes when it cannot tell.
     notes: v.notes !== false, state: v.state as AiState, model: orNull(v.model), models: strings(v.models), ...(v.needsModel === true ? { needsModel: true } : {}), ...(v.only === "building" ? { only: "building" as const } : {}),
     billed: v.billed === "free" || v.billed === "plan" || v.billed === "use" ? v.billed : null, plan: orNull(v.plan), note: orNull(v.note), page: webPage(v.page),
-    signIn: readSignIn(v.signIn), ...(v.kind === "tool" ? { signsOut: v.signsOut === true, installer: webPage(v.installer), installing: v.installing === true, installWrong: orNull(v.installWrong) } : {}),
+    signIn: readSignIn(v.signIn), ...(v.kind === "tool" ? { signsOut: v.signsOut === true, installer: webPage(v.installer), installing: v.installing === true, installWrong: orNull(v.installWrong), ...(v.builds === true ? { builds: true } : {}), ...readSuggests(v) } : {}),
     ...(v.kind === "local" && FOUND.has(v.found) ? { found: v.found as LocalFound, installing: v.installing === true, ...(orNull(v.program) === null ? {} : { program: String(v.program) }) } : {}),
     tried: readTried(v.tried), company: orNull(v.company), ...("price" in v ? { price: readPrice(v.price) } : {}), ...(proof === null ? {} : { proof }),
     ...(isObj(v.resting) && Number.isFinite(Date.parse(String(v.resting.until))) ? { resting: { since: String(v.resting.since), until: String(v.resting.until) } } : {}),
@@ -121,7 +129,7 @@ export function readAis(v: unknown): Ais | null {
   const ais = v.ais.map(readAi);
   if (ais.some((a) => a === null)) return null;
   const companies = (Array.isArray(v.companies) ? v.companies : []).flatMap(readCompany);
-  return { chat: v.chat, ais: ais as Ai[], door: v.door === "open" || v.door === "closed" ? v.door : "not-set-up", companies, damaged: v.damaged === true };
+  return { chat: v.chat, ais: ais as Ai[], door: v.door === "open" || v.door === "closed" ? v.door : "not-set-up", companies, damaged: v.damaged === true, ...(v.old === true ? { old: true } : {}) };
 }
 
 async function call(method: string, path: string, body?: unknown): Promise<unknown> {
@@ -142,8 +150,9 @@ async function call(method: string, path: string, body?: unknown): Promise<unkno
 
 const at = (id: string): string => `/api/ais/${encodeURIComponent(id).replace(/%3A/g, ":")}`;
 
-export async function getAis(): Promise<Ais> {
-  const ais = readAis(await call("GET", "/api/ais"));
+/** With `quick`, the companies' tools stand as they were last, and the answer says so when that is a while ago. */
+export async function getAis(quick = false): Promise<Ais> {
+  const ais = readAis(await call("GET", quick ? "/api/ais?quick=1" : "/api/ais"));
   if (ais === null) throw new Error(AIS_UNREADABLE);
   return ais;
 }

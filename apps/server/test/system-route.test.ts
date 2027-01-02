@@ -173,7 +173,7 @@ test("GET /api/system answers the exact Status and Setting shapes", async () => 
     const cookie = await signIn(server.url, t.data);
     const reply = await getSystem(server.url, cookie);
 
-    assert.deepEqual(Object.keys(reply).sort(), ["parts", "settings", "status"]);
+    assert.deepEqual(Object.keys(reply).sort(), ["parts", "running", "settings", "status"]);
     assert.deepEqual(Object.keys(reply.status).sort(), [
       "chatModel", "factory", "lastBackup", "lastNightly", "notices", "record", "recordReason",
       "schema", "startedAt", "version", "workers", "workshop",

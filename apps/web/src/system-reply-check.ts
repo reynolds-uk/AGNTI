@@ -91,7 +91,10 @@ export interface SystemReply {
   status: SystemStatus;
   settings: Setting[];
   parts: SystemPart[];
+  /** What runs now, part by part. An AGNTI of before this does not say. */
+  running?: SystemRunning[];
 }
+export interface SystemRunning { key: string; title: string; state: "on" | "off" | "trouble"; line: string }
 
 const PART_STATES = new Set<string>(["on", "off", "not set up", "not known"]);
 

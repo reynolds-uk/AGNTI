@@ -25,7 +25,7 @@ const FEW_A_DAY = { allDay: 4, timed: 4 };
 
 function view(d: CalendarDeps, c: Calendar): Record<string, unknown> {
   const s = d.calendars.state(c.id);
-  return { id: c.id, name: c.name, host: c.host, shared: c.shared, reading: d.reader.isReading(c.id), readAt: s.readAt, triedAt: s.triedAt, problem: s.problem, unread: s.unread, cut: s.cut, events: s.events.length };
+  return { id: c.id, name: c.name, host: c.host, ...(c.box === undefined ? {} : { box: c.box }), shared: c.shared, reading: d.reader.isReading(c.id), readAt: s.readAt, triedAt: s.triedAt, problem: s.problem, unread: s.unread, cut: s.cut, events: s.events.length };
 }
 
 function list(d: CalendarDeps, more: Record<string, unknown> = {}): Record<string, unknown> {

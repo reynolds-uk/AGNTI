@@ -387,6 +387,9 @@ export class RecordStore {
     return true;
   }
 
+  /** How many notes there are, without what was taken back or replaced. */
+  count(): number { return Number((this.db.prepare("SELECT COUNT(*) AS n FROM records WHERE superseded_by IS NULL AND retracted_at IS NULL").get() as Row).n); }
+
   listProjects(): { id: number; name: string; life: Life }[] {
     return (this.db.prepare("SELECT id, name, life FROM projects ORDER BY name").all() as Row[])
       .map((r) => ({ id: Number(r.id), name: String(r.name), life: r.life as Life }));

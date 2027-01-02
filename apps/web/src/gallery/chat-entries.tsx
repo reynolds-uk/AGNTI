@@ -49,7 +49,7 @@ function PreparedChat({ state }: { state: ChatState }) {
     let tries = 0;
     const tick = () => {
       const field = document.querySelector<HTMLTextAreaElement>(
-        'textarea[aria-label="Ask, or pick a kind to keep something"]',
+        ".composer textarea",
       );
       if (field) {
         field.focus();

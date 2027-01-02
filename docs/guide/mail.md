@@ -1,27 +1,29 @@
 # Your mail
 
-Connect a mailbox, and [Today](today.md) shows who is waiting for an answer from you.
+Connect an account, and [Today](today.md) shows who is waiting for an answer from you.
 
 AGNTI only reads. It can't send, answer, move or delete a mail, and it never marks one as read. This is new, and has not been used with a real mailbox yet.
 
 ## Connect one
 
-You need an **app password**: a password you make for one program, and can take back without changing your own. **Never give AGNTI your ordinary password.**
+1. Open **Mail** and press **Connect an account**. It is also under **System**, **Mail and calendars**.
+2. Type your mail address. AGNTI finds out who keeps it.
+3. Press the button that opens that company's page, and make an **app password** there. It is a password for one program, and you can take it back without changing your own.
+4. Paste it in AGNTI. It signs in by itself, and brings [the calendars of that account](calendar.md) too.
+5. Say who may see it: only the AI on your computer, or the AIs you allowed too. The one choice is for the mail and the calendars.
 
-1. Make an app password where you keep your mail.
-2. In AGNTI, open **System**, then **Your mail**, and press **Connect a mailbox**.
-3. Type your address and the app password.
+**Never give AGNTI your ordinary password.**
 
-| Your mail | Where to make an app password |
+| Your mail | What to know |
 |---|---|
-| **Gmail** | `myaccount.google.com/apppasswords`. Switch on 2-Step Verification first. A work or school account may not have this page |
-| **iCloud Mail** | `account.apple.com`: **Sign-In and Security**, then **App-Specific Passwords**. Two-factor authentication must be on |
-| **Yahoo Mail** | Your Yahoo account: **Security**, then **Generate app password** |
-| **Another one** | Look for "app password" in its settings. If AGNTI doesn't know the provider, it asks for the name of the mail server, which your provider's help calls the IMAP server |
+| **Gmail** | Google makes app passwords only once 2-Step Verification is on. AGNTI has a link for that too. A work or school account may not have the page |
+| **iCloud Mail** | Two-factor authentication must be on for your Apple Account |
+| **Yahoo, AOL and Fastmail** | The button opens the page. AOL brings its mail and no calendar |
+| **Another one** | AGNTI asks for the name of the mail server. Your provider's help calls it the IMAP server, and says how to make an app password |
+| **Outlook, Hotmail, Live and Microsoft 365** | **Not the mail.** Microsoft no longer lets a program in with a password. The calendar works, [by its address](calendar.md#by-its-address) |
+| **Proton Mail** | Not yet |
 
-You can have 5 mailboxes. If you have an address at a domain of your own, AGNTI finds out who keeps its mail. For a work address, your company may not allow this.
-
-**It can't be done with Outlook, Hotmail, Live or Microsoft 365.** Microsoft no longer lets a program in with a password. Proton Mail doesn't work yet either.
+You can have 5 mailboxes. An address at a domain of your own works as well. For a work address, your company may not allow this.
 
 The mail server must be on the internet. AGNTI doesn't connect to one on your own network.
 
@@ -62,7 +64,7 @@ When an app password is refused, AGNTI doesn't try it again, because many provid
 | | What it is told |
 |---|---|
 | **An AI on your computer** | All your mailboxes |
-| **An AI of a company** | Nothing, until you do both: allow it to read your notes, and choose **AIs you allowed may see it** on that mailbox |
+| **An AI of a company** | Nothing, until you do both: allow it to read your notes, and choose **AIs you allowed may see it** for that account |
 | **Google AI**, and a tool you added yourself | Nothing, ever. AGNTI can't be sure that the tool's own abilities are off, and a stranger's mail could try to use them |
 | **A question or a job for the web** | Nothing, ever |
 
@@ -85,6 +87,6 @@ None of it is in your notes, in a [backup](backups.md) or in [Take everything ou
 
 ## Take one away
 
-**Take it away** removes the app password and everything that was read. Your mail stays as it is. Then delete the app password where you made it.
+**Take it away** removes the app password, the calendars that came with it, and everything that was read. Your mail and your calendars stay as they are. Then delete the app password where you made it.
 
 If the page says that the list can't be read, see [When something is wrong](trouble.md#a-list-cant-be-read).

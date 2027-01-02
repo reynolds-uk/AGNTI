@@ -140,7 +140,7 @@ test("an AI that may not read notes is not given them: the local one writes, and
 test("it is written again by itself once a day, only when something is new, and never by an AI paid by use", async () => {
   const k = kit();
   k.keep("The window is in.");
-  assert.equal(await k.keeper.daily(), null, "the first is the owner's to ask for");
+  assert.equal(await k.keeper.daily(), null, "one note says all there is to say");
   k.say("NOW: The window is in. [1]");
   await write(k);
   k.clock.at += 25 * 3_600_000;
@@ -443,4 +443,22 @@ test("every line that real AIs wrote for made-up projects is read, with what it 
     assert.equal(read.length, written.length, file);
     assert.ok(read.every((l) => l.items.length > 0 && !/[[\]]/.test(l.text)), file);
   }
+});
+
+test("the first one comes by itself once there is enough to read, one project after another, and not by an AI that costs by use", async () => {
+  const k = kit();
+  for (const t of ["The window is in.", "The door is in.", "The roof is in."]) k.keep(t);
+  assert.equal(await k.keeper.daily(), null);
+  k.keep("The floor is in.");
+  k.ai.chosen = { ...k.ai.chosen, id: "key-aaaaaaaaaa" };
+  assert.equal(await k.keeper.daily(), null, "paid by use");
+  k.ai.chosen = { ...k.ai.chosen, id: "tool:strong" };
+  const other = k.store.addProject("Garden", "personal"), src = k.store.addSource({ kind: "conversation", title: "Said", content: "x" });
+  for (const t of ["The beds are dug.", "The path is laid.", "The shed is up.", "The hedge is cut."]) k.store.save({ kind: "note", text: t, origin: "said", sourceId: src, projectId: other, confidential: false });
+  k.say("NOW: It goes well. [1]");
+  assert.equal(await k.keeper.daily(), k.id);
+  await k.keeper.settled();
+  for (let i = 0; i < 50 && readBrief(k.store, other) === null; i++) await new Promise((ok) => setTimeout(ok, 5));
+  assert.deepEqual([readBrief(k.store, k.id)?.lines.length, readBrief(k.store, other)?.lines.length], [1, 1]);
+  k.store.close();
 });

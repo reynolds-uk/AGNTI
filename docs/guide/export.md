@@ -4,14 +4,14 @@ What you keep in AGNTI is yours. You can take all of it with you at any time, as
 
 ## Download everything
 
-Open **System**, then **Status**. At the foot of the page, press **Download everything**. You get one file with the day in its name, such as `agnti-2027-01-03.zip`.
+Open **System**, then **Your notes**, and press **Download everything**. You get one file with the day in its name, such as `agnti-2027-01-03.zip`.
 
 - **On a computer,** and in the browser of a phone, it goes to your downloads.
 - **On an iPhone, with AGNTI on your Home Screen,** the phone's own sheet opens. Choose **Save to Files**. If the file took a while to make, press **Save the file** first.
 
 Open the file, and it becomes a folder. On an iPhone, tap it in the **Files** app.
 
-**Confidential** is off, so your confidential notes are left out, and the answers that rest on them. Turn it on to have them in the file as well. AGNTI does not encrypt the file: whoever gets it can read it.
+Your confidential notes are left out, and the answers that rest on them, until you switch them on there. AGNTI does not encrypt the file: whoever gets it can read it.
 
 ## What is in it
 

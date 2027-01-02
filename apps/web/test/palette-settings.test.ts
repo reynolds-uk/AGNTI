@@ -100,15 +100,16 @@ test("a setting with no plain name is matched and offered by its variable name",
   assert.deepEqual(filterPaletteSettings([NO_PLAIN], "BACKUP").map((one) => one.name), ["AGNTI_BACKUP_INTERVAL"]);
   const rows = paletteRows("backup", { settings: [NO_PLAIN] });
   assert.equal(rows.filter((row) => row.action.type === "setting").length, 1);
-  assert.equal(rows[0]?.label, "AGNTI_BACKUP_INTERVAL");
-  assert.equal(rows[0]?.detail, PALETTE_SETTING_DETAIL);
-  assert.deepEqual(rows[0]?.action, { type: "setting", name: "AGNTI_BACKUP_INTERVAL" });
+  const row = rows.find((r) => r.action.type === "setting");
+  assert.equal(row?.label, "AGNTI_BACKUP_INTERVAL");
+  assert.equal(row?.detail, PALETTE_SETTING_DETAIL);
+  assert.deepEqual(row?.action, { type: "setting", name: "AGNTI_BACKUP_INTERVAL" });
 });
 
 test("setting rows come after ordinary commands, say Setting, and carry no value", () => {
   const extra = setting({ name: "AGNTI_SETTINGS_EXTRA", label: "Settings extra", value: "8787" });
   const rows = paletteRows("settings", { settings: [extra] });
-  assert.deepEqual(rows.slice(0, 3).map((row) => row.label), ["Settings", "Account", "System"]);
+  assert.deepEqual(rows.slice(0, 2).map((row) => row.label), ["Settings", "Account"]);
   const last = rows.filter((row) => row.action.type === "setting").at(-1);
   assert.equal(last?.label, "Settings extra");
   assert.equal(last?.detail, "Setting");

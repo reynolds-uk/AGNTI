@@ -1,6 +1,7 @@
 // The System screen in every state, with made-up status and settings.
 import type { SystemSection } from "../system-hub-model.ts";
-import type { McpStatus } from "../system-apps-model.ts";
+import type { SystemRunning } from "../system-model.ts";
+import type { AppsView, CopiesView } from "../own-notes-model.ts";
 
 interface GalleryReply {
   status: number;
@@ -96,19 +97,12 @@ function hoursAgo(hours: number): string {
   return new Date(Date.parse(LOADED_AT) - hours * HOUR_MS).toISOString();
 }
 
-function appsStatus(overrides: Partial<McpStatus> = {}): Reply {
-  return {
-    status: 200,
-    body: {
-      on: true,
-      reason: null,
-      offers: "work",
-      path: "/mcp",
-      readsToday: 3,
-      lastReadAt: hoursAgo(0),
-      ...overrides,
-    },
-  };
+function appsStatus(overrides: Partial<AppsView> = {}): Reply {
+  return { status: 200, body: { on: true, reason: null, offers: "work", byFile: false, path: "/mcp", readsToday: 3, lastReadAt: hoursAgo(0), ...overrides } };
+}
+
+function copies(overrides: Partial<CopiesView> = {}): Reply {
+  return { status: 200, body: { lastAt: hoursAgo(6), copies: 7, other: { disk: null, name: null, here: false, lastAt: null, problem: null, copies: 0 }, disks: [{ path: "/Volumes/Garden", name: "Garden", free: 412e9 }], ...overrides } };
 }
 
 function setting(
@@ -535,8 +529,27 @@ function partsFor(value: SystemStatus, settings: Setting[]): SystemPart[] {
   return PART_TEXT.map((part, index) => ({ ...part, state: states[index] ?? "not known" }));
 }
 
+/** What the server says of each part, as it reads it from the same facts. */
+function runningFor(v: SystemStatus): SystemRunning[] {
+  const model = v.chatModel.name, many = (n: number, one: string, more: string): string => `${n} ${n === 1 ? one : more}`, set = v.lastBackup !== null;
+  const row = (key: string, title: string, state: SystemRunning["state"], line: string): SystemRunning => ({ key, title, state, line });
+  return [
+    row("app", "Your notes", v.record === "ok" ? "on" : "trouble", v.record === "ok" ? "214 notes on this computer, and in order" : "Your notes can't be read just now"),
+    row("ais", "AI programs", set ? "on" : "off", set ? "Northlight and Harbour are here" : "Sign in to a plan you pay for, and it answers here and changes code"),
+    model === null ? row("local", "Local AI", "off", "Free, and nothing leaves this computer") : row("local", "Local AI", v.chatModel.reachable === false ? "trouble" : "on", v.chatModel.reachable === false ? `${model} isn't answering` : model),
+    ...(set ? [row("routes", "Routes", "on", "Sees what is left of your plans, and who goes on when one runs out")] : []),
+    row("accounts", "Mail and calendars", set ? "on" : "off", set ? "1 mailbox and 2 calendars connected" : "Shows your day on Today, and who waits for an answer from you"),
+    row("meetings", "Meetings into words", "off", "Record one, and it is written down on this computer"),
+    row("code", "Your code", "off", "Ask for a change in a sentence. An AI makes it on a copy, and you put it in"),
+    row("backups", "Backups", set ? "on" : "off", set ? "A checked copy of your notes each night, on this computer" : "The first copy is made tonight"),
+    row("notices", "Notices", v.notices.configured ? "on" : "off", v.notices.configured ? `On ${many(v.notices.devices, "device", "devices")}` : "Tell this device when something needs your yes, or is done"),
+    row("apps", "Other AI apps", "off", "Let another AI app read your notes"),
+    ...(v.workshop.configured ? [row("second", "Second computer", v.workshop.reachable === false ? "trouble" : "on", v.workshop.reachable === false ? "It can't be reached" : "Runs jobs apart from your notes")] : []),
+  ];
+}
+
 function systemReply(value: SystemStatus, settings: Setting[]): Reply {
-  return { status: 200, body: { status: value, settings, parts: partsFor(value, settings) } };
+  return { status: 200, body: { status: value, settings, parts: partsFor(value, settings), running: runningFor(value) } };
 }
 
 const EDIT_SETTING = "AGNTI_CONTEXT_WORDS";
@@ -587,20 +600,6 @@ export const states: GalleryState[] = [
         status({
           chatModel: { name: "qwen-local", reachable: false },
           lastBackup: null,
-        }),
-        HELPERS_ON,
-      ),
-    },
-  },
-  {
-    surface: "System",
-    state: "Checklist half done",
-    note: "Three set-up steps are done, two need a step and one cannot be known from the status.",
-    replies: {
-      "GET /api/system": systemReply(
-        status({
-          workshop: { configured: true, reachable: false, running: 0 },
-          notices: { configured: false, devices: 0 },
         }),
         HELPERS_ON,
       ),
@@ -733,7 +732,7 @@ export const states: GalleryState[] = [
   {
     surface: "System",
     state: "No chat model",
-    note: "No chat model is named, so the chat row says not set and the checklist asks for one.",
+    note: "No chat model is named, so the Local AI stands among what is not turned on.",
     replies: {
       "GET /api/system": systemReply(
         status({ chatModel: { name: null, reachable: null } }),
@@ -775,7 +774,7 @@ export const states: GalleryState[] = [
   {
     surface: "System",
     state: "Overview, needs a look",
-    note: "The chat model is not answering and one worker cannot be reached, with two set-up steps still to do.",
+    note: "The chat model is not answering and one worker cannot be reached, with notices not turned on.",
     replies: {
       "GET /api/system": systemReply(
         status({
@@ -793,34 +792,9 @@ export const states: GalleryState[] = [
   {
     surface: "System",
     state: "Many things to look at",
-    note: "Five workers cannot be reached, so the hub lists four and says there is one more under Status.",
+    note: "Five workers cannot be reached, so the sentence counts them and the Workers page lists them.",
     replies: {
       "GET /api/system": systemReply(status({ workers: lostWorkers(5) }), HELPERS_ON),
-    },
-  },
-  {
-    surface: "System",
-    state: "Large numbers",
-    section: "health",
-    note: "Very large counts on the status rows: many notice devices and many jobs running.",
-    replies: {
-      "GET /api/system": systemReply(
-        status({
-          schema: 1234567,
-          workshop: { configured: true, reachable: true, running: 120 },
-          notices: { configured: true, devices: 1250 },
-        }),
-        HELPERS_ON,
-      ),
-    },
-  },
-  {
-    surface: "System",
-    state: "Set-up checklist",
-    section: "setup",
-    note: "The set-up checklist page, with every step and the next thing to do.",
-    replies: {
-      "GET /api/system": systemReply(status(), HELPERS_ON),
     },
   },
   {
@@ -847,15 +821,6 @@ export const states: GalleryState[] = [
   },
   {
     surface: "System",
-    state: "Status",
-    section: "health",
-    note: "The status page, with every row of the check.",
-    replies: {
-      "GET /api/system": systemReply(status(), HELPERS_ON),
-    },
-  },
-  {
-    surface: "System",
     state: "Workers",
     section: "workers",
     note: "The workers page, with two workers and one of them not reachable.",
@@ -873,11 +838,10 @@ export const states: GalleryState[] = [
   },
   {
     surface: "System",
-    state: "How this is put together",
-    section: "parts",
-    note: "The page saying how the machine is put together, part by part.",
+    state: "Nothing turned on yet",
+    note: "A new AGNTI: only the notes are there, and each part that could run has its button.",
     replies: {
-      "GET /api/system": systemReply(status(), HELPERS_ON),
+      "GET /api/system": systemReply(status({ chatModel: { name: null, reachable: null }, notices: { configured: false, devices: 0 }, workshop: { configured: false, reachable: null, running: null }, lastBackup: null }), HELPERS_OFF),
     },
   },
   {
@@ -898,103 +862,16 @@ export const states: GalleryState[] = [
   },
 ];
 
-export const appsStates: GalleryState[] = [
-  {
-    surface: "System",
-    state: "Other AI apps, off",
-    section: "apps",
-    note: "Other AI apps are switched off, with the reason shown in the state row.",
-    replies: {
-      "GET /api/system": systemReply(status(), HELPERS_ON),
-      "GET /api/mcp/status": appsStatus({
-        on: false,
-        reason: "switched off",
-        readsToday: 0,
-        lastReadAt: null,
-      }),
-    },
-  },
-  {
-    surface: "System",
-    state: "Other AI apps, off: no key file",
-    section: "apps",
-    note: "Other AI apps are off because no key file is set, so the overview marks the door as needing a look.",
-    replies: {
-      "GET /api/system": systemReply(status(), HELPERS_ON),
-      "GET /api/mcp/status": appsStatus({
-        on: false,
-        reason: "no key file is set",
-        readsToday: 0,
-        lastReadAt: null,
-      }),
-    },
-  },
-  {
-    surface: "System",
-    state: "Other AI apps, off: a long reason",
-    section: "apps",
-    note: "Other AI apps are off for a long reason about the key file's mode, which wraps on a phone.",
-    replies: {
-      "GET /api/system": systemReply(status(), HELPERS_ON),
-      "GET /api/mcp/status": appsStatus({
-        on: false,
-        reason: "the key file must be readable only by its owner, with mode 600 or stricter",
-        readsToday: 0,
-        lastReadAt: null,
-      }),
-    },
-  },
-  {
-    surface: "System",
-    state: "Other AI apps, on",
-    section: "apps",
-    note: "Other AI apps are on for Work projects, with three reads today and a last read today.",
-    replies: {
-      "GET /api/system": systemReply(status(), HELPERS_ON),
-      "GET /api/mcp/status": appsStatus(),
-    },
-  },
-  {
-    surface: "System",
-    state: "Other AI apps, on, nothing read yet",
-    section: "apps",
-    note: "Other AI apps are on for all projects, with no reads today and nothing read yet.",
-    replies: {
-      "GET /api/system": systemReply(status(), HELPERS_ON),
-      "GET /api/mcp/status": appsStatus({
-        offers: "all",
-        readsToday: 0,
-        lastReadAt: null,
-      }),
-    },
-  },
-  {
-    surface: "System",
-    state: "Other AI apps, large counts",
-    section: "apps",
-    note: "Other AI apps are on for personal projects, with 12,480 reads today.",
-    replies: {
-      "GET /api/system": systemReply(status(), HELPERS_ON),
-      "GET /api/mcp/status": appsStatus({
-        offers: "personal",
-        readsToday: 12480,
-      }),
-    },
-  },
-  {
-    surface: "System",
-    state: "Other AI apps, could not load",
-    section: "apps",
-    note: "The other AI apps status could not be loaded, so the page offers Try again.",
-    replies: {
-      "GET /api/system": systemReply(status(), HELPERS_ON),
-      "GET /api/mcp/status": errorReply("The other AI apps status could not be loaded."),
-    },
-  },
-];
+export const notesStates: GalleryState[] = [
+  ["Your notes", "A copy each night on this computer, a disk that could be chosen, and no other app let in.", copies(), appsStatus({ on: false, reason: "switched off", readsToday: 0, lastReadAt: null })],
+  ["Your notes, before the first copy", "Nothing was copied yet, and no other disk is there.", copies({ lastAt: null, copies: 0, disks: [] }), appsStatus({ on: false, reason: "switched off", readsToday: 0, lastReadAt: null })],
+  ["Your notes, on another disk too", "A disk is chosen, and another app may read.", copies({ other: { disk: "/Volumes/Garden", name: "Garden", here: true, lastAt: hoursAgo(6), problem: null, copies: 9 } }), appsStatus()],
+  ["Your notes, the disk is not there", "The chosen disk could not be written to, and the other app was let in by the settings file.", copies({ other: { disk: "/Volumes/Garden", name: "Garden", here: false, lastAt: hoursAgo(120), problem: "The disk isn't connected.", copies: 9 } }), appsStatus({ byFile: true, offers: "all" })],
+  ["Your notes, could not load", "The page offers Try again.", errorReply("The copies could not be read."), appsStatus()],
+].map(([state, note, backups, apps]) => ({ surface: "System", state: state as string, note: note as string, section: "notes", replies: { "GET /api/system": systemReply(status(), HELPERS_ON), "GET /api/backups": backups as Reply, "GET /api/mcp/status": apps as Reply } }));
 
 export const allStates: GalleryState[] = [
   ...states.filter((state) => state.state !== "Error" && state.state !== "Offline"),
-  ...appsStates,
+  ...notesStates,
   ...states.filter((state) => state.state === "Error" || state.state === "Offline"),
 ];

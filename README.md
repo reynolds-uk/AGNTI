@@ -25,6 +25,7 @@ Created by [David Reynolds](https://www.valuecreator.io).
 - **See every project on one page.** An AI you choose reads each project and says what is going on, what is stuck and what comes next. It also says when two of your notes do not agree.
 - **See your day and who is waiting.** Today has your meetings and the mails that wait for an answer from you. AGNTI only reads them.
 - **Ask any AI about your work.** Use a ChatGPT, Claude, Google AI or OpenCode Go plan you already pay for, an AI you pay by use, with a key, or one on your own computer. When you change to another AI, you don't start again. Before a decision, ask a second one the same question.
+- **Keep all your AIs on one page.** [Routes](https://routes.sh) stands at the top: what is left of each plan, when it starts again, and whether another AI takes over when one runs out.
 - **Record a meeting.** AGNTI writes down what is said on your own computer, and finds what was decided and who promised what. You choose what to keep.
 - **Have work done while you are away.** Set a standing job, such as "every Monday at seven, tell me what changed at these three competitors". What it writes waits for you on Today.
 - **Ask about your code.** How does the checkout work, and what would a change touch? An AI from your plan looks in the project and tells you in plain words.
@@ -65,7 +66,7 @@ AGNTI uses the same AIs. The difference is that what they learn about you stays 
 | What it knows about you | In a file on your computer | In your account with them |
 | If you change to another AI | It carries on where you were | You move your history yourself |
 | Getting started | A computer that stays on, and two lines in Terminal | You sign up and it works |
-| Updates and backups | You look after them | They look after them |
+| Updates and backups | A command for an update, and a backup every night | They look after them |
 | Recording a meeting | On your own computer: the words, what was decided, who promised what | Sometimes, in their cloud |
 | Talking by voice, video and making pictures | No | Often |
 
@@ -86,7 +87,7 @@ Then, in the app:
 
 1. Open **System**, **Your AIs**, and choose who answers.
 2. Open **Projects** and press **Bring in notes**. Under **Files**, choose text or Markdown files. **Another AI** in the same place brings over what ChatGPT or Claude knows about your work: you copy a question, and bring back the answer. [The guide](docs/guide/bring-in.md) has the shape of a file that needs no sorting.
-3. Press **Read them all** to see where each project stands, or ask a question in **Chat**.
+3. See where each project stands on **Projects**, or ask a question in **Chat**.
 
 | To | Run |
 |---|---|
@@ -124,8 +125,8 @@ Plain software chooses what goes with a question, and it numbers each note, so a
 |---|---|---|---|
 | The question you ask it | Yes | Yes | Yes |
 | Your notes and projects | Yes | What bears on the question | No |
-| Your calendar, a week of it | Yes | Only a calendar you switched on for that | No |
-| Your mail: who waits, and a few mails you ask about | Yes | Only a mailbox you switched on for that | No |
+| Your calendar, a week of it | Yes | Only an account you switched on for that | No |
+| Your mail: who waits, and a few mails you ask about | Yes | Only an account you switched on for that | No |
 | Notes marked confidential | No | No | No |
 
 AGNTI sends no usage data. When you connect ChatGPT or Claude it also fetches [Routes](https://routes.sh), a free program by the same maker that sees how much of your plan is left. You can leave it out. The record is one [SQLite](https://sqlite.org) file, the server has no packages of its own to install, and one command writes everything out as Markdown.

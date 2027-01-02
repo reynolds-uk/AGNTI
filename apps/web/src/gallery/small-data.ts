@@ -132,7 +132,7 @@ export const states: GalleryState[] = [
     replies: {
       [ABOUT_KEY]: { wait: true },
     },
-    account: { open: false, row: "appearance", theme: "light" },
+    account: { open: false, row: null, theme: "light" },
   },
   {
     surface: "Account",
@@ -142,7 +142,7 @@ export const states: GalleryState[] = [
     replies: {
       [ABOUT_KEY]: { status: 200, body: { release: RELEASE, schema: 9 } },
     },
-    account: { open: false, row: "appearance", theme: "light" },
+    account: { open: false, row: null, theme: "light" },
   },
   {
     surface: "Account",
@@ -151,7 +151,7 @@ export const states: GalleryState[] = [
     replies: {
       [ABOUT_KEY]: { status: 200, body: { release: null, schema: 9 } },
     },
-    account: { open: false, row: "appearance", theme: "light" },
+    account: { open: false, row: null, theme: "light" },
   },
   {
     surface: "Account",
@@ -160,7 +160,7 @@ export const states: GalleryState[] = [
     replies: {
       [ABOUT_KEY]: { status: 200, body: { release: LONG_RELEASE, schema: 9 } },
     },
-    account: { open: false, row: "appearance", theme: "light" },
+    account: { open: false, row: null, theme: "light" },
   },
   {
     surface: "Account",
@@ -169,7 +169,7 @@ export const states: GalleryState[] = [
     replies: {
       [ABOUT_KEY]: { status: 200, body: { release: RELEASE, schema: Number.MAX_SAFE_INTEGER } },
     },
-    account: { open: false, row: "appearance", theme: "light" },
+    account: { open: false, row: null, theme: "light" },
   },
   {
     surface: "Account",
@@ -178,7 +178,7 @@ export const states: GalleryState[] = [
     replies: {
       [ABOUT_KEY]: errorReply(500, "The version could not be loaded."),
     },
-    account: { open: false, row: "appearance", theme: "light" },
+    account: { open: false, row: null, theme: "light" },
   },
   {
     surface: "Account",
@@ -187,7 +187,7 @@ export const states: GalleryState[] = [
     replies: {
       [ABOUT_KEY]: { fail: true },
     },
-    account: { open: false, row: "appearance", theme: "light" },
+    account: { open: false, row: null, theme: "light" },
   },
   {
     surface: "Account",

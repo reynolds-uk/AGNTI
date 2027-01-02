@@ -55,6 +55,8 @@ import { galleryFrameStartPath } from "./gallery-frame-name.ts";
 import type { AccountRowId, FrameAccountRow, FrameDestination, PageTitleScreen, Tab } from "./frame-model.ts";
 import { actionFor, isTypingTarget, matchShortcut } from "./keys.ts";
 import { ShortcutsSheet } from "./shortcuts-sheet.tsx";
+import { askAtOnce } from "./ask-at-once.ts";
+import { boxOpening, holdKey } from "./early-keys.ts";
 import type { PaletteAction } from "./palette-model.ts";
 import { projectSummaryForm, webQuestionForm } from "./job-starters.ts";
 import { NewJobSheet } from "./new-job.tsx";
@@ -91,7 +93,7 @@ import {
 } from "./lazy.tsx";
 import { isCalendarLink, isMailLink, linkWithin, readChatLink, FACTORY_PATH, NOT_FOUND_TITLE, routeFromPath, routeTab } from "./route-model.ts";
 import { settingHref, systemSectionHref } from "./system-hub-model.ts";
-import type { SystemHubDoorKey } from "./system-hub-model.ts";
+import type { SystemDoorKey } from "./system-hub-model.ts";
 import { START_PATH, startSeen } from "./start-model.ts";
 import { getFirstDay } from "./first-day-api.ts";
 import { firstDayUntouched } from "./first-day-model.ts";
@@ -114,7 +116,7 @@ import { useAbout, useFrameCounts, usePageTitle, useScrolled, useTyping } from "
 import { askInFront, askIsCovered, frontPanel, usePanelRoom } from "./panel-room.ts";
 import { watchMenus } from "./menu-beside.ts";
 import { chatStore, notSent } from "./chat-store.ts";
-import { readChatBox, writeChatBox } from "./chat-box.ts";
+import { readChatBox } from "./chat-box.ts";
 import { onSignedOut } from "./signed-out.ts";
 import { wordsHeld } from "./typed-words.ts";
 import { lostLine, withLimit } from "./went-wrong.ts";
@@ -239,8 +241,8 @@ function MainApp({ path, installHint, searchFirst }: { path: string; installHint
   const factorySkeleton = useShowSkeleton(account && factory.loading && factory.reply === null && factory.error === null);
   const builtLine = factoryEntryLine(factory.reply);
   const factoryReady = factory.error === null && builtLine !== null;
-  const about = useAbout(account || accountRow === "appearance");
-  const aboutSkeleton = useShowSkeleton((account || accountRow === "appearance") && about.loading && about.reply === null && about.error === null);
+  const about = useAbout(account);
+  const aboutSkeleton = useShowSkeleton(account && about.loading && about.reply === null && about.error === null);
   const statusAttention = useAccountAttention(signedIn === true && !systemOpen);
   useNewer();
   const asked = useFrameCounts(signedIn === true);
@@ -473,7 +475,7 @@ function MainApp({ path, installHint, searchFirst }: { path: string; installHint
     const fill = () => {
       if (!live) return;
       const box = document.querySelector<HTMLTextAreaElement>(
-        'textarea[aria-label="Ask, or pick a kind to keep something"]',
+        ".composer textarea",
       );
       if (!box) {
         if (tries < 60) {
@@ -569,7 +571,7 @@ function MainApp({ path, installHint, searchFirst }: { path: string; installHint
     setAdding(false);
     moveToTab("today", true);
   };
-  const openSystem = (section?: SystemHubDoorKey, setting?: string) => {
+  const openSystem = (section?: SystemDoorKey, setting?: string) => {
     setAccount(false);
     setAccountRow(null);
     setItemId(null);
@@ -622,6 +624,8 @@ function MainApp({ path, installHint, searchFirst }: { path: string; installHint
     window.dispatchEvent(new PopStateEvent("popstate"));
     window.scrollTo(0, 0);
   };
+  useEffect(() => { if (!palette) boxOpening(false); }, [palette]);
+  const openPalette = () => { boxOpening(true); setPalette(true); };
   const runPalette = (action: PaletteAction) => {
     setPalette(false);
     setAccount(false);
@@ -639,7 +643,7 @@ function MainApp({ path, installHint, searchFirst }: { path: string; installHint
     if (action.type === "account") { openAccountControl(); return; }
     if (action.type === "compare") { openAddress(COMPARE_PATH); return; }
     if (action.type === "page") { openAddress(action.page === "mail" ? MAIL_PATH : CALENDAR_PATH); return; }
-    if (action.type === "ask") { writeChatBox({ ...readChatBox(), text: action.query, kind: null, picked: null }); askAnew(pageProject); return; }
+    if (action.type === "ask") { askAtOnce(action.query); askAnew(pageProject); return; }
     if (action.type === "record") { setRecordFor({}); frontPanel("Record a meeting"); return; }
     if (action.type === "recordings") { openAddress("/recordings"); return; }
     if (action.type === "marked-wrong") { setAccountRow("marked-wrong"); return; }
@@ -676,6 +680,7 @@ function MainApp({ path, installHint, searchFirst }: { path: string; installHint
     const key = (e: KeyboardEvent) => {
       const now = Date.now();
       const target = e.target instanceof Element ? e.target : null;
+      if (!e.metaKey && !e.ctrlKey && !e.altKey && !isTypingTarget(target) && holdKey(e.key)) { e.preventDefault(); return; }
       const next = matchShortcut(
         pending,
         { key: e.key, mod: e.metaKey || e.ctrlKey, alt: e.altKey },
@@ -687,7 +692,7 @@ function MainApp({ path, installHint, searchFirst }: { path: string; installHint
       if (next.pending) prevAt = now;
       if (!next.id) return;
       const action = actionFor(next.id);
-      if (action.type === "search") { e.preventDefault(); setPalette(true); return; }
+      if (action.type === "search") { e.preventDefault(); openPalette(); return; }
       if (action.type === "side") { e.preventDefault(); pressSide.current(); return; }
       if (action.type === "beside") { e.preventDefault(); pressBeside.current(); return; }
       if (action.type === "tab") { go(action.tab); return; }
@@ -844,7 +849,7 @@ function MainApp({ path, installHint, searchFirst }: { path: string; installHint
             <PanelLeft aria-hidden className="size-4" strokeWidth={1.75} />
           </button>
         </div>
-        <div className="shrink-0 px-2 pb-1 side:px-3"><FindButton mac={/Mac|iPhone|iPad/.test(userAgent)} onPress={() => setPalette(true)} /></div>
+        <div className="shrink-0 px-2 pb-1 side:px-3"><FindButton mac={/Mac|iPhone|iPad/.test(userAgent)} onPress={openPalette} /></div>
         <FrameSideNav items={dayPage === null ? frame.nav : frame.nav.map((item) => ({ ...item, current: false }))} onGo={go} working={working}
           quiet={[...dayPages(dayPage), ...quietNav.filter((q) => q.id !== "search" && q.id !== "system")]} onQuiet={openQuiet} />
         <SideLists lists={lists} project={!unknown && !systemOpen && tab === "projects" ? projectId : null} chat={tab === "chat" && !systemOpen ? conversation : null}
@@ -899,7 +904,7 @@ function MainApp({ path, installHint, searchFirst }: { path: string; installHint
             </>
           ) : (
             <>
-              {share === null && <IconButton icon={Search} label={frame.header.search.label} onClick={() => openSearch()} />}
+              {share === null && <IconButton icon={Search} label={frame.header.search.label} onClick={openPalette} />}
               {phoneAction.kind === "add-project" && <IconButton icon={FolderPlus} label={phoneAction.label} onClick={() => setAdding(true)} disabled={phoneAction.disabled} why={phoneAction.why ?? undefined} />}
               <IconButton icon={Plus} label={frame.header.addNote.label} onClick={() => openCapture()} />
               <button type="button" aria-label={frame.header.accountLabel} onClick={openAccountControl}
@@ -1039,7 +1044,7 @@ function MainApp({ path, installHint, searchFirst }: { path: string; installHint
             <ItemReader open={itemId !== null} id={itemId} onClose={closeItem} />
           </ScreenGuard>
           <ScreenGuard onToday={goToday}>
-            <Palette open={palette} onClose={() => setPalette(false)} onRun={runPalette} />
+            <Palette open={palette} onClose={() => { boxOpening(false); setPalette(false); }} onRun={runPalette} />
           </ScreenGuard>
           <div id={DESK_PANELS_ID} className="contents" />
           {besideShown && (

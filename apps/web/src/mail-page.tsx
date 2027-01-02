@@ -1,5 +1,6 @@
 // Everybody who is waiting for an answer, the longest first, in the same lines as on Today.
 import { beginAt } from "./begin.ts";
+import { ConnectAccount } from "./connect-account.tsx";
 import { useState } from "react";
 import { ChevronLeft, CloudOff, Mail } from "lucide-react";
 import { openAddress } from "./address.ts";
@@ -13,6 +14,7 @@ import { Button, Empty, ErrorState, Page, SkeletonRows, useDesk, useShowSkeleton
 export function MailPage() {
   const now = useNow(), { online, view, lost, look } = useWaiting(null), { gone, put, say, toast } = usePutAway(look);
   const [open, setOpen] = useState<Waiter | null>(null);
+  const [connecting, setConnecting] = useState(false);
   const desk = useDesk();
   const skeleton = useShowSkeleton(view === null && lost === null && online);
   const waiting = oldestFirst((view?.waiting ?? []).filter((w) => !gone.has(w.key))), reading = view?.mailboxes.every((b) => b.readAt === null && b.problem === null) ?? false;
@@ -23,7 +25,7 @@ export function MailPage() {
           : !online ? <Empty icon={CloudOff} title="You're offline">Your mail is shown when this device reaches AGNTI again.</Empty>
             : skeleton && <SkeletonRows rows={6} label="Loading your mail" />
       ) : view.mailboxes.length === 0 ? (
-        <Empty icon={Mail} title="No mailbox yet" action={<Button onClick={() => beginAt("mail")}>{MAIL_ADD}</Button>}>{MAIL_OFFER}</Empty>
+        <Empty icon={Mail} title="No mailbox yet" action={<Button onClick={() => setConnecting(true)}>{MAIL_ADD}</Button>}>{MAIL_OFFER}</Empty>
       ) : (
         <div className="flex max-w-reading flex-col gap-6">
           {(!online || lost !== null) && <p role="status" className="text-md text-text-secondary">This may be out of date. AGNTI can't be reached now.</p>}
@@ -33,6 +35,7 @@ export function MailPage() {
           {waiting.length > 0 && <ul aria-label={WAITING_TITLE}>{waiting.map((w) => <WaiterRow key={w.key} w={w} when={sinceWords(w, now)} online={online} selected={open?.key === w.key} onOpen={() => { setOpen(w); frontPanel(w.name); }} onAway={() => { void put(w.key); }} />)}</ul>}
         </div>
       )}
+      <ConnectAccount open={connecting} onClose={() => { setConnecting(false); void look(); }} onView={() => void look()} onAddress={() => beginAt("address")} />
       <MailSheet waiter={open} online={online} onClose={() => setOpen(null)} onAway={(key) => { setOpen(null); void put(key); }} onSaid={say} />
       {toast}
     </Page>

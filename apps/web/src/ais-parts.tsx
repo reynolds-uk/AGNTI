@@ -151,3 +151,26 @@ export function DoneThis({ words, on, onChange }: { words: string; on: boolean; 
     </label>
   );
 }
+
+/** One step of a few. The number says how far along it is. */
+export function Step({ n, title, children }: { n: number; title: string; children?: ReactNode }) {
+  return (
+    <li className="flex gap-3">
+      <span aria-hidden className="flex size-6 shrink-0 items-center justify-center rounded-pill border border-border-strong text-xs font-medium text-text">{n}</span>
+      <div className="flex min-w-0 flex-1 flex-col items-start gap-3">
+        <p className="text-md text-text"><span className="sr-only">{n}. </span>{title}</p>
+        {children}
+      </div>
+    </li>
+  );
+}
+
+/** The company's page as the step that has to be taken now. */
+export function PageButton({ href, children }: { href: string; children: ReactNode }) {
+  return (
+    <a href={href} target="_blank" rel="noreferrer"
+      className="inline-flex min-h-tap max-w-full items-center justify-center gap-2 rounded-pill border border-border-control bg-surface px-5 text-md font-medium text-text transition-colors duration-fast ease-out hover:bg-surface-hover active:bg-surface-selected lg:px-4 lg:text-sm">
+      <span className="min-w-0 truncate">{children}</span><ExternalLink aria-hidden className="size-4 shrink-0" strokeWidth={1.75} />
+    </a>
+  );
+}

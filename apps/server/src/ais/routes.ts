@@ -37,6 +37,8 @@ export interface AiView {
   /** For a company's tool: whether it can be signed out here, and its installer, which AGNTI can run. */
   /** All it does. It answers no questions. */
   only?: "building";
+  /** It can change the code of a project on this computer. */
+  builds?: true;
   signsOut?: boolean; installer?: string | null; installing?: boolean; installWrong?: string | null;
   /** Dollars for a million tokens, for one that is paid by use. */
   price?: Price | null;
@@ -46,6 +48,10 @@ export interface AiView {
   facts?: PlanView;
   /** For the AI on this computer, while it can't answer: what AGNTI found when it looked. */
   found?: LocalFound; /** The program to get or to open for it. */ program?: string;
+  /** Which of its models AGNTI would begin with, and why: it goes furthest in the plan, or it is the largest that is on this computer. */
+  suggests?: { model: string; why: "furthest" | "largest" };
+  /** How far the plan goes with each model, beside the one it goes furthest with, which is 1. */
+  goes?: Record<string, number>;
   /** When its maker ends the model that is chosen. */
   ends?: Ending;
   /** Its company says that its limit is reached: since when, and until when AGNTI leaves it alone. That may be over: then nobody has asked it since. */
@@ -56,7 +62,7 @@ export interface ProofView {
   tests: { shows: string; must: boolean; ok: boolean; said: string }[]; problem: string | null; picks: { won: number; of: number } | null;
 }
 export interface AisReply {
-  chat: string; ais: AiView[]; door: DoorState["state"]; companies: { id: string; name: string; keyPage: string; note?: string; plan?: PlanFacts & Partial<PlanView> }[]; damaged: boolean;
+  chat: string; ais: AiView[]; door: DoorState["state"]; companies: { id: string; name: string; keyPage: string; note?: string; plan?: PlanFacts & Partial<PlanView> }[]; damaged: boolean; /** The tools are being asked again: this is what they said before. */ old?: true;
 }
 export interface Answer { status: number; body: unknown }
 export interface AiDeps {
@@ -108,10 +114,37 @@ const planOffer = (id: string, plan: PlanFacts, facts: PlanFactBook | undefined)
   return { ...plan, ...(f === null ? {} : planView(f)) };
 };
 
-export async function aisView(d: AiDeps): Promise<AisReply> {
-  const ais = d.store.get();
+/** The one AGNTI begins with, so that nobody has to choose among names that say nothing to them. Null where nothing speaks for any of them. */
+export function suggested(d: Pick<AiDeps, "facts">, t: Pick<DoorTool, "id" | "models" | "needsModel" | "here">): { model: string; why: "furthest" | "largest" } | null {
+  if (!t.needsModel || t.models.length === 0) return null;
+  if (t.here) {
+    // The number before the b is how many billion parts it has. Each was fetched by the owner, so it fits here.
+    const size = (m: string): number => Number(/(?:^|[:_-])(\d+(?:\.\d+)?)b(?![a-z])/i.exec(m)?.[1] ?? 0);
+    return { model: [...t.models].sort((a, b) => size(b) - size(a))[0]!, why: "largest" };
+  }
+  const goes = d.facts?.goes(`${TOOL_PREFIX}${t.id}`, t.models) ?? {};
+  const best = Object.entries(goes).sort(([, a], [, b]) => b - a)[0];
+  return best === undefined ? null : { model: best[0], why: "furthest" };
+}
+
+/** A tool that has to be told a model, and was told none that is there, is given the one AGNTI suggests. The owner changes it at any time. */
+function settle(d: AiDeps, door: DoorState): void {
+  if (door.state !== "open" || d.store.damaged) return;
+  const now = d.store.get().tools;
+  const set = door.tools.flatMap((t) => {
+    if (!t.installed || !t.needsModel || t.signedIn !== true || t.models.includes(now[t.id]?.model ?? "")) return [];
+    const s = suggested(d, t);
+    return s === null ? [] : [{ t, model: s.model }];
+  });
+  if (set.length > 0) d.store.change((s) => { for (const { t, model } of set) { const c = (s.tools[t.id] ??= { name: t.name, model: null, notes: false, tried: null }); c.model = model; c.tried = null; } });
+}
+
+/** With `quick`, the companies' tools are shown as they were last, and `old` says so when that is a while ago. */
+export async function aisView(d: AiDeps, quick = false): Promise<AisReply> {
   const { settings } = d.ownModel();
-  const [door, found] = await Promise.all([d.door.look(), settings === null ? d.onThis?.look() : undefined]);
+  const [{ door, old }, found] = await Promise.all([quick ? d.door.lately() : d.door.look().then((door) => ({ door, old: false })), settings === null ? d.onThis?.look() : undefined]);
+  settle(d, door);
+  const ais = d.store.get();
   const list: AiView[] = [{
     id: LOCAL_ID, kind: "local", name: LOCAL_NAME, by: "Your own computer", outside: false, notes: true, state: settings === null ? "off" : "ready",
     model: settings?.model ?? null, models: [], billed: "free", plan: null, note: null, page: null, signIn: null, tried: null, company: null,
@@ -125,8 +158,9 @@ export async function aisView(d: AiDeps): Promise<AisReply> {
     const c = ais.tools[t.id];
     const state: AiState = door.state !== "open" ? "off" : !t.installed ? "not-installed" : t.signedIn === false || (t.needsModel && t.signedIn !== true) ? "sign-in" : t.needsModel && !t.models.includes(c?.model ?? "") ? "needs-model" : t.here ? "ready" : stateOf(c?.tried ?? null);
     list.push({
-      id: `${TOOL_PREFIX}${t.id}`, kind: "tool", name: t.name, by: t.company, outside: !t.here, notes: c?.notes === true, state, ...(t.here ? { only: "building" as const } : {}),
+      id: `${TOOL_PREFIX}${t.id}`, kind: "tool", name: t.name, by: t.company, outside: !t.here, notes: c?.notes === true, state, ...(t.here ? { only: "building" as const } : {}), ...(t.builds && t.signedIn === true ? { builds: true as const } : {}),
       model: c?.model ?? null, models: t.models, needsModel: t.needsModel, billed: t.here ? "free" : t.billed, plan: t.plan, note: t.note, page: t.page, signIn: t.signIn.how === "none" ? null : t.signIn, tried: c?.tried ?? null, company: null,
+      ...(suggested(d, t) === null ? {} : { suggests: suggested(d, t)! }), ...(t.here || d.facts === undefined || t.models.length === 0 ? {} : { goes: d.facts.goes(`${TOOL_PREFIX}${t.id}`, t.models) ?? {} }),
       signsOut: t.signsOut && t.signedIn === true, installer: t.installer, installing: t.installing, installWrong: t.installWrong,
     });
   }
@@ -141,7 +175,7 @@ export async function aisView(d: AiDeps): Promise<AisReply> {
     if (ends !== null) ai.ends = ends;
   }
   // With the list damaged nobody is known to answer, so nobody is said to.
-  return { chat: d.store.damaged ? "" : ais.chat, ais: list, door: door.state, companies: COMPANIES.map(({ id, name, keyPage, note, plan }) => ({ id, name, keyPage, ...(note === undefined ? {} : { note }), ...(plan === undefined ? {} : { plan: planOffer(id, plan, d.facts) }) })), damaged: d.store.damaged };
+  return { chat: d.store.damaged ? "" : ais.chat, ais: list, door: door.state, companies: COMPANIES.map(({ id, name, keyPage, note, plan }) => ({ id, name, keyPage, ...(note === undefined ? {} : { note }), ...(plan === undefined ? {} : { plan: planOffer(id, plan, d.facts) }) })), damaged: d.store.damaged, ...(old ? { old: true as const } : {}) };
 }
 
 function readKey(raw: unknown): { ok: true; key: string | null } | { ok: false; error: string } {
@@ -165,6 +199,11 @@ async function tryKey(d: AiDeps, ai: Keyed, key: string): Promise<string | null>
     return e instanceof OverLimit ? null : failureWords(e, ai.name);
   }
 }
+
+/** The company's own prices, and those that Routes passes on where its list has none. */
+const pricesFor = (d: AiDeps, company: string | null, listed: Extract<Listed, { kind: "models" }>): Record<string, Price> => ({
+  ...Object.fromEntries(listed.models.flatMap((m) => { const p = d.facts?.price(company, m) ?? null; return p === null ? [] : [[m, p]]; })), ...listed.prices,
+});
 
 type Listed = { kind: "models"; models: string[]; /** What each costs, from the few that say so in their list. */ prices: Record<string, Price> } | { kind: "no-list" } | { kind: "refused"; error: string };
 
@@ -240,14 +279,14 @@ async function add(d: AiDeps, body: Record<string, unknown>): Promise<Answer> {
     }); });
   } catch (e) { d.store.removeKey(id); throw e; }
   d.log?.(`an AI was added: ${id}`);
-  return { status: 201, body: { id, models: listed.kind === "models" ? listed.models : [], prices: listed.kind === "models" ? listed.prices : {} } };
+  return { status: 201, body: { id, models: listed.kind === "models" ? listed.models : [], prices: listed.kind === "models" ? pricesFor(d, company?.id ?? null, listed) : {}, pricesRead: d.facts?.pricesRead ?? null } };
 }
 
 async function models(d: AiDeps, ai: Keyed): Promise<Answer> {
   const key = ai.hasKey ? d.store.readKey(ai.id) : null;
   const listed = await askForModels(ai.root, key, COMPANIES.find((c) => c.id === ai.company), ai.name, d.fetchFn ?? fetch);
   if (listed.kind === "refused") return bad(listed.error, 502);
-  return { status: 200, body: { models: listed.kind === "models" ? listed.models : [], prices: listed.kind === "models" ? listed.prices : {} } };
+  return { status: 200, body: { models: listed.kind === "models" ? listed.models : [], prices: listed.kind === "models" ? pricesFor(d, ai.company, listed) : {}, pricesRead: d.facts?.pricesRead ?? null } };
 }
 
 async function change(d: AiDeps, id: string, body: Record<string, unknown>): Promise<Answer> {
@@ -311,6 +350,7 @@ async function change(d: AiDeps, id: string, body: Record<string, unknown>): Pro
 
 async function toolNamed(d: AiDeps, id: string): Promise<DoorTool | null> {
   const door = await d.door.look();
+  settle(d, door);
   return door.state === "open" ? door.tools.find((t) => `${TOOL_PREFIX}${t.id}` === id) ?? null : null;
 }
 
@@ -424,11 +464,11 @@ const ALLOWED: Record<string, readonly string[]> = {
 };
 
 /** Answers a request under /api/ais, or null when it is not one. `read` gives the body, once the path is known. */
-export async function aiRoute(d: AiDeps, method: string, path: string, read: (keys: readonly string[]) => Promise<Record<string, unknown> | string>): Promise<Answer | null> {
+export async function aiRoute(d: AiDeps, method: string, path: string, read: (keys: readonly string[]) => Promise<Record<string, unknown> | string>, quick = false): Promise<Answer | null> {
   const m = /^\/api\/ais(?:\/([a-z0-9:-]{1,60})(?:\/(try|models|sign-in|sign-out|install|fetch|proof))?)?$/.exec(path);
   if (!m) return null;
   const [, id, act] = m;
-  if (method === "GET" && id === undefined) return { status: 200, body: await aisView(d) };
+  if (method === "GET" && id === undefined) return { status: 200, body: await aisView(d, quick) };
   if (method === "GET" && act === "models" && id === LOCAL_ID) return d.onThis === undefined ? null : { status: 200, body: await d.onThis.view() };
   if (method === "GET" && act === "models") {
     const ai = d.store.get().keyed.find((k) => k.id === id);

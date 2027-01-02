@@ -1,11 +1,14 @@
 // Talks to apps/server. Every change carries the app's own header, so the server knows it came from here.
 
+import { forgetPages } from "./kept-pages.ts";
 import { parseAcross } from "./across-model.ts";
 import type { AcrossView } from "./across-model.ts";
 import { readFrom } from "./ask-again-model.ts";
 import type { FromAnswer } from "./ask-again-model.ts";
 import { parseStanding } from "./standing-model.ts";
 import type { StandingBody, StandingView } from "./standing-model.ts";
+import { parseApps, parseCopies } from "./own-notes-model.ts";
+import type { AppsView, CopiesView } from "./own-notes-model.ts";
 import { parseCalendars, parseDays, parseEvent } from "./calendar-model.ts";
 import type { CalendarsView, DaysView, OneEvent } from "./calendar-model.ts";
 import { parseNotices } from "./phone-notices-model.ts";
@@ -525,6 +528,8 @@ async function fetchEverything(confidential: boolean, stop?: AbortSignal, onPart
 const isBrief = (value: unknown): value is BriefView => parseBrief(value) !== null;
 const isAcross = (value: unknown): value is Record<string, unknown> => parseAcross(value) !== null;
 
+const isApps = (value: unknown): value is Record<string, unknown> => parseApps(value) !== null;
+const isCopies = (value: unknown): value is Record<string, unknown> => parseCopies(value) !== null;
 const isCalendars = (value: unknown): value is Record<string, unknown> => parseCalendars(value) !== null;
 const isDays = (value: unknown): value is Record<string, unknown> => parseDays(value) !== null;
 const isMailboxes = (value: unknown): value is Record<string, unknown> => parseMailboxes(value) !== null;
@@ -565,6 +570,12 @@ export const api = {
   buildingOne: async (id: string): Promise<WholeChange> => parseChange(await call("GET", `/api/building/${encodeURIComponent(id)}`, undefined, isChange))!,
   buildingDo: async (id: string, what: "stop" | "pause" | "go" | "again" | "more" | "put-in" | "branch" | "throw-away", more: { words?: string; ai?: string } = {}): Promise<WholeChange> => parseChange(await call("POST", `/api/building/${encodeURIComponent(id)}/${what}`, more, isChange, BRING_IN_TIMEOUT_MS))!,
   buildingPages: async (id: string): Promise<PageView[]> => parsePages(await call("GET", `/api/building/${encodeURIComponent(id)}/pages`, undefined, isPages, BRING_IN_TIMEOUT_MS))!,
+  // The notes as a whole: the copies of them, and whether another AI app may read them.
+  copies: async (): Promise<CopiesView> => parseCopies(await call("GET", "/api/backups", undefined, isCopies))!,
+  copyNow: async (): Promise<CopiesView> => parseCopies(await call("POST", "/api/backups/now", {}, isCopies, CALENDAR_TIMEOUT_MS))!,
+  copyTo: async (disk: string | null): Promise<CopiesView> => parseCopies(await call("PUT", "/api/backups", { disk }, isCopies, CALENDAR_TIMEOUT_MS))!,
+  apps: async (): Promise<AppsView> => parseApps(await call("GET", "/api/mcp/status", undefined, isApps))!,
+  appsSet: async (what: { on?: boolean; offers?: AppsView["offers"]; key?: "new" }): Promise<AppsView> => parseApps(await call("PUT", "/api/mcp", what, isApps))!,
   // The calendars, for reading only: an address goes in and never comes out, and there is no call that changes an event.
   calendars: async (): Promise<CalendarsView> => parseCalendars(await call("GET", "/api/calendars", undefined, isCalendars))!,
   calendarAdd: async (body: { address: string; name: string }): Promise<CalendarsView> => parseCalendars(await call("POST", "/api/calendars", body, isCalendars, CALENDAR_TIMEOUT_MS))!,
@@ -578,6 +589,7 @@ export const api = {
   mailboxAdd: async (body: { address: string; password: string; /** Who the owner was shown to keep it. */ keeper?: string; host?: string; port?: string; user?: string }): Promise<MailboxesView> => parseMailboxes(await call("POST", "/api/mailboxes", body, isMailboxes, CALENDAR_TIMEOUT_MS))!,
   mailboxChange: async (id: string, body: { password?: string; shared?: boolean }): Promise<MailboxesView> => parseMailboxes(await call("PUT", `/api/mailboxes/${pathPart(id)}`, body, isMailboxes, CALENDAR_TIMEOUT_MS))!,
   mailboxRead: async (id: string): Promise<MailboxesView> => parseMailboxes(await call("POST", `/api/mailboxes/${pathPart(id)}/read`, {}, isMailboxes, CALENDAR_TIMEOUT_MS))!,
+  mailboxCalendars: async (id: string): Promise<MailboxesView> => parseMailboxes(await call("POST", `/api/mailboxes/${pathPart(id)}/calendars`, {}, isMailboxes, CALENDAR_TIMEOUT_MS))!,
   mailboxAway: async (id: string): Promise<MailboxesView> => parseMailboxes(await call("DELETE", `/api/mailboxes/${pathPart(id)}`, {}, isMailboxes))!,
   calendarEvent: async (id: string): Promise<OneEvent> => parseEvent(await call("GET", `/api/calendar/${pathPart(id)}`, undefined, isEvent))!,
   /** Which AIs may be told of one mail, event or recording. */
@@ -642,6 +654,7 @@ export const api = {
       leaveChatBox([]);
       chatStore.clear();
       clearLastGood();
+      forgetPages();
       searchStore.clear();
       recentSearchStore.clear();
       clearCaptureKept();

@@ -9,7 +9,7 @@ export interface MoreItem { label: string; icon: LucideIcon; onPress: () => void
 
 export function MoreMenu({ items, label = "More", button }: { items: readonly MoreItem[]; label?: string;
   /** A button that says what the menu is for, in place of the three dots. */
-  button?: { words: string; icon: LucideIcon } }) {
+  button?: { words: string; icon: LucideIcon; /** Among other quiet ones. */ quiet?: boolean } }) {
   const id = useId();
   const menu = useRef<HTMLDivElement>(null);
   if (items.length === 0) return null;
@@ -22,8 +22,10 @@ export function MoreMenu({ items, label = "More", button }: { items: readonly Mo
         </button>
       ) : (
         <button type="button" popoverTarget={id} aria-haspopup="menu"
-          className="btn inline-flex h-tap min-h-tap shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-pill bg-action px-5 text-md font-medium text-action-text transition-colors duration-fast ease-out hover:bg-action-hover active:bg-action-pressed lg:h-10 lg:min-h-10 lg:px-4 lg:text-sm">
-          <Icon aria-hidden className="size-5 lg:size-4" strokeWidth={1.75} />{button.words}
+          className={cx("btn inline-flex shrink-0 items-center justify-center whitespace-nowrap rounded-pill font-medium transition-colors duration-fast ease-out", button.quiet === true
+            ? "min-h-tap gap-1.5 px-2.5 text-sm text-text-secondary hover:bg-surface-hover hover:text-text active:bg-surface-selected pointer-fine:min-h-9"
+            : "h-tap min-h-tap gap-2 bg-action px-5 text-md text-action-text hover:bg-action-hover active:bg-action-pressed lg:h-10 lg:min-h-10 lg:px-4 lg:text-sm")}>
+          <Icon aria-hidden className={button.quiet === true ? "size-4" : "size-5 lg:size-4"} strokeWidth={1.75} />{button.words}
         </button>
       )}
       <div ref={menu} id={id} popover="auto" role="group" aria-label={label} className="more-menu"

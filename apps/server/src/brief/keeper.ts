@@ -1,6 +1,6 @@
 // Has a project's brief written, by the AI the owner chose for Chat when it may read notes, and by the local one when not.
-// The first brief of a project is asked for by the owner. After that it is written again at most once a day, and only when
-// something was kept or said in the project since.
+// AGNTI writes the first brief of a project by itself once there is enough in it to read, and writes it again at most once a day, and
+// only when something was kept or said in the project since. The owner can ask for one at any time.
 import type { RecordStore } from "../record/record.ts";
 import type { Chosen, Answerer } from "../ais/answerer.ts";
 import type { UseBook } from "../ais/use.ts";
@@ -20,6 +20,8 @@ export const OUTSIDE_READS = 20_000;
 export const LOCAL_READS = 1_800;
 const MAX_WRITTEN = 40_000;
 const DAILY_MS = 20 * 60 * 60 * 1000;
+/** With less than this in a project, its page says all there is to say. */
+export const ENOUGH_TO_READ = 4;
 export const NOTHING_TRACED = "The AI wrote nothing that could be traced to your notes, so nothing was kept. Try again, or choose a stronger AI.";
 export const NOTHING_KEPT = "There is nothing in this project to read yet. Add a note, bring notes in, or talk about it in Chat first.";
 
@@ -235,6 +237,25 @@ export class BriefKeeper {
       if (this.writing !== null || this.line !== null || this.ending || this.held) return null;
       if (this.d.use?.may(w.by).ok === false || this.d.proof?.may(w.by).ok === false) return null;
       if (this.start(id, w.by.id, true).ok) return id;
+    }
+    return this.first();
+  }
+
+  /** The first one of a project that has none, by an AI that may read the notes and adds to no bill. The next is begun when it is there. */
+  private async first(): Promise<number | null> {
+    const { db } = this.d.store;
+    const ids = (db.prepare("SELECT id FROM projects WHERE id NOT IN (SELECT project_id FROM project_briefs) ORDER BY id").all() as { id: number }[]).map((r) => r.id)
+      .filter((id) => !this.early(this.problems.get(id)?.at) && newSince(db, { projectId: id, uptoItem: 0, uptoTurn: 0 }) >= ENOUGH_TO_READ);
+    const w = this.writer();
+    if (ids.length === 0 || !w.ok || !await this.d.onPlan(w.by.id).catch(() => false)) return null;
+    await this.d.plans?.fresh();
+    if (this.writing !== null || this.line !== null || this.ending || this.held) return null;
+    if (this.d.use?.may(w.by).ok === false || this.d.proof?.may(w.by).ok === false) return null;
+    for (const id of ids) {
+      if (!this.start(id, w.by.id, true).ok) continue;
+      // An AI that could not answer for one is not asked for the next.
+      void this.settled().then(() => (this.problems.has(id) ? null : this.daily())).catch(() => { /* looked at again later */ });
+      return id;
     }
     return null;
   }

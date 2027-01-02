@@ -13,8 +13,8 @@ An update that can't be built goes back to the version you had. A page of AGNTI 
 
 ## Settings
 
-All of them are listed in the app under **System**, **Settings**, and the everyday ones can be changed there. The rest are lines in `~/.agnti-data/settings.env`, and [this page](../SETTINGS.md) has every one. Change the file and run `~/agnti/setup`.
+The everyday ones are under **System**, **Settings**, and every other one is listed at the foot of that page. Those are lines in `~/.agnti-data/settings.env`, and [this page](../SETTINGS.md) has every one. Change the file and run `~/agnti/setup`.
 
 To keep your notes in another folder, start with `AGNTI_DATA_DIR=/your/folder ~/agnti/setup`. It is remembered.
 
-An update takes you to the newest version that was given out. What is still being worked on waits for the next one. **System** in the app says which version you have.
+An update takes you to the newest version that was given out. What is still being worked on waits for the next one. **Account** in the app says which version you have.

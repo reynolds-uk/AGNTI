@@ -20,6 +20,7 @@ import {
   ListGroup,
   ListRow,
   Segmented,
+  Switch,
   cx,
   fieldBase,
   useDesk,
@@ -28,6 +29,7 @@ import {
 import {
   CAPTURE_ANSWER_TITLE,
   CAPTURE_CANCEL_LABEL,
+  CAPTURE_CHANGE_LABEL,
   CAPTURE_CLOSED_LINE,
   CAPTURE_CONFIDENTIAL_DRAFT_LINE,
   CAPTURE_CONFIDENTIAL_LABEL,
@@ -57,6 +59,7 @@ import {
   captureProjects,
   captureRequestBody,
   captureStartDraft,
+  captureSummary,
   captureSurface,
   captureTextRows,
   checkCapture,
@@ -147,30 +150,7 @@ export function ConfidentialSwitch({ checked, onChange, disabled = false, line =
   disabled?: boolean;
   line?: string;
 }) {
-  const hintId = useId();
-  return (
-    <div className="flex flex-col gap-1">
-      <span className="text-sm font-medium text-text">{CAPTURE_CONFIDENTIAL_LABEL}</span>
-      <fieldset
-        disabled={disabled}
-        aria-disabled={disabled || undefined}
-        aria-describedby={hintId}
-        className={cx(
-          "m-0 min-w-0 border-0 p-0",
-          disabled && "[&_button]:cursor-not-allowed [&_button]:text-text-disabled",
-        )}>
-        <Segmented
-          label={CAPTURE_CONFIDENTIAL_LABEL}
-          value={checked ? "on" : "off"}
-          onChange={(value: "off" | "on") => { if (!disabled) onChange(value === "on"); }}
-          options={[
-            { value: "off", label: "Off" },
-            { value: "on", label: "On" },
-          ]} />
-      </fieldset>
-      <p id={hintId} className="break-words text-sm text-text-secondary">{line}</p>
-    </div>
-  );
+  return <div className="overflow-hidden rounded-card border border-border"><Switch title={CAPTURE_CONFIDENTIAL_LABEL} line={line} on={checked} disabled={disabled} onChange={onChange} /></div>;
 }
 
 export function CaptureSheet({ open, onClose, initialDraft, project = null, start = null, answer, onSaved }: {
@@ -199,6 +179,8 @@ export function CaptureSheet({ open, onClose, initialDraft, project = null, star
   const chosen = useRef<CaptureChosen>({ kind: true, project: true });
   const rest = useRef<CaptureProject | null>(null);
   const [read, setRead] = useState({ kind: false, project: false });
+  /** The kind and the project are read from the words, and stand in one line until somebody wants another. */
+  const [choosing, setChoosing] = useState(false);
   const textId = useId();
   const textBelow = `${textId}-below`;
   const projectId = useId();
@@ -249,6 +231,7 @@ export function CaptureSheet({ open, onClose, initialDraft, project = null, star
         setDraft(withStart(first, start));
       }
       setRead({ kind: false, project: false });
+      setChoosing(false);
       setFailure(null);
       setWaiting(false);
     }
@@ -404,17 +387,25 @@ export function CaptureSheet({ open, onClose, initialDraft, project = null, star
             </p>
             {answer && captureAnswerLines(answer).slice(1).map((line) => <p key={line} className="mt-2 break-words text-sm text-text-secondary">{line}</p>)}
           </div>
-          <div className="flex flex-col">
-            <span aria-hidden className="mb-2 text-sm font-medium text-text">{CAPTURE_KIND_LABEL}</span>
-            <div className="[&_button]:px-1">
-              <Segmented
-                label={CAPTURE_KIND_LABEL}
-                value={draft.kind}
-                onChange={(kind: CaptureKind) => { chosen.current.kind = true; setRead((r) => ({ ...r, kind: false })); edit({ kind, due: kind === "promise" ? draft.due : "" }); }}
-                options={[...ADDABLE_KINDS]} />
+          {!choosing && (
+            <div className="flex items-center justify-between gap-3 rounded-card border border-border py-1 pl-4 pr-1">
+              <p role="status" className="min-w-0 break-words text-md text-text">{captureSummary(draft)}</p>
+              <Button look="quiet" disabled={waiting} onClick={() => setChoosing(true)}>{CAPTURE_CHANGE_LABEL}</Button>
             </div>
-            {read.kind && <p className="mt-1 break-words text-sm text-text-secondary">{CAPTURE_READ_LINE}</p>}
-          </div>
+          )}
+          {choosing && (
+              <div className="flex flex-col">
+                <span aria-hidden className="mb-2 text-sm font-medium text-text">{CAPTURE_KIND_LABEL}</span>
+                <div className="[&_button]:px-1">
+                  <Segmented
+                    label={CAPTURE_KIND_LABEL}
+                    value={draft.kind}
+                    onChange={(kind: CaptureKind) => { chosen.current.kind = true; setRead((r) => ({ ...r, kind: false })); edit({ kind, due: kind === "promise" ? draft.due : "" }); }}
+                    options={[...ADDABLE_KINDS]} />
+                </div>
+                {read.kind && <p className="mt-1 break-words text-sm text-text-secondary">{CAPTURE_READ_LINE}</p>}
+              </div>
+          )}
           {draft.kind === "promise" && (
             <Field
               label={CAPTURE_DUE_LABEL}
@@ -425,35 +416,37 @@ export function CaptureSheet({ open, onClose, initialDraft, project = null, star
               hint={dueLine ?? (draft.asksDay ? CAPTURE_DAY_HINT : CAPTURE_DUE_HINT)}
               onChange={(event) => edit({ due: event.target.value })} />
           )}
-          <div className="flex flex-col">
-            <label htmlFor={projectId} className="mb-2 block text-sm font-medium text-text">{CAPTURE_PROJECT_LABEL}</label>
-            <select
-              id={projectId}
-              value={draft.projectId === null ? "" : String(draft.projectId)}
-              disabled={waiting}
-              onChange={(event) => {
-                const found = options.find((item) => String(item.id) === event.target.value) ?? null;
-                if (keepOnDevice) saveLastProject(found);
-                chosen.current.project = true;
-                setRead((r) => ({ ...r, project: false }));
-                edit({
-                  projectId: found?.id ?? null,
-                  projectName: found?.name ?? "",
-                });
-              }}
-              className={cx(fieldBase, "h-tap border-border-control active:bg-surface-selected")}>
-              <option value="">{CAPTURE_NO_PROJECT_LABEL}</option>
-              {options.map((project) => (
-                <option key={project.id} value={String(project.id)}>{project.name}</option>
-              ))}
-            </select>
-            {read.project && <p className="mt-1 break-words text-sm text-text-secondary">{CAPTURE_READ_LINE}</p>}
-            {(projectsLoading || projectsError !== null) && (
-              <p role="status" className="mt-1 break-words text-sm text-text-secondary">
-                {projectsError ?? CAPTURE_LOADING_PROJECTS_LABEL}
-              </p>
-            )}
-          </div>
+          {choosing && (
+              <div className="flex flex-col">
+                <label htmlFor={projectId} className="mb-2 block text-sm font-medium text-text">{CAPTURE_PROJECT_LABEL}</label>
+                <select
+                  id={projectId}
+                  value={draft.projectId === null ? "" : String(draft.projectId)}
+                  disabled={waiting}
+                  onChange={(event) => {
+                    const found = options.find((item) => String(item.id) === event.target.value) ?? null;
+                    if (keepOnDevice) saveLastProject(found);
+                    chosen.current.project = true;
+                    setRead((r) => ({ ...r, project: false }));
+                    edit({
+                      projectId: found?.id ?? null,
+                      projectName: found?.name ?? "",
+                    });
+                  }}
+                  className={cx(fieldBase, "h-tap border-border-control active:bg-surface-selected")}>
+                  <option value="">{CAPTURE_NO_PROJECT_LABEL}</option>
+                  {options.map((project) => (
+                    <option key={project.id} value={String(project.id)}>{project.name}</option>
+                  ))}
+                </select>
+                {read.project && <p className="mt-1 break-words text-sm text-text-secondary">{CAPTURE_READ_LINE}</p>}
+                {(projectsLoading || projectsError !== null) && (
+                  <p role="status" className="mt-1 break-words text-sm text-text-secondary">
+                    {projectsError ?? CAPTURE_LOADING_PROJECTS_LABEL}
+                  </p>
+                )}
+              </div>
+          )}
           <div className="flex flex-col gap-2">
             <ConfidentialSwitch
               checked={confidential || answer?.closed === true}
@@ -466,7 +459,7 @@ export function CaptureSheet({ open, onClose, initialDraft, project = null, star
           </div>
         </form>
         {keepOnDevice && online && (
-          <div className="border-t border-border pt-2">
+          <div className="border-t border-border pt-2 lg:hidden">
             <ListGroup label="Another way">
               <ListRow title={RECORD_MEETING} line={RECORD_LINE} leading={<Mic aria-hidden className="size-5" strokeWidth={1.75} />} onClick={() => askToRecord({ project: draft.projectId === null ? undefined : { id: draft.projectId, name: draft.projectName } })} />
             </ListGroup>

@@ -1,12 +1,24 @@
 # Your calendar
 
-Give AGNTI the private address of a calendar, and [Today](today.md) shows your day.
+Connect an account, and [Today](today.md) shows your day.
 
-AGNTI only reads. It can't change an event, answer an invitation or send anything.
+AGNTI only reads. It can't change an event, answer an invitation or send anything. This is new, and has not been used with a real account yet.
 
 ## Connect one
 
-Open **System**, then **Your calendars**, and press **Add a calendar**. Paste the address and give it a name. You can have 10.
+Open **Calendar** and press **Connect an account**. Type your mail address, make a password for AGNTI on the page that opens, and paste it. Your calendars come, and [your mail](mail.md#connect-one) with them.
+
+| Your account | What comes with it |
+|---|---|
+| **iCloud, Fastmail and Yahoo** | Every calendar that holds events |
+| **Google** | Your main calendar. Google calls this way in an old one and may close it. Then, and for your other calendars, use [the address](#by-its-address) |
+| **Outlook and Microsoft 365** | Nothing. Use [the address](#by-its-address) |
+
+If you connected your mail before, the account under **System**, **Mail and calendars** has a button that brings in its calendars. You can have 10 calendars in all.
+
+## By its address
+
+A calendar can also be added without your mail, by its private address. Press **Add a calendar by its address**, paste it, and give it a name.
 
 | Your calendar | Where its private address is |
 |---|---|
@@ -34,7 +46,7 @@ Press an event to see when and where it is, who is asked to it and what is writt
 
 ## How fresh it is
 
-AGNTI looks every 15 minutes, and once an hour at most when a calendar can't be read. **Read it now** is on the calendar itself. The company that keeps your calendar can take longer to put a change at the private address, some of them hours.
+AGNTI looks every 15 minutes, and once an hour at most when a calendar can't be read. **Read it now** is on the calendar itself. With a private address, the company that keeps your calendar can take longer to put a change there, some of them hours.
 
 A calendar that can't be read keeps what was read last, and Today says from when that is.
 
@@ -43,7 +55,7 @@ A calendar that can't be read keeps what was read last, and Today says from when
 | | What it is told |
 |---|---|
 | **An AI on your computer** | All your calendars |
-| **An AI of a company** | Nothing, until you do both: allow it to read your notes, and choose **AIs you allowed may see it** on that calendar |
+| **An AI of a company** | Nothing, until you do both: allow it to read your notes, and choose **AIs you allowed may see it** for that account or calendar |
 | **A job that looks on the web** | Nothing, ever |
 
 What an AI is told is short: the title, the time and the place of what is on from yesterday to a week from now. It isn't told who is invited, what is written in the event, or the link to join. Inside a project it is told only of events that name the project.

@@ -321,6 +321,22 @@ export function Segmented<T extends string>({ options, value, onChange, label, s
   );
 }
 
+/** One thing that is on or off. The whole line is the button. */
+export function Switch({ title, line, on, waiting, disabled, onChange }: { title: string; line?: string; on: boolean; waiting?: boolean; disabled?: boolean; onChange: (on: boolean) => void }) {
+  return (
+    <button type="button" role="switch" aria-checked={on} aria-busy={waiting || undefined} disabled={disabled} onClick={() => { if (!waiting) onChange(!on); }}
+      className="btn flex min-h-tap w-full items-center justify-between gap-4 px-4 py-3 text-left text-md text-text transition-colors duration-fast ease-out enabled:hover:bg-surface-hover enabled:active:bg-surface-selected disabled:cursor-not-allowed disabled:text-text-disabled focus-visible:-outline-offset-2">
+      <span className="min-w-0"><span className="block break-words">{title}</span>{line !== undefined && <span className="block break-words text-sm text-text-secondary">{line}</span>}</span>
+      <span className="flex shrink-0 items-center gap-3">
+        {waiting && <Ring />}
+        <span aria-hidden className={cx("flex h-6 w-10 items-center rounded-pill border p-0.5 transition-colors duration-fast ease-out", on ? "justify-end border-action bg-action" : "justify-start border-border-control bg-surface")}>
+          <span className={cx("size-4 rounded-pill", on ? "bg-action-text" : "bg-text-secondary")} />
+        </span>
+      </span>
+    </button>
+  );
+}
+
 // ---------------------------------------------------------------- B15 skeleton
 
 /** True once loading has lasted 150 ms; then stays true for at least 300 ms, so nothing flashes. */

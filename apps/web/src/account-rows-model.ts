@@ -20,8 +20,6 @@ function readField(value: unknown, key: string): unknown {
 
 export type AccountRowId =
   | "attention"
-  | "appearance"
-  | "notices"
   | "schedules"
   | "model-rules"
   | "workers"
@@ -35,6 +33,8 @@ export interface FrameAccountRow {
   id: AccountRowId;
   title: string;
   line: string;
+  /** Shown on a phone only: on a desk it stands in the side bar. */
+  phoneOnly?: boolean;
   /** Shown on a desk only. */
   deskOnly: boolean;
   /** Shown only when putting AGNTI on the home screen applies. */
@@ -48,21 +48,8 @@ export const FRAME_ACCOUNT_ROWS: readonly FrameAccountRow[] = [
   {
     id: "system",
     title: "System",
-    line: "Your AIs, calendars and mail, and how it is doing.",
-    deskOnly: false,
-    needsInstall: false,
-  },
-  {
-    id: "appearance",
-    title: "Appearance",
-    line: "Light, dark or the system theme, and the running version.",
-    deskOnly: false,
-    needsInstall: false,
-  },
-  {
-    id: "notices",
-    title: "Notices",
-    line: "Send a test notice to your phone.",
+    line: "Your AIs, accounts, backups, notices and settings.",
+    phoneOnly: true,
     deskOnly: false,
     needsInstall: false,
   },
@@ -112,7 +99,7 @@ export const FRAME_ACCOUNT_ROWS: readonly FrameAccountRow[] = [
 
 const FOR_JOBS: ReadonlySet<AccountRowId> = new Set(["schedules", "model-rules", "workers"]);
 
-/** The Marked wrong row, shown after Workers, or after Notices where there are none: what was said was wrong, until settled. */
+/** The Marked wrong row, shown before what is about this device: what was said was wrong, until settled. */
 export const MARKED_WRONG_ROW: FrameAccountRow = {
   id: "marked-wrong",
   title: "Marked wrong",
@@ -121,13 +108,14 @@ export const MARKED_WRONG_ROW: FrameAccountRow = {
   needsInstall: false,
 };
 
-/** The Account sheet's rows with Marked wrong placed after Workers. */
+const OF_THE_DEVICE: ReadonlySet<AccountRowId> = new Set(["install", "shortcuts", "device"]);
+/** The Account sheet's rows with Marked wrong placed before what is about this device. */
 export function accountRowsWithMarkedWrong(rows: readonly FrameAccountRow[]): FrameAccountRow[] {
   const out = rows.map((row) => ({ ...row }));
   if (out.some((row) => row.id === "marked-wrong")) return out;
-  const after = Math.max(out.findIndex((row) => row.id === "workers"), out.findIndex((row) => row.id === "notices"));
-  if (after === -1) return out;
-  out.splice(after + 1, 0, { ...MARKED_WRONG_ROW });
+  const at = out.findIndex((row) => OF_THE_DEVICE.has(row.id));
+  if (at === -1) return out;
+  out.splice(at, 0, { ...MARKED_WRONG_ROW });
   return out;
 }
 
@@ -152,7 +140,7 @@ export function accountSheetRows(input: unknown = {}): FrameAccountRow[] {
   const attention = readField(input, "attention");
   const words = typeof attention === "string" ? attention.trim() : "";
   const rows = FRAME_ACCOUNT_ROWS
-    .filter((row) => (!row.deskOnly || desk) && (!row.needsInstall || install) && (jobs || !FOR_JOBS.has(row.id)))
+    .filter((row) => (!row.deskOnly || desk) && (row.phoneOnly !== true || !desk) && (!row.needsInstall || install) && (jobs || !FOR_JOBS.has(row.id)))
     .map((row) => ({ ...row }));
   return words === "" ? rows : [attentionRow(words), ...rows];
 }

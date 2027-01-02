@@ -2,12 +2,14 @@
 import { useEffect, useRef, useState } from "react";
 import { CalendarDays, ChevronLeft, CloudOff } from "lucide-react";
 import { beginAt } from "./begin.ts";
+import { ConnectAccount } from "./connect-account.tsx";
 import { api } from "./api.ts";
 import { openAddress } from "./address.ts";
 import { CALENDARS_ADD, CALENDARS_OFFER, TWO_WEEKS, dayHeading, daysFrom, parseDays } from "./calendar-model.ts";
 import type { DaysView } from "./calendar-model.ts";
 import { EventSheet } from "./event-sheet.tsx";
 import type { OpenEvent } from "./event-sheet.tsx";
+import { useKeptPage } from "./kept-page.ts";
 import { frontPanel } from "./panel-room.ts";
 import { CalendarNotes, DayEvents, useNow } from "./calendar-day.tsx";
 import { readLastGood } from "./last-good.ts";
@@ -28,8 +30,9 @@ export function CalendarPage() {
   const online = useOnline(), desk = useDesk();
   const now = useNow();
   // Days further on have no "Join": nobody needs it yet, and the list is half as long without.
-  const [view, setView] = useState<DaysView | null>(null);
+  const [view, setView] = useKeptPage<DaysView>("days");
   const [opened, setOpened] = useState<OpenEvent | null>(null);
+  const [connecting, setConnecting] = useState(false);
   const [lost, setLost] = useState<string | null>(null);
   const live = useRef(true);
   useEffect(() => { live.current = true; return () => { live.current = false; }; }, []);
@@ -53,7 +56,7 @@ export function CalendarPage() {
           : !online ? <Empty icon={CloudOff} title="You're offline">Your calendar is shown when this device reaches AGNTI again.</Empty>
             : skeleton && <SkeletonRows rows={6} label="Loading your calendar" />
       ) : shown.calendars.length === 0 ? (
-        <Empty icon={CalendarDays} title="No calendar yet" action={<Button onClick={() => beginAt("calendars")}>{CALENDARS_ADD}</Button>}>{CALENDARS_OFFER}</Empty>
+        <Empty icon={CalendarDays} title="No calendar yet" action={<Button onClick={() => setConnecting(true)}>{CALENDARS_ADD}</Button>}>{CALENDARS_OFFER}</Empty>
       ) : (
         <div className="flex flex-col gap-8">
           {stale !== null && <p role="status" className="text-md text-text-secondary">{stale}</p>}
@@ -73,6 +76,7 @@ export function CalendarPage() {
           })}</div>
         </div>
       )}
+      <ConnectAccount open={connecting} onClose={() => { setConnecting(false); look(); }} onView={look} onAddress={() => beginAt("address")} />
       <EventSheet open={opened} now={now.getTime()} onClose={() => setOpened(null)} />
     </Page>
   );

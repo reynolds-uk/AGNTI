@@ -5,7 +5,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { Check, ChevronLeft, ChevronRight, Plus, X } from "lucide-react";
 import { AnswerText, CopyButton } from "./answer.tsx";
 import { openAddress, replaceAddress } from "./address.ts";
-import { AIS_LOADING } from "./ais-model.ts";
+import { AIS_LOADING, modelLine } from "./ais-model.ts";
 import { aiModels, compareAway, compareBest, compareOne, comparePick, compareStart, compareStop, comparedAll, getAis } from "./ais-api.ts";
 import type { Ai, Ais } from "./ais-api.ts";
 import { AiMark, ChoiceRow, Choices, Wrong, useWork } from "./ais-parts.tsx";
@@ -38,7 +38,7 @@ function AddEntrant({ open, ais, onClose, onAdd }: { open: boolean; ais: Ais; on
       <div className="flex flex-col gap-3">
         {ai === null
           ? <ListGroup label="Your AIs">{M.canAdd(ais).map((a) => <ListRow key={a.id} title={a.name} line={M.otherModels(a) ? "Choose a model" : M.modelName(a, a.model)} leading={<AiMark ai={a} />} trailing={doing === a.id ? <Ring /> : CHEVRON} onClick={() => { void pick(a); }} />)}</ListGroup>
-          : <ModelPicker models={models} value={null} own={ai.kind === "tool" && ai.needsModel !== true} busy={null} onPick={(model) => onAdd({ ai: ai.id, model })} />}
+          : <ModelPicker models={models} value={null} own={ai.kind === "tool" && ai.needsModel !== true} busy={null} named={ai.kind === "key"} line={(m) => modelLine(ai, m)} onPick={(model) => onAdd({ ai: ai.id, model })} />}
         {wrong !== null && <Wrong words={wrong} />}
       </div>
     </Sheet>

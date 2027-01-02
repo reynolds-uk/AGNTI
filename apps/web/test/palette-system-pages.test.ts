@@ -11,55 +11,37 @@ import {
 } from "../src/palette-model.ts";
 import {
   SYSTEM_SECTION_TITLES,
-  systemHub,
+  SYSTEM_PAGES,
   systemSectionHref,
 } from "../src/system-hub-model.ts";
-import type { SystemHubDoorKey, SystemSection } from "../src/system-hub-model.ts";
-import type { SystemView } from "../src/system-model.ts";
+import type { SystemDoorKey } from "../src/system-hub-model.ts";
 
 const source = (name: string) =>
   readFileSync(fileURLToPath(new URL(`../src/${name}`, import.meta.url)), "utf8");
 
-const EMPTY_VIEW: SystemView = {
-  rows: [],
-  workers: [{ key: "a", name: "Desk machine", kinds: [], kindsWords: "", value: "reachable", tone: "good", checkedAt: null }],
-  groups: [],
-  summary: { needsLook: 0, items: [], sentence: "" },
-  checklist: [],
-  parts: [],
-};
-
-const DOORS = systemHub(EMPTY_VIEW).doors;
-const SECTIONS = (Object.keys(SYSTEM_SECTION_TITLES) as SystemSection[])
-  .filter((section): section is SystemHubDoorKey => section !== "overview");
+const SECTIONS = SYSTEM_PAGES;
 
 function pageCommands() {
   return PALETTE_COMMANDS.filter((command) => command.action.type === "system" && command.action.section !== undefined);
 }
 
-test("each System page has one command, named and addressed like its door on the overview", () => {
+test("each System page has one command, named and addressed as the page is", () => {
   const commands = pageCommands();
-  assert.equal(commands.length, DOORS.length);
   assert.equal(commands.length, SECTIONS.length);
   assert.equal(new Set(commands.map((command) => command.id)).size, commands.length);
   assert.deepEqual(
     commands.map((command) => command.action.type === "system" ? command.action.section : null).sort(),
     [...SECTIONS].sort(),
   );
-  for (const door of DOORS) {
-    const matches = commands.filter((command) => command.action.type === "system" && command.action.section === door.key);
-    assert.equal(matches.length, 1, door.key);
-    const command = matches[0]!;
-    assert.equal(command.label, door.title, door.key);
-    assert.equal(command.label, SYSTEM_SECTION_TITLES[door.key], door.key);
-    assert.equal(command.detail, "System", door.key);
-    assert.deepEqual(command.action, { type: "system", section: door.key });
-    assert.equal(systemSectionHref(door.key), door.href, door.key);
+  for (const key of SECTIONS) {
+    const [command, ...more] = commands.filter((c) => c.action.type === "system" && c.action.section === key);
+    assert.deepEqual([command?.label, command?.detail, more.length], [SYSTEM_SECTION_TITLES[key], "System", 0]);
+    assert.equal(systemSectionHref(key), `/system?show=${key}`);
   }
 });
 
 test("the key words a person types find the matching System page", () => {
-  const bySection = (section: SystemHubDoorKey) =>
+  const bySection = (section: SystemDoorKey) =>
     pageCommands().find((command) => command.action.type === "system" && command.action.section === section)!;
   const settings = bySection("settings");
   for (const word of [
@@ -71,13 +53,8 @@ test("the key words a person types find the matching System page", () => {
       `settings not found by '${word}'`,
     );
   }
-  const health = bySection("health");
-  for (const word of ["status", "health", "diagnostics", "is it working"]) {
-    assert.ok(
-      filterPalette(word).some((command) => command.id === health.id),
-      `status not found by '${word}'`,
-    );
-  }
+  for (const word of ["status", "health", "diagnostics", "is it working"]) assert.equal(filterPalette(word)[0]?.id, "system", word);
+  for (const word of ["backup", "export", "another disk", "mcp"]) assert.equal(filterPalette(word)[0]?.id, bySection("notes").id, word);
   for (const command of pageCommands()) {
     for (const word of command.keywords) {
       assert.ok(

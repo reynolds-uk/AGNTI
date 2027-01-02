@@ -5,7 +5,7 @@ import { Check, ChevronRight, X } from "lucide-react";
 import { addAi, aiModels, allowAi, changeAi, chooseForChat, takeAwayAi, testAi, tryAi } from "./ais-api.ts";
 import type { Ai, AiCompany, AiFacts, AiPlan, AiPrice, AiProof, Ais } from "./ais-api.ts";
 import {
-  AIS_DOCS_HREF, AIS_DOCS_LABEL, AIS_DOOR, BUILDS_WHERE, BUILDS_WITH, NOTES_PRIVATE, NOTES_SHARED, PRICE_LINE, aiLine, aiState, aiUsable, aloneWords, costSentence, endsWords, factLines, matchModels, modelWords,
+  ADDED_WORDS, BUILD_ROLE, BUILD_ROLE_LINE, CHAT_ROLE, CHAT_ROLE_OFF, CHAT_ROLE_ON, MODELS_WHAT, modelLine, AIS_DOCS_HREF, AIS_DOCS_LABEL, AIS_DOOR, BUILDS_WHERE, BUILDS_WITH, NOTES_PRIVATE, NOTES_SHARED, PRICE_LINE, aiLine, aiState, aiUsable, aloneWords, costSentence, endsWords, factLines, matchModels, modelWords,
   PLANS_WITH_KEY, PROOF_TITLE, PROOF_WHAT, blindWords, companiesBy, notesQuestion, notesQuestionBody, planRead, proofWords, notesSentence, notesWords, priceWords, readTypedPrice, siteWords, offersSignIn,
 } from "./ais-model.ts";
 import { InstallPart, LocalPart, SignInPart, SignOutPart } from "./ais-connect.tsx";
@@ -45,16 +45,19 @@ export function ChooseSheet({ open, ais, onClose, onChanged, onMore }: {
   );
 }
 
-export function ModelPicker({ models, value, own, busy, onPick }: {
+export function ModelPicker({ models, value, own, busy, onPick, line, what, named = false }: {
   models: readonly string[]; value: string | null; own: boolean; busy: string | null; onPick: (model: string | null) => void;
+  /** Whether a name that is not in the list may be typed. */ named?: boolean;
+  /** What is known of one, and of all of them. */ line?: (model: string) => string | undefined; what?: string;
 }) {
   const [typed, setTyped] = useState("");
   const { shown, more } = matchModels(models, typed, value);
   const name = typed.trim();
   // A list can leave out the very one that is wanted, so with a key a name can always be typed.
-  const search = models.length > 8 || models.length === 0 || !own;
+  const search = models.length > 8 || models.length === 0 || named;
   return (
     <div className="flex flex-col gap-3">
+      {what !== undefined && <p className="text-md text-text-secondary">{what}</p>}
       {search && (
         <Field label={models.length === 0 ? "The model's name" : "Find a model"} value={typed} onChange={(e) => setTyped(e.target.value)}
           autoCapitalize="none" autoCorrect="off" spellCheck={false}
@@ -63,7 +66,7 @@ export function ModelPicker({ models, value, own, busy, onPick }: {
       {(shown.length > 0 || own || name !== "") && (
         <Choices label="Model">
           {own && name === "" && <ChoiceRow on={value === null} waiting={busy === "model:"} title="Its own choice" line="What the tool uses when nobody says" onPick={() => onPick(null)} />}
-          {shown.map((m) => <ChoiceRow key={m} on={m === value} waiting={busy === `model:${m}`} title={m} onPick={() => onPick(m)} />)}
+          {shown.map((m) => <ChoiceRow key={m} on={m === value} waiting={busy === `model:${m}`} title={m.split("/").at(-1)!} line={line?.(m)} onPick={() => onPick(m)} />)}
           {name !== "" && !models.includes(name) && <ChoiceRow on={false} waiting={busy === `model:${name}`} title={`Use "${name}"`} line={shown.length === 0 && models.length > 0 ? "Not in its list" : undefined} onPick={() => onPick(name)} />}
         </Choices>
       )}
@@ -157,7 +160,8 @@ export function AiSheet({ ai, ais, onClose, onChanged, onOpen, comes = null }: {
     return ok;
   };
   const openModels = async (): Promise<void> => {
-    if (ai.kind !== "key") { setModels(ai.models); setLook("model"); return; }
+    // The best of them first, as far as anything is known of them.
+    if (ai.kind !== "key") { const goes = ai.goes ?? {}; setModels([...ai.models].sort((a, b) => Number(b === ai.suggests?.model) - Number(a === ai.suggests?.model) || (goes[b] ?? 0) - (goes[a] ?? 0))); setLook("model"); return; }
     if (await run("models", async () => { const m = await aiModels(ai.id); setModels(m.models); setPrices(m.prices); })) setLook("model");
   };
   const close = (): void => { if (look === "model") { setLook("home"); return; } onClose(); };
@@ -166,30 +170,28 @@ export function AiSheet({ ai, ais, onClose, onChanged, onOpen, comes = null }: {
     if (newKey !== null && await change("key", { key: newKey, ...(plan === undefined ? {} : { agreed }) })) setNewKey(null);
   };
 
-  const footer = look === "model" ? undefined : usable ? (
-    <>
-      {!answers && <Button look="primary" wide waiting={doing === "chat"} onClick={() => void run("chat", () => chooseForChat(ai.id)).then((ok) => { if (ok) onChanged(); })}>Use it for Chat</Button>}
-      <Button look="secondary" wide waiting={doing === "try"} onClick={() => void run("try", async () => { await tryAi(ai.id); }).then(onChanged)}>Try it</Button>
-    </>
-  ) : undefined;
+  const ready = usable || (ai.only !== undefined && ai.state === "ready");
+  const tries = <Button look="quiet" waiting={doing === "try"} onClick={() => void run("try", async () => { await tryAi(ai.id); }).then(onChanged)}>{ai.tried === null ? "Try it" : "Try it again"}</Button>;
+  const footer = look === "model" || !ready ? undefined : <Button look="primary" wide onClick={onClose}>Done</Button>;
+  const lineOf = (m: string): string | undefined => modelLine(ai, m) ?? (prices[m] === undefined ? undefined : priceWords(prices[m]));
 
   return (
     <>
     <Sheet open title={look === "model" ? `${ai.name}: model` : ai.name} onClose={close} footer={footer}>
       {look === "model" ? (
         <div className="flex flex-col gap-3">
-          <ModelPicker models={models} value={ai.model} own={ai.kind === "tool" && ai.needsModel !== true} busy={doing}
+          <ModelPicker models={models} value={ai.model} own={ai.kind === "tool" && ai.needsModel !== true} busy={doing} named={ai.kind === "key"} line={lineOf} what={ai.suggests !== undefined ? MODELS_WHAT[ai.suggests.why] : Object.keys(prices).length > 0 && ai.price !== undefined ? MODELS_WHAT.price : undefined}
             onPick={(m) => void change(`model:${m ?? ""}`, { model: m, ...(m !== null && ai.kind === "key" && ai.outside && prices[m] ? { price: prices[m] } : {}) }).then((ok) => { if (ok) setLook("home"); })} />
           {wrong !== null && <Wrong words={wrong} />}
         </div>
       ) : (
         <div className="flex flex-col gap-6">
           <div className="flex flex-col gap-2">
-            {answers && usable && <p className="text-md font-medium text-text">Answers Chat now.</p>}
+            {ready && ai.state !== "failing" && <p role="status" className="flex items-center gap-2 text-md font-medium text-text"><Check aria-hidden className="size-5 shrink-0 text-ok" strokeWidth={2} />{ADDED_WORDS}</p>}
             <p className="text-md text-text-secondary">{costSentence(ai)}</p>
             {ai.note !== null && <p className="text-md text-text-secondary">{ai.note}</p>}
             {ai.ends !== undefined && ai.model !== null && <p className="rounded-card border border-border bg-attention-bg px-4 py-3 text-md text-text">{endsWords(ai.model, ai.ends)}</p>}
-            {ai.tried !== null && usable && <TriedLine tried={ai.tried} />}
+            {usable && <div className="flex flex-wrap items-center justify-between gap-x-3">{ai.tried !== null ? <TriedLine tried={ai.tried} /> : <span />}<span className="-mx-4">{tries}</span></div>}
             {wrong !== null && <Wrong words={wrong} />}
           </div>
 
@@ -200,6 +202,16 @@ export function AiSheet({ ai, ais, onClose, onChanged, onOpen, comes = null }: {
           {ai.state === "not-installed" && <InstallPart ai={ai} onChanged={onChanged} />}
           {ai.signIn !== null && offersSignIn(ai) && comes !== null && <p className="text-md text-text-secondary">{comes}</p>}
           {ai.signIn !== null && offersSignIn(ai) && <SignInPart key={ai.id} ai={ai} onChanged={onChanged} />}
+
+          {ready && (ai.only === undefined || ai.builds === true) && (
+            <Part title="What it does for you">
+              <ListGroup label="What it does for you">
+                {ai.only === undefined && <ListRow title={CHAT_ROLE} line={answers ? CHAT_ROLE_ON : CHAT_ROLE_OFF}
+                  trailing={answers ? <Check aria-label="Yes" className="size-5 text-accent" strokeWidth={2} /> : <Button look="secondary" waiting={doing === "chat"} onClick={() => void run("chat", () => chooseForChat(ai.id)).then((ok) => { if (ok) onChanged(); })}>Use it</Button>} />}
+                {ai.builds === true && <ListRow title={BUILD_ROLE} line={BUILD_ROLE_LINE} trailing={<Check aria-label="Yes" className="size-5 text-accent" strokeWidth={2} />} />}
+              </ListGroup>
+            </Part>
+          )}
 
           {ai.only === undefined && (usable || ai.state === "needs-model" || ai.state === "needs-price") && (
             <Part title="Your notes">
@@ -217,11 +229,11 @@ export function AiSheet({ ai, ais, onClose, onChanged, onOpen, comes = null }: {
               <div className="flex flex-wrap gap-2">{onOpen !== undefined && <Button look="secondary" onClick={() => onOpen("local")}>Open Local AI</Button>}<Button look="quiet" onClick={onChanged}>Look again</Button></div>
             </Part>
           )}
-          {ai.only !== undefined && ai.state === "ready" && <p className="text-md text-text">{BUILDS_WHERE}</p>}
+          {ai.only !== undefined && ai.state === "ready" && ai.builds !== true && <p className="text-md text-text">{BUILDS_WHERE}</p>}
           {ai.kind !== "local" && (ai.only === undefined || ai.models.length > 0) && (usable || (ai.only !== undefined && ai.state === "ready") || ai.state === "needs-model" || ai.state === "needs-price") && (
             <Part title="Model">
               <ListGroup label="Model">
-                <ListRow title={modelWords(ai)} trailing={CHEVRON} onClick={() => void openModels()} line={doing === "models" ? "Asking which it has" : undefined} />
+                <ListRow title={modelWords(ai).split("/").at(-1)} trailing={CHEVRON} onClick={() => void openModels()} line={doing === "models" ? "Asking which it has" : ai.model === null ? undefined : modelLine(ai, ai.model)} />
               </ListGroup>
             </Part>
           )}
@@ -334,8 +346,8 @@ export function AddSheet({ open, companies, onClose, onAdded, start = null }: {
     <Sheet open={open} title={title} onClose={close}>
       {added !== null ? (
         <div className="flex flex-col gap-3">
-          <p className="text-md text-text-secondary">The key is kept on your own computer, and is never shown again. Choose a model, and it is tried.</p>
-          <ModelPicker models={added.models} value={null} own={false} busy={doing} onPick={(m) => void useModel(m)} />
+          <p className="text-md text-text-secondary">The key is kept on your own computer, and is never shown again. Choose a model, and it is tried. You can change it later.</p>
+          <ModelPicker models={added.models} value={null} own={false} named busy={doing} onPick={(m) => void useModel(m)} what={Object.keys(added.prices).length === 0 ? undefined : MODELS_WHAT.price} line={(m) => (added.prices[m] === undefined ? undefined : priceWords(added.prices[m]))} />
           {doing !== null && <p role="status" className="text-sm text-text-secondary">Asking it one short question, to see that it answers.</p>}
           {wrong !== null && <Wrong words={wrong} />}
         </div>

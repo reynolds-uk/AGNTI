@@ -15,10 +15,7 @@ import {
   isSystemReply,
   settingTitle,
   systemAnnouncement,
-  systemChecklist,
-  systemNeedsLook,
   systemSurface,
-  systemSummary,
   systemView,
 } from "../src/system-model.ts";
 import type {
@@ -307,7 +304,7 @@ test("getSystem without a fetch function uses the global fetch each time", async
   }
 });
 
-test("status rows name the record, chat model, workshop, notices and version", () => {
+test("status rows name the record, chat model, workshop and version", () => {
   const view = systemView(replyOf(), new Date("2026-12-24T10:00:00.000Z"));
   assert.equal(rowNamed(view, "record").value, "in order");
   assert.equal(rowNamed(view, "record").tone, "good");
@@ -315,7 +312,6 @@ test("status rows name the record, chat model, workshop, notices and version", (
   assert.equal(rowNamed(view, "chat-model").tone, "good");
   assert.equal(rowNamed(view, "workshop").value, "on, 2 running");
   assert.equal(rowNamed(view, "workshop").tone, "good");
-  assert.equal(rowNamed(view, "notices").value, "2 devices");
   assert.equal(rowNamed(view, "version").value, "2026.12.24");
   assert.equal(rowNamed(view, "factory").value, "on");
 });
@@ -345,8 +341,7 @@ test("the workshop row covers not set up, unreachable, idle and unchecked", () =
   const offView = systemView(replyOf({
     status: status({ workshop: { configured: false, reachable: null, running: null } }),
   }), new Date());
-  assert.equal(rowNamed(offView, "workshop").value, "not set up");
-  assert.equal(rowNamed(offView, "workshop").tone, "off");
+  assert.equal(offView.rows.some((row) => row.key === "workshop"), false, "nobody needs to hear of a second computer that isn't there");
 
   const down = systemView(replyOf({
     status: status({ workshop: { configured: true, reachable: false, running: 0 } }),
@@ -366,207 +361,14 @@ test("the workshop row covers not set up, unreachable, idle and unchecked", () =
   assert.equal(rowNamed(waiting, "workshop").tone, "unknown");
 });
 
-test("phone notices show the number of devices or off, with the singular kept", () => {
-  const one = systemView(replyOf({
-    status: status({ notices: { configured: true, devices: 1 } }),
-  }), new Date());
-  assert.equal(rowNamed(one, "notices").value, "1 device");
-  assert.equal(rowNamed(one, "notices").tone, "good");
-
-  const offView = systemView(replyOf({
-    status: status({ notices: { configured: false, devices: 0 } }),
-  }), new Date());
-  assert.equal(rowNamed(offView, "notices").value, "off");
-  assert.equal(rowNamed(offView, "notices").tone, "off");
-});
-
-test("dates go through dates.ts and read as yesterday at a clock time", () => {
+test("dates go through dates.ts and read as a day at a clock time", () => {
   const now = new Date(2026, 11, 24, 10, 0);
-  const backup = new Date(2026, 11, 23, 4, 15).toISOString();
   const started = new Date(2026, 11, 24, 8, 30).toISOString();
-  const view = systemView(replyOf({ status: status({ lastBackup: backup, startedAt: started }) }), now);
-  assert.equal(rowNamed(view, "last-backup").value, "yesterday at 04:15");
-  assert.equal(rowNamed(view, "last-backup").tone, "good");
+  const view = systemView(replyOf({ status: status({ startedAt: started }) }), now);
   assert.equal(rowNamed(view, "started").value, "today at 08:30");
-  assert.equal(rowNamed(view, "last-backup").label, "Last backup");
-});
-
-test("a missing backup asks for a look and an unreadable date is shown plainly", () => {
-  const none = systemView(replyOf({ status: status({ lastBackup: null }) }), new Date());
-  assert.equal(rowNamed(none, "last-backup").value, "none yet");
-  assert.equal(rowNamed(none, "last-backup").tone, "attention");
-
-  const bad = systemView(replyOf({ status: status({ lastBackup: "not a date" }) }), new Date());
-  assert.equal(rowNamed(bad, "last-backup").value, "not known");
-  assert.equal(rowNamed(bad, "last-backup").tone, "unknown");
-});
-
-test("the summary sentence says everything is working when no row needs a look", () => {
-  const view = systemView(replyOf({
-    status: status({
-      lastBackup: new Date(2026, 11, 24, 4, 15).toISOString(),
-    }),
-  }), new Date(2026, 11, 24, 10, 0));
-  assert.equal(view.summary.needsLook, 0);
-  assert.equal(view.summary.sentence, "Everything is working.");
-  assert.equal(systemNeedsLook(view.rows), false);
-});
-
-test("the summary names two problems in plain words", () => {
-  const view = systemView(replyOf({
-    status: status({
-      chatModel: { name: "local-model", reachable: false },
-      lastBackup: null,
-    }),
-  }), new Date());
-  assert.equal(view.summary.needsLook, 2);
-  assert.deepEqual(view.summary.items, ["the chat model is not reachable", "no backup yet"]);
-  assert.equal(
-    view.summary.sentence,
-    "Two things need a look: the chat model is not reachable; no backup yet.",
-  );
-  assert.equal(systemNeedsLook(view.rows), true);
-});
-
-test("the summary names one problem and caps a longer list at three with the rest counted", () => {
-  const one = systemSummary(systemView(replyOf({
-    status: status({
-      record: "problem",
-      recordReason: "The record's tables are missing.",
-      lastBackup: new Date(2026, 11, 24, 4, 15).toISOString(),
-    }),
-  }), new Date()).rows);
-  assert.equal(one.sentence, "One thing needs a look: your notes have a problem.");
-
-  const four = systemSummary([
-    { key: "record", label: "Record", value: "has a problem", tone: "attention" },
-    { key: "chat-model", label: "Chat model", value: "not reachable", tone: "attention" },
-    { key: "workshop", label: "Workshop", value: "not reachable", tone: "attention" },
-    { key: "notices", label: "Phone notices", value: "off", tone: "off" },
-    { key: "last-backup", label: "Last backup", value: "none yet", tone: "attention" },
-  ]);
-  assert.equal(four.needsLook, 5);
-  assert.equal(
-    four.sentence,
-    "Five things need a look: your notes have a problem; the chat model is not reachable; the job runner cannot be reached; and 2 more.",
-  );
-});
-
-test("unknown rows do not count as problems in the summary", () => {
-  const view = systemView(replyOf({
-    status: status({
-      version: null,
-      chatModel: { name: "local-model", reachable: null },
-      workshop: { configured: true, reachable: null, running: null },
-      lastBackup: "not a date",
-    }),
-  }), new Date());
-  assert.equal(view.summary.needsLook, 0);
-  assert.equal(view.summary.sentence, "Everything is working.");
-});
-
-test("the checklist has all six set-up steps with a next step and a docs link", () => {
-  const items = systemChecklist(status({
-    lastBackup: new Date(2026, 11, 24, 4, 15).toISOString(),
-  }));
-  assert.deepEqual(items.map((item) => item.key), [
-    "passkey", "record", "chat", "backup", "notices", "worker",
-  ]);
-  assert.deepEqual(items.map((item) => item.title), [
-    "Face ID or Touch ID signs you in",
-    "Your notes are in order",
-    "An AI answers in Chat",
-    "A backup of your own",
-    "Your phone can get notices",
-    "Jobs can run on another computer",
-  ]);
-  assert.deepEqual(items.map((item) => item.state), [
-    "unknown", "done", "done", "done", "done", "done",
-  ]);
-  assert.equal(items.find((item) => item.key === "passkey")?.stateWords, "Not known");
-  for (const item of items) {
-    if (item.done) assert.equal(item.nextStep, "", item.key);
-    else assert.ok(item.nextStep.trim().length > 0, item.key);
-    assert.equal(item.done, item.state === "done", item.key);
-    assert.match(item.docsHref, /^https:\/\/agnti\.ai\/docs\/[a-z-]+$/, item.key);
-    assert.ok(item.docsLabel.trim().length > 0, item.key);
-  }
 });
 
 // Fault: with a company's AI answering, System still told the owner to start a model server.
-test("an AI that answers Chat ends the step and is named under Status, whatever the local one does", () => {
-  const none = status({ chatModel: { name: null, reachable: null } });
-  assert.equal(systemChecklist(none).find((item) => item.key === "chat")?.nextStep, "Choose who answers, under Your AIs.");
-  assert.equal(systemChecklist(none, null, null, "Harbour").find((item) => item.key === "chat")?.state, "done");
-  assert.equal(rowNamed(systemView(replyOf({ status: none }), new Date(), null, "Harbour"), "chat-model").value, "Harbour answers");
-});
-
-test("the checklist shows not-done steps and a half-done machine counts three done", () => {
-  const half = systemChecklist(status({
-    lastBackup: new Date(2026, 11, 24, 4, 15).toISOString(),
-    workshop: { configured: true, reachable: false, running: 0 },
-    notices: { configured: false, devices: 0 },
-  }));
-  assert.equal(half.filter((item) => item.state === "done").length, 3);
-  assert.equal(half.filter((item) => item.state === "todo").length, 2);
-  assert.equal(half.filter((item) => item.state === "unknown").length, 1);
-  const notices = half.find((item) => item.key === "notices");
-  assert.equal(notices?.stateWords, "Not done");
-  assert.equal(notices?.nextStep, "On your phone, open System, then Status, and press Turn on notices.");
-  assert.equal(notices?.docsHref, "https://agnti.ai/docs/phone");
-  const worker = half.find((item) => item.key === "worker");
-  assert.equal(worker?.state, "todo");
-  assert.equal(worker?.nextStep, "Start the part that runs jobs, and check that it answers.");
-});
-
-test("the checklist's passkey line reads the first-day reply, or stays unknown when it did not come", () => {
-  const done = systemChecklist(status(), { hasAddedNotes: false, hasPasskey: true });
-  const passkeyDone = done.find((item) => item.key === "passkey");
-  assert.equal(passkeyDone?.state, "done");
-  assert.equal(passkeyDone?.stateWords, "Done");
-  assert.equal(passkeyDone?.nextStep, "");
-  assert.equal(passkeyDone?.done, true);
-
-  const notDone = systemChecklist(status(), { hasAddedNotes: true, hasPasskey: false });
-  const passkeyTodo = notDone.find((item) => item.key === "passkey");
-  assert.equal(passkeyTodo?.state, "todo");
-  assert.equal(passkeyTodo?.stateWords, "Not done");
-  assert.equal(passkeyTodo?.nextStep, "Set it up in Account, under This device.");
-  assert.equal(passkeyTodo?.done, false);
-
-  for (const missing of [undefined, null, {}, { hasAddedNotes: true }, { hasPasskey: null }, { hasPasskey: "yes" }]) {
-    const unknown = systemChecklist(status(), missing as never).find((item) => item.key === "passkey");
-    assert.equal(unknown?.state, "unknown", JSON.stringify(missing));
-    assert.equal(unknown?.stateWords, "Not known");
-    assert.equal(unknown?.nextStep, "Set it up in Account, under This device.");
-  }
-
-  const view = systemView(replyOf(), new Date(2026, 11, 24, 10, 0), { hasAddedNotes: false, hasPasskey: true });
-  assert.equal(view.checklist.find((item) => item.key === "passkey")?.state, "done");
-});
-
-test("the checklist handles record, chat and workshop problems and unknown answers", () => {
-  const broken = systemChecklist(status({
-    record: "problem",
-    recordReason: "The record's tables are missing.",
-    chatModel: { name: null, reachable: null },
-    lastBackup: "not a date",
-    workshop: { configured: false, reachable: null, running: null },
-  }));
-  const byKey = new Map(broken.map((item) => [item.key, item]));
-  assert.equal(byKey.get("record")?.state, "todo");
-  assert.equal(byKey.get("chat")?.state, "todo");
-  assert.equal(byKey.get("backup")?.state, "unknown");
-  assert.equal(byKey.has("worker"), false, "nobody is asked for a second computer");
-
-  const checking = systemChecklist(status({
-    chatModel: { name: "local-model", reachable: null },
-    workshop: { configured: true, reachable: null, running: null },
-  }));
-  assert.equal(checking.find((item) => item.key === "chat")?.state, "unknown");
-  assert.equal(checking.find((item) => item.key === "worker")?.state, "unknown");
-});
-
 test("a record problem carries its plain reason and the other rows keep their words", () => {
   const view = systemView(replyOf({
     status: status({ record: "problem", recordReason: "The record's tables are missing." }),
@@ -672,7 +474,7 @@ test("the surface is offline first, then error, then loading, then ready", () =>
   const ready = systemSurface({ online: true, loading: false, error: null, reply: replyOf(), now });
   assert.equal(ready.kind, "ready");
   if (ready.kind !== "ready") throw new Error("expected ready");
-  assert.equal(ready.view.rows.length, 8);
+  assert.equal(ready.view.rows.length, 6);
 });
 
 test("a malformed reply never throws in the surface and falls back to the error state", () => {
@@ -722,4 +524,9 @@ test("the refresh label and messages are plain and carry no exclamation mark", (
     assert.ok(text.trim().length > 0, text);
     assert.doesNotMatch(text, /!/, text);
   }
+});
+
+// Fault: with a company's AI answering, System still told of the local model that nobody uses.
+test("the AI that answers Chat is named, whatever the local one does", () => {
+  assert.equal(rowNamed(systemView(replyOf({ status: status({ chatModel: { name: null, reachable: null } }) }), new Date(), "Harbour"), "chat-model").value, "Harbour answers");
 });

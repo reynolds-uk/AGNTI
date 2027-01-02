@@ -26,6 +26,10 @@ export type DoorState = { state: "not-set-up" } | { state: "closed" } | { state:
 
 // One tool can take 15 seconds to say whether it is signed in, and 9 to name its models.
 const LIST_MS = 30_000;
+/** What was said of the tools this long ago is still shown while they are asked again. After that it is waited for. */
+const SHOWN_MS = 60 * 60_000;
+/** Within this, they are not asked again. */
+const NEW_MS = 15_000;
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 const word = (v: unknown, max: number): string | null => (typeof v === "string" && v !== "" && v.length <= max && !/[\u0000-\u001f\u007f]/.test(v) ? v : null);
 
@@ -67,6 +71,8 @@ export class DoorError extends Error {
 export class DoorClient {
   private readonly url: string | null;
   private readonly tokenPath: string | null;
+  private last: { at: number; state: DoorState } | null = null;
+  private asking: Promise<DoorState> | null = null;
 
   constructor(env: Record<string, string | undefined>) {
     const raw = (env.AGNTI_AI_DOOR_URL ?? "").trim();
@@ -112,8 +118,31 @@ export class DoorClient {
       const res = await this.call(only === null ? "/v1/tools" : `/v1/tools/${only}`, "GET", undefined, AbortSignal.timeout(LIST_MS));
       const body: unknown = res.ok ? await res.json() : null;
       if (!isObj(body) || !Array.isArray(body.tools)) return { state: "closed" };
-      return { state: "open", tools: body.tools.map(readTool).filter((t): t is DoorTool => t !== null).slice(0, 40) };
+      const state: DoorState = { state: "open", tools: body.tools.map(readTool).filter((t): t is DoorTool => t !== null).slice(0, 40) };
+      if (only === null) this.last = { at: performance.now(), state };
+      return state;
     } catch { return { state: "closed" }; }
+  }
+
+  /**
+   * For a page that only shows them: what the tools said last, at once, while they are asked again behind it. `old` says that it is
+   * from before. Nothing is decided by it: whoever acts on a tool asks with look().
+   */
+  async lately(): Promise<{ door: DoorState; old: boolean }> {
+    const last = this.last, age = last === null ? Infinity : performance.now() - last.at;
+    // One that is being put in changes from moment to moment.
+    if (last === null || age > SHOWN_MS || (last.state.state === "open" && last.state.tools.some((t) => t.installing))) return { door: await this.look(), old: false };
+    if (age < NEW_MS) return { door: last.state, old: false };
+    this.asking ??= this.look().finally(() => { this.asking = null; });
+    return { door: last.state, old: true };
+  }
+
+  /** What the tools said last, without waiting, or null when they have not said anything yet. They are asked behind it. */
+  known(): DoorState | null {
+    if (!this.setUp) return { state: "not-set-up" };
+    const old = this.last === null || performance.now() - this.last.at > NEW_MS;
+    if (old) this.asking ??= this.look().finally(() => { this.asking = null; });
+    return this.last?.state ?? null;
   }
 
   /** The lines the door writes while it works, each one read. */
@@ -194,6 +223,8 @@ export class DoorClient {
   private async press(path: string, method: string, body: unknown, ms: number): Promise<{ ok: true } | { ok: false; status: number; error: string; said: string | null }> {
     const res = await this.call(path, method, body, AbortSignal.timeout(ms));
     const v: unknown = await res.json().catch(() => null);
+    // What the tools said before is no longer so.
+    this.last = null;
     return res.ok ? { ok: true } : { ok: false, status: res.status, error: isObj(v) ? word(v.error, 200) ?? "" : "", said: isObj(v) ? word(v.said, 300) : null };
   }
   /** Brings back the code from the company's page, or the key of a plan. */

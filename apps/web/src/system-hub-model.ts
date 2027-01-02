@@ -1,72 +1,39 @@
-// The System hub: one sentence, what needs a look (each fact once), and doors to the detail.
+// System: its few pages, the one sentence over them, and what needs a look.
 import { SYSTEM_WORKERS_TITLE } from "./system-model.ts";
-import { countWords } from "./count-words.ts";
-import type { SetupKey, SystemView, SystemWorkerView } from "./system-model.ts";
-import { SYSTEM_PARTS_TITLE } from "./system-parts-model.ts";
-import { SYSTEM_APPS_TITLE, mcpStatusView } from "./system-apps-model.ts";
-import { AIS_DOOR_LINE, AIS_TITLE } from "./ais-model.ts";
-import { CALENDARS_DOOR_LINE, CALENDARS_TITLE } from "./calendar-model.ts";
-import { MAIL_DOOR_LINE, MAIL_TITLE } from "./mail-model.ts";
+import type { SystemView, SystemWorkerView } from "./system-model.ts";
+import { AIS_TITLE } from "./ais-model.ts";
 
-export type SystemSection = "overview" | "ais" | "calendars" | "mail" | "setup" | "settings" | "health" | "workers" | "parts" | "apps";
-export type SystemDoorKey = "ais" | "calendars" | "mail" | "setup" | "settings" | "health" | "workers" | "parts";
-export type SystemHubDoorKey = SystemDoorKey | "apps";
+export type SystemSection = "overview" | "ais" | "accounts" | "notes" | "settings" | "workers";
+export type SystemDoorKey = Exclude<SystemSection, "overview">;
 
 export const SYSTEM_SECTION_TITLES: Record<SystemSection, string> = {
   overview: "System",
   ais: AIS_TITLE,
-  calendars: CALENDARS_TITLE,
-  mail: MAIL_TITLE,
-  setup: "Set-up checklist",
+  accounts: "Mail and calendars",
+  notes: "Your notes",
   settings: "Settings",
-  health: "Status",
   workers: SYSTEM_WORKERS_TITLE,
-  parts: SYSTEM_PARTS_TITLE,
-  apps: SYSTEM_APPS_TITLE,
 };
 /** The page title for one part of System. */
 export function systemSectionTitle(section: SystemSection): string {
   return SYSTEM_SECTION_TITLES[section] ?? SYSTEM_SECTION_TITLES.overview;
 }
 
-export const SYSTEM_NEEDS_TITLE = "Needs a look";
-export const SYSTEM_DOORS_TITLE = "Everything else";
 export const SYSTEM_BACK_LABEL = "System";
 export const SYSTEM_ATTENTION_WORDS = "Needs a look";
-export const SYSTEM_NEEDS_LIMIT = 4;
+export const SYSTEM_FINE = "Everything is working.";
 
 const SHOW = "show";
 const SECTION = "section";
-const DOOR_KEYS: readonly SystemHubDoorKey[] = ["ais", "calendars", "mail", "setup", "settings", "health", "workers", "parts", "apps"];
+/** The workers are on another computer, so their page is there only for whoever has one. */
+export const SYSTEM_PAGES: readonly SystemDoorKey[] = ["ais", "accounts", "notes", "settings"];
+const DOOR_KEYS: readonly SystemDoorKey[] = [...SYSTEM_PAGES, "workers"];
+/** Pages of earlier versions, which a bookmark, a notice or a guide may still name. */
+const BEFORE: Readonly<Record<string, SystemSection>> = { calendars: "accounts", mail: "accounts", apps: "notes", health: "overview", parts: "overview", setup: "overview" };
 
-/**
- * The one status row that only says a set-up step was never done: no backup has been made yet.
- * A record with a problem, a chat model that stopped answering or a workshop that cannot be reached is a
- * fault, whatever the checklist says, so each is listed.
- */
-const NEVER_DONE: Partial<Record<string, SetupKey>> = { "last-backup": "backup" };
-
-export interface SystemNeed {
-  key: string;
-  title: string;
-  line: string;
-  door: SystemDoorKey;
-}
-
-export interface SystemDoor {
-  key: SystemHubDoorKey;
-  title: string;
-  line: string;
-  attention: boolean;
-  href: string;
-}
-
-export interface SystemHub {
-  sentence: string;
-  needs: SystemNeed[];
-  moreNeeds: number;
-  doors: SystemDoor[];
-}
+/** What needs a look, and the page where it is seen to. Null is the overview itself. */
+export interface SystemNeed { key: string; title: string; line: string; door: SystemDoorKey | null }
+export interface SystemHub { sentence: string; needs: SystemNeed[] }
 
 /** Which part of System an address asks for. Anything unknown is the overview. */
 export function systemSection(search: string): SystemSection {
@@ -77,8 +44,8 @@ export function systemSection(search: string): SystemSection {
   } catch {
     show = null;
   }
-  const found = DOOR_KEYS.find((key) => key === show);
-  return found ?? "overview";
+  if (show !== null && Object.hasOwn(BEFORE, show)) return BEFORE[show]!;
+  return DOOR_KEYS.find((key) => key === show) ?? "overview";
 }
 
 /** The address of one part of System. */
@@ -108,31 +75,10 @@ export function settingFromAddress(search: unknown): string | null {
   return isSettingName(name) ? name : null;
 }
 
-export const settingName = settingFromAddress;
-
 /** The address of the Settings page on one setting. */
 export function settingHref(name: string): string {
   const base = systemSectionHref("settings");
   return isSettingName(name) ? `${base}&${SETTING_PARAM}=${encodeURIComponent(name)}` : base;
-}
-
-function thingsWords(count: number): string {
-  return count === 1 ? "1 thing needs a look." : `${count} things need a look.`;
-}
-
-/** The words under a cut-short list of needs. */
-export function systemMoreNeedsWords(more: number): string {
-  return `And ${countWords(more, "more", "more")}, under Status.`;
-}
-
-/** The first line of the Settings page: how many settings there are and how many can be changed here. */
-export function systemSettingsLine(view: Pick<SystemView, "groups">): string {
-  const settings = view.groups.reduce((sum, group) => sum + group.settings.length, 0);
-  const editable = view.groups.reduce(
-    (sum, group) => sum + group.settings.filter((setting) => setting.editable).length,
-    0,
-  );
-  return `${settings} settings, ${editable} you can change here.`;
 }
 
 /** The first line of the Workers page: how many are connected and how many cannot be reached. */
@@ -144,85 +90,15 @@ export function systemWorkersLine(workers: readonly SystemWorkerView[]): string 
     : `${workers.length} connected, ${lost} not reachable.`;
 }
 
-/** Everything the hub shows, worked out from the System view. Each fact appears once. */
-export function systemHub(view: SystemView, appsReply: unknown = null, now: Date = new Date()): SystemHub {
-  const steps = view.checklist;
-  const todo = new Set<SetupKey>(steps.filter((step) => step.state === "todo").map((step) => step.key));
-  const lost = view.workers.filter((worker) => worker.tone === "attention");
-
-  const all: SystemNeed[] = [];
-  for (const row of view.rows) {
-    if (row.tone !== "attention") continue;
-    const step = NEVER_DONE[row.key];
-    // A step that was never done is set-up work, not a fault: it is listed once, under the checklist.
-    if (step !== undefined && todo.has(step)) continue;
-    // A worker that cannot be reached is named below, so the summary row does not say it twice.
-    if (row.key === "workshop" && lost.length > 0) continue;
-    all.push({ key: row.key, title: row.label, line: row.detail ?? row.value, door: "health" });
-  }
-  const statusNeeds = all.length;
-  for (const worker of lost) {
-    all.push({
-      key: `worker:${worker.key}`,
-      title: worker.name,
-      line: worker.detail ?? worker.value,
-      door: "workers",
-    });
-  }
-
-  const done = steps.filter((step) => step.done).length;
-  const left = steps.filter((step) => !step.done).length;
-  const next = steps.find((step) => step.state === "todo") ?? steps.find((step) => !step.done);
-  const setupDone = steps.length > 0 && done === steps.length;
-  let setupLine: string;
-  if (steps.length === 0) setupLine = "Nothing to set up.";
-  else if (setupDone) setupLine = `All ${steps.length} steps done.`;
-  else if (next) {
-    const words = (next.nextStep.trim() === "" ? next.title : next.nextStep.trim()).replace(/\.+$/, "");
-    setupLine = `${done} of ${steps.length} done. Next: ${words}.`;
-  } else setupLine = `${done} of ${steps.length} done.`;
-
-  const settingsLine = systemSettingsLine(view);
-  const workersLine = systemWorkersLine(view.workers);
-
-  const door = (key: SystemHubDoorKey, line: string, attention: boolean): SystemDoor => ({
-    key,
-    title: SYSTEM_SECTION_TITLES[key],
-    line,
-    attention,
-    href: systemSectionHref(key),
-  });
-  const setupDoor = door("setup", setupLine, false);
-  const appsView = mcpStatusView(appsReply, now);
-  const appsDoor = door(
-    "apps",
-    appsView === null ? "Cannot be read" : appsView.doorLine,
-    appsView !== null && appsView.attention,
-  );
-  const doors: SystemDoor[] = [
-    door("ais", AIS_DOOR_LINE, false),
-    door("calendars", CALENDARS_DOOR_LINE, false),
-    door("mail", MAIL_DOOR_LINE, false),
-    door("settings", settingsLine, false),
-    door("health", statusNeeds === 0 ? "All good." : thingsWords(statusNeeds), statusNeeds > 0),
-    ...(view.workers.length === 0 ? [] : [door("workers", workersLine, lost.length > 0)]),
-    door("parts", "What runs, and where.", false),
+/** The sentence over System, and what needs a look: each thing once. */
+export function systemHub(view: Pick<SystemView, "running" | "workers">): SystemHub {
+  const needs: SystemNeed[] = [
+    ...view.running.filter((r) => r.tone === "attention").map((r) => ({ key: r.key, title: r.title, line: r.line, door: r.href === null ? null : doorOf(r.href) })),
+    ...view.workers.filter((w) => w.tone === "attention").map((w) => ({ key: w.key, title: w.name, line: w.detail ?? w.value, door: "workers" as const })),
   ];
-  // Unfinished set-up is the next thing to do, so it leads; finished, it goes last.
-  if (setupDone || steps.length === 0) doors.push(setupDoor);
-  else doors.unshift(setupDoor);
-  doors.push(appsDoor);
-
-  let sentence: string;
-  if (all.length > 0) sentence = thingsWords(all.length);
-  else if (!setupDone && steps.length > 0) {
-    sentence = `Working. ${countWords(left, "set-up step", "set-up steps")} left.`;
-  } else sentence = "Everything is working.";
-
-  return {
-    sentence,
-    needs: all.slice(0, SYSTEM_NEEDS_LIMIT),
-    moreNeeds: Math.max(0, all.length - SYSTEM_NEEDS_LIMIT),
-    doors,
-  };
+  return { sentence: needs.length === 0 ? SYSTEM_FINE : needs.length === 1 ? "1 thing needs a look." : `${needs.length} things need a look.`, needs };
+}
+function doorOf(href: string): SystemDoorKey | null {
+  const at = href.indexOf("?"), section = at === -1 ? "overview" : systemSection(href.slice(at));
+  return section === "overview" ? null : section;
 }

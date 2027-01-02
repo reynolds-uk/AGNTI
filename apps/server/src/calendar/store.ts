@@ -14,7 +14,7 @@ const ID = /^cal-[a-z2-7]{10}$/;
 const MAX_LIST = 64 * 1024;
 const MAX_READ = 32 * 1024 * 1024;
 
-export interface Calendar { id: string; name: string; host: string; /** The AIs of companies that may read notes are told of it too. */ shared: boolean; addedAt: string }
+export interface Calendar { id: string; name: string; host: string; /** The AIs of companies that may read notes are told of it too. */ shared: boolean; addedAt: string; /** The mailbox whose account it belongs to. It is read with that one's app password, and goes when that one goes. */ box?: string }
 /** How the last tries went, and what the last good one gave. */
 export interface CalendarState extends Marks {
   triedAt: string | null; readAt: string | null; /** When the whole of it was read, and not only found to be as it was. */ wholeAt: string | null;
@@ -32,7 +32,7 @@ function readCalendar(v: unknown): Calendar | null {
   if (!isObj(v)) return null;
   const id = text(v.id, 20), name = text(v.name, 200), host = text(v.host, 300);
   // Anything but a plain yes is a no: a damaged file never shows a calendar to a company.
-  return id === null || !ID.test(id) || name === null || host === null ? null : { id, name, host, shared: v.shared === true, addedAt: text(v.addedAt, 40) ?? "" };
+  return id === null || !ID.test(id) || name === null || host === null ? null : { id, name, host, shared: v.shared === true, addedAt: text(v.addedAt, 40) ?? "", ...(typeof v.box === "string" && /^mbx-[a-z2-7]{10}$/.test(v.box) ? { box: v.box } : {}) };
 }
 
 /** How the events are kept. In a file of an earlier form something is missing, so the calendar is read again. */
@@ -122,9 +122,9 @@ export class CalendarStore {
     this.calendars = next;
   }
 
-  add(c: { name: string; host: string; address: string; addedAt: string }, state: CalendarState): Calendar {
+  add(c: { name: string; host: string; address: string; addedAt: string; box?: string }, state: CalendarState): Calendar {
     const letters = "abcdefghijklmnopqrstuvwxyz234567";
-    const made: Calendar = { id: `cal-${[...randomBytes(10)].map((b) => letters[b % 32]).join("")}`, name: c.name, host: c.host, shared: false, addedAt: c.addedAt };
+    const made: Calendar = { id: `cal-${[...randomBytes(10)].map((b) => letters[b % 32]).join("")}`, name: c.name, host: c.host, shared: false, addedAt: c.addedAt, ...(c.box === undefined ? {} : { box: c.box }) };
     writePrivate(this.addressFile(made.id), `${c.address}\n`);
     try { this.write([...this.calendars, made]); } catch (e) { rmSync(this.addressFile(made.id), { force: true }); throw e; }
     this.keep(made.id, state);

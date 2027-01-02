@@ -56,7 +56,6 @@ import {
   Segmented,
   cx,
 } from "./ui.tsx";
-import { systemSettingsLine } from "./system-hub-model.ts";
 
 function reasonWords(cause: unknown): string {
   return cause instanceof Error && cause.message ? cause.message : SETTING_SAVE_REFUSED_REASON;
@@ -440,7 +439,6 @@ export function SettingsList({ view, previewEdit, settingName }: {
   const shown = settingGroupsToShow(view.groups, choice, query);
   return (
     <section className="flex min-w-0 flex-col gap-3">
-      <p className="break-words text-sm text-text-secondary">{systemSettingsLine(view)}</p>
       <div className="w-full lg:w-fit">
         <Segmented label={SETTING_CHOICE_LABEL} value={choice}
           onChange={setChoice} options={settingChoiceOptions(view.groups)} />

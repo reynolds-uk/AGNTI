@@ -1,14 +1,14 @@
-// T46-05: the web model for the System screen's "How this is put together" section.
+// T46-05: the web model for the System screen's "What runs here" page.
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-  SYSTEM_PARTS_TITLE,
   SYSTEM_PART_STATE_WORDS,
   partStateTone,
   partStateWords,
   partsView,
-  idleTitle,
-  partsInUse,
+  partsApart,
+  runningApart,
+  runningView,
 } from "../src/system-parts-model.ts";
 import {
   isSystemPart,
@@ -79,7 +79,6 @@ function replyOf(overrides: Partial<SystemReply> = {}): SystemReply {
 }
 
 test("partsView turns each part state into a tone and plain words", () => {
-  assert.equal(SYSTEM_PARTS_TITLE, "How this is put together");
   const states: PartState[] = ["on", "off", "not set up", "not known"];
   assert.deepEqual(
     states.map((state) => [state, partStateWords(state), partStateTone(state)]),
@@ -176,16 +175,28 @@ test("the System view carries the part rows for the screen section", () => {
   assert.deepEqual(
     view.parts.map((row) => [row.role, row.stateWords, row.tone, row.line]),
     [
-      ["The app and your notes", "On", "good", "Keeps the record and serves the app."],
+      ["The app and its notes", "On", "good", "Keeps the record and serves the app."],
       ["Job runner", "Not set up", "off", "Runs jobs."],
     ],
   );
 });
 
-test("the parts nobody uses here stand apart, and nothing is lost between the two", () => {
-  const row = (role: string, state: "on" | "off" | "not set up" | "not known") => partsView([{ role, state, does: "It works.", builtOn: "Node", adds: "Order." }])[0]!;
-  const all = [row("Record", "on"), row("Gateway", "off"), row("Link", "not set up"), row("Backups", "not known")];
-  const { here, idle } = partsInUse(all);
-  assert.deepEqual([here.map((p) => p.role), idle.map((p) => p.role)], [["The app and your notes", "Backups"], ["Gateway", "Link"]]);
-  assert.deepEqual([idleTitle(1), idleTitle(2)], ["One part you don't use", "2 parts you don't use"]);
+test("what only a second computer uses stands apart, and nothing is lost between the two", () => {
+  const row = (role: string, state: PartState) => partsView([{ role, state, does: "It works.", builtOn: "Node", adds: "Order." }])[0]!;
+  const { here, second } = partsApart([row("Record", "on"), row("Workshop", "not set up"), row("Backups", "not known"), row("Spend gateway", "off")]);
+  assert.deepEqual([here.map((p) => p.role), second.map((p) => p.role)], [["The app and its notes", "Backups"], ["Job runner", "Spend gateway"]]);
+});
+
+test("each part that is off has the way to it, one that is on is only a row, and what is not understood is left out", () => {
+  const all = runningView([
+    { key: "app", title: "The app", state: "on", line: "Here" }, { key: "accounts", title: "Mail and calendars", state: "off", line: "Shows who waits" }, { key: "backups", title: "Backups", state: "trouble", line: "None for 5 days" },
+    { key: "notices", title: "Notices", state: "off", line: "Tell this device" }, { key: "x", title: "X", state: "perhaps", line: "" }, { key: "constructor", title: "C", state: "on", line: "l" }, null, 7,
+  ]);
+  assert.deepEqual(all.map((r) => [r.key, r.words, r.tone, r.href, r.next]), [
+    ["app", "On", "good", "/system?show=notes", null], ["accounts", "Off", "off", "/system?show=accounts", "Connect"], ["backups", "Needs a look", "attention", "/system?show=notes", null],
+    ["notices", "Off", "off", "/system?show=settings", "Turn on"], ["constructor", "On", "good", null, null],
+  ]);
+  const { trouble, on, off } = runningApart(all);
+  assert.deepEqual([trouble, on, off].map((g) => g.map((r) => r.key)), [["backups"], ["app", "constructor"], ["accounts", "notices"]]);
+  assert.deepEqual([runningView(undefined), runningView("none")], [[], []]);
 });

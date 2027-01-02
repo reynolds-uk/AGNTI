@@ -58,7 +58,7 @@ test("the confidential words are plain and say exactly what it means", () => {
   assert.equal(CAPTURE_CONFIDENTIAL_LABEL, "Confidential");
   assert.equal(
     CAPTURE_CONFIDENTIAL_LINE,
-    "When this is on, no AI ever sees it. It is left out of search too, and of exports unless you ask for it.",
+    "No AI ever sees it. It is left out of search too, and of exports unless you ask for it.",
   );
   assert.equal(CAPTURE_CONFIDENTIAL_SAVED_LINE, "Saved as confidential");
   assert.equal(CAPTURE_CONFIDENTIAL_DRAFT_LINE, "The draft keeps the words, not this switch.");
@@ -192,10 +192,8 @@ test("the sheets put the switch under the project choice and the sheet closes wh
   assert.match(capture, /if \(!open\) return;\s*setConfidential\(keepOnDevice && heldWords\(HELD_CLOSED\) !== ""\);/);
   assert.match(capture, /saveCaptureDraft\(draft\); holdWords\(HELD_CLOSED, ""\);/);
   assert.match(capture, /confidential: confidential === true \|\| reply\.item\.confidential === true,[\s\S]*?setConfidential\(false\);/);
-  assert.doesNotMatch(capture, /role="switch"/);
-  assert.match(capture, /<Segmented[\s\S]*?label=\{CAPTURE_CONFIDENTIAL_LABEL\}[\s\S]*?value=\{checked \? "on" : "off"\}[\s\S]*?options=\{\[[\s\S]*?\{ value: "off", label: "Off" \}[\s\S]*?\{ value: "on", label: "On" \}/);
-  assert.match(capture, /disabled=\{disabled\}/);
-  assert.match(capture, /if \(!disabled\) onChange\(value === "on"\)/);
+  assert.match(capture, /<Switch title=\{CAPTURE_CONFIDENTIAL_LABEL\} line=\{line\} on=\{checked\} disabled=\{disabled\} onChange=\{onChange\} \/>/);
+  assert.match(source("ui.tsx"), /role="switch" aria-checked=\{on\}/);
   assert.match(capture, /CAPTURE_CONFIDENTIAL_LABEL/);
   assert.match(capture, /CAPTURE_CONFIDENTIAL_LINE/);
   assert.match(capture, /CAPTURE_CONFIDENTIAL_DRAFT_LINE/);

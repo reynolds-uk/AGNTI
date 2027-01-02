@@ -3,7 +3,7 @@
 import { RoutesComes } from "./plans.tsx";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
-import { CalendarDays, ChevronRight, FileUp, Mail, MessageSquare, Repeat, Smartphone } from "lucide-react";
+import { ChevronRight, FileUp, Mail, MessageSquare, Repeat, Smartphone } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { api } from "./api.ts";
 import type { Project } from "./api.ts";
@@ -128,8 +128,7 @@ export function StartPage({ onLeave, first = "who" }: { /** Goes to Today, or to
             {chosen === null && <ListRow title="Choose who answers" line="It takes a minute" leading={icon(MessageSquare)} trailing={CHEVRON} onClick={() => go("who")} />}
             {!brought && <ListRow title="Bring in what you have" line="From the AI you use now, or from files. Then it knows where things stand" leading={icon(FileUp)} trailing={CHEVRON} onClick={() => setBringing(true)} />}
             {chosen !== null && <ListRow title="Ask your first question" line={brought && names0.length > 0 && (chosen.kind === "local" || chosen.notes) ? "For example: what should I look at first?" : "Anything at all"} leading={icon(MessageSquare)} trailing={CHEVRON} onClick={() => onLeave("/chat")} />}
-            <ListRow title="Connect your calendar" line="So that Today knows your day. For reading only" leading={icon(CalendarDays)} trailing={CHEVRON} onClick={() => { onLeave(""); beginAt("calendars"); }} />
-            <ListRow title="Connect your mail" line="So that it can say who waits for an answer. For reading only" leading={icon(Mail)} trailing={CHEVRON} onClick={() => { onLeave(""); beginAt("mail"); }} />
+            <ListRow title="Connect your mail and calendar" line="Today then shows your day and who waits for an answer. For reading only" leading={icon(Mail)} trailing={CHEVRON} onClick={() => { onLeave(""); beginAt("account"); }} />
             {chosen !== null && <ListRow title="Give it a job each morning" line="Such as what needs you today, before you start" leading={icon(Repeat)} trailing={CHEVRON} onClick={() => onLeave("/work")} />}
             <li className="list-row">
               <a href={guide("phone")} target="_blank" rel="noreferrer" className="flex min-h-tap w-full items-center gap-3 px-4 py-3 text-left transition-colors duration-fast ease-out hover:bg-surface-hover active:bg-surface-selected focus-visible:-outline-offset-2">

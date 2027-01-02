@@ -1,15 +1,15 @@
 // The pieces of the Chat screen that need nothing from it: the answer's quiet
 // actions, the send button, the composer, and the two helpers beside them.
 import { afterPress } from "../press.ts";
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import type { FormEvent, KeyboardEvent, ReactNode, RefObject } from "react";
 import { KEEP_SAID_LABEL } from "../told-model.ts";
-import { ArrowUp, Check, ChevronDown, CloudOff, Code2, Copy, Flag, Globe, Hammer, MessagesSquare, NotebookPen, Repeat } from "lucide-react";
+import { ArrowUp, CalendarCheck, Check, CloudOff, Code2, Copy, Flag, Gavel, Globe, Hammer, Info, MessagesSquare, NotebookPen, Repeat } from "lucide-react";
 import type { Kind } from "../api.ts";
 import { AGAIN_LABEL } from "../ask-again-model.ts";
 import type { ChatSource } from "../chat-stream.ts";
 import type { ChatSurfaceState } from "../chat-status.ts";
-import { CHAT_COMPOSER_HINT, composerOpen } from "../chat-composer-model.ts";
+import { ASK_INSTEAD_LABEL, CHAT_COMPOSER_HINT, KEEP_AS, KEEP_INSTEAD_LABEL, composerOpen, keepingWords } from "../chat-composer-model.ts";
 import { answerSurface } from "../answer-state.ts";
 import type { AnswerSource } from "../answer.tsx";
 import { AddFiles } from "../chat-files.tsx";
@@ -21,12 +21,13 @@ import { answerPlainText, COPY_ANSWER_LABEL, COPY_DRAFT_LABEL } from "../copy-mo
 import { copyAnnouncement, useCopyButton } from "../copy.ts";
 import { WrongButton } from "../feedback-button.tsx";
 import { FEEDBACK_BUTTON_LABEL } from "../feedback-model.ts";
-import { KIND_LABEL } from "../kinds.ts";
 import { MoreMenu } from "../more-menu.tsx";
 import type { MoreItem } from "../more-menu.tsx";
 import { Toast } from "../overlays.tsx";
 import type { ToastMessage } from "../overlays.tsx";
-import { Button, cx, Segmented, useOnline } from "../ui.tsx";
+import { Button, cx, useOnline } from "../ui.tsx";
+
+const KEEP_ICON: Record<Kind, typeof NotebookPen> = { note: NotebookPen, decision: Gavel, fact: Info, commitment: CalendarCheck };
 
 export function ChatComposer({
   box,
@@ -75,11 +76,8 @@ export function ChatComposer({
   onBuild?: () => void;
 }) {
   const [focused, setFocused] = useState(false);
-  const [kindMenuOpen, setKindMenuOpen] = useState(false);
-  const kindMenu = useRef<HTMLDivElement>(null);
-  const kindTrigger = useRef<HTMLButtonElement>(null);
-  const kindItems = useRef<(HTMLButtonElement | null)[]>([]);
 
+  const composerIsOpen = composerOpen({ focused, text, kind, files: files.count });
   // The text area grows from one line to six (24 to 144 px of words, 160 px with its padding), then scrolls.
   useEffect(() => {
     const el = box.current;
@@ -87,60 +85,13 @@ export function ChatComposer({
     el.style.height = "auto";
     // An empty one is one line: its hint may wrap while Stop stands beside it, and must not leave it taller.
     if (text !== "") el.style.height = `${Math.min(el.scrollHeight, 160)}px`;
-  }, [text]);
-  // The kind menu closes on Esc or a press outside it.
-  useEffect(() => {
-    if (!kindMenuOpen) return;
-    const outside = (e: PointerEvent) => {
-      if (!kindMenu.current?.contains(e.target as Node)) setKindMenuOpen(false);
-    };
-    const esc = (e: globalThis.KeyboardEvent) => {
-      if (e.key === "Escape") setKindMenuOpen(false);
-    };
-    document.addEventListener("pointerdown", outside);
-    document.addEventListener("keydown", esc);
-    return () => {
-      document.removeEventListener("pointerdown", outside);
-      document.removeEventListener("keydown", esc);
-    };
-  }, [kindMenuOpen]);
-  // When the kind menu opens, focus the checked item.
-  useEffect(() => {
-    if (!kindMenuOpen) return;
-    const checked = kind === null ? 0 : kinds.findIndex((o) => o.value === kind) + 1;
-    kindItems.current[checked]?.focus();
-  }, [kindMenuOpen]);
-
-  const kindMenuKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
-    const items = kindItems.current;
-    const count = kinds.length + 1;
-    const current = items.findIndex((el) => el === document.activeElement);
-    if (e.key === "Escape") {
-      e.preventDefault();
-      setKindMenuOpen(false);
-      kindTrigger.current?.focus();
-      return;
-    }
-    if (e.key === "Tab") {
-      setKindMenuOpen(false);
-      return;
-    }
-    let next: number;
-    if (e.key === "ArrowDown") next = current < 0 ? 0 : (current + 1) % count;
-    else if (e.key === "ArrowUp") next = current < 0 ? count - 1 : (current - 1 + count) % count;
-    else if (e.key === "Home") next = 0;
-    else if (e.key === "End") next = count - 1;
-    else return;
-    e.preventDefault();
-    items[next]?.focus();
-  };
+    // Open it is narrower, and the same words can take another line.
+  }, [text, composerIsOpen, kind]);
 
   const keyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
     if (desk && e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); onSubmit(); }
   };
 
-  const kindName = kind === null ? "No kind (ask)" : KIND_LABEL[kind];
-  const composerIsOpen = composerOpen({ focused, text, kind, files: files.count });
 
   return (
     <form onSubmit={onSubmit} onFocus={(e) => {
@@ -152,7 +103,6 @@ export function ChatComposer({
       afterPress((waited) => {
         if (waited && form.contains(document.activeElement)) return;
         setFocused(false);
-        setKindMenuOpen(false);
       });
     }} className={cx("composer sticky z-20 rounded-sheet bg-field has-[textarea:focus-visible]:outline-2 has-[textarea:focus-visible]:outline-text",
       near ? "mt-2" : "mt-auto", files.over && "bg-surface-selected outline-2 outline-text", composerIsOpen ? "p-2.5" : "p-1.5")}>
@@ -161,7 +111,7 @@ export function ChatComposer({
       {/* The send button keeps its place as the box opens and grows, so a thumb on its way to it does not miss. */}
       <div className="flex min-w-0 items-end gap-1">
         <AddFiles onAdd={onFiles} disabled={surface.kind === "offline"} />
-        <textarea ref={box} rows={1} aria-label="Ask, or pick a kind to keep something" placeholder={CHAT_COMPOSER_HINT}
+        <textarea ref={box} rows={1} aria-label={kind === null ? "Ask" : KEEP_AS[kind].label} placeholder={CHAT_COMPOSER_HINT}
           value={text} onChange={(e) => setText(e.target.value)} onKeyDown={keyDown}
           onPaste={(e) => {
             const pasted = [...e.clipboardData.files];
@@ -178,43 +128,18 @@ export function ChatComposer({
       {composerIsOpen && files.count > 0 && <p className="mt-2 break-words text-sm text-text-secondary">{files.line}</p>}
       {composerIsOpen && files.count === 0 && (
           <div className="mt-2 flex flex-wrap items-center gap-1 lg:gap-2">
-            <div className="kind-segments min-w-0">
-              <Segmented label="Kind" small keepFocus allowNone value={kind} onChange={setKind} options={kinds} />
-            </div>
-            <div ref={kindMenu} className="kind-compact relative">
-              <button ref={kindTrigger} type="button" aria-haspopup="menu" aria-expanded={kindMenuOpen}
-                onClick={() => setKindMenuOpen((open) => !open)} onMouseDown={(e) => e.preventDefault()}
-                className="btn inline-flex min-h-tap shrink-0 items-center gap-1 whitespace-nowrap rounded-control px-3 text-md font-medium text-text-secondary transition-colors duration-fast ease-out enabled:hover:bg-surface-hover enabled:hover:text-text enabled:active:bg-surface-selected focus-visible:-outline-offset-2 lg:text-sm">
-                {kindName}
-                <ChevronDown aria-hidden className="size-4 shrink-0" strokeWidth={1.75} />
-              </button>
-              {kindMenuOpen && (
-                <div role="menu" aria-label="Kind" onKeyDown={kindMenuKeyDown}
-                  className="absolute bottom-full left-0 z-30 mb-2 flex min-w-full flex-col gap-2 rounded-card bg-surface-raised p-1 shadow-menu">
-                  <button type="button" role="menuitemradio" aria-checked={kind === null} tabIndex={-1}
-                    ref={(el) => { kindItems.current[0] = el; }}
-                    onClick={() => { setKind(null); setKindMenuOpen(false); kindTrigger.current?.focus(); }}
-                    onMouseDown={(e) => e.preventDefault()}
-                    className={cx("text-md flex min-h-tap w-full items-center whitespace-nowrap rounded-control px-3 text-left transition-colors duration-fast ease-out hover:bg-surface-hover active:bg-surface-selected focus-visible:-outline-offset-2 lg:text-sm",
-                      kind === null ? "bg-surface-selected text-text" : "text-text-secondary")}>
-                    No kind (ask)
-                  </button>
-                  {kinds.map((o, i) => (
-                    <button key={o.value} type="button" role="menuitemradio" aria-checked={o.value === kind} tabIndex={-1}
-                      ref={(el) => { kindItems.current[i + 1] = el; }}
-                      onClick={() => { setKind(o.value); setKindMenuOpen(false); kindTrigger.current?.focus(); }}
-                      onMouseDown={(e) => e.preventDefault()}
-                      className={cx("text-md flex min-h-tap w-full items-center whitespace-nowrap rounded-control px-3 text-left transition-colors duration-fast ease-out hover:bg-surface-hover active:bg-surface-selected focus-visible:-outline-offset-2 lg:text-sm",
-                        o.value === kind ? "bg-surface-selected text-text" : "text-text-secondary")}>
-                      {o.label}
-                    </button>
-                  ))}
-                </div>
-              )}
-            </div>
             {web && kind === null && <WebSwitch on={web.on} onChange={web.onChange} />}
             {code && kind === null && <CodeSwitch on={code.on} onChange={code.onChange} />}
             {onBuild && kind === null && <Button look="quiet" onClick={onBuild}>{BUILD_THIS_LABEL}</Button>}
+            {kind === null
+              ? <MoreMenu label="Keep it" button={{ words: KEEP_INSTEAD_LABEL, icon: NotebookPen, quiet: true }}
+                  items={kinds.map((k) => ({ label: KEEP_AS[k.value].label, line: KEEP_AS[k.value].line, icon: KEEP_ICON[k.value], onPress: () => { setKind(k.value); box.current?.focus(); } }))} />
+              : (
+                <div className="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-x-3 pl-3.5">
+                  <p role="status" className="min-w-0 break-words text-sm text-text-secondary">{keepingWords(kind)}</p>
+                  <span className="-ml-5 lg:-ml-4"><Button look="quiet" onClick={() => { setKind(null); box.current?.focus(); }}>{ASK_INSTEAD_LABEL}</Button></span>
+                </div>
+              )}
           </div>
       )}
       <Toast toast={toast} onGone={onToastGone} above="composer" />
@@ -345,10 +270,10 @@ export function SendButton({ label, why, offline }: { label: "Ask" | "Keep"; why
       <button type="submit" aria-label={label} title={label} aria-describedby={off ? id : undefined}
         aria-disabled={off ? true : undefined}
         onClick={off ? (e) => e.preventDefault() : undefined} onMouseDown={(e) => e.preventDefault()}
-        className={cx("btn relative flex size-11 shrink-0 items-center justify-center rounded-pill transition-colors duration-fast ease-out focus-visible:-outline-offset-2",
+        className={cx("btn relative flex h-11 shrink-0 items-center justify-center rounded-pill transition-colors duration-fast ease-out focus-visible:-outline-offset-2", label === "Keep" ? "px-4 text-sm font-medium" : "w-11",
           off ? "cursor-not-allowed bg-border text-text-disabled"
             : "bg-action text-action-text enabled:hover:bg-action-hover enabled:active:bg-action-pressed")}>
-        {offline ? <CloudOff aria-hidden className="size-5" strokeWidth={2} /> : <ArrowUp aria-hidden className="size-5" strokeWidth={2} />}
+        {offline ? <CloudOff aria-hidden className="size-5" strokeWidth={2} /> : label === "Keep" ? label : <ArrowUp aria-hidden className="size-5" strokeWidth={2} />}
       </button>
       {off && why && <span id={id} className="sr-only">{why}</span>}
     </>

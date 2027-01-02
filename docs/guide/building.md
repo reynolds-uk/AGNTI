@@ -8,7 +8,7 @@ You need three things, and AGNTI asks for the last two when they are missing:
 
 1. An AI that builds: Claude, OpenCode Go or ChatGPT from a plan you pay for, or [Goose](connect.md#goose-for-building-with-a-model-of-your-own) with a model on your own computer. [Connect an AI](connect.md) says how.
 2. The project's address on GitHub. There has to be some code in it already.
-3. A key to GitHub. The sheet links to the page where you make one, and says what to choose there. Give it only the projects AGNTI may work on, and only **Contents: Read and write**.
+3. A key to GitHub. Press **Make a key on GitHub**, and the page opens with the name, the end date and the one permission filled in. You choose the projects AGNTI may work on, press **Generate token**, and paste it in AGNTI.
 
 The key is kept in a file on your own computer that only you can read. It is sent to GitHub and nowhere else. AGNTI tries it before any work begins, so you find out at once when it has run out or may only read.
 

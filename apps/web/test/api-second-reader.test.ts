@@ -86,6 +86,8 @@ function successFor(url: string, method: string): Response {
   if (url.startsWith("/api/chat/picked?")) return jsonResponse({ ais: [] });
   if (url === "/api/notify") return jsonResponse({ key: "k".repeat(87), on: true, others: [], address: false });
   if (url.startsWith("/api/calendars")) return jsonResponse({ calendars: [], where: [], allowed: [] });
+  if (url.startsWith("/api/backups")) return jsonResponse({ lastAt: null, copies: 0, other: {}, disks: [] });
+  if (url.startsWith("/api/mcp")) return jsonResponse({ on: false, offers: "work", path: "/mcp" });
   if (url === "/api/mailboxes/find") return jsonResponse({ found: null, refused: null });
   if (url.startsWith("/api/recordings/speech")) return jsonResponse({ languages: [] });
   if (url.endsWith("/seen") || (url === "/api/recordings/rec-a" && method === "DELETE")) return jsonResponse({ ok: true });
@@ -139,6 +141,11 @@ function exportedCalls(): Array<{ name: string; run: () => Promise<unknown> }> {
     { name: "buildingPages", run: () => api.buildingPages("00000000-0000-4000-8000-000000000000") },
     { name: "buildingOne", run: () => api.buildingOne("00000000-0000-4000-8000-000000000000") },
     { name: "buildingDo", run: () => api.buildingDo("00000000-0000-4000-8000-000000000000", "stop") },
+    { name: "copies", run: () => api.copies() },
+    { name: "copyNow", run: () => api.copyNow() },
+    { name: "copyTo", run: () => api.copyTo("/Volumes/Garden") },
+    { name: "apps", run: () => api.apps() },
+    { name: "appsSet", run: () => api.appsSet({ on: true }) },
     { name: "calendars", run: () => api.calendars() },
     { name: "calendarAdd", run: () => api.calendarAdd({ address: "https://calendar.example/a.ics", name: "" }) },
     { name: "calendarChange", run: () => api.calendarChange("cal-a", { shared: true }) },
@@ -152,6 +159,7 @@ function exportedCalls(): Array<{ name: string; run: () => Promise<unknown> }> {
     { name: "mailboxAdd", run: () => api.mailboxAdd({ address: "sam@field.example", password: "x" }) },
     { name: "mailboxChange", run: () => api.mailboxChange("mbx-a", { shared: true }) },
     { name: "mailboxRead", run: () => api.mailboxRead("mbx-a") },
+    { name: "mailboxCalendars", run: () => api.mailboxCalendars("mbx-a") },
     { name: "mailboxAway", run: () => api.mailboxAway("mbx-a") },
     { name: "recordings", run: () => api.recordings("drains") },
     { name: "recording", run: () => api.recording("rec-a") },
@@ -235,6 +243,11 @@ test("every exported api call goes only to a relative /api/ path on its own orig
     "GET /api/building/00000000-0000-4000-8000-000000000000/pages",
     "GET /api/building/00000000-0000-4000-8000-000000000000",
     "POST /api/building/00000000-0000-4000-8000-000000000000/stop",
+    "GET /api/backups",
+    "POST /api/backups/now",
+    "PUT /api/backups",
+    "GET /api/mcp/status",
+    "PUT /api/mcp",
     "GET /api/calendars",
     "POST /api/calendars",
     "PUT /api/calendars/cal-a",
@@ -248,6 +261,7 @@ test("every exported api call goes only to a relative /api/ path on its own orig
     "POST /api/mailboxes",
     "PUT /api/mailboxes/mbx-a",
     "POST /api/mailboxes/mbx-a/read",
+    "POST /api/mailboxes/mbx-a/calendars",
     "DELETE /api/mailboxes/mbx-a",
     "GET /api/recordings?find=drains",
     "GET /api/recordings/rec-a",
@@ -639,7 +653,7 @@ test("a reply that never arrives or never finishes stops at the time limit for e
           assert.equal(error instanceof ApiError, false, entry.name);
           return true;
         });
-        t.mock.timers.tick(entry.name === "takeOut" ? TAKE_OUT_TIMEOUT_MS : entry.name === "placeNotes" ? PLACE_TIMEOUT_MS : ["lookAtNotes", "checkNotes", "bringIn", "buildingDo", "buildingPages", "workDo"].includes(entry.name) ? BRING_IN_TIMEOUT_MS : ["workHold", "buildingKey", "buildingCode", "buildingThere", "calendarAdd", "calendarRead", "mailboxAdd", "mailboxChange", "mailboxRead"].includes(entry.name) ? CALENDAR_TIMEOUT_MS : API_TIMEOUT_MS);
+        t.mock.timers.tick(entry.name === "takeOut" ? TAKE_OUT_TIMEOUT_MS : entry.name === "placeNotes" ? PLACE_TIMEOUT_MS : ["lookAtNotes", "checkNotes", "bringIn", "buildingDo", "buildingPages", "workDo"].includes(entry.name) ? BRING_IN_TIMEOUT_MS : ["workHold", "buildingKey", "buildingCode", "buildingThere", "copyNow", "copyTo", "calendarAdd", "calendarRead", "mailboxAdd", "mailboxChange", "mailboxRead", "mailboxCalendars"].includes(entry.name) ? CALENDAR_TIMEOUT_MS : API_TIMEOUT_MS);
         await rejection;
         assert.equal(calls, before + 1, entry.name);
       }

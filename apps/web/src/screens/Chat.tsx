@@ -39,6 +39,7 @@ import { PickedLine, usePicked } from "../chat-picked.tsx";
 import { draftIn } from "../copy-model.ts";
 import { PICKED_ADD, PICKED_TITLES, pickedWhy, statusOf, withPicked } from "../picked-model.ts";
 import type { PickedInBox, PickedSaid } from "../picked-model.ts";
+import { onQuestion, takeQuestion, waitingQuestion } from "../ask-at-once.ts";
 import { takeFresh } from "../picked-start.ts";
 import { Answer } from "../answer.tsx";
 import { noteWords } from "../note-words.ts";
@@ -786,6 +787,15 @@ export function Chat({ open = null, onOpened, showSources = false, onStart, onWe
     setPickedFault(null);
     sendWords(words, kind, files, web && look.kind === "ready" ? look.by : undefined, picked !== null && pickedBy?.kind === "ready" ? { kind: picked.kind, id: picked.id, to: pickedBy.by } : undefined, reads && codeBeside.kind === "ready" ? codeBeside.by : undefined);
   };
+
+  // Typed in the find box, and asked here without another press. Where nobody can answer it waits in the box.
+  const question = useSyncExternalStore(onQuestion, waitingQuestion);
+  useEffect(() => {
+    if (question === null || status === null || !online) return;
+    const words = takeQuestion();
+    if (words === null) return;
+    if (noModel || status.on !== true) { setKind(null); addToBox(words); box.current?.focus(); } else sendWords(words, null);
+  }, [question, status, online, noModel]);
 
   const pickSuggestion = (words: string) => {
     if (!words || !online || noModel) return;

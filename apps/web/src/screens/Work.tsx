@@ -283,7 +283,7 @@ export function Work({ focus = null, now = new Date(), onAsk }: { focus?: WorkFo
   const beginChange = (): void => withBuilding(() => { standing.setChosen(null); setMaking(null); setPanel(null); setChanging(true); frontPanel(BUILDING_NEW); });
 
   const begin = useRef<() => void>(() => undefined);
-  begin.current = () => { const what = takeWork(); if (what === "later") beginStanding({}); else if (what === "change") beginChange(); };
+  begin.current = () => { const what = takeWork(); if (what === "later") beginStanding({}); else if (what === "change") beginChange(); else if (what === "code") withBuilding(() => { setPanel("code"); frontPanel(BUILDING_CODE); }); };
   useEffect(() => { begin.current(); return onBeginWork(() => begin.current()); }, []);
 
   const open = (i: WorkItem): void => {
@@ -320,7 +320,7 @@ export function Work({ focus = null, now = new Date(), onAsk }: { focus?: WorkFo
   const more = [
     { label: RECORDINGS_TITLE, icon: Mic, onPress: () => openAddress(RECORDINGS_PATH) },
     { label: "Your code and its key", icon: FolderGit2, onPress: () => withBuilding(() => { setPanel("code"); frontPanel(BUILDING_CODE); }) },
-    ...(spend === null ? [] : [{ label: "Spending and the limit", icon: PiggyBank, onPress: () => setSpendOpen(true) }]),
+    ...(spend === null || !other ? [] : [{ label: "Spending and the limit", icon: PiggyBank, onPress: () => setSpendOpen(true) }]),
     ...(other ? [{ label: "Schedules on another computer", icon: CalendarClock, onPress: () => { setPanel("schedules"); frontPanel("Schedules"); } }] : []),
   ];
 

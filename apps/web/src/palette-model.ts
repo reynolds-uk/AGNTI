@@ -4,7 +4,7 @@ import type { FactoryChoice } from "./factories-model.ts";
 import type { Setting } from "./system-model.ts";
 import { settingCanChangeHere, settingTitle } from "./system-settings-model.ts";
 import { SYSTEM_SECTION_TITLES } from "./system-hub-model.ts";
-import type { SystemHubDoorKey, SystemSection } from "./system-hub-model.ts";
+import type { SystemDoorKey, SystemSection } from "./system-hub-model.ts";
 import {
   PALETTE_PROJECT_MAX,
   filterPaletteProjects,
@@ -56,7 +56,7 @@ export type PaletteCommandId =
   | "mail"
   | "marked-wrong"
   | "system"
-  | `system-${SystemHubDoorKey}`
+  | `system-${SystemDoorKey}`
   | "factory"
   | `factory-${string}`
   | `project-${string}`
@@ -80,7 +80,7 @@ export type PaletteAction =
   | { type: "record" }
   | { type: "recordings" }
   | { type: "marked-wrong" }
-  | { type: "system"; section?: SystemHubDoorKey }
+  | { type: "system"; section?: SystemDoorKey }
   | { type: "setting"; name: string }
   | { type: "factory"; name?: string }
   | { type: "project"; id: number }
@@ -97,36 +97,24 @@ export interface PaletteCommand {
   action: PaletteAction;
 }
 
-const SYSTEM_PAGE_KEYWORDS: Record<SystemHubDoorKey, readonly string[]> = {
+const SYSTEM_PAGE_KEYWORDS: Record<SystemDoorKey, readonly string[]> = {
   ais: ["system", "your ais", "ai", "ais", "models", "model", "connect", "subscription", "plan", "api key", "key", "sign in", "who answers"],
-  calendars: ["system", "your calendars", "calendar", "calendars", "ics", "ical", "diary", "meetings", "events", "appointments", "agenda"],
-  mail: ["system", "your mail", "mail", "email", "e-mail", "mailbox", "inbox", "imap", "app password", "waiting for you"],
-  setup: [
-    "set-up checklist", "setup", "set up", "checklist", "get started", "start here",
-    "first steps", "onboarding", "system setup", "system",
-  ],
+  accounts: ["system", "mail and calendars", "accounts", "account", "connect", "calendar", "calendars", "ics", "ical", "diary", "meetings", "mail", "email", "e-mail", "mailbox", "inbox", "imap", "app password"],
+  notes: ["system", "your notes", "backup", "backups", "back up", "another disk", "copy", "export", "download", "take out", "other ai apps", "other apps", "mcp", "connector", "let another ai read my notes"],
   settings: [
     "settings", "setting", "system settings", "config", "configuration", "configure",
     "variables", "variable", "options", "preferences", "change", "controls", "values", "system",
-  ],
-  health: [
-    "status", "system status", "health", "health check", "diagnostics", "diagnostic",
-    "is it working", "working", "needs a look", "attention", "problems", "system",
+    "notices", "notifications", "quiet hours", "length of answers",
   ],
   workers: [
     "workers", "worker", "system workers", "machines", "machine", "connected",
     "reachable", "running", "models", "engines", "system",
   ],
-  parts: [
-    "how this is put together", "how it is put together", "parts", "system parts",
-    "put together", "pieces", "piece", "components", "component", "services", "service",
-    "architecture", "built from", "system",
-  ],
-  apps: ["other ai apps", "other apps", "mcp", "connector", "let another ai read my notes", "another app", "system"],
 };
 
 const SYSTEM_PAGE_SECTIONS = (Object.keys(SYSTEM_SECTION_TITLES) as SystemSection[])
-  .filter((section): section is SystemHubDoorKey => section !== "overview");
+  // The workers have a page only where there is a second computer, and its row in System leads there.
+  .filter((section): section is SystemDoorKey => section !== "overview" && section !== "workers");
 
 /** One command for each page of System, named as its door on the overview. */
 export const PALETTE_SYSTEM_PAGE_COMMANDS: readonly PaletteCommand[] = SYSTEM_PAGE_SECTIONS.map((section) => ({
@@ -240,7 +228,7 @@ export const PALETTE_COMMANDS: readonly PaletteCommand[] = [
     id: "system",
     label: "System",
     detail: "Status and settings",
-    keywords: ["system", "open system", "status", "settings", "setting", "health", "workers", "worker", "model", "models", "checks"],
+    keywords: ["system", "open system", "status", "health", "what runs", "set up", "setup", "is it working", "working", "problems", "diagnostics", "parts", "workers", "model", "models", "checks"],
     action: { type: "system" },
   },
   ...PALETTE_SYSTEM_PAGE_COMMANDS,
@@ -298,6 +286,8 @@ export interface PaletteOptions {
   settings?: readonly PaletteSetting[];
   /** Whether a second computer runs jobs here. */
   otherComputer?: boolean;
+  /** The AI that answers Chat. */
+  answers?: string;
   /** What the typed words were found in, once the answer is there. */
   found?: PaletteFound;
 }
@@ -446,7 +436,9 @@ export const PALETTE_QUERY_MAX = 200;
 export const PALETTE_SEARCH_ROW_ID = "search-record";
 export const PALETTE_SEARCH_DETAIL = "Every note, with filters";
 export const PALETTE_ASK_ROW_ID = "ask";
-export const PALETTE_ASK_DETAIL = "Puts it in the box for you to send";
+export const PALETTE_ASK_DETAIL = "Asks it in Chat";
+/** Who answers is said before it is asked. */
+export const paletteAskDetail = (who: string | undefined): string => (who === undefined ? PALETTE_ASK_DETAIL : `${who} answers`);
 export const paletteAskLabel = (query: string): string => `Ask '${normalizeQuery(query)}'`;
 
 export function paletteSearchLabel(query: string): string {
@@ -558,7 +550,7 @@ export function paletteRows(query: string, options?: PaletteOptions | boolean): 
   const matches = filterPalette(normalized, options);
   const settingMatches = paletteSettingRows(normalized, settingsIn(options));
   const search: PaletteRow = { id: PALETTE_SEARCH_ROW_ID, label: paletteSearchLabel(normalized), detail: PALETTE_SEARCH_DETAIL, action: { type: "search", query: normalized } };
-  const ask: PaletteRow = { id: PALETTE_ASK_ROW_ID, label: paletteAskLabel(normalized), detail: PALETTE_ASK_DETAIL, action: { type: "ask", query: normalized } };
+  const ask: PaletteRow = { id: PALETTE_ASK_ROW_ID, label: paletteAskLabel(normalized), detail: paletteAskDetail(typeof options === "object" && options !== null ? options.answers : undefined), action: { type: "ask", query: normalized } };
   const found = typeof options === "object" && options !== null && options.found?.query === normalized ? options.found : undefined;
   return [...matches.map(commandRow), ...settingMatches, ...keepRow(normalized), ...(isAsked(normalized) ? [ask, search] : [search, ask]),
     ...(found?.notes ?? []).slice(0, PALETTE_FOUND_NOTES).map((n): PaletteRow => ({ id: `note-${n.id}`, label: n.text, detail: n.where, action: { type: "item", id: n.id }, group: "In your notes" })),

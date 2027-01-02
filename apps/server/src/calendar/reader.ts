@@ -2,9 +2,11 @@
 // keeps what was read from it last.
 import { FetchError, REAL_NET, fetchCalendar, fetchWords } from "./fetch.ts";
 import type { Net } from "./fetch.ts";
+import { davCalendars, davRead } from "./dav.ts";
+import type { DavLogin, DavPlace } from "./dav.ts";
 import { readingCalendar } from "./ical.ts";
 import type { CalendarRead, Stretch } from "./ical.ts";
-import { EMPTY_STATE } from "./store.ts";
+import { EMPTY_STATE, MOST_NAME } from "./store.ts";
 import type { CalendarState, CalendarStore } from "./store.ts";
 
 const EVERY_MS = 15 * 60_000;
@@ -35,7 +37,7 @@ async function readSlowly(file: Buffer, stretch: Stretch, signal: AbortSignal): 
   }
 }
 
-export interface ReaderDeps { store: CalendarStore; net?: Net; now: () => Date }
+export interface ReaderDeps { store: CalendarStore; net?: Net; now: () => Date; /** How the account of a mailbox is signed in to, or null when its password is gone. */ login?: (box: string) => DavLogin | null }
 
 export class CalendarReader {
   private readonly d: ReaderDeps;
@@ -63,6 +65,24 @@ export class CalendarReader {
     } catch (e) { return { ok: false, problem: fetchWords(e) }; } finally { this.adding = false; }
   }
 
+  /** The calendars of an account whose mailbox was just connected. Each is kept, and read behind it. One that is here already is passed over. */
+  async connect(box: string, place: DavPlace, most: number): Promise<{ ok: true; names: string[]; /** There was no room for these. */ left: string[] } | { ok: false; problem: string }> {
+    const login = this.d.login?.(box) ?? null;
+    if (login === null) return { ok: false, problem: fetchWords(new FetchError("login")) };
+    try {
+      const found = await davCalendars(this.net, place, login, this.ending.signal), { store } = this.d, names: string[] = [], left: string[] = [];
+      for (const c of found) {
+        if (store.at(c.address) !== null) continue;
+        const name = ([...c.name].slice(0, MOST_NAME).join("").trim() || login.user).slice(0, 200);
+        if (store.list().length >= most) { left.push(name); continue; }
+        const made = store.add({ name, host: new URL(c.address).host, address: c.address, addedAt: this.d.now().toISOString(), box }, { ...structuredClone(EMPTY_STATE) });
+        names.push(name);
+        void this.read(made.id);
+      }
+      return { ok: true, names, left };
+    } catch (e) { return { ok: false, problem: fetchWords(e) }; }
+  }
+
   private async parse(file: Buffer, now: Date, signal: AbortSignal): Promise<CalendarRead> {
     try { return await readSlowly(file, stretchFor(now), signal); } catch (e) { throw signal.aborted ? e : new FetchError("not-a-calendar"); }
   }
@@ -84,8 +104,19 @@ export class CalendarReader {
     try {
       const address = store.address(id);
       if (address === null) throw new FetchError("no-address");
-      const since = was.wholeAt === null ? Infinity : now.getTime() - Date.parse(was.wholeAt);
-      const got = await fetchCalendar(address, since >= 0 && since < WHOLE_MS ? was : null, this.net, signal);
+      const since = was.wholeAt === null ? Infinity : now.getTime() - Date.parse(was.wholeAt), fresh = since >= 0 && since < WHOLE_MS;
+      const { box } = store.get(id)!;
+      if (box !== undefined) {
+        const login = this.d.login?.(box) ?? null;
+        if (login === null) throw new FetchError("login");
+        const got = await davRead(this.net, address, login, stretchFor(now), fresh ? was.etag : null, signal);
+        if (signal.aborted) return;
+        if (got === null) { store.keep(id, { ...was, triedAt: at, readAt: at, problem: null, fails: 0 }); return; }
+        const { name: _, ...read } = await this.parse(got.file, now, signal);
+        store.keep(id, { ...read, triedAt: at, readAt: at, problem: null, fails: 0, wholeAt: at, etag: got.mark, lastModified: null });
+        return;
+      }
+      const got = await fetchCalendar(address, fresh ? was : null, this.net, signal);
       if (signal.aborted) return;
       const good = { triedAt: at, readAt: at, problem: null, fails: 0 };
       if (!got.changed) { store.keep(id, { ...was, ...good }); return; }

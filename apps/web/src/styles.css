@@ -103,13 +103,6 @@
   .segmented { background: var(--field); }
   .segmented-thumb { background: var(--action); }
 
-  /* B14: below 360 px the four segments become one quiet button that opens a menu. */
-  .kind-compact { display: none; }
-  @media (max-width: 359px) {
-    .kind-segments { display: none; }
-    .kind-compact { display: inline-flex; }
-  }
-
   /* B15: skeleton blocks with a sweep. */
   .skeleton { background: var(--surface-selected); position: relative; overflow: hidden; }
   [data-theme='dark'] .skeleton { background: var(--surface-hover); }
@@ -191,6 +184,12 @@
   /* What finds and does things opens where the eye is, and grows downwards as you type. */
   @media (min-width: 64rem) { .palette { margin: 12dvh auto auto; } }
   @media (max-width: 63.99rem) { .dialog { margin: auto 16px calc(env(safe-area-inset-bottom) + 16px); width: calc(100% - 32px); } }
+  /* On a phone it stands at the top, where its box was pressed, and its list ends above the keyboard. */
+  .palette-list { max-height: 56dvh; }
+  @media (max-width: 63.99rem) {
+    .dialog.palette { margin: env(safe-area-inset-top) 0 auto; width: 100%; max-height: none; }
+    .palette-list { max-height: calc(var(--keyboard-free, 100dvh) - env(safe-area-inset-top) - 152px); }
+  }
 
   /* B17: the inline citation number, and the source card (by the chip on desk, a sheet on a phone). */
   .cite {
@@ -364,13 +363,6 @@
 .answer-action:enabled:active { background: var(--surface-selected); }
 .answer-action:disabled,
 .answer-action[aria-disabled='true'] { color: var(--text-disabled); cursor: not-allowed; }
-/* On a phone the four kinds and Web share one row: each kind is as wide as its word, so the chosen one is filled itself. */
-@media (max-width: 63.99rem) {
-  .kind-segments .segmented { display: flex; padding-inline: 0; }
-  .kind-segments .segmented-thumb { display: none; }
-  .kind-segments [role='radio'] { padding-inline: 8px; }
-  .kind-segments [role='radio'][aria-checked='true'] { background: var(--action); }
-}
 /* T66-18: a long last word still wraps inside a narrow phone instead of pushing sideways. */
 .chat-answer p,
 .chat-answer li { overflow-wrap: anywhere; }

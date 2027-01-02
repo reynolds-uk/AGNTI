@@ -35,8 +35,8 @@ For reading only.
 
 | | Which |
 |---|---|
-| [**Calendars**](calendar.md) | Google, Outlook, Apple, and any other with a private address |
-| [**Mailboxes**](mail.md) | Gmail, iCloud, Yahoo, and any other that lets a program in with an app password. Not Outlook or Microsoft 365, which don't |
+| [**Calendars**](calendar.md) | Google, Apple, Fastmail and Yahoo with your account. Outlook and any other by a private address |
+| [**Mailboxes**](mail.md) | Gmail, iCloud, Yahoo, Fastmail, and any other that lets a program in with an app password. Not Outlook or Microsoft 365, which don't |
 
 ## Open standards
 
@@ -46,7 +46,7 @@ For reading only.
 | [Agent Client Protocol](https://agentclientprotocol.com) | Talking to an agent such as Goose |
 | Markdown and [SQLite](https://sqlite.org) | Your notes, in and out |
 | Git, through GitHub | The code of your projects, when you have something built |
-| iCalendar and IMAP | Reading your calendar and your mail |
+| iCalendar, CalDAV and IMAP | Reading your calendars and your mail |
 | Passkeys | Signing in with Face ID or Touch ID |
 
 ## Where its facts come from

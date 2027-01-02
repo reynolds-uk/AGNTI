@@ -9,7 +9,7 @@ You say a thing once, and it goes with every later question that it bears on.
 | **Fact** | Something that is so: a price, a name, a date |
 | **Promise** | What you said you would do. Give it a day and it comes back on Today |
 
-Keep one in **Chat**, or press **+** on any screen. With **+**, AGNTI reads the kind, the day and the project from your words, and says that it did. "Remind me to call the bank by Friday" becomes a promise that is due on Friday. Change what is wrong before you save. What you choose yourself stays.
+Keep one in **Chat**, or press **+** on any screen. With **+** you only type. AGNTI reads the kind, the day and the project from your words, and says in one line what it made of them. "Remind me to call the bank by Friday" becomes a promise that is due on Friday. Press **Change** if it is wrong.
 
 A promise can name its day in your own words: "by Friday", "by the 5th of December", "on 5/12/2027" (the day comes first), "by the end of the month". With **+** you can also pick the day. A promise whose day AGNTI does not understand is kept without one. Open it and give it a day.
 
@@ -37,4 +37,4 @@ Turn on **Confidential** when you save a note with **+**, and it is left out of 
 
 ## Find it
 
-Press **Search**, on a phone the magnifying glass at the top. It finds while you type. Plain words work: exact matches come first, and words in quotes are found side by side. When no note has all your words, it shows the ones that have some of them. The first 20 results show, and it says when there are more. Narrow it by kind or project.
+Press **Find or do anything**, on a phone the magnifying glass at the top. It finds while you type, and **Search your notes** under it opens the whole search. Plain words work: exact matches come first, and words in quotes are found side by side. When no note has all your words, it shows the ones that have some of them. The first 20 results show, and it says when there are more. Narrow it by kind or project.

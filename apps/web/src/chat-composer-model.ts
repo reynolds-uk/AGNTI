@@ -3,7 +3,20 @@
 import type { Kind } from "./api.ts";
 
 /** The one-line hint in the empty composer: short enough to fit a 320 px phone. */
-export const CHAT_COMPOSER_HINT = "Ask, or keep a note";
+export const CHAT_COMPOSER_HINT = "Ask anything";
+
+/** What is typed is asked, unless the owner says here that it is to be kept. */
+export const KEEP_INSTEAD_LABEL = "Keep it instead";
+/** What each kind is for, beside its name. */
+export const KEEP_AS: Record<Kind, { label: string; line: string }> = {
+  note: { label: "Keep as a note", line: "Something worth remembering" },
+  decision: { label: "Keep as a decision", line: "Something you settled" },
+  fact: { label: "Keep as a fact", line: "Something that is so" },
+  commitment: { label: "Keep as a promise", line: "Something you will do, with its day" },
+};
+/** Said in the box once a kind is chosen. */
+export const keepingWords = (kind: Kind): string => `${KEEP_AS[kind].label.replace("Keep", "This is kept")}. No AI is asked.`;
+export const ASK_INSTEAD_LABEL = "Ask it instead";
 
 export interface ComposerOpenInput {
   focused: boolean;

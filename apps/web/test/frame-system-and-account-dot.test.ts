@@ -32,7 +32,7 @@ function frame(over: Partial<FrameInput> = {}): FrameAppView {
   return view;
 }
 
-function reply(over: Partial<SystemStatus> = {}): SystemReply {
+function reply(over: Partial<SystemStatus> = {}, running: SystemReply["running"] = []): SystemReply {
   return {
     status: {
       version: "2026.12.28",
@@ -50,6 +50,7 @@ function reply(over: Partial<SystemStatus> = {}): SystemReply {
     },
     settings: [],
     parts: [],
+    running,
   };
 }
 
@@ -98,11 +99,10 @@ test("with System left out or closed the frame is as it was", () => {
   ]);
 });
 
-// Fault: a new install showed the dot while System said only that set-up steps were left.
-test("a new install with set-up steps left shows no dot", () => {
-  const fresh = reply(NEW_INSTALL);
-  const hub = systemHub(systemView(fresh, NOW));
-  assert.match(hub.sentence, /^Working\. \d+ set-up steps left\.$/);
+// Fault: a new install showed the dot while nothing was wrong.
+test("a new install with nothing turned on yet shows no dot", () => {
+  const fresh = reply(NEW_INSTALL, [{ key: "notices", title: "Notices", state: "off", line: "Off" }, { key: "app", title: "Your notes", state: "on", line: "In order" }]);
+  assert.equal(systemHub(systemView(fresh, NOW)).sentence, "Everything is working.");
   assert.equal(accountAttention(fresh, NOW), null);
   assert.equal(accountAttention(reply(), NOW), null);
 });
@@ -119,12 +119,12 @@ test("one thing is named as the overview names it and opens the page that holds 
   });
 });
 
-test("a record with a problem, and a chat model that stopped answering, each show the dot", () => {
-  const damaged = accountAttention(reply({ record: "problem", recordReason: "The record could not be read." }), new Date("2026-12-28T12:00:00Z"));
-  assert.equal(damaged?.words, "Your notes need a look");
-  assert.equal(damaged?.section, "health");
-  const silent = accountAttention(reply({ chatModel: { name: "model-a", reachable: false } }), new Date("2026-12-28T12:00:00Z"));
-  assert.equal(silent?.words, "Chat model needs a look");
+test("each part that needs a look shows the dot, in words that fit it, and leads to its page", () => {
+  const bad = (key: string, title: string) => accountAttention(reply({}, [{ key, title, state: "trouble", line: "No." }]), NOW);
+  assert.deepEqual(bad("app", "Your notes"), { words: "Your notes need a look", section: "notes" });
+  assert.deepEqual(bad("local", "Local AI"), { words: "Local AI needs a look", section: "ais" });
+  assert.deepEqual(bad("accounts", "Mail and calendars"), { words: "Mail and calendars need a look", section: "accounts" });
+  assert.deepEqual(bad("meetings", "Meetings into words"), { words: "Meetings into words need a look", section: null });
 });
 
 test("several things use the overview's own sentence and open the overview, past its cut too", () => {

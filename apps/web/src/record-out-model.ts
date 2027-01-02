@@ -1,27 +1,16 @@
-// "Your notes are yours to take", at the foot of System's Status page: everything as one file, or with a command.
+// "Take everything out", under Your notes: everything as one file.
 import { guide } from "./guide.ts";
 
-export const RECORD_OUT_TITLE = "Your notes are yours to take";
+export const RECORD_OUT_TITLE = "Take everything out";
 export const RECORD_OUT_LEAD =
-  "Everything you keep in AGNTI, as plain files in one .zip file. Any phone or computer can open it, without AGNTI.";
-export const RECORD_OUT_IN =
-  "Your projects, notes, decisions, promises and conversations, with earlier versions and the pictures you added.";
-export const RECORD_OUT_NOT_IN = "Your keys, calendars and mail.";
-export const RECORD_OUT_CLOSED_OFF = "The file leaves out your confidential notes, and the answers that rest on them.";
+  "Your projects, notes, decisions, promises and conversations, as plain files in one .zip file. Any phone or computer can open it, without AGNTI. Your keys, calendars and mail are not in it.";
+export const RECORD_OUT_CLOSED_OFF = "They are left out, and so are the answers that rest on them.";
 export const RECORD_OUT_CLOSED_ON =
-  "The file holds your confidential notes too. Anyone who gets the file can read them.";
+  "They are in the file, and anyone who gets it can read them.";
 export const RECORD_OUT_LABEL = "Download everything";
 export const RECORD_OUT_SAVE_LABEL = "Save the file";
 export const RECORD_OUT_STOP_LABEL = "Stop";
 export const RECORD_OUT_FAILED = "The file could not be saved. Try again.";
-
-export const RECORD_OUT_COMMAND_TITLE = "Or with a command";
-export const RECORD_OUT_COMMAND_LEAD =
-  "Run this in AGNTI's folder, on the computer it runs on. With --as notes it writes the same files into a folder.";
-export const RECORD_OUT_CONFIDENTIAL =
-  "Confidential notes are left out, unless you add --include-confidential.";
-export const RECORD_OUT_COMMAND =
-  "AGNTI_DATA_DIR=<data folder> node apps/server/src/record/export-all-cli.ts --to <folder> [--as notes] [--include-confidential]";
 
 export const RECORD_OUT_DOCS_HREF = guide("export");
 export const RECORD_OUT_DOCS_LABEL = "How to take everything out";

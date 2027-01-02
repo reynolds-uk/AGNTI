@@ -276,7 +276,7 @@ export const SETTINGS: readonly SettingDefinition[] = [
     name: "AGNTI_MCP",
     label: "Other apps may read your notes",
     group: "other",
-    what: "Offers your notes, read-only, to other apps through the Model Context Protocol; off unless set to on.",
+    what: "Lets other AI apps read your notes and change nothing, as the press under System, Your notes does.",
     type: "text",
     default: "off",
   }),

@@ -88,7 +88,7 @@ export type PickedLook =
   | { kind: "lost"; words: string }
   | { kind: "gone"; words: string }
   | { kind: "ready"; by: { id: string; name: string } }
-  | { kind: "no"; words: string; others: { id: string; name: string }[]; /** The page where the owner can allow it, when that would help. */ door: "mail" | "calendars" | "ais" | null };
+  | { kind: "no"; words: string; others: { id: string; name: string }[]; /** The page where the owner can allow it, when that would help. */ door: "accounts" | "ais" | null };
 
 export function pickedLook(picked: Picked, ais: PickedAis | null, lost: string | null, status: ChatStatus | null, named: string | null): PickedLook {
   if (ais === null) return lost === null ? { kind: "checking" } : { kind: "lost", words: lost };
@@ -98,7 +98,7 @@ export function pickedLook(picked: Picked, ais: PickedAis | null, lost: string |
   const may = ais.ais.filter((a) => a.may), by = may.find((a) => a.id === named) ?? (chosen?.may ? chosen : undefined);
   if (by !== undefined) return { kind: "ready", by: { id: by.id, name: by.name } };
   const why = chosen?.why ?? null;
-  return { kind: "no", words: chosen?.words || "The AI that answers in Chat can't be told of it.", others: why === "key" ? [] : may.map(({ id, name }) => ({ id, name })), door: why === "closed" ? (picked.kind === "mail" ? "mail" : "calendars") : why === "notes" ? "ais" : null };
+  return { kind: "no", words: chosen?.words || "The AI that answers in Chat can't be told of it.", others: why === "key" ? [] : may.map(({ id, name }) => ({ id, name })), door: why === "closed" ? "accounts" : why === "notes" ? "ais" : null };
 }
 
 /** Said over the box before anything is sent. */

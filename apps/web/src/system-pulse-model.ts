@@ -1,6 +1,5 @@
 // The reading rhythm of the System screen and the Account attention dot.
 // Pure functions on a clock passed in, so tests can drive time without waiting.
-import type { SystemStatusRow } from "./system-model.ts";
 import { countWords } from "./count-words.ts";
 
 export const SYSTEM_PULSE_MS = 30_000;
@@ -92,29 +91,6 @@ export function checkedWords(lastCheckedAt: number | null, now: number): string 
   }
   const days = Math.floor(hours / 24);
   return `Checked ${countWords(days, "day", "days")} ago`;
-}
-
-/** The keys of rows whose words or tone changed since the read before. */
-export function changedRows(
-  previous: readonly SystemStatusRow[] | null,
-  next: readonly SystemStatusRow[],
-): string[] {
-  if (previous === null) return [];
-  const before = new Map(previous.map((row) => [row.key, row]));
-  const changed: string[] = [];
-  for (const row of next) {
-    const old = before.get(row.key);
-    if (!old) continue;
-    if (
-      old.label !== row.label ||
-      old.value !== row.value ||
-      old.tone !== row.tone ||
-      (old.detail ?? "") !== (row.detail ?? "")
-    ) {
-      changed.push(row.key);
-    }
-  }
-  return changed;
 }
 
 // ---------------------------------------------------------------- Account attention read

@@ -21,11 +21,11 @@ More in [Bring in what you have](bring-in.md).
 
 ## 4. See where everything stands
 
-On **Projects**, press **Read them all**. The AI you chose reads each project and says what is going on, what is stuck and what comes next. Then ask something in **Chat**, such as "What needs me this week?" When you tell it something there instead, such as "The landlord said yes", press **Keep what you said** under the answer, and it goes with every later question.
+Open **Projects**. Once there are a few notes in a project, an AI that may read them says what is going on, what is stuck and what comes next. It starts by itself, unless that AI is paid by use. **Read them all** asks for it at once. Then ask something in **Chat**, such as "What needs me this week?" When you tell it something there instead, such as "The landlord said yes", press **Keep what you said** under the answer, and it goes with every later question.
 
 ## Then
 
 - Put it [on your phone](phone.md).
-- Connect [your calendar](calendar.md) and [your mail](mail.md), so that Today knows your day and who waits for an answer.
+- Connect [your mail](mail.md) and [your calendar](calendar.md), with one password for both, so that Today knows your day and who waits for an answer.
 - Set a [standing job](standing-jobs.md), such as a summary every Monday.
-- Keep a copy of your [backups](backups.md) on another disk.
+- Choose [another disk](backups.md#on-another-disk-too) for a second copy each night.

@@ -1,6 +1,6 @@
 # Connect an AI
 
-Open **System**, then **Your AIs**. There are four kinds, and you can have as many as you like. AGNTI favours none of them: they stand in the order of the alphabet, and each is trusted [only as far as it has shown](proof.md).
+Open **System**, then **Your AIs**. On top stands [Routes](proof.md#see-what-is-left-with-routes), which shows what is left of each plan and who goes on when one runs out. Under it are the AIs you have, and the ones you can add. There are four kinds, and you can have as many as you like. AGNTI favours none of them: they stand in the order of the alphabet, and each is trusted [only as far as it has shown](proof.md).
 
 ## A plan you already pay for
 
@@ -16,13 +16,13 @@ This costs nothing more. AGNTI runs the company's own program, unchanged, on you
 1. In **Your AIs**, open the one you have.
 2. If its program is not on the computer AGNTI runs on, press **Install it**. AGNTI runs the company's own installer, and shows its address first. If you already use the program there, AGNTI finds it.
 3. Press **Sign in**, and follow the steps.
-4. Press **Use it for Chat**.
+4. It is then added and ready. AGNTI asks it one short question to see that it answers. To have it answer Chat, press **Use it** under **What it does for you**.
 
 **Extra usage at Claude:** when your plan is used up and your account there goes on for more money, AGNTI stops instead. Its promise is that a plan costs nothing beside the plan.
 
 You can do all of it from your phone. Each page also has the line for Terminal, if you would rather do it there, and a way to **sign out**.
 
-An OpenCode Go plan also needs a model. Choose one from the plan's list. That plan is made for building software, and a lot of everyday chat on it may be seen as the wrong use. The programs of Google AI and OpenCode Go keep a history of their own on your computer.
+An OpenCode Go plan also needs a model. AGNTI begins with the one your plan goes furthest with, and says beside each other one how much further or less far it goes. Change it whenever you like. That plan is made for building software, and a lot of everyday chat on it may be seen as the wrong use. The programs of Google AI and OpenCode Go keep a history of their own on your computer.
 
 Read the company's terms before you do this. A plan is for your own use, and a company can decide that it does not allow a program such as AGNTI. An AI with a key is the safer way.
 
@@ -32,7 +32,7 @@ This works on a Mac for now.
 
 ## A plan that comes with a key
 
-Some companies sell many models for a fixed price a month. AGNTI knows these plans: what each gives, which models are in it, and what its own rules allow. Press **Add an AI with a key** and choose one.
+Some companies sell many models for a fixed price a month. AGNTI knows these plans: what each gives, which models are in it, and what its own rules allow. Under **Add another**, press **Another plan, or a key** and choose one.
 
 | Plan | From AGNTI | Look out for |
 |---|---|---|
@@ -53,11 +53,11 @@ What each costs, gives and allows stands in AGNTI, with the day it was read. Com
 
 A key is a long password that a company gives you on its site. This kind bills you for each use.
 
-Press **Add an AI with a key** and choose OpenAI, Anthropic, Google, Mistral, Kilo or OpenRouter. For any other company, choose **Another AI** and give its address: most offer the same kind.
+Under **Add another**, press **Another plan, or a key** and choose OpenAI, Anthropic, Google, Mistral, Kilo or OpenRouter. For any other company, choose **Another AI** and give its address: most offer the same kind.
 
 1. Paste the key. It is kept in a file only you can read, and never shown again.
 2. Choose a model.
-3. Type its two prices from the company's price page, so that AGNTI can stop at your [monthly limit](limit.md). With OpenRouter they are filled in.
+3. Look at its two prices, so that AGNTI can stop at your [monthly limit](limit.md). For the companies AGNTI knows they are filled in, with the day they were read. Change them if the company's page says something else. For another company, type them.
 
 ## An AI on your own computer
 
@@ -88,7 +88,7 @@ Other model servers that offer the same kind of address work too. Their models a
 [Goose](https://github.com/aaif-goose/goose) is a free, open program that [builds software](building.md). With it, a change to your code is made by a model on your own computer: it costs nothing, and the code goes to no company.
 
 1. In **Your AIs**, open **Goose**, and press **Install it**.
-2. Choose one of the models your **Local AI** has.
+2. AGNTI gives it the largest model your **Local AI** has, and you can choose another. Without a local model, it sends you to **Local AI** first.
 3. Choose Goose when you ask for a change.
 
 It works behind a wall that lets it reach the copy of the project and the one model you chose, and nothing else. It does not use the settings of a Goose you may have already. A small model gets less right than the companies' own, so look closely at what it changed. Goose answers no questions in Chat.

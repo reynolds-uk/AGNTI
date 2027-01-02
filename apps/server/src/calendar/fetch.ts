@@ -10,7 +10,7 @@ export const MOST_ADDRESS = 2_000;
 const MOST_REDIRECTS = 3;
 const TIME_MS = 60_000;
 
-export type FetchWhy = "away" | "slow" | "gone" | "busy" | "refused" | "too-large" | "inside" | "not-https" | "round" | "page" | "not-a-calendar" | "no-address";
+export type FetchWhy = "away" | "slow" | "gone" | "busy" | "refused" | "too-large" | "inside" | "not-https" | "round" | "page" | "not-a-calendar" | "no-address" | "login" | "shut" | "elsewhere";
 export class FetchError extends Error {
   readonly why: FetchWhy;
   constructor(why: FetchWhy) { super(`the calendar could not be fetched: ${why}`); this.why = why; }
@@ -30,6 +30,9 @@ export function fetchWords(e: unknown): string {
     case "page": return "That is a web page and not a calendar. Look for the address that ends in .ics.";
     case "not-a-calendar": return "What is at that address is not a calendar that AGNTI can read.";
     case "no-address": return "The address of this calendar is no longer on this computer, or others could read its file. Take the calendar away and add it again.";
+    case "login": return "The app password of its account is no longer good. Open that mailbox under Your mail, and put in a new one.";
+    case "shut": return "This account doesn't let AGNTI read its calendars with an app password. Its private address still works: add the calendar with that.";
+    case "elsewhere": return "The account sends AGNTI on to another company, so nothing was sent there.";
     default: return "It could not be read, and AGNTI does not know why.";
   }
 }

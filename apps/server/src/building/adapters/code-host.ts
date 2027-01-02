@@ -7,14 +7,13 @@ export const HOST = {
   name: "GitHub",
   site: "https://github.com",
   api: "https://api.github.com",
-  /** Where a key for a few projects only is made. */
-  keyPage: "https://github.com/settings/personal-access-tokens/new",
+  /** Where a key for a few projects only is made, filled in already: its name, a year, and the one permission it needs. */
+  keyPage: "https://github.com/settings/personal-access-tokens/new?name=AGNTI&description=Lets+AGNTI+change+the+projects+you+choose&expires_in=365&contents=write",
   keySteps: [
-    "Give it a name such as AGNTI, and an end date.",
-    "Under Repository access, choose Only select repositories, and pick the ones AGNTI may work on.",
-    "Under Permissions, add Contents and set it to Read and write. Nothing else is needed.",
-  ],
-  keyStart: "github_pat_",
+    "On the page that opens, the name, the end date and the permission are filled in.",
+    "Under Repository access, press Only select repositories, and pick the ones AGNTI may work on.",
+    "Press Generate token, copy it, and paste it here.",
+  ],  keyStart: "github_pat_",
   keyShape: /^(github_pat_|ghp_)[A-Za-z0-9_]{20,250}$/,
 } as const;
 

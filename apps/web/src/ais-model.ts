@@ -9,12 +9,16 @@ export const AIS_DOCS_HREF = guide("connect");
 export const AIS_DOCS_LABEL = "How this works";
 export const AIS_LOADING = "Loading your AIs";
 export const AIS_ERROR_TITLE = "Couldn't load your AIs";
-export const AIS_WHO = "Who does what";
-export const AIS_PLANS = "Plans you already pay for";
-export const AIS_KEYS = "With a key";
-export const AIS_ADD = "Add an AI with a key";
-export const AIS_ADD_LINE = "A plan, a company, or any other address";
+export const AIS_WHO = "What they do";
+export const AIS_MINE = "Yours";
+export const AIS_MORE = "Add another";
+export const AIS_ADD = "Another plan, or a key";
+export const AIS_ADD_LINE = "Every plan Routes knows that works here, and any company's key";
 export const AIS_BUILDS = "You choose one for each change, on Work";
+/** At the top of an AI's page, once it can be used. Nothing more has to be pressed. */
+export const ADDED_WORDS = "Added, and ready to use.";
+export const CHAT_ROLE = "Everyday chat", CHAT_ROLE_ON = "It answers your questions", CHAT_ROLE_OFF = "Another AI answers";
+export const BUILD_ROLE = "Building software", BUILD_ROLE_LINE = "Choose it for a change, on Work";
 export const AIS_DAMAGED = "The list of your AIs can't be read, so nothing here can be changed. The guide says how to mend it.";
 export const AIS_DOOR: Record<"closed" | "not-set-up", string> = {
   closed: "The part of AGNTI that runs these isn't answering. It starts again by itself; look back in a minute.",
@@ -54,6 +58,9 @@ export function aiState(ai: Ai, now = new Date()): { words: string; tone: AiTone
 
 /** Whether it can be chosen to answer now. */
 export function aiUsable(ai: Ai): boolean { return ai.only === undefined && (ai.state === "ready" || ai.state === "untried" || ai.state === "failing"); }
+
+/** Whether it is one of the owner's: it can be used, or it only wants a last answer before it can. */
+export function isMine(ai: Ai): boolean { return ai.state !== "sign-in" && ai.state !== "not-installed" && ai.state !== "off"; }
 
 /** Under an AI's name in a list. The list's own heading already says whose computer or whose plan it is. */
 export function aiLine(ai: Ai): string {
@@ -184,6 +191,21 @@ export const notesQuestionBody = (ai: Ai): string =>
   `It is then told where your projects stand, what you did lately and the notes that bear on your question: up to 6,000 words go to ${ai.outside ? ai.by : ai.name} each time, and up to 20,000 words of a project when it writes where that project stands. Notes marked confidential are never sent. You can turn this off, but not take back what was sent.`;
 
 export const modelWords = (ai: Ai): string => ai.model ?? (ai.kind === "tool" && ai.needsModel !== true ? "Its own choice" : "None yet");
+
+/** What is known of one model, for whoever has only its name to go by. */
+export function modelLine(ai: Pick<Ai, "suggests" | "goes">, model: string): string | undefined {
+  const best = ai.suggests?.model === model;
+  if (best && ai.suggests!.why === "largest") return "The largest on this computer, so it gets the most right. AGNTI begins with it.";
+  const far = ai.goes?.[model];
+  if (far === undefined) return undefined;
+  if (far > 0.99) return `Your plan goes furthest with it.${best ? " AGNTI begins with it." : ""}`;
+  return far >= 0.67 ? "Goes nearly as far" : `Uses your plan up about ${Math.round(1 / far)} times as fast`;
+}
+export const MODELS_WHAT: Record<"furthest" | "largest" | "price", string> = {
+  furthest: "All of these are in your plan. They differ in how fast they use it up, by what Routes read at the company. Change it at any time.",
+  largest: "These are the models your Local AI has. A larger one gets more right, and takes longer.",
+  price: "What each costs is for a million tokens, about 750,000 words.",
+};
 
 const MOST_SHOWN = 60;
 /** The models that match what was typed, with the one in use on top, and how many more there are. */

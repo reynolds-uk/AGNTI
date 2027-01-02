@@ -1,7 +1,7 @@
-// T46-05: the System screen's "How this is put together" rows in plain words.
-import type { PartState, StatusTone, SystemPart } from "./system-model.ts";
+// What System shows of each part that runs, in plain words.
+import type { PartState, StatusTone, SystemPart, SystemRunning } from "./system-model.ts";
 
-export const SYSTEM_PARTS_TITLE = "How this is put together";
+export const ON_TITLE = "What runs here", OFF_TITLE = "Not turned on", TROUBLE_TITLE = "Needs a look";
 
 export const SYSTEM_PART_STATE_WORDS: Record<PartState, string> = {
   on: "On",
@@ -39,7 +39,7 @@ export function partStateTone(state: PartState): StatusTone {
 }
 
 /** What a part is called on the screen, where its own name is a word of the code. */
-const TITLES: Readonly<Record<string, string>> = { Record: "The app and your notes", Workshop: "Job runner" };
+const TITLES: Readonly<Record<string, string>> = { Record: "The app and its notes", Workshop: "Job runner" };
 
 /** Turns the server's parts into the rows the System screen shows. */
 export function partsView(parts: readonly SystemPart[]): SystemPartRow[] {
@@ -55,10 +55,35 @@ export function partsView(parts: readonly SystemPart[]): SystemPartRow[] {
   }));
 }
 
-/** The parts that run here, and those that are off or were never set up. */
-export function partsInUse(parts: readonly SystemPartRow[]): { here: SystemPartRow[]; idle: SystemPartRow[] } {
-  const idle = parts.filter((p) => p.state === "off" || p.state === "not set up");
-  return { here: parts.filter((p) => !idle.includes(p)), idle };
+/** One part that runs or could, with where it is changed. */
+export interface RunningRow { key: string; title: string; line: string; tone: StatusTone; words: string; /** The page it is seen to on. */ href: string | null; /** What the way there is called while it is off. */ next: string | null }
+
+/** It has its sheet on Work, and no address of its own. */
+export const CODE_HREF = "/work#code";
+/** Where each part is seen to, and what is done there while it is off. */
+const PLACES: Readonly<Record<string, { href: string; next: string }>> = {
+  app: { href: "/system?show=notes", next: "" }, ais: { href: "/system?show=ais", next: "Sign in" }, local: { href: "/system?show=ais", next: "Set up" }, routes: { href: "/system?show=ais", next: "Use it" },
+  accounts: { href: "/system?show=accounts", next: "Connect" }, meetings: { href: "/recordings", next: "Set up" }, code: { href: CODE_HREF, next: "Set up" },
+  apps: { href: "/system?show=notes", next: "Turn on" }, backups: { href: "/system?show=notes", next: "Make one" }, notices: { href: "/system?show=settings", next: "Turn on" }, second: { href: "/system?show=workers", next: "" },
+};
+const RUNNING_STATES = new Set(["on", "off", "trouble"]);
+export function runningView(all: unknown): RunningRow[] {
+  return (Array.isArray(all) ? all : []).flatMap((p: unknown): RunningRow[] => {
+    if (typeof p !== "object" || p === null) return [];
+    const { key, title, state, line } = p as Partial<SystemRunning>;
+    if (typeof key !== "string" || typeof title !== "string" || typeof line !== "string" || !RUNNING_STATES.has(String(state))) return [];
+    const place = Object.hasOwn(PLACES, key) ? PLACES[key]! : null;
+    return [{ key, title, line, tone: state === "on" ? "good" : state === "trouble" ? "attention" : "off", words: state === "on" ? "On" : state === "trouble" ? "Needs a look" : "Off", href: place?.href ?? null, next: state === "off" ? place?.next ?? null : null }];
+  });
 }
-export const idleTitle = (n: number): string => (n === 1 ? "One part you don't use" : `${n} parts you don't use`);
-export const PARTS_IDLE_LINE = "Nothing is missing. These are for more than one computer, or for something you have not turned on.";
+
+export const BUILT_ON_TITLE = "The open source it is built on";
+export const SECOND_TITLE = "A second computer";
+export const SECOND_LINE = "AGNTI does all of its work on one computer, and you need no other. With a second one, jobs will run apart from your notes. The parts for that are built, and come into use in a later version.";
+/** The parts that only a second computer uses. */
+const SECOND = new Set(["Job runner", "Spend gateway", "Private link"]);
+export function partsApart(parts: readonly SystemPartRow[]): { here: SystemPartRow[]; second: SystemPartRow[] } {
+  return { here: parts.filter((p) => !SECOND.has(p.role)), second: parts.filter((p) => SECOND.has(p.role)) };
+}
+/** What needs a look, what runs and what is not turned on, each in its own group. */
+export const runningApart = (rows: readonly RunningRow[]): { trouble: RunningRow[]; on: RunningRow[]; off: RunningRow[] } => ({ trouble: rows.filter((r) => r.tone === "attention"), on: rows.filter((r) => r.tone === "good"), off: rows.filter((r) => r.tone === "off") });

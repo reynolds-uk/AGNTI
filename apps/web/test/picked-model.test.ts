@@ -31,7 +31,7 @@ test("an event is named by its title and when it is", () => {
 test("who is told is said before anything is sent, with somebody who may or the way to allow it", () => {
   const closed = parsePickedAis({ ais: [{ id: "local", name: "Local AI", may: true }, no("tool:a", "Ann AI", "closed", "Ann AI may not see this mailbox."), { id: "tool:b", name: "Bob AI", may: "yes" }] })!;
   const look = pickedLook(MAIL, closed, null, STATUS, null);
-  assert.deepEqual(look, { kind: "no", words: "Ann AI may not see this mailbox.", others: [{ id: "local", name: "Local AI" }], door: "mail" });
+  assert.deepEqual(look, { kind: "no", words: "Ann AI may not see this mailbox.", others: [{ id: "local", name: "Local AI" }], door: "accounts" });
   assert.equal(pickedLine(MAIL, look), "Ann AI may not see this mailbox.");
   assert.match(pickedWhy(MAIL, look)!, /Choose who is told/);
   const named = pickedLook(MAIL, closed, null, STATUS, "local");
