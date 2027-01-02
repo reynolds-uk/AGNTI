@@ -1007,7 +1007,10 @@ export function startServer(opts: ServerOptions): Promise<Running> {
           for (const key of [...sessions.keys()]) if (key !== mine) { sessions.delete(key); ended += 1; }
           deviceCode.forget();
           if (!sessionFile.save(sessions)) return send(res, 500, { error: NOT_SAVED });
-          return send(res, 200, { signedIn: true, ended });
+          // Whoever holds a lost device could have made a key with it, and that would go on reading after the device is out.
+          const apps = mcp.on && !mcp.byFile;
+          if (apps) try { mcp.turnOff(); } catch { return send(res, 500, { error: NOT_SAVED }); }
+          return send(res, 200, { signedIn: true, ended, ...(apps ? { apps: true } : {}) });
         }
         const mine = sessionIdOf(req);
         if (mine !== null) {
@@ -1333,7 +1336,7 @@ export function startServer(opts: ServerOptions): Promise<Running> {
         of: (box) => calendars.list().filter((c) => c.box === box).length, connect: (box, place) => calendarReader.connect(box, place, MOST_CALENDARS),
         again: (box) => { for (const c of calendars.list()) if (c.box === box) void calendarReader.read(c.id); },
         share: (box, shared) => { for (const c of calendars.list()) if (c.box === box) calendars.change(c.id, { shared }); },
-        gone: (box) => { for (const c of calendars.list()) if (c.box === box) { calendarReader.halt(c.id); calendars.remove(c.id); } },
+        gone: (box) => { calendarReader.leave(box); for (const c of calendars.list()) if (c.box === box) { calendarReader.halt(c.id); calendars.remove(c.id); } },
       } }, method, path, url.searchParams, async (keys) => {
         const body = await readJson(req);
         return onlyKeys(body, keys) ?? body;
@@ -1838,7 +1841,7 @@ export function startServer(opts: ServerOptions): Promise<Running> {
     }
     // Turned on with a key that is said once, here. Nothing else gives it out, and no log has it.
     if (path === "/api/mcp" && method === "PUT") {
-      const b = await readBody(req, 1_000), { on, offers, key } = b;
+      const b = await readJson(req, 1_000), { on, offers, key } = b;
       if (Object.keys(b).some((k) => !["on", "offers", "key"].includes(k)) || (on !== undefined && typeof on !== "boolean") || (offers !== undefined && !OFFERS.includes(offers as McpOffers)) || (key !== undefined && key !== "new")) return send(res, 400, { error: "say on, offers or a new key" });
       if (mcp.byFile) return send(res, 409, { error: "This is set in the settings file on the computer AGNTI runs on. Take AGNTI_MCP out of it to change it here." });
       let made: string | null = null;
@@ -1849,7 +1852,7 @@ export function startServer(opts: ServerOptions): Promise<Running> {
     }
     if (path === "/api/backups" && method === "GET") return send(res, 200, copiesNow());
     if (path === "/api/backups" && method === "PUT") {
-      const b = await readBody(req, 8_000);
+      const b = await readJson(req, 8_000);
       if (Object.keys(b).some((k) => k !== "disk") || (b.disk !== null && typeof b.disk !== "string")) return send(res, 400, { error: "say which disk" });
       if (!disk.choose(b.disk as string | null)) return send(res, 409, { error: "That disk isn't connected to the computer AGNTI runs on." });
       if (b.disk !== null) await disk.make();

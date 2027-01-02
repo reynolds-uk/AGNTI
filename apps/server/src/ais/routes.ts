@@ -127,12 +127,15 @@ export function suggested(d: Pick<AiDeps, "facts">, t: Pick<DoorTool, "id" | "mo
   return best === undefined ? null : { model: best[0], why: "furthest" };
 }
 
-/** A tool that has to be told a model, and was told none that is there, is given the one AGNTI suggests. The owner changes it at any time. */
+/** A tool that has to be told a model, and was told none that is there, is given the one AGNTI suggests. The owner changes it at any time.
+ *  One that may read the notes of its owner is not moved to another model by itself: models differ in how long they keep what they are sent. */
 function settle(d: AiDeps, door: DoorState): void {
   if (door.state !== "open" || d.store.damaged) return;
   const now = d.store.get().tools;
   const set = door.tools.flatMap((t) => {
     if (!t.installed || !t.needsModel || t.signedIn !== true || t.models.includes(now[t.id]?.model ?? "")) return [];
+    const was = now[t.id];
+    if (!t.here && was?.notes === true && was.model !== null) return [];
     const s = suggested(d, t);
     return s === null ? [] : [{ t, model: s.model }];
   });

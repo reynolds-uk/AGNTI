@@ -1,5 +1,7 @@
 // A copy of the notes on another disk, every night, once the owner has said which disk. The copy beside the notes helps when a file is
 // damaged, and this one when the whole disk is. AGNTI writes only in a folder of its own there, and takes away only its own files.
+// The folder has a mark of this AGNTI in its name: another one, or the one on a computer that broke, may have copies on the same disk.
+import { randomBytes } from "node:crypto";
 import { accessSync, constants, lstatSync, mkdirSync, readdirSync, realpathSync, rmSync, statSync, statfsSync } from "node:fs";
 import { homedir, platform, userInfo } from "node:os";
 import { basename, join } from "node:path";
@@ -49,19 +51,30 @@ export class DiskCopy {
   private readonly d: DiskCopyDeps;
   private readonly file: string;
   private chosen: string | null = null;
+  private mark: string | null = null;
   private tried: number | null = null;
   private problem: string | null = null;
 
   constructor(d: DiskCopyDeps) {
     this.d = d;
     this.file = join(d.dataDir, "backups", "other-disk.json");
-    try { const v = JSON.parse(readPrivate(this.file, 8_192)) as { version?: unknown; disk?: unknown }; if (v.version === 1 && typeof v.disk === "string" && v.disk.startsWith("/")) this.chosen = v.disk; } catch { /* None was chosen. */ }
+    try { const v = JSON.parse(readPrivate(this.file, 8_192)) as { version?: unknown; disk?: unknown; mark?: unknown }; if (v.version === 1) { if (typeof v.mark === "string" && /^[0-9a-f]{8}$/.test(v.mark)) this.mark = v.mark; if (typeof v.disk === "string" && v.disk.startsWith("/")) this.keep(v.disk); } } catch { /* None was chosen. */ }
+  }
+
+  /** The mark is made once, and stays when another disk is chosen. */
+  private keep(disk: string | null): void {
+    const mark = this.mark ?? randomBytes(4).toString("hex");
+    if (this.mark === null || disk !== this.chosen) writePrivate(this.file, `${JSON.stringify({ version: 1, disk, mark })}\n`);
+    this.mark = mark;
+    this.chosen = disk;
   }
 
   disks(): Disk[] { return this.d.disks === undefined ? disksHere(this.d.dataDir) : this.d.disks(); }
+  private folder(): string | null { return this.chosen === null || this.mark === null ? null : join(this.chosen, DISK_FOLDER, `from ${this.mark}`); }
   private copies(): { file: string; at: number }[] {
-    if (this.chosen === null) return [];
-    try { return readdirSync(join(this.chosen, DISK_FOLDER)).flatMap((file) => { const m = OWN.exec(file); return m === null ? [] : [{ file, at: new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]), Number(m[4]), Number(m[5])).getTime() }]; }).sort((a, b) => b.at - a.at); } catch { return []; }
+    const folder = this.folder();
+    if (folder === null) return [];
+    try { return readdirSync(folder).flatMap((file) => { const m = OWN.exec(file); return m === null ? [] : [{ file, at: new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]), Number(m[4]), Number(m[5])).getTime() }]; }).sort((a, b) => b.at - a.at); } catch { return []; }
   }
   state(disks: readonly Disk[] = this.disks()): DiskState {
     const all = this.copies(), last = all.find((c) => c.at <= this.d.now().getTime());
@@ -71,8 +84,7 @@ export class DiskCopy {
   /** Only a disk that is there can be chosen. Null stops it, and leaves the copies where they are. */
   choose(path: string | null): boolean {
     if (path !== null && !this.disks().some((x) => x.path === path)) return false;
-    writePrivate(this.file, `${JSON.stringify({ version: 1, disk: path })}\n`);
-    this.chosen = path;
+    this.keep(path);
     this.problem = null;
     this.tried = null;
     return true;
@@ -80,12 +92,13 @@ export class DiskCopy {
 
   /** Makes one now. What went wrong is kept in plain words, for the page. */
   async make(): Promise<boolean> {
-    if (this.chosen === null) return false;
+    const folder = this.folder();
+    if (folder === null) return false;
     const now = this.d.now();
     this.tried = now.getTime();
     // Looked for among the disks each time: with the disk away, its folder could be an ordinary one on the computer's own disk.
     if (!this.disks().some((x) => x.path === this.chosen)) { this.problem = "The disk isn't connected."; return false; }
-    const folder = join(this.chosen, DISK_FOLDER), last = this.copies()[0];
+    const last = this.copies()[0];
     // A second one in the same minute would have the same name, and hold the same.
     if (last !== undefined && now.getTime() >= last.at && now.getTime() - last.at < 60_000) return true;
     try {

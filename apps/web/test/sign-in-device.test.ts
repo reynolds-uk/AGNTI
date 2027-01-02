@@ -64,7 +64,8 @@ test("Face ID is offered once after a typed code, where it would work and none i
 });
 
 test("signing out the others says how many there were", () => {
-  assert.deepEqual([0, 1, 3].map(othersWords), ["No other device was signed in.", "The other device is signed out.", "The 3 other devices are signed out."]);
+  assert.deepEqual([0, 1, 3].map((n) => othersWords(n)), ["No other device was signed in.", "The other device is signed out.", "The 3 other devices are signed out."]);
+  assert.equal(othersWords(1, true), "The other device is signed out. Other AI apps can't read your notes any more.");
 });
 
 test("each device in the list says when it was added and last used", () => {

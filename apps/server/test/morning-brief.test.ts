@@ -220,4 +220,6 @@ test('a job the owner refused is called stopped, as Work calls it, and never fai
     commitments: [],
   });
   assert.deepEqual(brief.sections.flatMap((section) => section.lines), ['Compare quotes: stopped, not approved']);
+  const gone = morningBrief({ now: '2026-01-15T09:00:00Z', approvals: [], jobs: [{ title: 'Compare quotes', status: 'stopped', endedAt: '2026-01-15T08:00:00Z', verdict: 'Its computer did not answer, so it was let go.' }], commitments: [] });
+  assert.deepEqual(gone.sections.flatMap((section) => section.lines), ['Compare quotes: stopped. Its computer did not answer, so it was let go.']);
 });

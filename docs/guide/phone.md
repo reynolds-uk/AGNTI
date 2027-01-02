@@ -37,7 +37,7 @@ Then select words, or open a page, and press **Share**, **Keep in AGNTI**. It op
 
 ## Lost a device?
 
-On another device, open **This device and sign out** and press **Sign out the other devices**. Then press **Remove** beside the lost one, so that its Face ID does not sign it in again. What it showed last stays on it until it next reaches AGNTI, so lock or erase it with its maker's service too.
+On another device, open **This device and sign out** and press **Sign out the other devices**. That also takes the key away from [other AI apps](other-apps.md), in case somebody made one on the lost device. Then press **Remove** beside the lost one, so that its Face ID does not sign it in again. What it showed last stays on it until it next reaches AGNTI, so lock or erase it with its maker's service too.
 
 ## Notices
 

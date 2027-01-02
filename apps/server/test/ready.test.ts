@@ -17,7 +17,7 @@ const tool = (more: Partial<DoorTool> = {}): DoorTool => ({
   id: "tool-a", name: "Tool A", company: "A company", installed: true, signedIn: true, billed: "plan", plan: null, models: [], needsModel: true, page: null, note: null, builds: true, here: true, buildsNot: null,
   signIn: { how: "here" }, signsOut: false, installer: null, installing: false, installWrong: null, ...more,
 } as unknown as DoorTool);
-const facts = { goes: (_: string, models: readonly string[]) => Object.fromEntries(models.flatMap((m, i) => (m.startsWith("x/") ? [] : [[m, (i + 1) * 100]]))), of: () => null, price: () => null } as unknown as NonNullable<AiDeps["facts"]>;
+const facts = { goes: (_: string, models: readonly string[]) => Object.fromEntries(models.flatMap((m, i) => (m.startsWith("x/") ? [] : [[m, (i + 1) * 100]]))), of: () => null, ends: () => null, price: () => null } as unknown as NonNullable<AiDeps["facts"]>;
 
 test("a model of this computer is chosen by its size, one of a plan by how far the plan goes, and nothing by guess", () => {
   const here = (...models: string[]) => suggested({ facts }, tool({ models }))?.model;
@@ -41,6 +41,13 @@ test("a tool that needs a model is given one as soon as it is signed in, and the
     assert.equal(await model(), "a:4b");
     door = { state: "open", tools: [tool({ models: ["b:12b"] })] };
     assert.equal(await model(), "b:12b", "the one that was chosen is gone");
+    // One of a company that may read the notes waits for its owner: its models differ in how long they keep what they are sent.
+    store.change((s) => { s.tools["tool-a"]!.notes = true; });
+    door = { state: "open", tools: [tool({ here: false, models: ["a/one", "a/two"] })] };
+    assert.equal(await model(), "b:12b");
+    assert.equal((await aisView(deps)).ais.find((a) => a.id === "tool:tool-a")!.state, "needs-model");
+    store.change((s) => { s.tools["tool-a"]!.notes = false; });
+    assert.equal(await model(), "a/two");
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 

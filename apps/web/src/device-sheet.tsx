@@ -37,7 +37,7 @@ export function DeviceSheet({ device, onClose }: { device?: AccountSheetDevice; 
     } catch (e) { setSaid({ words: e instanceof Error ? e.message : "That did not work. Try again.", wrong: true }); } finally { setDoing(false); }
   };
   const another = () => run(async () => { setCode(await api.deviceCode()); return null; });
-  const others = () => run(async () => { const { ended } = await api.signOutOthers(); setCode(null); return othersWords(ended); });
+  const others = () => run(async () => { const { ended, apps } = await api.signOutOthers(); setCode(null); return othersWords(ended, apps === true); });
   const remove = (p: PasskeyEntry) => run(async () => { setRemoving(null); await api.removePasskey(p.id); await read(); return `"${p.name}" is removed.`; });
   return (
     <Sheet open title="This device and sign out" onClose={onClose}>
@@ -54,7 +54,7 @@ export function DeviceSheet({ device, onClose }: { device?: AccountSheetDevice; 
             onClick={() => { void another(); }} trailing={CHEVRON} />
           <ListRow title={passkeyTitle(deviceWords(device?.userAgent ?? ""))} line="Signs you in, and is asked for when you approve a spend."
             onClick={() => device?.onPasskeySetup()} trailing={CHEVRON} />
-          <ListRow title={DEVICE_OTHERS} line="Use this when a device is lost. This one stays signed in."
+          <ListRow title={DEVICE_OTHERS} line="Use this when a device is lost. This one stays signed in. Other AI apps can't read your notes either until you turn that on again."
             onClick={() => { void others(); }} trailing={CHEVRON} />
         </ListGroup>
         {passkeys.length > 0 && (

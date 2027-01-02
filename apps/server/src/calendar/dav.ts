@@ -68,6 +68,7 @@ async function ask(net: Net, method: "PROPFIND" | "REPORT", address: string, dep
       const ips = await Promise.race([net.look(url.hostname), new Promise<never>((_, no) => { signal.addEventListener("abort", () => no(new FetchError("slow")), { once: true }); })]);
       if (ips.length === 0) throw new FetchError("away");
       if (!ips.every(isOutside)) throw new FetchError("inside");
+      signal.throwIfAborted();
       const res = await net.fetchFn(url, {
         method, body, redirect: "manual", signal, credentials: "omit",
         headers: { Authorization: `Basic ${Buffer.from(`${login.user}:${login.password}`, "utf8").toString("base64")}`, Depth: depth, "Content-Type": "application/xml; charset=utf-8", "User-Agent": "AGNTI" },
@@ -126,9 +127,17 @@ const stamp = (ms: number): string => new Date(ms).toISOString().replace(/[-:]|\
 /** Every event as the server holds it, each in a small calendar of its own, made into the one file that AGNTI reads. */
 export function oneCalendar(files: readonly string[]): Buffer {
   const zones = new Map<string, string>(), events: string[] = [];
-  for (const file of files) {
-    for (const m of file.matchAll(/^BEGIN:VTIMEZONE\r?\n[\s\S]*?^END:VTIMEZONE\r?$/gim)) { const id = /^TZID[^:\r\n]*:(.+?)\r?$/im.exec(m[0])?.[1] ?? m[0]; if (!zones.has(id)) zones.set(id, m[0].trimEnd()); }
-    for (const m of file.matchAll(/^BEGIN:VEVENT\r?\n[\s\S]*?^END:VEVENT\r?$/gim)) events.push(m[0].trimEnd());
+  // Line by line and once over: a file that begins an event again and again and ends none must not hold AGNTI up.
+  for (const file of files) for (let lines: string[] = [], kind: string | null = null, rest = file.split(/\r?\n/), i = 0; i < rest.length; i++) {
+    const line = rest[i]!, edge = /^(BEGIN|END):(VTIMEZONE|VEVENT)$/i.exec(line);
+    if (edge?.[1]!.toUpperCase() === "BEGIN") { kind = edge[2]!.toUpperCase(); lines = [line]; continue; }
+    if (kind === null) continue;
+    lines.push(line);
+    if (edge === null || edge[1]!.toUpperCase() !== "END" || edge[2]!.toUpperCase() !== kind) continue;
+    const whole = lines.join("\r\n");
+    if (kind === "VEVENT") events.push(whole);
+    else { const id = lines.map((l) => /^TZID[^:]*:(.+)$/i.exec(l)?.[1]).find((x) => x !== undefined) ?? whole; if (!zones.has(id)) zones.set(id, whole); }
+    kind = null;
   }
   return Buffer.from(["BEGIN:VCALENDAR", "VERSION:2.0", ...zones.values(), ...events, "END:VCALENDAR", ""].join("\r\n"), "utf8");
 }

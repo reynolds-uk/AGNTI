@@ -43,6 +43,7 @@ export class CalendarReader {
   private readonly d: ReaderDeps;
   private readonly net: Net;
   private readonly reading = new Map<string, { control: AbortController; done: Promise<void> }>();
+  private readonly connecting = new Map<string, Set<AbortController>>();
   private adding = false;
   private readonly ending = new AbortController();
   private round: Promise<void> | null = null;
@@ -67,10 +68,12 @@ export class CalendarReader {
 
   /** The calendars of an account whose mailbox was just connected. Each is kept, and read behind it. One that is here already is passed over. */
   async connect(box: string, place: DavPlace, most: number): Promise<{ ok: true; names: string[]; /** There was no room for these. */ left: string[] } | { ok: false; problem: string }> {
-    const login = this.d.login?.(box) ?? null;
+    const login = this.d.login?.(box) ?? null, stop = new AbortController(), now = this.connecting.get(box) ?? new Set();
     if (login === null) return { ok: false, problem: fetchWords(new FetchError("login")) };
+    this.connecting.set(box, now.add(stop));
     try {
-      const found = await davCalendars(this.net, place, login, this.ending.signal), { store } = this.d, names: string[] = [], left: string[] = [];
+      const found = await davCalendars(this.net, place, login, AbortSignal.any([stop.signal, this.ending.signal])), { store } = this.d, names: string[] = [], left: string[] = [];
+      stop.signal.throwIfAborted();
       for (const c of found) {
         if (store.at(c.address) !== null) continue;
         const name = ([...c.name].slice(0, MOST_NAME).join("").trim() || login.user).slice(0, 200);
@@ -80,8 +83,10 @@ export class CalendarReader {
         void this.read(made.id);
       }
       return { ok: true, names, left };
-    } catch (e) { return { ok: false, problem: fetchWords(e) }; }
+    } catch (e) { return { ok: false, problem: fetchWords(e) }; } finally { now.delete(stop); if (now.size === 0) this.connecting.delete(box); }
   }
+  /** The mailbox is taken away: its password goes nowhere any more, and no calendar of it is kept. */
+  leave(box: string): void { for (const stop of this.connecting.get(box) ?? []) stop.abort(); }
 
   private async parse(file: Buffer, now: Date, signal: AbortSignal): Promise<CalendarRead> {
     try { return await readSlowly(file, stretchFor(now), signal); } catch (e) { throw signal.aborted ? e : new FetchError("not-a-calendar"); }

@@ -13,7 +13,7 @@ A backup is not encrypted by AGNTI. It does not hold your AIs' keys, the key to 
 1. Connect a disk to the computer AGNTI runs on.
 2. Under **Backups**, choose it in the list. If it isn't there, press **Look again**.
 
-AGNTI makes a folder **AGNTI backups** on that disk, puts a copy in it each night, and keeps the last 14. When the disk isn't connected, AGNTI says so and goes on when it is back. macOS may ask whether the program may use the disk: allow it. This is new, and has been tested with folders that stand in for a disk, not with a real one yet.
+On that disk AGNTI makes a folder **AGNTI backups**, and in it one of its own, whose name begins with "from". It puts a copy there each night and keeps the last 14. It never touches the copies of another AGNTI, such as the one on a computer that broke. **Whoever has the disk can read them.** When the disk isn't connected, AGNTI says so and goes on when it is back. macOS may ask whether the program may use the disk: allow it. This is new, and has been tested with folders that stand in for a disk, not with a real one yet.
 
 Copies on that disk are yours. **Stop, or choose another** leaves them where they are.
 

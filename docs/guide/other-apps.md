@@ -11,7 +11,7 @@ It is off until you turn it on:
 
 **What it may read** is work projects only, until you choose personal ones or all of them. Confidential notes, notes you took back and earlier versions are never offered.
 
-The same place shows how often your notes were read today, and when last. **Turn it off** ends it for every app at once.
+The same place shows how often your notes were read today, and when last. **Turn it off** ends it for every app at once, and so does [**Sign out the other devices**](phone.md#lost-a-device).
 
 ## From the settings file
 

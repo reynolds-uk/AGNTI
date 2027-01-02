@@ -29,7 +29,7 @@ function Copies({ view, onView }: { view: CopiesView; onView: (v: CopiesView) =>
           <h3 className="text-sm font-medium text-text">On another disk too</h3>
           {other.disk === null ? (
             <>
-              <p className="text-md text-text-secondary">{view.disks.length === 0 ? "For the day this computer breaks or is stolen. Connect a disk to the computer AGNTI runs on, and it shows here." : "For the day this computer breaks or is stolen. Choose where AGNTI also puts a copy each night."}</p>
+              <p className="text-md text-text-secondary">{view.disks.length === 0 ? "For the day this computer breaks or is stolen. Connect a disk to the computer AGNTI runs on, and it shows here." : "For the day this computer breaks or is stolen. Choose where AGNTI also puts a copy each night. It is not encrypted: whoever has the disk can read it."}</p>
               {view.disks.length === 0 ? <div><Button look="secondary" waiting={doing === "look"} onClick={() => act("look", () => api.copies())}>Look again</Button></div>
                 : <Choices label="Another disk">{view.disks.map((d) => <ChoiceRow key={d.path} on={false} waiting={doing === d.path} title={d.name} line={M.freeWords(d.free)} onPick={() => act(d.path, () => api.copyTo(d.path))} />)}</Choices>}
             </>

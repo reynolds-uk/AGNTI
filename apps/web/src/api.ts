@@ -646,7 +646,7 @@ export const api = {
   deviceCode: async () => call<{ code: string; until: string }>("POST", "/api/session/device-code", {}, isDeviceCode),
   passkeys: async () => call<{ passkeys: PasskeyEntry[] }>("GET", "/api/passkeys", undefined, isPasskeys),
   removePasskey: async (id: string) => call<{ removed: true }>("DELETE", `/api/passkeys/${encodeURIComponent(id)}`, {}, isRemoved),
-  signOutOthers: async () => call<{ signedIn: boolean; ended: number }>("DELETE", "/api/session", { others: true }, isEnded),
+  signOutOthers: async () => call<{ signedIn: boolean; ended: number; /** The key for other AI apps was on, and is off now. */ apps?: boolean }>("DELETE", "/api/session", { others: true }, isEnded),
   signOut: async () => {
     try {
       return await call<{ signedIn: boolean }>("DELETE", "/api/session", undefined, isSessionReply);

@@ -146,7 +146,7 @@ This is version 0.1, the first release.
 **What to know before you rely on it:**
 
 - Using a plan you pay for works on a Mac only, for now. So do building software and looking at the web, which need such a plan.
-- ChatGPT and OpenCode Go have been used with real accounts, and ChatGPT has looked things up on the web with one. The programs of Claude and Google AI start as AGNTI asks them to, but an answer from a real account has not been seen yet.
+- ChatGPT and OpenCode Go have been used with real accounts, and ChatGPT has looked things up on the web with one. Claude has answered in Chat with one. The program of Google AI starts as AGNTI asks it to, but an answer from a real account has not been seen yet.
 - Your calendar and your mail have been tested with a calendar and a mail server made for it, and not with real ones yet.
 - Building software is new. Two real AIs built this way in a test, and no real project has been changed with it yet.
 - `setup` is new. It has run on its maker's Mac, and on a clean one at GitHub, where it is tried again whenever it changes. Both had git and Node already. No other person has run it yet.

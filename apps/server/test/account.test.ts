@@ -79,6 +79,27 @@ test("one that shows a single calendar is read at its own address, without a mar
   } finally { await k.close(); }
 });
 
+test("a mailbox that is taken away while its calendars are looked for leaves none behind, and its password goes nowhere any more", async () => {
+  const { address, keeper } = ACCOUNTS.many, base = accounts(), wait: { at: (() => void) | null; go: Promise<void> | null } = { at: null, go: null };
+  const ask = base.fetchFn as unknown as (...a: unknown[]) => Promise<Response>, net = { ...base, fetchFn: (async (...a: unknown[]) => { if (wait.go !== null) { wait.at!(); await wait.go; } return ask(...a); }) as unknown as typeof fetch };
+  const k = await kit(ACCOUNTS.many, net);
+  try {
+    const { made } = (await k.call("POST", "/api/mailboxes", { address, password: PASSWORD, keeper })).body;
+    for (const c of await k.read()) await k.call("DELETE", `/api/calendars/${c.id}`, {});
+    let go = (): void => {};
+    const asked = new Promise<void>((ok) => { wait.at = ok; });
+    wait.go = new Promise((ok) => { go = ok; });
+    const looking = k.call("POST", `/api/mailboxes/${made}/calendars`, {});
+    await asked;
+    assert.equal((await k.call("DELETE", `/api/mailboxes/${made}`, {})).status, 200);
+    const was = base.said.length;
+    go();
+    assert.equal((await looking).status, 404);
+    assert.ok(base.said.length <= was + 1, "the one that was on its way, and no other");
+    assert.deepEqual((await k.call("GET", "/api/calendars")).body.calendars, []);
+  } finally { await k.close(); }
+});
+
 test("a company that doesn't let its calendars be read this way never costs the mailbox, and the page says what does work", async () => {
   const { address, keeper } = ACCOUNTS.one, k = await kit(ACCOUNTS.one, accounts({ first: () => ({ status: 403 }) }));
   try {
@@ -134,5 +155,9 @@ test("XML is read whatever its names are called, and many small calendars become
   const file = oneCalendar([HOME, HOME.replaceAll("\n", "\r\n")]).toString();
   assert.equal(file.match(/BEGIN:VCALENDAR/g)!.length, 1);
   assert.equal(file.match(/BEGIN:VEVENT/g)!.length, 2 * HOME.match(/BEGIN:VEVENT/g)!.length);
+  // One that is never ended is left out, and however many there are, it is soon done.
+  const since = performance.now(), cut = oneCalendar(["BEGIN:VEVENT\n".repeat(200_000), `BEGIN:VEVENT\nSUMMARY:Cut off\n${HOME}`]).toString();
+  assert.ok(performance.now() - since < 2_000);
+  assert.deepEqual([cut.match(/BEGIN:VEVENT/g)!.length, cut.includes("Cut off")], [HOME.match(/BEGIN:VEVENT/g)!.length, false]);
   assert.ok(file.match(/BEGIN:VTIMEZONE/g) === null || file.match(/BEGIN:VTIMEZONE/g)!.length === HOME.match(/BEGIN:VTIMEZONE/g)!.length);
 });

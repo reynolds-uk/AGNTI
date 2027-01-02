@@ -2,6 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { request } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { startServer } from "../src/http/server.ts";
@@ -50,6 +51,33 @@ test("another app is let in with one press, by a key that is said once and is in
   } finally { await k.close(); }
 });
 
+test("signing out the other devices takes the key away too, and one that is signed out meanwhile makes none", async () => {
+  const k = await kit();
+  try {
+    assert.equal((await k.call("DELETE", "/api/session", { others: true })).body.apps, undefined, "there was none");
+    const { key } = (await k.call("PUT", "/api/mcp", { on: true })).body;
+    assert.deepEqual((await k.call("DELETE", "/api/session", { others: true })).body, { signedIn: true, ended: 0, apps: true });
+    assert.deepEqual([(await asks(k, key)).status, (await k.call("GET", "/api/mcp/status")).body.on], [404, false]);
+    // A lost device begins to ask, and is signed out before it has said all of it.
+    let cookie = "";
+    const send = async (method: string, body: unknown): Promise<void> => { const r = await fetch(`${k.url()}/api/session`, { method, headers: { "Content-Type": "application/json", "X-AGNTI": "1", cookie }, body: JSON.stringify(body) }); cookie = r.headers.get("set-cookie")?.split(";")[0] ?? cookie; };
+    await send("POST", { code: readFileSync(join(k.dir, "data", "sign-in-code.txt"), "utf8").trim() });
+    for (const [path, body] of [["/api/mcp", '{"on":true}'], ["/api/backups", JSON.stringify({ disk: k.disk })]] as const) {
+      const lost = cookie, at = new URL(k.url());
+      const answer = await new Promise<number>((ok, fail) => {
+        const r = request({ host: at.hostname, port: at.port, path, method: "PUT", headers: { "Content-Type": "application/json", "X-AGNTI": "1", cookie: lost, "Content-Length": body.length } }, (res) => { res.resume(); ok(res.statusCode!); });
+        r.on("error", fail);
+        r.write(body.slice(0, 4));
+        setTimeout(() => void k.call("DELETE", "/api/session", { others: true }).then(() => r.end(body.slice(4))), 100);
+      });
+      assert.equal(answer, 401, path);
+      cookie = "";
+      await send("POST", { code: readFileSync(join(k.dir, "data", "sign-in-code.txt"), "utf8").trim() });
+    }
+    assert.deepEqual([(await k.call("GET", "/api/mcp/status")).body.on, (await k.call("GET", "/api/backups")).body.other.disk], [false, null]);
+  } finally { await k.close(); }
+});
+
 test("what was set in the settings file is changed there, and a file others could read lets nobody in", async () => {
   const k = await kit({ AGNTI_MCP: "off" });
   try {
@@ -79,7 +107,7 @@ test("a copy is made at once, and on the disk that was chosen, which has to be t
     k.box.now = "2027-01-05T09:30:00.000Z";
     const away = (await k.call("POST", "/api/backups/now", {})).body;
     assert.deepEqual([away.copies, away.other.here, away.other.problem], [2, false, "The disk isn't connected."]);
-    assert.equal(readdirSync(join(k.disk, DISK_FOLDER)).length, 1, "nothing is written where the disk would be");
+    assert.equal(readdirSync(join(k.disk, DISK_FOLDER), { recursive: true }).filter((f) => String(f).endsWith(".sqlite")).length, 1, "nothing is written where the disk would be");
     assert.deepEqual([(await k.call("PUT", "/api/backups", { disk: null })).body.other.disk, existsSync(join(k.disk, DISK_FOLDER))], [null, true]);
   } finally { await k.close(); }
 });
@@ -92,8 +120,8 @@ test("the copy on the other disk is made every night, the newest are kept, and n
   await copy.tick();
   assert.equal(existsSync(join(disk, DISK_FOLDER)), false, "not before it was chosen");
   copy.choose(disk);
-  const folder = join(disk, DISK_FOLDER), there = (): string[] => readdirSync(folder);
   await copy.tick();
+  const folder = join(disk, DISK_FOLDER, readdirSync(join(disk, DISK_FOLDER))[0]!), there = (): string[] => readdirSync(folder);
   writeFileSync(join(folder, "holiday.jpg"), "x");
   box.now = new Date(2027, 0, 4, 18);
   await copy.tick();
@@ -104,5 +132,28 @@ test("the copy on the other disk is made every night, the newest are kept, and n
   // A folder that is not a disk of its own is none, and neither is one that only looks like it.
   assert.deepEqual(disksHere(dir, [dir, join(dir, "nowhere")]), []);
   store.close();
+  rmSync(dir, { recursive: true, force: true });
+});
+
+test("two AGNTIs on one disk keep their copies apart, and a new one takes none of the old one's away", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "agnti-two-")), disk = join(dir, "disk"), box = { now: new Date(2027, 0, 4, 5) };
+  mkdirSync(disk);
+  const make = (name: string): DiskCopy => {
+    mkdirSync(join(dir, name), { mode: 0o700 });
+    new RecordStore({ path: join(dir, name, "record.sqlite") }).close();
+    return new DiskCopy({ dataDir: join(dir, name), now: () => box.now, busy: () => false, disks: () => [{ path: disk, name: "disk", free: 1 }] });
+  };
+  const old = make("old"), next = make("next");
+  old.choose(disk);
+  for (let day = 4; day < 7; day++) { box.now = new Date(2027, 0, day, 5); await old.tick(); }
+  next.choose(disk);
+  assert.deepEqual([old.state().copies, next.state().copies, next.state().lastAt], [3, 0, null], "the page speaks of its own only");
+  for (let day = 7; day < 30; day++) { box.now = new Date(2027, 0, day, 5); await next.tick(); }
+  assert.deepEqual([old.state().copies, next.state().copies], [3, COPIES_KEPT]);
+  // It knows its own again after a start, and after it was stopped for a while.
+  next.choose(null);
+  next.choose(disk);
+  const again = new DiskCopy({ dataDir: join(dir, "next"), now: () => box.now, busy: () => false, disks: () => [] });
+  assert.equal(again.state().copies, COPIES_KEPT);
   rmSync(dir, { recursive: true, force: true });
 });

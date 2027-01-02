@@ -137,7 +137,7 @@ export async function mailRoute(d: MailDeps, method: string, path: string, query
   if (d.mail.damaged) return no(DAMAGED, 409);
   const box = d.mail.get(id);
   if (box === null) return no(GONE, 404);
-  if (one[2] === "/calendars") return { status: 200, body: list(d, await bringCalendars(d, box)) };
+  if (one[2] === "/calendars") { const got = await bringCalendars(d, box); return d.mail.get(id) === null ? no(GONE, 404) : { status: 200, body: list(d, got) }; }
   if (method === "POST") {
     // The first reading of a full mailbox can take minutes, and nobody waits for that with a page open.
     await Promise.race([d.reader.read(id), new Promise((ok) => { setTimeout(ok, WAIT_MS).unref(); })]);
